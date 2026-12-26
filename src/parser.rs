@@ -13,6 +13,11 @@ const MAX_DEPTH: u32 = 500;
 
 /// The precedence of `==`, `<` and the like.
 const COMPARE: u8 = 3;
+/// The precedence of `...` and `..<`.
+const RANGE: u8 = 4;
+
+/// Operators of other languages, and what to write here.
+const FOREIGN: [(&str, &str); 4] = [("&&", "and"), ("||", "or"), ("..", "..<"), ("..=", "...")];
 
 pub fn parse(text: &str, base: u32) -> R<Vec<Item>> {
     let mut p = Parser::new(lex(text, base)?);
@@ -599,7 +604,7 @@ impl Parser {
         if p == ">" && self.peek_at(1) == &Tok::Punct(">") {
             let next = self.toks[self.pos + 1].span;
             if next.start == self.span().end {
-                return Some((BinOp::Shr, 7, 2));
+                return Some((BinOp::Shr, 8, 2));
             }
         }
         let (op, prec) = match p {
@@ -609,15 +614,15 @@ impl Parser {
             "<=" => (BinOp::Le, COMPARE),
             ">" => (BinOp::Gt, COMPARE),
             ">=" => (BinOp::Ge, COMPARE),
-            "|" => (BinOp::BitOr, 4),
-            "^" => (BinOp::BitXor, 5),
-            "&" => (BinOp::BitAnd, 6),
-            "<<" => (BinOp::Shl, 7),
-            "+" => (BinOp::Add, 8),
-            "-" => (BinOp::Sub, 8),
-            "*" => (BinOp::Mul, 9),
-            "/" => (BinOp::Div, 9),
-            "%" => (BinOp::Rem, 9),
+            "|" => (BinOp::BitOr, 5),
+            "^" => (BinOp::BitXor, 6),
+            "&" => (BinOp::BitAnd, 7),
+            "<<" => (BinOp::Shl, 8),
+            "+" => (BinOp::Add, 9),
+            "-" => (BinOp::Sub, 9),
+            "*" => (BinOp::Mul, 10),
+            "/" => (BinOp::Div, 10),
+            "%" => (BinOp::Rem, 10),
             _ => return None,
         };
         Some((op, prec, 1))
@@ -643,10 +648,14 @@ impl Parser {
         } else {
             self.unary()?
         };
-        while let Some((op, prec, len)) = self.binary_op() {
-            if prec < min {
-                break;
+        loop {
+            if min <= RANGE && (self.continues("...") || self.continues("..<")) {
+                lhs = self.range(lhs)?;
+                continue;
             }
+            let Some((op, prec, len)) = self.binary_op().filter(|(_, prec, _)| *prec >= min) else {
+                break;
+            };
             for _ in 0..len {
                 self.bump();
             }
@@ -660,15 +669,43 @@ impl Parser {
                 span,
             };
         }
-        for (symbol, word) in [("&&", "and"), ("||", "or")] {
-            if self.continues(symbol) {
-                return Err(
-                    Diag::new(self.span(), format!("`{symbol}` is not an operator")).help(format!("write `{word}`"))
-                );
-            }
+        if !self.toks[self.pos].nl || self.in_parens {
+            self.not_foreign()?;
         }
         self.depth -= 1;
         Ok(lhs)
+    }
+
+    fn not_foreign(&self) -> R<()> {
+        match FOREIGN.iter().find(|(symbol, _)| self.is(symbol)) {
+            Some((symbol, own)) => {
+                Err(Diag::new(self.span(), format!("`{symbol}` is not an operator")).help(format!("write `{own}`")))
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The rest of `lo...hi` or `lo..<hi` after `lo`.
+    fn range(&mut self, lo: Expr) -> R<Expr> {
+        let inclusive = self.is("...");
+        let op = self.bump().span;
+        if let ExprKind::Range { .. } = lo.kind {
+            return Err(Diag::new(op, "a range has only two ends"));
+        }
+        let ends = matches!(self.peek(), Tok::Punct("{" | "}" | ")" | "]" | "," | ";") | Tok::Eof);
+        if ends || !self.in_parens && self.toks[self.pos].nl {
+            return Err(Diag::new(op, "a range needs both ends").help("write the last number too, as in `0...9`"));
+        }
+        let hi = self.binary(RANGE + 1)?;
+        let span = lo.span.to(hi.span);
+        Ok(Expr {
+            kind: ExprKind::Range {
+                lo: Box::new(lo),
+                hi: Box::new(hi),
+                inclusive,
+            },
+            span,
+        })
     }
 
     fn unary(&mut self) -> R<Expr> {
@@ -1130,17 +1167,7 @@ impl Parser {
             if p.eat("&") {
                 return Ok(Iter::Ref(p.expr()?));
             }
-            let lo = p.expr()?;
-            if !p.is("..") && !p.is("..=") {
-                return Ok(Iter::Value(lo));
-            }
-            let inclusive = p.is("..=");
-            p.bump();
-            Ok(Iter::Range {
-                lo,
-                hi: Box::new(p.expr()?),
-                inclusive,
-            })
+            Ok(Iter::Value(p.expr()?))
         })?;
         let body = self.block()?;
         Ok(ExprKind::For {
@@ -1205,11 +1232,10 @@ impl Parser {
                     PatKind::Tuple(parts)
                 }
             }
-            Tok::Int(value) => PatKind::Int { value, neg: false },
-            Tok::Punct("-") => match self.bump().tok {
-                Tok::Int(value) => PatKind::Int { value, neg: true },
-                _ => return Err(Diag::new(self.prev_span(), "expected an integer after `-`")),
-            },
+            Tok::Int(_) | Tok::Float(_) | Tok::Punct("-") => {
+                self.pos -= 1;
+                self.number_pattern()?
+            }
             Tok::Kw("true") => PatKind::Bool(true),
             Tok::Kw("false") => PatKind::Bool(false),
             Tok::Str(parts) => match parts.as_slice() {
@@ -1240,6 +1266,43 @@ impl Parser {
         Ok(Pat {
             kind,
             span: t.span.to(self.prev_span()),
+        })
+    }
+
+    /// A number, or a range between two.
+    fn number_pattern(&mut self) -> R<PatKind> {
+        let lo = self.pattern_number()?;
+        self.not_foreign()?;
+        let inclusive = self.is("...");
+        if inclusive || self.is("..<") {
+            self.bump();
+            return Ok(PatKind::Range {
+                lo: Box::new(lo),
+                hi: Box::new(self.pattern_number()?),
+                inclusive,
+            });
+        }
+        match lo.kind {
+            PatKind::Float(_) => Err(Diag::new(lo.span, "a decimal number cannot be a pattern")
+                .help("use a range, as in `0.0..<1.0`, or a guard, as in `$x if $x == 1.5`")),
+            kind => Ok(kind),
+        }
+    }
+
+    fn pattern_number(&mut self) -> R<Pat> {
+        let start = self.span();
+        let neg = self.eat("-");
+        let kind = match self.bump().tok {
+            Tok::Int(value) => PatKind::Int { value, neg },
+            Tok::Float(f) => PatKind::Float(if neg { -f } else { f }),
+            tok => {
+                let found = describe(&tok);
+                return Err(Diag::new(self.prev_span(), format!("expected a number, found {found}")));
+            }
+        };
+        Ok(Pat {
+            kind,
+            span: start.to(self.prev_span()),
         })
     }
 }

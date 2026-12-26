@@ -57,6 +57,8 @@ pub enum Pat {
     Wild,
     Bind(u32),
     Lit(u32),
+    /// The literals at its ends, and whether the last one belongs to it.
+    Range(u32, u32, bool),
     Variant(u32, Vec<Pat>),
     Tuple(Vec<Pat>),
     Or(Vec<Pat>),
@@ -126,6 +128,7 @@ pub enum Expr {
     /// A built-in method that changes its receiver.
     BuiltinMut(Builtin, Place, Vec<Expr>, Span),
     Binary(BinOp, Box<Expr>, Box<Expr>, Span),
+    Range(Box<Expr>, Box<Expr>, bool),
     And(Box<Expr>, Box<Expr>),
     Or(Box<Expr>, Box<Expr>),
     Not(Box<Expr>),

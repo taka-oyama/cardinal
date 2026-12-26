@@ -9,7 +9,7 @@ use crate::builtins;
 use crate::ir::*;
 use crate::source::Span;
 use crate::types::*;
-use crate::value::{FnVal, OrdMap, Seq, Value};
+use crate::value::{FnVal, OrdMap, Range, Seq, Value};
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
@@ -569,6 +569,7 @@ impl<'p> Interp<'p> {
             }
             Expr::Arr(es) => Value::arr(self.list(es)?),
             Expr::Tuple(es) => Value::Tuple(Rc::new(self.list(es)?)),
+            Expr::Range(lo, hi, inclusive) => Value::Seq(Rc::new(Seq::Range(self.range(lo, hi, *inclusive)?))),
             Expr::Unpack(pat, e) => {
                 let v = self.eval(e)?;
                 self.matches(pat, &v);
@@ -647,6 +648,10 @@ impl<'p> Interp<'p> {
                 true
             }
             Pat::Lit(i) => self.prog.pool[*i as usize] == *v,
+            Pat::Range(lo, hi, inclusive) => {
+                let end = |i: &u32| v.compare(&self.prog.pool[*i as usize]);
+                end(lo).is_some_and(|o| o.is_ge()) && end(hi).is_some_and(|o| o.is_lt() || *inclusive && o.is_eq())
+            }
             Pat::Or(alts) => alts.iter().any(|a| self.matches(a, v)),
             Pat::Variant(i, parts) => match v {
                 Value::Enum(_, j, payload) if i == j => match payload {
@@ -675,21 +680,31 @@ impl<'p> Interp<'p> {
 
     #[inline(never)]
     fn for_range(&mut self, slot: u32, lo: &'p Expr, hi: &'p Expr, inclusive: bool, body: &'p Expr) -> R<Value> {
-        let (lo, hi) = (self.eval(lo)?, self.eval(hi)?);
-        let (Value::Int(t, mut i), Value::Int(_, end)) = (lo, hi) else {
-            unreachable!("checked: a range has integer ends")
-        };
+        let r = self.range(lo, hi, inclusive)?;
+        self.count(slot, r, body)
+    }
+
+    fn range(&mut self, lo: &'p Expr, hi: &'p Expr, inclusive: bool) -> R<Range> {
+        match (self.eval(lo)?, self.eval(hi)?) {
+            (Value::Int(ty, lo), Value::Int(_, hi)) => Ok(Range { ty, lo, hi, inclusive }),
+            _ => unreachable!("checked: a range has integer ends"),
+        }
+    }
+
+    /// Runs a loop's body for every number in a range.
+    fn count(&mut self, slot: u32, r: Range, body: &'p Expr) -> R<Value> {
         let less = |a: i128, b: i128| {
-            if t == IntTy::U128 {
+            if r.ty == IntTy::U128 {
                 (a as u128) < b as u128
             } else {
                 a < b
             }
         };
         let slot = self.base + slot as usize;
-        while less(i, end) || inclusive && i == end {
-            self.stack[slot] = Value::Int(t, i);
-            if self.stops(body)? || i == end {
+        let mut i = r.lo;
+        while less(i, r.hi) || r.inclusive && i == r.hi {
+            self.stack[slot] = Value::Int(r.ty, i);
+            if self.stops(body)? || i == r.hi {
                 break;
             }
             i = i.wrapping_add(1);
@@ -739,6 +754,7 @@ impl<'p> Interp<'p> {
             }
             Value::Seq(s) => match &**s {
                 Seq::Items(v) => return self.each(v, f),
+                Seq::Range(r) => return self.count(f.var, *r, &f.body),
                 Seq::Call { func, args } => return self.run_seq(*func, args, f),
             },
             _ => unreachable!("checked: this can be looped over"),

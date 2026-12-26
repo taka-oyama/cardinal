@@ -162,7 +162,11 @@ impl Checker<'_> {
             format!("expected `{}`, found `{}`", self.show(&want), self.show(&got)),
         );
         let is_num = |t: &Ty| matches!(t, Ty::Int(_) | Ty::F32 | Ty::F64);
-        if matches!(want, Ty::F32 | Ty::F64) && matches!(got, Ty::Var(_)) {
+        let decimal = match want {
+            Ty::Var(v) => self.cx.vars[v as usize].kind == VarKind::Float,
+            _ => matches!(want, Ty::F32 | Ty::F64),
+        };
+        if decimal && matches!(got, Ty::Var(_)) {
             d = d.help("a decimal literal needs a point, as in `1.0`");
         } else if is_num(&want) && is_num(&got) {
             d = d.help(format!("convert it with `as {}`", self.show(&want)));

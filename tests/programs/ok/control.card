@@ -50,7 +50,7 @@ fn main() -> result<bool, str> {
   print([sign(-4), sign(0), sign(9)]) //> [-1, 0, 1]
 
   @total := 0
-  for $i in 1..=10 {
+  for $i in 1...10 {
     if $i % 2 == 0 { continue }
     if $i > 7 { break }
     @total += $i
@@ -71,7 +71,7 @@ fn main() -> result<bool, str> {
   print($x)                           //> 1
   $v := match $x { 1 => { $y := 2; $y * 10 }, _ => panic("no") }
   print($v)                           //> 20
-  for $b in 254..=255 { $u: u8 = $b; print($u) }
+  for $b in 254...255 { $u: u8 = $b; print($u) }
   //> 254
   //> 255
   @xs := [3, 1, 2]

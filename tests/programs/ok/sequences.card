@@ -11,12 +11,12 @@ trait Steps {
   }
 }
 impl Steps for i64 {
-  fn steps($self) -> seq<str> { for $i in 0..$self { yield $"step {$i}" } }
+  fn steps($self) -> seq<str> { for $i in 0..<$self { yield $"step {$i}" } }
 }
 
 fn noisy($n: i64) -> seq<i64> {
   print("start")
-  for $i in 0..$n {
+  for $i in 0..<$n {
     print($"make {$i}")
     yield $i
   }

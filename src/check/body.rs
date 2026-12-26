@@ -150,6 +150,17 @@ fn after(mut first: Vec<E>, body: E) -> E {
     E::Block(first)
 }
 
+/// Whether any number is in the range between two number patterns.
+fn holds(lo: &Pat, hi: &Pat, inclusive: bool) -> bool {
+    let key = |neg: bool, n: u128| if neg && n > 0 { (0, u128::MAX - n) } else { (1, n) };
+    let order = match (&lo.kind, &hi.kind) {
+        (PatKind::Int { value: a, neg: m }, PatKind::Int { value: b, neg: n }) => Some(key(*m, *a).cmp(&key(*n, *b))),
+        (PatKind::Float(a), PatKind::Float(b)) => a.partial_cmp(b),
+        _ => None,
+    };
+    order.is_none_or(|o| o.is_lt() || inclusive && o.is_eq())
+}
+
 /// Whether a loop variable is `&@x`, alone or as a map's value.
 fn changes(p: &Pat) -> bool {
     match &p.kind {
@@ -592,6 +603,10 @@ impl<'a> Checker<'a> {
 
     fn index(&mut self, ty: &Ty, i: &'a Expr, span: Span) -> R<(E, Ty)> {
         match self.known(ty, span)? {
+            Ty::Arr(_) if matches!(i.kind, ExprKind::Range { .. }) => {
+                Err(Diag::new(i.span, "an index is one number, not a range")
+                    .help("use `slice(start, end)`, which leaves out the item at `end`"))
+            }
             Ty::Arr(elem) => {
                 let (e, t) = self.expr(i, &Want::Any)?;
                 self.need(&t, Need::Int, i.span);
@@ -1017,6 +1032,21 @@ impl<'a> Checker<'a> {
                     Cover::Literal,
                 )
             }
+            PatKind::Float(f) => {
+                let t = self.fresh(VarKind::Float, p.span);
+                self.coerce(&t, ty, p.span)?;
+                (ir::Pat::Lit(self.lit(t, Lit::Float(*f), p.span)), Cover::Literal)
+            }
+            PatKind::Range { lo, hi, inclusive } => {
+                let ends = (self.pattern(lo, ty, in_or)?.0, self.pattern(hi, ty, in_or)?.0);
+                let (ir::Pat::Lit(first), ir::Pat::Lit(last)) = ends else {
+                    unreachable!("the ends are numbers")
+                };
+                if !holds(lo, hi, *inclusive) {
+                    return Err(Diag::new(p.span, "no number is in this range").help("write the lower number first"));
+                }
+                (ir::Pat::Range(first, last, *inclusive), Cover::Literal)
+            }
             PatKind::Bool(b) => {
                 self.coerce(&Ty::Bool, ty, p.span)?;
                 self.pool.push(Value::Bool(*b));
@@ -1243,6 +1273,10 @@ impl<'a> Checker<'a> {
                 (E::Not(Box::new(i)), Ty::Bool)
             }
             ExprKind::Binary(op, l, r) => self.binary(*op, l, r, span)?,
+            ExprKind::Range { lo, hi, inclusive } => {
+                let (lo, hi, t) = self.range(lo, hi)?;
+                (E::Range(lo, hi, *inclusive), Ty::Adt(SEQ, [t].into()))
+            }
             ExprKind::Cast(inner, to) => {
                 let (i, t) = self.expr(inner, &Want::Any)?;
                 self.need(&t, Need::Number, inner.span);
@@ -1303,6 +1337,14 @@ impl<'a> Checker<'a> {
     fn int_lit(&mut self, neg: bool, value: u128, span: Span) -> (E, Ty) {
         let t = self.fresh(VarKind::Int, span);
         (E::Lit(self.lit(t.clone(), Lit::Int { neg, value }, span)), t)
+    }
+
+    /// The ends of a range, and the type of its numbers.
+    fn range(&mut self, lo: &'a Expr, hi: &'a Expr) -> R<(Box<E>, Box<E>, Ty)> {
+        let (first, t) = self.expr(lo, &Want::Any)?;
+        let (last, _) = self.expr(hi, &Want::Ty(t.clone()))?;
+        self.need(&t, Need::Int, lo.span);
+        Ok((Box::new(first), Box::new(last), t))
     }
 
     fn binary(&mut self, op: BinOp, l: &'a Expr, r: &'a Expr, span: Span) -> R<(E, Ty)> {
@@ -1444,16 +1486,16 @@ impl<'a> Checker<'a> {
 
     fn for_loop(&mut self, label: Option<&ast::Ident>, pat: &'a Pat, iter: &'a Iter, body: &'a Block) -> R<E> {
         let (source, over, over_span) = match iter {
-            Iter::Range { lo, hi, inclusive } => {
+            Iter::Value(Expr {
+                kind: ExprKind::Range { lo, hi, inclusive },
+                ..
+            }) => {
                 loop_ref(pat, false)?;
-                let (lo_ir, t) = self.expr(lo, &Want::Any)?;
-                let (hi_ir, _) = self.expr(hi, &Want::Ty(t.clone()))?;
-                self.need(&t, Need::Int, lo.span);
+                let (lo, hi, t) = self.range(lo, hi)?;
                 if let PatKind::Tuple(_) = pat.kind {
                     return err(pat.span, "a range gives one number at a time");
                 }
                 let (_, slot, body) = self.loop_body(label, None, (pat, t), body)?;
-                let (lo, hi) = (Box::new(lo_ir), Box::new(hi_ir));
                 return Ok(E::ForRange {
                     slot,
                     lo,

@@ -43,9 +43,21 @@ pub struct FnVal {
 #[derive(Debug)]
 pub enum Seq {
     /// A call of a function that uses `yield`, with its slots filled in.
-    Call { func: u32, args: Vec<Value> },
+    Call {
+        func: u32,
+        args: Vec<Value>,
+    },
     /// The items of an arr or a str.
     Items(Value),
+    Range(Range),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Range {
+    pub ty: IntTy,
+    pub lo: i128,
+    pub hi: i128,
+    pub inclusive: bool,
 }
 
 impl Value {
@@ -159,8 +171,15 @@ impl Value {
                 }
                 out.push_str(if fields.is_empty() { "}" } else { " }" });
             }
-            // Its items may be endless, so they are not shown.
-            Value::Seq(_) => out.push_str("seq(..)"),
+            Value::Seq(s) => match &**s {
+                Seq::Range(r) => {
+                    Value::Int(r.ty, r.lo).show(prog, false, out);
+                    out.push_str(if r.inclusive { "..." } else { "..<" });
+                    Value::Int(r.ty, r.hi).show(prog, false, out);
+                }
+                // The items may be endless, so they are not shown.
+                _ => out.push_str("seq(..)"),
+            },
             Value::Fn(_) => out.push_str("fn(..)"),
             Value::Enum(id, variant, payload) => {
                 out.push_str(&prog.adts[*id as usize].names[*variant as usize]);

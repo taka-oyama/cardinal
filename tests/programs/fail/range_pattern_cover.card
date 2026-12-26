@@ -1,0 +1,4 @@
+fn main() {
+  $x: u8 = 5
+  match $x { 0...255 => print(1) }  //! does not cover `_`
+}

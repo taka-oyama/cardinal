@@ -17,8 +17,8 @@ fn main() {
 
   // Many removals keep the order.
   @big: map<i64, i64> = [:]
-  for $i in 0..1000 { @big[$i] = $i * $i }
-  for $i in 0..997 { _ = @big.remove!($i) }
+  for $i in 0..<1000 { @big[$i] = $i * $i }
+  for $i in 0..<997 { _ = @big.remove!($i) }
   @big[5] = 0
   print(@big)                           //> [997: 994009, 998: 996004, 999: 998001, 5: 0]
   for ($k, &@v) in &@big { @v = $k }

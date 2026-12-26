@@ -1,0 +1,4 @@
+fn main() {
+  $x: u8 = 5
+  match $x { 0...256 => print(1), _ => print(2) }  //! does not fit in `u8`
+}

@@ -199,6 +199,13 @@ pub enum PatKind {
         value: u128,
         neg: bool,
     },
+    /// Only as an end of a range.
+    Float(f64),
+    Range {
+        lo: Box<Pat>,
+        hi: Box<Pat>,
+        inclusive: bool,
+    },
     Bool(bool),
     Str(String),
     Variant {
@@ -214,7 +221,6 @@ pub enum PatKind {
 pub enum Iter {
     Value(Expr),
     Ref(Expr),
-    Range { lo: Expr, hi: Box<Expr>, inclusive: bool },
 }
 
 #[derive(Clone, Debug)]
@@ -262,6 +268,12 @@ pub enum ExprKind {
     Neg(Box<Expr>),
     Not(Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
+    /// `lo...hi`, or `lo..<hi` without its end.
+    Range {
+        lo: Box<Expr>,
+        hi: Box<Expr>,
+        inclusive: bool,
+    },
     Cast(Box<Expr>, TypeExpr),
     Try(TryKind, Box<Expr>),
     If(Box<Expr>, Block, Option<Box<Expr>>),

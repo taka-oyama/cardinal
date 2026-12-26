@@ -38,7 +38,7 @@ fn main() {
   print([3, 5].map(fact))                           //> [6, 120]
   print(first_big([[1], [2, 30], [40]]))            //> some(30)
   @fs: arr<fn() -> i64> = []
-  for $i in 0..3 { @fs.push!(|| $i * $i) }
+  for $i in 0..<3 { @fs.push!(|| $i * $i) }
   print(@fs.map(|$f| $f()))                         //> [0, 1, 4]
   $pick := |$n: i64| match $n { 1 => "one", _ => { $s := "many"; $s } }
   print([1, 2].map($pick))                          //> ["one", "many"]

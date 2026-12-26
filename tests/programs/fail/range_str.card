@@ -1,0 +1,4 @@
+fn main() {
+  $r := "a"..."z"
+  print($r)  //! `str` cannot be used where an integer is needed
+}
