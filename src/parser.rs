@@ -645,8 +645,19 @@ impl Parser {
                 self.expect("]")?;
                 ExprKind::Index(Box::new(e), Box::new(index))
             } else if self.continues("?") {
-                return Err(Diag::new(self.span(), "`?` does not pass errors on")
-                    .help("write `try` in front of the call, as in `try load()`"));
+                let next = &self.toks[self.pos + 1];
+                let chooses = match &next.tok {
+                    Tok::Eof => false,
+                    Tok::Punct(p) => matches!(*p, "(" | "[" | "-" | "!"),
+                    _ => true,
+                };
+                return Err(if chooses && !next.nl {
+                    Diag::new(self.span(), "`?` does not choose between two values")
+                        .help("write `if .. { .. } else { .. }`, which gives a value")
+                } else {
+                    Diag::new(self.span(), "`?` does not pass errors on")
+                        .help("write `try` in front of the call, as in `try load()`")
+                });
             } else if self.continues("(") {
                 self.bump();
                 ExprKind::CallValue(Box::new(e), self.args()?)

@@ -132,6 +132,10 @@ fn no_refs(params: impl Iterator<Item = (ast::Mode, Span)>) -> R<()> {
     Ok(())
 }
 
+fn no_else(span: Span) -> Diag {
+    Diag::new(span, "this `if` needs an `else`, because its value is used")
+}
+
 fn not_deferred(name: &str, span: Span) -> Diag {
     Diag::new(
         span,
@@ -569,6 +573,9 @@ impl<'a> Checker<'a> {
                     ty,
                     value,
                 } => {
+                    if let ExprKind::If(_, _, None) = value.kind {
+                        return Err(no_else(value.span));
+                    }
                     let (e, t) = match ty {
                         Some(t) => {
                             let t = self.lower_here(t)?;
@@ -787,7 +794,7 @@ impl<'a> Checker<'a> {
             if let Want::Ty(t) = want
                 && !self.unify(&Ty::Unit, t)
             {
-                return err(span, "this `if` needs an `else`, because its value is used");
+                return Err(no_else(span));
             }
             let (then, _) = self.block(then, &Want::Nothing)?;
             return Ok((E::If(Box::new(cond), Box::new(then), None), Ty::Unit));
