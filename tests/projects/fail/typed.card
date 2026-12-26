@@ -1,2 +1,2 @@
 mod typed
-fn f() -> i64 { "a" }
+pub fn f() -> i64 { "a" }

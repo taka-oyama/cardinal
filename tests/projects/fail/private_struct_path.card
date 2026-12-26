@@ -1,0 +1,3 @@
+use vault
+fn f($s: vault.Secret) {} //! `Secret` is private to the module `vault`
+fn main() {}

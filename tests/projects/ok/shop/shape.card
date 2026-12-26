@@ -1,7 +1,7 @@
 mod shop
 
 // `Area` is in another file of this module.
-enum Shape { square(i64), line }
+pub enum Shape { square(i64), line }
 
 impl Area for Shape {
   fn area(&$self) -> i64 { match $self { square($n) => $n * $n, line => 0 } }

@@ -1,0 +1,3 @@
+pub
+fn main() {}
+pub $x := 1 //! expected `fn`, `struct`, `enum`, `trait` or `const` after `pub`

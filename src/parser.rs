@@ -299,9 +299,11 @@ impl Parser {
                 "there is no `namespace`",
                 "write `mod shop` at the top of a file, and `use shop.Cart` in others",
             ),
-            "pub" => (
-                "there is no `pub`",
-                "everything in a module can be used from other files",
+            "public" => ("there is no `public`", "write `pub`, as in `pub struct Cart`"),
+            "export" => ("there is no `export`", "write `pub`, as in `pub struct Cart`"),
+            "private" => (
+                "there is no `private`",
+                "leave it out, as everything without `pub` is private",
             ),
             _ => return None,
         };
@@ -316,6 +318,10 @@ impl Parser {
         if let Some(d) = self.misplaced() {
             return Err(d);
         }
+        let public = self.public()?;
+        if public {
+            self.after_pub()?;
+        }
         let Tok::Kw(kw) = *self.peek() else {
             return Err(self.unexpected(ITEMS));
         };
@@ -325,7 +331,7 @@ impl Parser {
                     return Err(Diag::new(self.toks[self.pos + 1].span, format!("`{k}` is an operator"))
                         .help("only a method can have this name"));
                 }
-                Ok(Item::Fn(self.func(false)?))
+                Ok(Item::Fn(self.func(public, false)?))
             }
             "struct" => {
                 self.bump();
@@ -334,11 +340,19 @@ impl Parser {
                 self.expect("{")?;
                 let fields = self.list("}", |p| {
                     p.not_const(&name)?;
+                    // A field can have the name `pub` too.
+                    let public = p.peek_at(1) != &Tok::Punct(":") && p.public()?;
                     let name = p.ident("a field name")?;
                     p.expect(":")?;
-                    Ok((name, p.ty()?))
+                    let ty = p.ty()?;
+                    Ok(Field { public, name, ty })
                 })?;
-                Ok(Item::Struct { name, generics, fields })
+                Ok(Item::Struct {
+                    public,
+                    name,
+                    generics,
+                    fields,
+                })
             }
             "enum" => {
                 self.bump();
@@ -347,11 +361,16 @@ impl Parser {
                 self.expect("{")?;
                 let variants = self.list("}", |p| {
                     p.not_const(&name)?;
+                    if p.is_word("pub") && matches!(p.peek_at(1), Tok::Ident(_)) {
+                        return Err(Diag::new(p.span(), "a variant can be used wherever its enum can")
+                            .help(format!("remove this, and write `pub enum {}`", name.name)));
+                    }
                     let name = p.ident("a variant name")?;
                     let args = if p.eat("(") { p.list(")", Self::ty)? } else { vec![] };
                     Ok((name, args))
                 })?;
                 Ok(Item::Enum {
+                    public,
                     name,
                     generics,
                     variants,
@@ -361,6 +380,7 @@ impl Parser {
                 self.bump();
                 let name = self.ident("a trait name")?;
                 Ok(Item::Trait {
+                    public,
                     name,
                     fns: self.members(None)?.1,
                 })
@@ -392,12 +412,41 @@ impl Parser {
                     fns,
                 })
             }
-            "const" => Ok(Item::Const(self.constant()?)),
+            "const" => Ok(Item::Const(self.constant(public)?)),
             _ => Err(self.unexpected(ITEMS)),
         }
     }
 
-    fn constant(&mut self) -> R<Const> {
+    /// Takes a `pub`, if it is next.
+    fn public(&mut self) -> R<bool> {
+        if !self.is_word("pub") {
+            return Ok(false);
+        }
+        self.bump();
+        if self.is("(") {
+            return Err(Diag::new(self.span(), "`pub` takes no parentheses")
+                .help("with `pub`, all modules can use this, and without it only its own module"));
+        }
+        Ok(true)
+    }
+
+    /// Checks that `pub` stands in front of something that has a name.
+    fn after_pub(&self) -> R<()> {
+        let (msg, help) = match self.peek() {
+            Tok::Kw("fn" | "struct" | "enum" | "trait" | "const") => return Ok(()),
+            Tok::Kw("impl") => (
+                "an `impl` has no `pub`",
+                "write it in front of the functions and constants in it",
+            ),
+            Tok::Ident(n) if n == "mod" => ("a module has no `pub`", "remove it, as all files can use every module"),
+            Tok::Ident(n) if n == "use" => ("a `use` has no `pub`", "remove it, as a `use` counts for its file only"),
+            Tok::Ident(n) if n == "test" => ("a test has no `pub`", "remove it"),
+            _ => return Err(self.unexpected("`fn`, `struct`, `enum`, `trait` or `const` after `pub`")),
+        };
+        Err(Diag::new(self.prev_span(), msg).help(help))
+    }
+
+    fn constant(&mut self, public: bool) -> R<Const> {
         self.bump();
         let name = self.ident("a constant name")?;
         if self.is("=") || self.is(":=") {
@@ -411,7 +460,12 @@ impl Parser {
         self.expect("=")?;
         let value = self.expr()?;
         self.end_of_stmt()?;
-        Ok(Const { name, ty, value })
+        Ok(Const {
+            public,
+            name,
+            ty,
+            value,
+        })
     }
 
     /// Explains where a constant goes that stands among the fields or variants of a type.
@@ -456,6 +510,7 @@ impl Parser {
             return Err(Diag::new(name.span, "a test cannot use `yield`"));
         }
         Ok(Fn {
+            public: false,
             name,
             generics: vec![],
             self_mode: None,
@@ -472,12 +527,20 @@ impl Parser {
         self.expect("{")?;
         let (mut consts, mut fns) = (Vec::new(), Vec::new());
         while !self.eat("}") {
+            let public = self.public()?;
+            if public && !matches!(of, Some((false, _))) {
+                return Err(Diag::new(
+                    self.prev_span(),
+                    "the methods of a trait can be used wherever the trait can",
+                )
+                .help("remove this, and write `pub trait` where the trait is"));
+            }
             if !self.is("const") {
-                fns.push(self.func(of.is_none())?);
+                fns.push(self.func(public, of.is_none())?);
                 continue;
             }
             match of {
-                Some((false, _)) => consts.push(self.constant()?),
+                Some((false, _)) => consts.push(self.constant(public)?),
                 Some((true, type_)) => {
                     return Err(Diag::new(self.span(), "a trait has no constants")
                         .help(format!("put this in an `impl {type_} {{ .. }}` of its own")));
@@ -563,7 +626,7 @@ impl Parser {
         matches!(self.peek(), Tok::Ident(n) if n == "deferred") && matches!(next, Some(Tok::Kw("fn")))
     }
 
-    fn func(&mut self, body_optional: bool) -> R<Fn> {
+    fn func(&mut self, public: bool, body_optional: bool) -> R<Fn> {
         self.expect("fn")?;
         let mut name = self.member("a function name")?;
         self.mark(&mut name);
@@ -602,6 +665,7 @@ impl Parser {
             return Err(Diag::new(p.span, "nothing here uses the parts of this tuple").help("give it one name"));
         }
         Ok(Fn {
+            public,
             name,
             generics,
             self_mode,

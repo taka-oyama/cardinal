@@ -1,0 +1,2 @@
+use vault.Safe
+fn main() { print(Safe.bare()) } //! `bare` is private to the module `vault`

@@ -1,0 +1,2 @@
+use vault.Safe
+fn main() { print(Safe { label: "a", count: 1, xs: [] }) } //! the field `count` of `Safe` is private

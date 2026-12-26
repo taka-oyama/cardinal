@@ -1,0 +1,2 @@
+pub trait T { pub fn a($self) } //! the methods of a trait can be used wherever the trait can
+fn main() {}

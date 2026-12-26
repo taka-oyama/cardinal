@@ -1,0 +1,2 @@
+use vault.Sealed
+fn main() { print(Sealed { n: 1 }) } //! add a `pub fn` there that makes one

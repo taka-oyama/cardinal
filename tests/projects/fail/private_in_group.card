@@ -1,0 +1,2 @@
+use vault.{Safe, helper} //! `helper` is private to the module `vault`
+fn main() {}

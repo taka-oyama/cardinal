@@ -5,7 +5,7 @@ use shop.{Item, discount}
 use shop.cart
 
 fn main() {
-  @cart := cart.Cart { items: [] }
+  @cart := cart.Cart.new()
   @cart.add!(Item { name: "pear", cents: 40 })
   @cart.add!(Item { name: "fig", cents: 60 })
 

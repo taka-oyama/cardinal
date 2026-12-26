@@ -1,0 +1,2 @@
+use vault.Safe
+fn main() { print(Safe.new().count()) } //! `Safe` has no method `count`

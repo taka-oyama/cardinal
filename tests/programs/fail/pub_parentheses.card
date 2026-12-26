@@ -1,0 +1,2 @@
+pub(crate) fn f() {} //! `pub` takes no parentheses
+fn main() {}

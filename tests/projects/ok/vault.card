@@ -1,0 +1,16 @@
+mod vault
+
+pub struct Safe { pub label: str, count: i64 }
+
+impl Safe {
+  pub fn new($label: str) -> self { self { label: $label, count: start() } }
+  pub fn size($self) -> i64 { $self.count }
+  pub fn put!(&@self) { @self.grow!(self.STEP) }
+  const STEP: i64 = 2
+}
+
+pub fn both($a: Safe, $b: Safe) -> i64 { $a.count + $b.count }
+
+// Outside, a value of a private type can be used but not named.
+struct Ticket { pub n: i64 }
+pub fn ticket() -> Ticket { Ticket { n: 8 } }

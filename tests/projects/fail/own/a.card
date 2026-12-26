@@ -1,2 +1,2 @@
 mod own
-fn f() {}
+pub fn f() {}

@@ -1,2 +1,2 @@
 mod twice
-fn f() {}
+pub fn f() {}

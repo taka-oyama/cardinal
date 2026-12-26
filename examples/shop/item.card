@@ -1,3 +1,4 @@
 mod shop
 
-struct Item { name: str, cents: i64 }
+// Other modules can use what is marked `pub`.
+pub struct Item { pub name: str, pub cents: i64 }

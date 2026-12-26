@@ -1,0 +1,2 @@
+pub mod shop //! a module has no `pub`
+fn main() {}

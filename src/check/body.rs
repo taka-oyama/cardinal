@@ -295,11 +295,52 @@ impl<'a> Checker<'a> {
         self.type_consts.get(&(adt, name.into())).copied()
     }
 
+    /// Refuses a constant of a type that is private to another module.
+    fn reach_const(&self, id: u32, span: Span) -> R<()> {
+        let c = &self.consts[id as usize];
+        let (name, module) = (&c.decl.name.name, &self.names[c.file]);
+        if c.decl.public || self.is_inside(module.prefix()) {
+            return Ok(());
+        }
+        Err(names::private(
+            &format!("`{name}`"),
+            module.prefix(),
+            &format!("const {name}"),
+            span,
+        ))
+    }
+
+    /// Refuses a method that is private to another module.
+    fn reach_fn(&self, fid: u32, span: Span) -> R<()> {
+        match self.private_fns.get(&fid) {
+            Some(module) if !self.is_inside(module) => {
+                let name = &self.fns[fid as usize].name;
+                Err(names::private(
+                    &format!("`{name}`"),
+                    module,
+                    &format!("fn {name}"),
+                    span,
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Refuses a field that is private to another module.
+    fn reach_field(&self, adt: u32, name: &ast::Ident) -> R<()> {
+        let adt = &self.adts[adt as usize];
+        if !adt.private.contains(&name.name) || self.is_inside(&adt.module) {
+            return Ok(());
+        }
+        let what = format!("the field `{}` of `{}`", name.name, adt.name);
+        Err(names::private(&what, &adt.module, &name.name, name.span))
+    }
+
     /// Where the code of a constant is, and its type. Constants can stand in any order, so one
     /// that is not checked yet is checked now.
     fn constant(&mut self, id: u32, span: Span) -> R<(E, Ty)> {
         let c = &mut self.consts[id as usize];
-        let ast::Const { name, ty, value } = c.decl;
+        let ast::Const { name, ty, value, .. } = c.decl;
         match std::mem::replace(&mut c.state, ConstState::Open) {
             ConstState::New => {}
             ConstState::Open => return err(span, format!("the constant `{}` needs its own value", name.name)),
@@ -667,7 +708,9 @@ impl<'a> Checker<'a> {
                 && let Some(i) = fields.iter().position(|(n, _)| *n == f.name)
             {
                 let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();
-                return Ok((i as u32, subst(&fields[i].1, &s)));
+                let found = (i as u32, subst(&fields[i].1, &s));
+                self.reach_field(*id, f)?;
+                return Ok(found);
             }
         }
         if let Ty::Tuple(parts) = &ty
@@ -1515,9 +1558,11 @@ impl<'a> Checker<'a> {
             return self.variant(id, v, &[], span);
         }
         if let Some(c) = self.type_const(id, &name.name) {
+            self.reach_const(c, name.span)?;
             return self.constant(c, span);
         }
-        if self.methods.contains_key(&(Head::Adt(id), name.name.clone())) {
+        if let Some(fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) {
+            self.reach_fn(*fid, name.span)?;
             return Err(Diag::new(span, format!("`{full}` is a function"))
                 .help("call it, or put the call in a closure to pass it on"));
         }
@@ -1590,8 +1635,12 @@ impl<'a> Checker<'a> {
         if own.is_some() {
             return Some("self");
         }
-        let types = self.type_consts.keys().filter(|(_, n)| n == name).map(|(id, _)| *id);
-        types.min().map(|id| self.adts[id as usize].name.as_str())
+        let consts = self.type_consts.iter();
+        let types = consts.filter(|((_, n), c)| n == name && self.reach_const(**c, Span::default()).is_ok());
+        types
+            .map(|((id, _), _)| *id)
+            .min()
+            .map(|id| self.adts[id as usize].name.as_str())
     }
 
     fn int_lit(&mut self, neg: bool, value: u128, own: Option<&Ty>, span: Span) -> (E, Ty) {
@@ -1993,6 +2042,10 @@ impl<'a> Checker<'a> {
             );
         };
         let decl = decl.clone();
+        for (f, _) in fields {
+            self.reach_field(id, f)?;
+        }
+        self.all_fields(id, name)?;
         let (s, ty) = self.new_adt(id, name.span);
         if let Want::Ty(t) = want
             && matches!(self.shallow(t), Ty::Adt(other, _) if other == id)
@@ -2019,6 +2072,32 @@ impl<'a> Checker<'a> {
             return err(span, format!("`{}` is missing {}", name.name, missing.join(", ")));
         }
         Ok((E::Struct(id, out), ty))
+    }
+
+    /// Refuses to make a struct whose module keeps some of its fields to itself.
+    fn all_fields(&self, id: u32, name: &ast::Ident) -> R<()> {
+        let adt = &self.adts[id as usize];
+        if adt.private.is_empty() || self.is_inside(&adt.module) {
+            return Ok(());
+        }
+        let mut makers: Vec<&str> = Vec::new();
+        for ((head, f), fid) in &self.methods {
+            let sig = &self.fns[*fid as usize];
+            let makes = matches!(sig.ret, Ty::Adt(made, _) if made == id) && !sig.has_self;
+            if *head == Head::Adt(id) && makes && self.reach_fn(*fid, name.span).is_ok() {
+                makers.push(f);
+            }
+        }
+        makers.sort_by_key(|f| (*f != "new", *f));
+        let module = adt.module.trim_end_matches('.');
+        let msg = format!(
+            "`{}` has private fields, so only the module `{module}` can make it like this",
+            adt.name
+        );
+        Err(Diag::new(name.span, msg).help(match makers.first() {
+            Some(f) => format!("write `{}.{f}(..)`", name.name),
+            None => "add a `pub fn` there that makes one, or write `pub` in front of its fields".into(),
+        }))
     }
 
     fn variant(&mut self, id: u32, v: u32, args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
@@ -2066,6 +2145,7 @@ impl<'a> Checker<'a> {
             }
             self.not_in_const(span)?;
             if let Some(c) = self.type_const(id, &name.name) {
+                self.reach_const(c, name.span)?;
                 let full = t.join(name).name;
                 let (f, t) = self.constant(c, name.span)?;
                 return self.call_value(f, &t, full, None, args, name.span, span);
@@ -2073,6 +2153,7 @@ impl<'a> Checker<'a> {
             let Some(&fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) else {
                 return err(name.span, format!("`{}` has no function `{}`", t.name, name.name));
             };
+            self.reach_fn(fid, name.span)?;
             if self.fns[fid as usize].has_self {
                 let own = self.variable("self").filter(|_| t.name == "self");
                 let value = own.as_deref().unwrap_or("$value");
@@ -2425,6 +2506,7 @@ impl<'a> Checker<'a> {
         if let Some(head) = ty.head()
             && let Some(&fid) = self.methods.get(&(head, name.name.clone()))
         {
+            self.reach_fn(fid, name.span)?;
             let sig = self.fns[fid as usize].clone();
             if !sig.has_self {
                 let t = self.show(&ty);
@@ -2463,9 +2545,19 @@ impl<'a> Checker<'a> {
                 found.push((t, m));
             }
         }
+        let (found, hidden): (Vec<_>, Vec<_>) = found.into_iter().partition(|(t, _)| {
+            let module = self.traits[*t as usize].module.as_ref();
+            module.is_none_or(|m| self.is_inside(m))
+        });
         let shown = self.show(&self.apply(&ty));
         let (tid, m) = match found.as_slice() {
             [one] => *one,
+            [] if !hidden.is_empty() => {
+                let t = &self.traits[hidden[0].0 as usize];
+                let module = t.module.as_deref().unwrap_or_default();
+                let what = format!("`{}` comes from the trait `{}`, which", name.name, t.name);
+                return Err(names::private(&what, module, &format!("trait {}", t.name), name.span));
+            }
             [] => {
                 let d = Diag::new(name.span, format!("`{shown}` has no method `{}`", name.name));
                 let field = match &ty {
@@ -2517,8 +2609,10 @@ impl<'a> Checker<'a> {
         }
         let plain = name.strip_prefix("is_").unwrap_or(name);
         for m in [format!("{name}!"), format!("{plain}?")] {
-            let own = ty.head().is_some_and(|h| self.methods.contains_key(&(h, m.clone())));
-            if own || self.builtin_method(ty, &m, &[], Span::default())?.is_some() {
+            let own = ty.head().and_then(|h| self.methods.get(&(h, m.clone())));
+            if own.is_some_and(|f| self.reach_fn(*f, Span::default()).is_ok())
+                || self.builtin_method(ty, &m, &[], Span::default())?.is_some()
+            {
                 return Ok(Some(m));
             }
         }

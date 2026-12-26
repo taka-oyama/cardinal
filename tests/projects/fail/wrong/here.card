@@ -1,2 +1,2 @@
 mod other.place
-fn f() {}
+pub fn f() {}

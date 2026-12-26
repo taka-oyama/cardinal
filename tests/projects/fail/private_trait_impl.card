@@ -1,0 +1,2 @@
+use vault.Peek //! write `pub trait Peek` there
+fn main() {}

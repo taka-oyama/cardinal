@@ -1,0 +1,2 @@
+public struct P {} //! there is no `public`
+fn main() {}

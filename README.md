@@ -45,6 +45,7 @@ target/release/cardinal test examples                 # run the tests in a file 
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
 - Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop.Cart` brings in a name
   from another module. A module can have several files
+- Names, fields and methods are private to their module unless marked `pub`, as in `pub struct Cart { pub name: str, cents: i64 }`
 - Structs, enums, traits, generics and type inference inside functions
 - Constants of any type, always named in capitals: `const PORTS: map<str, u16> = ["http": 80]`, also in an `impl`, as `Player.MAX_HP`
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
@@ -69,7 +70,6 @@ target/release/cardinal test examples                 # run the tests in a file 
 
 ## What is missing
 
-- Private names: everything in a module can be used from other modules
 - Files, networking, JSON and time
 - Speed: the interpreter walks the syntax tree, and a bytecode compiler is planned
 

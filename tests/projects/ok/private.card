@@ -1,0 +1,23 @@
+// What a module keeps to itself.
+use vault
+use vault.Safe
+
+// A method that this file adds, with the name of one there that it cannot see.
+trait Extra { fn start($self) -> str }
+impl Extra for Safe { fn start($self) -> str { $"{$self.label}?" } }
+
+fn start() -> i64 { 7 }
+
+fn main() {
+  @s := Safe.new("a")
+  @s.put!()
+  @s.label = "b"
+  print(@s)                              //> Safe { label: "b", count: 3 }
+  print(@s.size())                       //> 3
+  print(@s == vault.Safe.new("b"))       //> false
+  print(vault.both(@s, Safe.new("")))    //> 4
+  print(@s.start())                      //> b?
+  print(start())                         //> 7
+  $ticket := vault.ticket()
+  print($ticket.n)                       //> 8
+}

@@ -88,6 +88,10 @@ struct Adt {
     shown: String,
     params: Vec<u32>,
     kind: AdtKind,
+    /// What the names of its module start with.
+    module: String,
+    /// The fields that are not `pub`.
+    private: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -104,6 +108,8 @@ struct Sig {
 
 struct Trait {
     name: String,
+    /// What the names of its module start with, unless it is `pub`.
+    module: Option<String>,
     self_param: u32,
     /// Each method with the function holding its default body, if any.
     methods: Vec<(Sig, Option<u32>)>,
@@ -126,6 +132,8 @@ pub struct Checker<'a> {
     file: usize,
     names: Vec<Names>,
     all_names: HashSet<String>,
+    /// The items that are not `pub`, and the word each starts with.
+    private: HashMap<String, &'static str>,
     modules: HashSet<String>,
     // The tables below hold items under the names that `names.rs` describes.
     adts: Vec<Adt>,
@@ -136,6 +144,8 @@ pub struct Checker<'a> {
     fns: Vec<Sig>,
     fn_names: HashMap<String, u32>,
     methods: HashMap<(Head, String), u32>,
+    /// The methods that are not `pub`, and what the names of their modules start with.
+    private_fns: HashMap<u32, String>,
     impls: HashMap<(u32, Head), Impl>,
     impl_fns: HashMap<(u32, Head), Vec<u32>>,
     consts: Vec<Const<'a>>,
@@ -163,6 +173,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         file: PRELUDE,
         names: vec![],
         all_names: HashSet::new(),
+        private: HashMap::new(),
         modules: HashSet::new(),
         adts: vec![],
         adt_names: HashMap::new(),
@@ -172,6 +183,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         fns: vec![],
         fn_names: HashMap::new(),
         methods: HashMap::new(),
+        private_fns: HashMap::new(),
         impls: HashMap::new(),
         impl_fns: HashMap::new(),
         consts: vec![],
@@ -274,9 +286,11 @@ impl<'a> Checker<'a> {
                         shown,
                         params: vec![],
                         kind,
+                        module: self.prefix(),
+                        private: vec![],
                     });
                 }
-                Item::Trait { name, .. } => {
+                Item::Trait { public, name, .. } => {
                     self.new_type_name(name)?;
                     self.trait_names.insert(self.own(&name.name), self.traits.len() as u32);
                     let self_param = self.params.len() as u32;
@@ -287,6 +301,7 @@ impl<'a> Checker<'a> {
                     });
                     self.traits.push(Trait {
                         name: name.name.clone(),
+                        module: (!public).then(|| self.prefix()),
                         self_param,
                         methods: vec![],
                     });
@@ -311,13 +326,16 @@ impl<'a> Checker<'a> {
                 Item::Struct { name, fields, .. } => {
                     let scope = scopes.next().expect("one scope per type");
                     let mut out: Vec<(String, Ty)> = Vec::new();
-                    for (f, t) in fields {
-                        if out.iter().any(|(n, _)| *n == f.name) {
-                            return err(f.span, format!("field `{}` is declared twice", f.name));
+                    for f in fields {
+                        let n = &f.name;
+                        if out.iter().any(|(other, _)| *other == n.name) {
+                            return err(n.span, format!("field `{}` is declared twice", n.name));
                         }
-                        out.push((f.name.clone(), self.lower(t, &scope)?));
+                        out.push((n.name.clone(), self.lower(&f.ty, &scope)?));
                     }
                     let id = self.adt_names[&self.own(&name.name)] as usize;
+                    let private = fields.iter().filter(|f| !f.public).map(|f| f.name.name.clone());
+                    self.adts[id].private = private.collect();
                     self.adts[id].kind = AdtKind::Struct(out);
                 }
                 Item::Enum { name, variants, .. } => {
@@ -333,7 +351,7 @@ impl<'a> Checker<'a> {
                     let id = self.adt_names[&self.own(&name.name)] as usize;
                     self.adts[id].kind = AdtKind::Enum(out);
                 }
-                Item::Trait { name, fns } => self.declare_trait(name, fns)?,
+                Item::Trait { name, fns, .. } => self.declare_trait(name, fns)?,
                 _ => {}
             }
         }
@@ -668,6 +686,10 @@ impl<'a> Checker<'a> {
                 }
                 let (sig, scope) = self.sig(f, &params, &scope)?;
                 let fid = self.add_fn(sig, f, scope);
+                // Everything in the prelude can be used.
+                if !f.public && self.file != PRELUDE {
+                    self.private_fns.insert(fid, self.prefix());
+                }
                 self.methods.insert(key, fid);
             }
             return Ok(());

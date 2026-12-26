@@ -107,6 +107,8 @@ pub struct Param {
 
 #[derive(Clone, Debug)]
 pub struct Fn {
+    /// Marked `pub`, as in the other items that have this.
+    pub public: bool,
     pub name: Ident,
     pub generics: Vec<Generic>,
     pub self_mode: Option<(Mode, Span)>,
@@ -120,16 +122,19 @@ pub struct Fn {
 #[derive(Clone, Debug)]
 pub enum Item {
     Struct {
+        public: bool,
         name: Ident,
         generics: Vec<Generic>,
-        fields: Vec<(Ident, TypeExpr)>,
+        fields: Vec<Field>,
     },
     Enum {
+        public: bool,
         name: Ident,
         generics: Vec<Generic>,
         variants: Vec<(Ident, Vec<TypeExpr>)>,
     },
     Trait {
+        public: bool,
         name: Ident,
         fns: Vec<Fn>,
     },
@@ -147,7 +152,15 @@ pub enum Item {
 }
 
 #[derive(Clone, Debug)]
+pub struct Field {
+    pub public: bool,
+    pub name: Ident,
+    pub ty: TypeExpr,
+}
+
+#[derive(Clone, Debug)]
 pub struct Const {
+    pub public: bool,
     pub name: Ident,
     pub ty: TypeExpr,
     pub value: Expr,

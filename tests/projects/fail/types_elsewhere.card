@@ -1,2 +1,2 @@
-use typed.f //! tests/projects/fail/typed.card:2:17
+use typed.f //! tests/projects/fail/typed.card:2:21
 fn main() {}

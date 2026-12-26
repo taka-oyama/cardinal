@@ -1,0 +1,6 @@
+use vault.Safe
+fn main() {
+  @s := Safe.new()
+  @s.label = "mine"
+  @s.count += 1 //! the field `count` of `Safe` is private
+}

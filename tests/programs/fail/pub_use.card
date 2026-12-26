@@ -1,0 +1,2 @@
+pub use shop.Cart //! a `use` has no `pub`
+fn main() {}

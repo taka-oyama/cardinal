@@ -1,0 +1,3 @@
+use vault.Safe
+fn main() { print(Safe { label: "a" }) } //! `Safe` has private fields, so only the module `vault` can make it like this
+//! write `Safe.new(..)`

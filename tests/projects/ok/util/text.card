@@ -4,6 +4,6 @@ mod util.text
 use shop.Item
 use shop.cart.Cart
 
-fn shout($s: str) -> str { $"{$s.to_upper()}!" }
-fn label($item: Item) -> str { $"{$item.name}!" }
-fn size($cart: Cart) -> u64 { $cart.count() }
+pub fn shout($s: str) -> str { $"{$s.to_upper()}!" }
+pub fn label($item: Item) -> str { $"{$item.name}!" }
+pub fn size($cart: Cart) -> u64 { $cart.count() }

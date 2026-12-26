@@ -13,6 +13,12 @@ pub(super) struct Names {
     used: HashMap<String, Used>,
 }
 
+impl Names {
+    pub(super) fn prefix(&self) -> &str {
+        &self.prefix
+    }
+}
+
 enum Used {
     Module(String),
     /// Its full name. A type and a function can share one.
@@ -65,10 +71,33 @@ pub(super) fn not_in_capitals(name: &ast::Ident) -> Option<Diag> {
     }))
 }
 
+/// The word an item starts with, unless it is marked `pub`.
+fn private_word(item: &Item) -> Option<&'static str> {
+    match item {
+        Item::Struct { public: false, .. } => Some("struct"),
+        Item::Enum { public: false, .. } => Some("enum"),
+        Item::Trait { public: false, .. } => Some("trait"),
+        Item::Const(c) if !c.public => Some("const"),
+        Item::Fn(f) if !f.public => Some("fn"),
+        _ => None,
+    }
+}
+
+/// The error for something that is private to the module whose names start with `prefix`.
+/// `code` is what follows the `pub` that it needs.
+pub(super) fn private(what: &str, prefix: &str, code: &str, span: Span) -> Diag {
+    let place = match prefix.trim_end_matches('.') {
+        "" => "the file it is in".into(),
+        module => format!("the module `{module}`"),
+    };
+    Diag::new(span, format!("{what} is private to {place}"))
+        .help(format!("write `pub {code}` there to use it from other modules"))
+}
+
 impl Checker<'_> {
     /// Finds out what each `use` brings in. The files it names are loaded already.
     pub(super) fn resolve_uses(&mut self, files: &[ast::File]) -> R<()> {
-        let mut consts = HashSet::new();
+        let (mut consts, mut public) = (HashSet::new(), HashSet::new());
         for (i, f) in files.iter().enumerate() {
             let prefix = match &f.module {
                 Some(n) => format!("{}.", n.name),
@@ -81,12 +110,19 @@ impl Checker<'_> {
                 if let Item::Const(_) = item {
                     consts.insert(full.clone());
                 }
+                if let Some(word) = private_word(item) {
+                    self.private.insert(full.clone(), word);
+                } else {
+                    public.insert(full.clone());
+                }
                 self.all_names.insert(full);
             }
             self.modules.extend(f.module.iter().map(|n| n.name.clone()));
             let used = HashMap::new();
             self.names.push(Names { prefix, used });
         }
+        // A function and a type can share a name, and then also whether they are `pub`.
+        self.private.retain(|full, _| !public.contains(full));
         for (i, f) in files.iter().enumerate() {
             self.file = i;
             for u in &f.uses {
@@ -124,11 +160,32 @@ impl Checker<'_> {
         if self.modules.contains(path) {
             return Ok(Used::Module(path.clone()));
         }
+        if let Some(d) = self.hidden(path, u.path.span) {
+            return Err(d);
+        }
         if self.all_names.contains(path) {
             return Ok(Used::Item(path.clone()));
         }
         let (space, item) = path.rsplit_once('.').expect("checked: a module of one part exists");
         err(u.path.span, format!("the module `{space}` has no `{item}`"))
+    }
+
+    /// Whether the current file is in the module whose names start like this, and so sees what is private there.
+    pub(super) fn is_inside(&self, prefix: &str) -> bool {
+        self.names[self.file].prefix() == prefix
+    }
+
+    /// What the names of the current file's own items start with.
+    pub(super) fn prefix(&self) -> String {
+        self.names[self.file].prefix().into()
+    }
+
+    /// The error for an item of another module that is not `pub`, given its full name.
+    fn hidden(&self, full: &str, span: Span) -> Option<Diag> {
+        let word = self.private.get(full)?;
+        let (module, name) = full.rsplit_once('.')?;
+        let prefix = format!("{module}.");
+        (!self.is_inside(&prefix)).then(|| private(&format!("`{name}`"), &prefix, &format!("{word} {name}"), span))
     }
 
     /// The full name of this file's own `name`.
@@ -141,7 +198,11 @@ impl Checker<'_> {
         let used = &self.names[self.file].used;
         if let Some((space, item)) = name.rsplit_once('.') {
             return match used.get(space) {
-                Some(Used::Module(full)) => table.get(&format!("{full}.{item}")).cloned(),
+                Some(Used::Module(full)) => {
+                    let full = format!("{full}.{item}");
+                    let hidden = self.hidden(&full, Span::default()).is_some();
+                    table.get(&full).filter(|_| !hidden).cloned()
+                }
                 _ => None,
             };
         }
@@ -161,7 +222,9 @@ impl Checker<'_> {
         let used = &self.names[self.file].used;
         if let Some((space, item)) = name.rsplit_once('.') {
             return match used.get(space) {
-                Some(Used::Module(full)) => Diag::new(span, format!("the module `{full}` has no {what} `{item}`")),
+                Some(Used::Module(full)) => self
+                    .hidden(&format!("{full}.{item}"), span)
+                    .unwrap_or_else(|| Diag::new(span, format!("the module `{full}` has no {what} `{item}`"))),
                 _ => self.not_used(Diag::new(span, format!("unknown module `{space}`")), space),
             };
         }
@@ -170,7 +233,7 @@ impl Checker<'_> {
         let mut others: Vec<_> = self
             .all_names
             .iter()
-            .filter(|n| n.len() > end.len() && n.ends_with(&end))
+            .filter(|n| n.len() > end.len() && n.ends_with(&end) && self.hidden(n, span).is_none())
             .collect();
         others.sort();
         match others.first() {
@@ -188,7 +251,7 @@ impl Checker<'_> {
         }
         if let Some((space, item)) = path.name.rsplit_once('.') {
             return match self.names[self.file].used.get(space) {
-                Some(Used::Module(full)) => {
+                Some(Used::Module(full)) if d.help.is_none() => {
                     d.help(format!("a module in it needs a line of its own: `use {full}.{item}`"))
                 }
                 _ => d,

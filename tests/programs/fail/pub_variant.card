@@ -1,0 +1,2 @@
+pub enum E { pub a, b } //! a variant can be used wherever its enum can
+fn main() {}

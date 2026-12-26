@@ -1,0 +1,2 @@
+pub test("a") {} //! a test has no `pub`
+fn main() {}

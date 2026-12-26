@@ -1,0 +1,2 @@
+use vault
+fn main() { print(vault.Secret { n: 1 }) } //! `Secret` is private to the module `vault`

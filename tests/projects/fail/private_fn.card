@@ -1,0 +1,3 @@
+use vault
+fn main() { print(vault.helper()) } //! `helper` is private to the module `vault`
+//! write `pub fn helper` there

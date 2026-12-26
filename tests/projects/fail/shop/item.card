@@ -1,8 +1,8 @@
 mod shop
 
-struct Item { name: str, cents: i64 }
-struct Note { text: str }
-trait Area { fn area(&$self) -> i64 }
-fn note() -> Note { Note { text: "" } }
-fn total($items: arr<Item>) -> i64 { $items.len() as i64 }
-const LIMIT: i64 = 5
+pub struct Item { pub name: str, pub cents: i64 }
+pub struct Note { pub text: str }
+pub trait Area { fn area(&$self) -> i64 }
+pub fn note() -> Note { Note { text: "" } }
+pub fn total($items: arr<Item>) -> i64 { $items.len() as i64 }
+pub const LIMIT: i64 = 5

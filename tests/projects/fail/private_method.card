@@ -1,0 +1,5 @@
+use vault.Safe
+fn main() {
+  @s := Safe.new()
+  @s.reset!() //! `reset!` is private to the module `vault`
+} //! write `pub fn reset!` there
