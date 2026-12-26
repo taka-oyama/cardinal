@@ -1,5 +1,0 @@
-fn a() -> result<i64, str> { err("a") }
-fn each($f: fn(i64)) { $f(1) }
-fn main() {
-  do { print(try a()); each(|$x| { try a(); print($x) }) } catch $e {}     //! needs a function that returns a `result`
-}

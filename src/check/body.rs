@@ -32,8 +32,6 @@ struct Frame {
     /// The parts of variables it uses.
     uses: Vec<Use>,
     ret: Ty,
-    /// For each enclosing `do`, the type of its errors once a `try` in it gave one.
-    dos: Vec<Option<Ty>>,
     /// For each enclosing loop, whether it has a `break`.
     loops: Vec<bool>,
     /// Places a `for &@x in &@place` loop is changing.
@@ -623,12 +621,6 @@ impl<'a> Checker<'a> {
             // These pass `want` on to their branches.
             ExprKind::Block(b) => return self.block(b, want),
             ExprKind::If(cond, then, other) => return self.if_expr(cond, then, other.as_deref(), want, e.span),
-            ExprKind::Do {
-                body,
-                name,
-                mutable,
-                catch,
-            } => return self.do_expr(body, name, *mutable, catch, want, e.span),
             ExprKind::Match(value, arms) => return self.match_expr(value, arms, want, e.span),
             _ => {}
         }
@@ -806,32 +798,6 @@ impl<'a> Checker<'a> {
         Ok((E::If(Box::new(cond), Box::new(then), Some(Box::new(other))), ty))
     }
 
-    fn do_expr(
-        &mut self,
-        body: &'a Block,
-        name: &'a ast::Ident,
-        mutable: bool,
-        catch: &'a Block,
-        want: &Want,
-        span: Span,
-    ) -> R<(E, Ty)> {
-        self.cx.f.dos.push(None);
-        let (body, t1) = self.block(body, want)?;
-        let Some(error) = self.cx.f.dos.pop().expect("pushed above") else {
-            return Err(
-                Diag::new(span, "nothing in this `do` can fail, so its `catch` never runs")
-                    .help("put `try` in front of the calls that can fail, or remove the `do`"),
-            );
-        };
-        let want = self.join_want(want, &t1);
-        let (slot, (catch, t2)) = self.scoped(|c| {
-            let slot = c.declare_local(&name.name, mutable, error, name.span)?;
-            Ok((slot, c.block(catch, &want)?))
-        })?;
-        let ty = if self.shallow(&t1) == Ty::Never { t2 } else { t1 };
-        Ok((E::Do(Box::new(body), slot, Box::new(catch)), ty))
-    }
-
     fn try_expr(&mut self, kind: TryKind, inner: &'a Expr, span: Span) -> R<(E, Ty)> {
         self.not_in_const(span)?;
         let (e, t) = self.expr(inner, &Want::Any)?;
@@ -871,25 +837,6 @@ impl<'a> Checker<'a> {
     /// `try` on `e`, an `option` or `result` with these type arguments.
     fn try_plain(&mut self, e: E, id: u32, args: &[Ty], span: Span) -> R<(E, Ty)> {
         let value = args[0].clone();
-        if let Some(caught) = self.cx.f.dos.last().cloned() {
-            if id == OPTION {
-                return Err(Diag::new(span, "a `none` has no error for the `catch` around it")
-                    .help("give it one with `ok_or(..)`, or handle it with `match`"));
-            }
-            match caught {
-                Some(t) if !self.unify(&args[1], &t) => {
-                    let (first, this) = (self.show(&self.apply(&t)), self.show(&self.apply(&args[1])));
-                    return Err(Diag::new(
-                        span,
-                        format!("this fails with `{this}`, but the `catch` around it takes `{first}`"),
-                    )
-                    .help("convert the error with `map_err`"));
-                }
-                Some(_) => {}
-                None => *self.cx.f.dos.last_mut().expect("just seen") = Some(args[1].clone()),
-            }
-            return Ok((E::Throw(Box::new(e)), value));
-        }
         // The return type of a short closure may be open until its first `try`.
         if let Ty::Var(_) = self.shallow(&self.cx.f.ret) {
             let open = self.fresh(VarKind::Any, span);
@@ -902,12 +849,7 @@ impl<'a> Checker<'a> {
             Ty::Adt(RESULT, ret) if id == RESULT => self.coerce(&args[1], &ret[1], span)?,
             _ => {
                 let what = if id == OPTION { "an `option`" } else { "a `result`" };
-                let d = Diag::new(span, format!("`try` on {what} needs a function that returns {what}"));
-                return Err(if id == RESULT {
-                    d.help("or handle the error here, with `do { .. } catch $e { .. }`")
-                } else {
-                    d
-                });
+                return err(span, format!("`try` on {what} needs a function that returns {what}"));
             }
         }
         Ok((E::Try(Box::new(e)), value))
@@ -1232,7 +1174,6 @@ impl<'a> Checker<'a> {
             ExprKind::Block(_)
             | ExprKind::If(..)
             | ExprKind::Match(..)
-            | ExprKind::Do { .. }
             | ExprKind::Closure(_)
             | ExprKind::Struct(..)
             | ExprKind::Arr(_) => {

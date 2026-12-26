@@ -1,4 +1,4 @@
-// `try` passes an error on, and `do` with `catch` handles it.
+// `try` passes an error on to the caller, which handles it with `match`.
 
 fn parse_port($text: str) -> result<u16, str> {
   $port := try $text.parse<u16>()
@@ -12,13 +12,17 @@ fn start($port: u16) -> result<(), str> {
   ok(())
 }
 
+fn run($text: str) -> result<(), str> {
+  $port := try parse_port($text)
+  try start($port)
+  ok(())
+}
+
 fn main() {
   for $text in ["3000", "8080", "80"] {
-    do {
-      $port := try parse_port($text)
-      try start($port)
-    } catch $e {
-      print("failed: {$e}")
+    match run($text) {
+      ok(_) => {},
+      err($e) => print("failed: {$e}"),
     }
   }
   //> listening on 3000

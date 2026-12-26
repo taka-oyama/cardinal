@@ -124,10 +124,6 @@ pub enum Expr {
     Cast(Box<Expr>, u32, Span),
     /// Leaves the function with a `none` or an `err`.
     Try(Box<Expr>),
-    /// Leaves the closest `Do` with the error in an `err`.
-    Throw(Box<Expr>),
-    /// Runs the first expression. If that throws, puts the error in the slot and runs the second.
-    Do(Box<Expr>, u32, Box<Expr>),
     If(Box<Expr>, Box<Expr>, Option<Box<Expr>>),
     Match(Box<Expr>, Vec<(Pat, Option<Expr>, Expr)>),
     /// Runs all and gives the last one's value.

@@ -34,8 +34,8 @@ pub struct Token {
 }
 
 const KEYWORDS: &[&str] = &[
-    "as", "break", "catch", "const", "continue", "do", "else", "enum", "false", "fn", "for", "if", "impl", "in",
-    "loop", "match", "return", "struct", "trait", "true", "try", "while", "yield",
+    "as", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if", "impl", "in", "loop", "match",
+    "return", "struct", "trait", "true", "try", "while", "yield",
 ];
 
 // Longest first. `>>` is left out so that `arr<arr<i64>>` closes both lists;

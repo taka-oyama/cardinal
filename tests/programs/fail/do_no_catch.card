@@ -1,3 +1,0 @@
-fn main() {
-  do { print(1) }     //! needs a `catch`
-}

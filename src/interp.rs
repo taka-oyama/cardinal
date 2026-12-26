@@ -30,8 +30,6 @@ pub enum Flow {
     Break,
     Continue,
     Return(Value),
-    /// An error on its way to the closest `do`.
-    Throw(Value),
     /// The body of the loop with this number ended early, in the given way,
     /// so the `seq` it loops over stops too.
     Stop(usize, Box<Flow>),
@@ -426,14 +424,6 @@ impl<'p> Interp<'p> {
             Expr::And(l, r) => Ok(Value::Bool(self.boolean(l)? && self.boolean(r)?)),
             Expr::Or(l, r) => Ok(Value::Bool(self.boolean(l)? || self.boolean(r)?)),
             Expr::Not(x) => Ok(Value::Bool(!self.boolean(x)?)),
-            Expr::Do(body, slot, catch) => match self.eval(body) {
-                Err(Flow::Throw(e)) => {
-                    let i = self.base + *slot as usize;
-                    self.stack[i] = e;
-                    self.eval(catch)
-                }
-                r => r,
-            },
             Expr::If(c, a, b) => {
                 if self.boolean(c)? {
                     self.eval(a)
@@ -596,11 +586,6 @@ impl<'p> Interp<'p> {
                 let v = self.eval(x)?;
                 builtins::cast(&v, &self.prog.pool[*to as usize]).or_else(|m| panic(*span, m))?
             }
-            Expr::Throw(x) => match self.eval(x)? {
-                Value::Enum(_, 0, Some(p)) => p[0].clone(),
-                Value::Enum(_, _, Some(p)) => return Err(Flow::Throw(p[0].clone())),
-                _ => unreachable!("checked: this is a result"),
-            },
             Expr::Try(x) => match self.eval(x)? {
                 // `Some` and `Ok` are both the first variant.
                 Value::Enum(_, 0, Some(p)) => p[0].clone(),

@@ -830,31 +830,6 @@ impl Parser {
                 ExprKind::Match(value, self.context(false, false, Self::arms)?)
             }
             Tok::Kw("loop") => ExprKind::Loop(self.block()?),
-            Tok::Kw("do") => {
-                let body = self.block()?;
-                if !self.eat("catch") {
-                    return Err(
-                        Diag::new(t.span, "this `do` needs a `catch`").help("write `do { .. } catch $e { .. }`")
-                    );
-                }
-                let (mode, name) = match self.peek() {
-                    Tok::Ident(n) if n == "_" => {
-                        let name = Ident {
-                            name: String::new(),
-                            span: self.bump().span,
-                        };
-                        (Mode::default(), name)
-                    }
-                    Tok::Var { .. } => self.mode_and_name()?,
-                    _ => return Err(self.unexpected("a variable for the error, as in `catch $e`, or `_`")),
-                };
-                ExprKind::Do {
-                    body,
-                    name,
-                    mutable: mode.mutable,
-                    catch: self.block()?,
-                }
-            }
             Tok::Kw("while") => ExprKind::While(self.head()?, self.block()?),
             Tok::Kw("for") => self.for_loop()?,
             Tok::Kw("return") => {

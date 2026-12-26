@@ -1,8 +1,0 @@
-fn a() -> result<i64, str> { err("a") }
-fn b() -> result<i64, i64> { err(1) }
-fn main() {
-  do {
-    print(try a())
-    print(try b())     //! this fails with `i64`, but the `catch` around it takes `str`
-  } catch $e { print($e) }
-}
