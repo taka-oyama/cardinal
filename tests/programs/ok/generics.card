@@ -2,8 +2,8 @@ struct Stack<T> { items: arr<T> }
 
 impl<T> Stack<T> {
   fn new() -> Stack<T> { Stack { items: [] } }
-  fn push(&@self, $x: T) { @self.items.push($x) }
-  fn pop(&@self) -> Option<T> { @self.items.pop() }
+  fn push!(&@self, $x: T) { @self.items.push!($x) }
+  fn pop!(&@self) -> Option<T> { @self.items.pop!() }
   fn swap_with<U>($self, $other: Stack<U>) -> Pair<Stack<U>, Stack<T>> { Pair { a: $other, b: $self } }
 }
 
@@ -41,7 +41,7 @@ impl Named for str { fn name($self) -> str { "str {$self}" } }
 impl<T: Named> Named for arr<T> {
   fn name($self) -> str {
     @parts: arr<str> = []
-    for $x in $self { @parts.push($x.name()) }
+    for $x in $self { @parts.push!($x.name()) }
     "[" + @parts.join("; ") + "]"
   }
 }
@@ -81,7 +81,7 @@ impl<T: Ord> Tree<T> {
       Leaf => {}
       Node($l, $v, $r) => {
         $l.collect(&@out)
-        @out.push($v)
+        @out.push!($v)
         $r.collect(&@out)
       }
     }
@@ -90,9 +90,9 @@ impl<T: Ord> Tree<T> {
 
 fn main() {
   @s := Stack::new()
-  @s.push(1)
-  @s.push(2)
-  print(@s.pop())                             //> some(2)
+  @s.push!(1)
+  @s.push!(2)
+  print(@s.pop!())                             //> some(2)
   print(intro(@s))                            //> I am stack of [i64 1]
   print(@s.swap_with(Stack { items: ["q"] }).a.items)  //> ["q"]
   print(Set::of([1, 2, 2, 3]).len())          //> 3

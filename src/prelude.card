@@ -5,8 +5,8 @@ enum Option<T> { some(T), none }
 enum Result<T, E> { ok(T), err(E) }
 
 impl<T> Option<T> {
-  fn is_some($self) -> bool { match $self { some(_) => true, none => false } }
-  fn is_none($self) -> bool { !$self.is_some() }
+  fn some?($self) -> bool { match $self { some(_) => true, none => false } }
+  fn none?($self) -> bool { !$self.some?() }
   fn unwrap($self) -> T { match $self { some($v) => $v, none => panic("unwrap on none") } }
   fn expect($self, $msg: str) -> T { match $self { some($v) => $v, none => panic($msg) } }
   fn unwrap_or($self, $default: T) -> T { match $self { some($v) => $v, none => $default } }
@@ -15,8 +15,8 @@ impl<T> Option<T> {
 }
 
 impl<T, E> Result<T, E> {
-  fn is_ok($self) -> bool { match $self { ok(_) => true, err(_) => false } }
-  fn is_err($self) -> bool { !$self.is_ok() }
+  fn ok?($self) -> bool { match $self { ok(_) => true, err(_) => false } }
+  fn err?($self) -> bool { !$self.ok?() }
   fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic("unwrap on err({$e})") } }
   fn expect($self, $msg: str) -> T { match $self { ok($v) => $v, err($e) => panic("{$msg}: {$e}") } }
   fn unwrap_or($self, $default: T) -> T { match $self { ok($v) => $v, err(_) => $default } }

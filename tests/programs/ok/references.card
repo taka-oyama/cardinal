@@ -3,7 +3,7 @@ struct Outer { a: Inner, b: Inner }
 
 impl Outer {
   fn fill(&@self, $n: i64) {
-    @self.a.items.push($n)
+    @self.a.items.push!($n)
     add_all(&@self.b.items, $n)
   }
   fn early(&@self) -> i64 {
@@ -62,11 +62,11 @@ fn main() {
   @grid := [[1, 2], [3, 4]]
   for &@row in &@grid {
     for &@cell in &@row { @cell *= 10 }
-    @row.push(0)
+    @row.push!(0)
   }
   print(@grid)                            //> [[10, 20, 0], [30, 40, 0]]
   @grid[1][0] = 7
-  @grid[0].clear()
+  @grid[0].clear!()
   print(@grid)                            //> [[], [7, 40, 0]]
 
   @ages := ["ana": 30, "bo": 40]
@@ -79,12 +79,12 @@ fn main() {
   print(@ages["bo"])                      //> 45
 
   @groups: map<str, arr<i64>> = ["x": []]
-  @groups["x"].push(1)
+  @groups["x"].push!(1)
   add_all(&@groups["x"], 4)
   print(@groups)                          //> ["x": [5]]
 
   // A loop by value works on a copy.
   @ys := [1, 2]
-  for $y in @ys { @ys.push($y) }
+  for $y in @ys { @ys.push!($y) }
   print(@ys)                              //> [1, 2, 1, 2]
 }

@@ -1329,7 +1329,13 @@ impl<'a> Checker<'a> {
         let shown = self.show(&self.apply(&ty));
         let (tid, m) = match found.as_slice() {
             [one] => *one,
-            [] => return err(name.span, format!("`{shown}` has no method `{}`", name.name)),
+            [] => {
+                let d = Diag::new(name.span, format!("`{shown}` has no method `{}`", name.name));
+                return Err(match self.marked_method(&ty, &name.name)? {
+                    Some(m) => d.help(format!("the method is called `{m}`")),
+                    None => d,
+                });
+            }
             _ => {
                 return err(
                     name.span,
@@ -1346,5 +1352,17 @@ impl<'a> Checker<'a> {
         let call = Box::new(self.args(&sig, &s, Some((recv, recv_span)), args, span)?);
         let ret = subst(&sig.ret, &s);
         Ok((E::TraitCall(tid, m as u32, call), ret))
+    }
+
+    /// The name of a method that differs only by its `!` or `?`, or by an `is_` in place of the `?`.
+    fn marked_method(&mut self, ty: &Ty, name: &str) -> R<Option<String>> {
+        let plain = name.strip_prefix("is_").unwrap_or(name);
+        for m in [format!("{name}!"), format!("{plain}?")] {
+            let own = matches!(ty, Ty::Adt(id, _) if self.methods.contains_key(&(*id, m.clone())));
+            if own || self.builtin_method(ty, &m, &[], Span::default())?.is_some() {
+                return Ok(Some(m));
+            }
+        }
+        Ok(None)
     }
 }

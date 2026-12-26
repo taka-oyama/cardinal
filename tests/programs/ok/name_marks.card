@@ -8,7 +8,7 @@ trait Reset {
 impl User {
   fn rename!(&@self, $name: str) { @self.name = $name }
   fn rename($self, $name: str) -> User { User { name: $name, email: $self.email, tags: $self.tags } }
-  fn tagged?($self, $tag: str) -> bool { $self.tags.contains($tag) }
+  fn tagged?($self, $tag: str) -> bool { $self.tags.contains?($tag) }
   // Without a call after it, `?` is still the early return.
   fn domain($self) -> Option<str> { $self.email?.split("@").get(1) }
   fn both($self) -> Option<bool> { some($self.tagged?("a") && $self.email?.len() > 3) }
@@ -20,12 +20,12 @@ impl User {
 }
 
 impl Reset for User {
-  fn reset!(&@self) { @self.tags.clear() }
-  fn fresh?($self) -> bool { $self.tags.is_empty() }
+  fn reset!(&@self) { @self.tags.clear!() }
+  fn fresh?($self) -> bool { $self.tags.empty?() }
 }
 
-fn clear!<T>(&@xs: arr<T>) { @xs.clear() }
-fn has?<T: Eq>($xs: arr<T>, $x: T) -> bool { $xs.contains($x) }
+fn clear!<T>(&@xs: arr<T>) { @xs.clear!() }
+fn has?<T: Eq>($xs: arr<T>, $x: T) -> bool { $xs.contains?($x) }
 
 fn main() {
   @u := User { name: "Ana", email: some("a@b.c"), tags: ["a"] }

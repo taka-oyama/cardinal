@@ -1,0 +1,1 @@
+fn main() { print(some(1).is_some()) }     //! the method is called `some?`

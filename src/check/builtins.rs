@@ -77,11 +77,11 @@ impl Checker<'_> {
         }
         let m = match (recv, name) {
             (Ty::Str | Ty::Arr(_) | Ty::Map(..), "len") => get(B::Len, vec![], u64_),
-            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "is_empty") => get(B::IsEmpty, vec![], Ty::Bool),
+            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
 
-            (Ty::Str, "contains") => get(B::StrContains, vec![Ty::Str], Ty::Bool),
-            (Ty::Str, "starts_with") => get(B::StartsWith, vec![Ty::Str], Ty::Bool),
-            (Ty::Str, "ends_with") => get(B::EndsWith, vec![Ty::Str], Ty::Bool),
+            (Ty::Str, "contains?") => get(B::StrContains, vec![Ty::Str], Ty::Bool),
+            (Ty::Str, "starts_with?") => get(B::StartsWith, vec![Ty::Str], Ty::Bool),
+            (Ty::Str, "ends_with?") => get(B::EndsWith, vec![Ty::Str], Ty::Bool),
             (Ty::Str, "to_upper") => get(B::ToUpper, vec![], Ty::Str),
             (Ty::Str, "to_lower") => get(B::ToLower, vec![], Ty::Str),
             (Ty::Str, "trim") => get(B::Trim, vec![], Ty::Str),
@@ -103,7 +103,7 @@ impl Checker<'_> {
                 let elem = (**e).clone();
                 match name {
                     "get" => get(B::ArrGet, vec![int(self)], option(elem)),
-                    "contains" => {
+                    "contains?" => {
                         let needs = Some((elem.clone(), Need::Bound(Bound::Eq)));
                         Method {
                             needs,
@@ -117,13 +117,13 @@ impl Checker<'_> {
                         }
                         get(B::Join, vec![Ty::Str], Ty::Str)
                     }
-                    "push" => change(B::Push, vec![elem], Ty::Unit),
-                    "pop" => change(B::Pop, vec![], option(elem)),
-                    "insert" => change(B::Insert, vec![int(self), elem], Ty::Unit),
-                    "remove" => change(B::RemoveAt, vec![int(self)], elem),
-                    "clear" => change(B::Clear, vec![], Ty::Unit),
-                    "reverse" => change(B::Reverse, vec![], Ty::Unit),
-                    "sort" => {
+                    "push!" => change(B::Push, vec![elem], Ty::Unit),
+                    "pop!" => change(B::Pop, vec![], option(elem)),
+                    "insert!" => change(B::Insert, vec![int(self), elem], Ty::Unit),
+                    "remove!" => change(B::RemoveAt, vec![int(self)], elem),
+                    "clear!" => change(B::Clear, vec![], Ty::Unit),
+                    "reverse!" => change(B::Reverse, vec![], Ty::Unit),
+                    "sort!" => {
                         let needs = Some((elem, Need::Bound(Bound::Ord)));
                         Method {
                             needs,
@@ -138,11 +138,11 @@ impl Checker<'_> {
                 let (k, v) = ((**k).clone(), (**v).clone());
                 match name {
                     "get" => get(B::MapGet, vec![k], option(v)),
-                    "contains_key" => get(B::ContainsKey, vec![k], Ty::Bool),
+                    "contains_key?" => get(B::ContainsKey, vec![k], Ty::Bool),
                     "keys" => get(B::Keys, vec![], Ty::Arr(k.into())),
                     "values" => get(B::Values, vec![], Ty::Arr(v.into())),
-                    "remove" => change(B::RemoveKey, vec![k], option(v)),
-                    "clear" => change(B::Clear, vec![], Ty::Unit),
+                    "remove!" => change(B::RemoveKey, vec![k], option(v)),
+                    "clear!" => change(B::Clear, vec![], Ty::Unit),
                     _ => return Ok(None),
                 }
             }
@@ -163,7 +163,7 @@ impl Checker<'_> {
             (Ty::F32 | Ty::F64, "floor") => get(B::Floor, vec![], recv.clone()),
             (Ty::F32 | Ty::F64, "ceil") => get(B::Ceil, vec![], recv.clone()),
             (Ty::F32 | Ty::F64, "round") => get(B::Round, vec![], recv.clone()),
-            (Ty::F32 | Ty::F64, "is_nan") => get(B::IsNan, vec![], Ty::Bool),
+            (Ty::F32 | Ty::F64, "nan?") => get(B::IsNan, vec![], Ty::Bool),
             _ => return Ok(None),
         };
         Ok(Some(m))

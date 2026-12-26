@@ -25,5 +25,5 @@ fn main() {
   print("true".parse<bool>().unwrap_or(false))      //> true
   print("line one"
     .to_upper()
-    .contains("ONE"))                               //> true
+    .contains?("ONE"))                               //> true
 }
