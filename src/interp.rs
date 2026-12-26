@@ -120,7 +120,8 @@ fn native_sp() -> usize {
 pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
     let (main, call) = prog.main.as_ref().expect("checked: there is a `main` to run");
     let v = start(prog, out, *main, call)?;
-    if let Value::Enum(RESULT, ERR, Some(e)) = v {
+    if let Value::Enum(RESULT, variant, Some(e)) = v
+        && variant as u32 == ERR {
         let mut msg = String::from("main returned err(");
         e[0].show(prog, false, &mut msg);
         return Err(Panic {
@@ -713,8 +714,8 @@ impl<'p> Interp<'p> {
                 }
                 Value::Struct(*id, Rc::new(vals))
             }
-            Expr::Variant(id, v, es) if es.is_empty() => Value::Enum(*id, *v, None),
-            Expr::Variant(id, v, es) => Value::Enum(*id, *v, Some(Rc::new(self.list(es)?))),
+            Expr::Variant(id, v, es) if es.is_empty() => Value::Enum(*id, *v as u16, None),
+            Expr::Variant(id, v, es) => Value::Enum(*id, *v as u16, Some(Rc::new(self.list(es)?))),
             Expr::Field(b, i) => {
                 let v = self.eval(b)?;
                 self.step_ref(&v, &At::Field(*i))?.clone()
@@ -773,7 +774,7 @@ impl<'p> Interp<'p> {
             }
             Pat::Or(alts) => alts.iter().any(|a| self.matches(a, v)),
             Pat::Variant(i, parts) => match v {
-                Value::Enum(_, j, payload) if i == j => match payload {
+                Value::Enum(_, j, payload) if *i == *j as u32 => match payload {
                     Some(vals) => parts.iter().zip(vals.iter()).all(|(p, v)| self.matches(p, v)),
                     None => true,
                 },
@@ -804,10 +805,9 @@ impl<'p> Interp<'p> {
     }
 
     fn range(&mut self, lo: &'p Expr, hi: Option<&'p Expr>, inclusive: bool) -> R<Range> {
-        let end = |v| match v {
-            Value::Int(ty, n) => (Some(ty), n),
+        let end = |v: Value| match v {
             Value::Char(c) => (None, c as i128),
-            _ => unreachable!("checked: a range has integers or chars"),
+            v => v.num().map(|(t, n)| (Some(t), n)).expect("checked: a range has integers or chars"),
         };
         let (ty, lo) = end(self.eval(lo)?);
         let hi = match hi {
@@ -1132,10 +1132,8 @@ impl<'p> Interp<'p> {
 
 /// Checks an index against a length.
 pub fn index(i: &Value, len: usize, span: Span) -> R<usize> {
-    let Value::Int(t, v) = i else {
-        unreachable!("checked: an index is an integer")
-    };
-    let (neg, mag) = t.parts(*v);
+    let (t, v) = i.num().expect("checked: an index is an integer");
+    let (neg, mag) = t.parts(v);
     if neg || mag >= len as u128 {
         let sign = if neg { "-" } else { "" };
         return panic(span, format!("index {sign}{mag} is out of range for length {len}"));

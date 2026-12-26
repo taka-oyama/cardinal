@@ -12,13 +12,14 @@ use std::rc::Rc;
 
 #[inline]
 pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
-    if let (Value::Int(t @ (IntTy::I64 | IntTy::I32), x), Value::Int(_, y)) = (a, b) {
-        // Values of these types fit in 64 bits, where the machine works faster.
-        let (x, y) = (*x as i64, *y as i64);
+    if let (Value::Int(t, x), Value::Int(_, y)) = (a, b)
+        && *t != IntTy::U64
+    {
+        // Values of these types fit in an `i64`, which the machine handles at once.
         let r = match op {
-            BinOp::Add => x.checked_add(y),
-            BinOp::Sub => x.checked_sub(y),
-            BinOp::Mul => x.checked_mul(y),
+            BinOp::Add => x.checked_add(*y),
+            BinOp::Sub => x.checked_sub(*y),
+            BinOp::Mul => x.checked_mul(*y),
             BinOp::Eq => return Ok(Value::Bool(x == y)),
             BinOp::Ne => return Ok(Value::Bool(x != y)),
             BinOp::Lt => return Ok(Value::Bool(x < y)),
@@ -27,8 +28,8 @@ pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
             BinOp::Ge => return Ok(Value::Bool(x >= y)),
             _ => None,
         };
-        if let Some(r) = r.map(i128::from)
-            && t.wrap(r) == r
+        if let Some(r) = r
+            && t.holds(r)
         {
             return Ok(Value::Int(*t, r));
         }
@@ -84,31 +85,31 @@ macro_rules! float_op {
 }
 
 pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
-    match (a, b) {
-        (Value::Int(t, x), Value::Int(u, y)) => {
-            let v = match op {
-                BinOp::BitAnd => x & y,
-                BinOp::BitOr => x | y,
-                BinOp::BitXor => x ^ y,
-                BinOp::Shl | BinOp::Shr => {
-                    let (neg, by) = u.parts(*y);
-                    if neg || by >= t.bits() as u128 {
-                        return Err(format!("cannot shift an `{}` by {y}", t.name()));
-                    }
-                    match op {
-                        BinOp::Shl => t.wrap(x << by),
-                        _ if *t == IntTy::U128 => ((*x as u128) >> by) as i128,
-                        _ => x >> by,
-                    }
+    if let (Some((t, x)), Some((u, y))) = (a.num(), b.num()) {
+        let v = match op {
+            BinOp::BitAnd => x & y,
+            BinOp::BitOr => x | y,
+            BinOp::BitXor => x ^ y,
+            BinOp::Shl | BinOp::Shr => {
+                let (neg, by) = u.parts(y);
+                if neg || by >= t.bits() as u128 {
+                    return Err(format!("cannot shift an `{}` by {y}", t.name()));
                 }
-                BinOp::Div | BinOp::Rem if *y == 0 => return Err("division by zero".into()),
-                _ => match int_op(op, *t, *x, *y) {
-                    Some(v) => v,
-                    None => return Err(format!("the result does not fit in `{}`", t.name())),
-                },
-            };
-            Ok(Value::Int(*t, v))
-        }
+                match op {
+                    BinOp::Shl => t.wrap(x << by),
+                    _ if t == IntTy::U128 => ((x as u128) >> by) as i128,
+                    _ => x >> by,
+                }
+            }
+            BinOp::Div | BinOp::Rem if y == 0 => return Err("division by zero".into()),
+            _ => match int_op(op, t, x, y) {
+                Some(v) => v,
+                None => return Err(format!("the result does not fit in `{}`", t.name())),
+            },
+        };
+        return Ok(Value::int(t, v));
+    }
+    match (a, b) {
         (Value::F64(x), Value::F64(y)) => Ok(Value::F64(float_op!(op, x, y))),
         (Value::F32(x), Value::F32(y)) => Ok(Value::F32(float_op!(op, x, y))),
         (Value::Str(x), Value::Str(y)) => {
@@ -122,11 +123,13 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
 }
 
 pub fn negate(v: &Value) -> Result<Value, String> {
-    match v {
-        Value::Int(t, v) => match v.checked_neg().filter(|r| t.wrap(*r) == *r) {
-            Some(r) => Ok(Value::Int(*t, r)),
+    if let Some((t, v)) = v.num() {
+        return match v.checked_neg().filter(|r| t.wrap(*r) == *r) {
+            Some(r) => Ok(Value::int(t, r)),
             None => Err(format!("the result does not fit in `{}`", t.name())),
-        },
+        };
+    }
+    match v {
         Value::F32(f) => Ok(Value::F32(-f)),
         Value::F64(f) => Ok(Value::F64(-f)),
         _ => unreachable!("checked: only numbers are negated"),
@@ -134,36 +137,44 @@ pub fn negate(v: &Value) -> Result<Value, String> {
 }
 
 pub fn cast(v: &Value, to: &Value) -> Result<Value, String> {
-    match (v, to) {
-        (Value::Int(from, v), Value::Int(to, _)) => {
-            let (neg, mag) = from.parts(*v);
-            let sign = if neg { "-" } else { "" };
-            match to.join_parts(neg, mag) {
-                Some(v) => Ok(Value::Int(*to, v)),
+    if let Some((from, v)) = v.num() {
+        let (neg, mag) = from.parts(v);
+        let sign = if neg { "-" } else { "" };
+        if let Some((to, _)) = to.num() {
+            return match to.join_parts(neg, mag) {
+                Some(v) => Ok(Value::int(to, v)),
                 None => Err(format!("{sign}{mag} does not fit in `{}`", to.name())),
+            };
+        }
+        return match to {
+            Value::Char(_) => {
+                let c = u32::try_from(mag).ok().and_then(char::from_u32).filter(|_| !neg);
+                c.map(Value::Char)
+                    .ok_or_else(|| format!("{sign}{mag} is not the number of a `char`"))
             }
-        }
-        (Value::Int(from, v), Value::Char(_)) => {
-            let (neg, mag) = from.parts(*v);
-            let c = u32::try_from(mag).ok().and_then(char::from_u32).filter(|_| !neg);
-            let sign = if neg { "-" } else { "" };
-            c.map(Value::Char)
-                .ok_or_else(|| format!("{sign}{mag} is not the number of a `char`"))
-        }
-        (Value::Char(c), Value::Int(to, _)) => match to.join_parts(false, *c as u128) {
-            Some(v) => Ok(Value::Int(*to, v)),
-            None => Err(format!(
-                "{c:?} has the number {}, which does not fit in `{}`",
-                *c as u32,
-                to.name()
-            )),
-        },
-        (Value::Int(IntTy::U128, v), Value::F64(_)) => Ok(Value::F64(*v as u128 as f64)),
-        (Value::Int(IntTy::U128, v), Value::F32(_)) => Ok(Value::F32(*v as u128 as f32)),
-        (Value::Int(_, v), Value::F64(_)) => Ok(Value::F64(*v as f64)),
-        (Value::Int(_, v), Value::F32(_)) => Ok(Value::F32(*v as f32)),
-        (Value::F64(f), Value::Int(to, _)) => float_to_int(*f, *to),
-        (Value::F32(f), Value::Int(to, _)) => float_to_int(*f as f64, *to),
+            Value::F64(_) if from == IntTy::U128 => Ok(Value::F64(mag as f64)),
+            Value::F32(_) if from == IntTy::U128 => Ok(Value::F32(mag as f32)),
+            Value::F64(_) => Ok(Value::F64(v as f64)),
+            Value::F32(_) => Ok(Value::F32(v as f32)),
+            _ => unreachable!("checked: an integer can become this"),
+        };
+    }
+    if let Some((to, _)) = to.num() {
+        return match v {
+            Value::Char(c) => match to.join_parts(false, *c as u128) {
+                Some(v) => Ok(Value::int(to, v)),
+                None => Err(format!(
+                    "{c:?} has the number {}, which does not fit in `{}`",
+                    *c as u32,
+                    to.name()
+                )),
+            },
+            Value::F64(f) => float_to_int(*f, to),
+            Value::F32(f) => float_to_int(*f as f64, to),
+            _ => unreachable!("checked: this can become an integer"),
+        };
+    }
+    match (v, to) {
         (Value::F64(f), Value::F32(_)) => Ok(Value::F32(*f as f32)),
         (Value::F32(f), Value::F64(_)) => Ok(Value::F64(*f as f64)),
         _ => Ok(v.clone()),
@@ -183,15 +194,15 @@ fn float_to_int(f: f64, to: IntTy) -> Result<Value, String> {
     } else {
         whole as i128
     };
-    Ok(Value::Int(to, v))
+    Ok(Value::int(to, v))
 }
 
 fn some(v: Value) -> Value {
-    Value::Enum(OPTION, SOME, Some(Rc::new(vec![v])))
+    Value::Enum(OPTION, SOME as u16, Some(Rc::new(vec![v])))
 }
 
 fn option(v: Option<Value>) -> Value {
-    v.map_or(Value::Enum(OPTION, NONE, None), some)
+    v.map_or(Value::Enum(OPTION, NONE as u16, None), some)
 }
 
 pub fn text(v: &Value) -> &str {
@@ -202,26 +213,29 @@ pub fn text(v: &Value) -> &str {
 }
 
 fn number(v: usize) -> Value {
-    Value::Int(IntTy::U64, v as i128)
+    Value::Int(IntTy::U64, v as i64)
 }
 
 fn parse(s: &str, to: &Value) -> Value {
     let v = match to {
         // Rust also accepts a leading `+`; both signs are fine here.
-        Value::Int(IntTy::U128, _) => s.parse::<u128>().ok().map(|v| Value::Int(IntTy::U128, v as i128)),
-        Value::Int(t, _) => s
+        Value::Wide(IntTy::U128, _) => s
+            .parse::<u128>()
+            .ok()
+            .map(|v| Value::int(IntTy::U128, v as i128)),
+        Value::Int(t, _) | Value::Wide(t, _) => s
             .parse::<i128>()
             .ok()
             .filter(|v| t.wrap(*v) == *v)
-            .map(|v| Value::Int(*t, v)),
+            .map(|v| Value::int(*t, v)),
         Value::F32(_) => s.parse().ok().map(Value::F32),
         Value::F64(_) => s.parse().ok().map(Value::F64),
         Value::Char(_) => s.parse().ok().map(Value::Char),
-        Value::Uuid(_) => uuid::parse(s).map(Value::Uuid),
+        Value::Uuid(_) => uuid::parse(s).map(|u| Value::Uuid(Rc::new(u))),
         _ => s.parse().ok().map(Value::Bool),
     };
     let name = match to {
-        Value::Int(t, _) => t.name(),
+        Value::Int(t, _) | Value::Wide(t, _) => t.name(),
         Value::F32(_) => "f32",
         Value::F64(_) => "f64",
         Value::Char(_) => "char",
@@ -229,10 +243,10 @@ fn parse(s: &str, to: &Value) -> Value {
         _ => "bool",
     };
     match v {
-        Some(v) => Value::Enum(RESULT, OK, Some(Rc::new(vec![v]))),
+        Some(v) => Value::Enum(RESULT, OK as u16, Some(Rc::new(vec![v]))),
         None => {
             let e = Value::str(format!("{s:?} is not a valid {name}"));
-            Value::Enum(RESULT, ERR, Some(Rc::new(vec![e])))
+            Value::Enum(RESULT, ERR as u16, Some(Rc::new(vec![e])))
         }
     }
 }
@@ -242,11 +256,47 @@ fn one(mut chars: impl Iterator<Item = char>) -> Option<char> {
     chars.next().filter(|_| chars.next().is_none())
 }
 
+/// Runs a method that only integers have, or that works differently for them.
+fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, String>> {
+    use Builtin::*;
+    let checked = |op| option(int_op(op, t, x, y).map(|v| Value::int(t, v)));
+    Some(Ok(match b {
+        Abs if t.signed() && x < 0 => return Some(negate(&Value::int(t, x))),
+        Abs => Value::int(t, x),
+        Pow => {
+            let (mut result, mut base, mut n) = (Some(1), Some(x), y);
+            while n > 0 {
+                if n & 1 == 1 {
+                    result = result.zip(base).and_then(|(r, b)| int_op(BinOp::Mul, t, r, b));
+                }
+                n >>= 1;
+                if n > 0 {
+                    base = base.and_then(|b| int_op(BinOp::Mul, t, b, b));
+                }
+            }
+            match result {
+                Some(v) => Value::int(t, v),
+                None => return Some(Err(format!("the result does not fit in `{}`", t.name()))),
+            }
+        }
+        // Wrapping on the 128 stored bits and then cutting down is exact for every width.
+        WrappingAdd => Value::int(t, t.wrap(x.wrapping_add(y))),
+        WrappingSub => Value::int(t, t.wrap(x.wrapping_sub(y))),
+        WrappingMul => Value::int(t, t.wrap(x.wrapping_mul(y))),
+        CheckedAdd => checked(BinOp::Add),
+        CheckedSub => checked(BinOp::Sub),
+        CheckedMul => checked(BinOp::Mul),
+        ToHex => Value::str(format!("{:x}", t.bit_pattern(x))),
+        ToBinary => Value::str(format!("{:b}", t.bit_pattern(x))),
+        _ => return None,
+    }))
+}
+
 /// Checks the ends of a slice.
 fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize), Flow> {
     let end = |v: &Value| match v {
         // One past the last index is a valid end.
-        Value::Int(_, i) if *i == len as i128 => Ok(len),
+        Value::Int(_, i) if *i == len as i64 => Ok(len),
         _ => index(v, len, span),
     };
     let (a, b) = (end(a)?, end(b)?);
@@ -268,8 +318,13 @@ macro_rules! float_fn {
 
 impl Interp<'_> {
     #[inline(never)]
-    pub fn builtin(&mut self, b: Builtin, mut args: Vec<Value>, span: Span) -> Result<Value, Flow> {
+    pub fn builtin(&mut self, b: Builtin, args: Vec<Value>, span: Span) -> Result<Value, Flow> {
         use Builtin::*;
+        if let Some((t, x)) = args.first().and_then(Value::num)
+            && let Some(v) = integer(b, t, x, args.get(1).and_then(Value::num).map_or(0, |(_, y)| y))
+        {
+            return v.or_else(|m| panic(span, m));
+        }
         Ok(match (b, args.as_slice()) {
             (Print, [v]) => {
                 let mut s = self.show(v);
@@ -296,8 +351,8 @@ impl Interp<'_> {
                 }
             }
 
-            (UuidV4, _) => Value::Uuid(uuid::v4().or_else(|m| panic(span, m))?),
-            (UuidV7, _) => Value::Uuid(self.uuids.make().or_else(|m| panic(span, m))?),
+            (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),
+            (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),
 
             (Len, [v]) => number(match v {
                 Value::Str(s) => s.chars().count(),
@@ -368,12 +423,6 @@ impl Interp<'_> {
             (Keys, [Value::Map(m)]) => Value::arr(m.iter().map(|(k, _)| k.clone()).collect()),
             (Values, [Value::Map(m)]) => Value::arr(m.iter().map(|(_, v)| v.clone()).collect()),
 
-            (Abs, [Value::Int(t, v)]) => {
-                if *v < 0 {
-                    return negate(&Value::Int(*t, *v)).or_else(|m| panic(span, m));
-                }
-                args.remove(0)
-            }
             (Abs, [v]) => float_fn!(v, abs),
             (Min, [Value::F64(a), Value::F64(b)]) => Value::F64(a.min(*b)),
             (Min, [Value::F32(a), Value::F32(b)]) => Value::F32(a.min(*b)),
@@ -383,38 +432,8 @@ impl Interp<'_> {
                 let less = a.compare(c).is_some_and(|o| o.is_lt());
                 if less == (b == Min) { a.clone() } else { c.clone() }
             }
-            (Pow, [Value::Int(t, x), Value::Int(_, n)]) => {
-                let (mut result, mut base, mut n) = (Some(1), Some(*x), *n);
-                while n > 0 {
-                    if n & 1 == 1 {
-                        result = result.zip(base).and_then(|(r, b)| int_op(BinOp::Mul, *t, r, b));
-                    }
-                    n >>= 1;
-                    if n > 0 {
-                        base = base.and_then(|b| int_op(BinOp::Mul, *t, b, b));
-                    }
-                }
-                match result {
-                    Some(v) => Value::Int(*t, v),
-                    None => return panic(span, format!("the result does not fit in `{}`", t.name())),
-                }
-            }
             (Pow, [Value::F64(a), Value::F64(b)]) => Value::F64(a.powf(*b)),
             (Pow, [Value::F32(a), Value::F32(b)]) => Value::F32(a.powf(*b)),
-            // Wrapping on the 128 stored bits and then cutting down is exact for every width.
-            (WrappingAdd, [Value::Int(t, a), Value::Int(_, b)]) => Value::Int(*t, t.wrap(a.wrapping_add(*b))),
-            (WrappingSub, [Value::Int(t, a), Value::Int(_, b)]) => Value::Int(*t, t.wrap(a.wrapping_sub(*b))),
-            (WrappingMul, [Value::Int(t, a), Value::Int(_, b)]) => Value::Int(*t, t.wrap(a.wrapping_mul(*b))),
-            (CheckedAdd | CheckedSub | CheckedMul, [Value::Int(t, a), Value::Int(_, c)]) => {
-                let op = match b {
-                    CheckedAdd => BinOp::Add,
-                    CheckedSub => BinOp::Sub,
-                    _ => BinOp::Mul,
-                };
-                option(int_op(op, *t, *a, *c).map(|v| Value::Int(*t, v)))
-            }
-            (ToHex, [Value::Int(t, v)]) => Value::str(format!("{:x}", t.bit_pattern(*v))),
-            (ToBinary, [Value::Int(t, v)]) => Value::str(format!("{:b}", t.bit_pattern(*v))),
             (Sqrt, [v]) => float_fn!(v, sqrt),
             (Floor, [v]) => float_fn!(v, floor),
             (Ceil, [v]) => float_fn!(v, ceil),

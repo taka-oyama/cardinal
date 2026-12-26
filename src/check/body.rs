@@ -398,18 +398,18 @@ impl<'a> Checker<'a> {
             let t = self.apply(&t);
             self.pool[i as usize] = match (lit, &t) {
                 (Lit::Int { neg, value }, Ty::Int(it)) => match it.join_parts(neg, value) {
-                    Some(v) => Value::Int(*it, v),
+                    Some(v) => Value::int(*it, v),
                     None => return err(span, format!("this number does not fit in `{}`", it.name())),
                 },
                 (Lit::Float(f), Ty::F32) if (f as f32).is_finite() => Value::F32(f as f32),
                 (Lit::Float(f), Ty::F64) if f.is_finite() => Value::F64(f),
                 (Lit::Float(_), t) => return err(span, format!("this number does not fit in `{}`", self.show(t))),
-                (_, Ty::Int(it)) => Value::Int(*it, 0),
+                (_, Ty::Int(it)) => Value::int(*it, 0),
                 (_, Ty::F32) => Value::F32(0.0),
                 (_, Ty::F64) => Value::F64(0.0),
                 (_, Ty::Bool) => Value::Bool(false),
                 (_, Ty::Char) => Value::Char('\0'),
-                (_, Ty::Uuid) => Value::Uuid(0),
+                (_, Ty::Uuid) => Value::Uuid(Default::default()),
                 _ => unreachable!("literal of type {t:?}"),
             };
         }

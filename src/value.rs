@@ -17,18 +17,21 @@ pub enum Value {
     #[default]
     Unit,
     Bool(bool),
-    /// A `u128` is stored as the `i128` with the same bits.
-    Int(IntTy, i128),
+    /// An integer of up to 64 bits. A `u64` is stored as the `i64` with the same bits.
+    Int(IntTy, i64),
+    /// An `i128` or `u128`, which is stored as the `i128` with the same bits. It is kept
+    /// elsewhere, as most programs have few of them and every value would need the space.
+    Wide(IntTy, Rc<i128>),
     F32(f32),
     F64(f64),
     Char(char),
     Str(Rc<String>),
-    Uuid(u128),
+    Uuid(Rc<u128>),
     Arr(Rc<Vec<Value>>),
     Tuple(Rc<Vec<Value>>),
     Map(Rc<OrdMap>),
     Struct(u32, Rc<Vec<Value>>),
-    Enum(u32, u32, Option<Rc<Vec<Value>>>),
+    Enum(u32, u16, Option<Rc<Vec<Value>>>),
     Seq(Rc<Seq>),
     Fn(Rc<FnVal>),
 }
@@ -72,7 +75,7 @@ pub struct Range {
 impl Range {
     pub fn item(&self, i: i128) -> Value {
         match self.ty {
-            Some(t) => Value::Int(t, i),
+            Some(t) => Value::int(t, i),
             None => Value::Char(char::from_u32(i as u32).expect("the range has only valid characters")),
         }
     }
@@ -92,6 +95,27 @@ impl Value {
         Value::Str(Rc::new(s.into()))
     }
 
+    /// An integer, given as `num` gives it.
+    #[inline]
+    pub fn int(t: IntTy, v: i128) -> Value {
+        if t.bits() == 128 {
+            Value::Wide(t, Rc::new(v))
+        } else {
+            Value::Int(t, v as i64)
+        }
+    }
+
+    /// The type and value of an integer. Only a `u128` may not fit, and gives the same bits.
+    #[inline]
+    pub fn num(&self) -> Option<(IntTy, i128)> {
+        match self {
+            Value::Int(IntTy::U64, v) => Some((IntTy::U64, *v as u64 as i128)),
+            Value::Int(t, v) => Some((*t, *v as i128)),
+            Value::Wide(t, v) => Some((*t, **v)),
+            _ => None,
+        }
+    }
+
     pub fn arr(v: Vec<Value>) -> Value {
         Value::Arr(Rc::new(v))
     }
@@ -101,7 +125,7 @@ impl Value {
             Value::Unit | Value::Tuple(_) | Value::Fn(_) => return None,
             Value::Bool(_) => Head::Bool,
             Value::Char(_) => Head::Char,
-            Value::Int(t, _) => Head::Int(*t),
+            Value::Int(t, _) | Value::Wide(t, _) => Head::Int(*t),
             Value::F32(_) => Head::F32,
             Value::F64(_) => Head::F64,
             Value::Str(_) => Head::Str,
@@ -115,7 +139,9 @@ impl Value {
 
     pub fn compare(&self, other: &Value) -> Option<Ordering> {
         match (self, other) {
-            (Value::Int(IntTy::U128, a), Value::Int(_, b)) => Some((*a as u128).cmp(&(*b as u128))),
+            (Value::Int(IntTy::U64, a), Value::Int(_, b)) => Some((*a as u64).cmp(&(*b as u64))),
+            (Value::Wide(IntTy::U128, a), Value::Wide(_, b)) => Some((**a as u128).cmp(&(**b as u128))),
+            (Value::Wide(_, a), Value::Wide(_, b)) => Some(a.cmp(b)),
             (Value::Int(_, a), Value::Int(_, b)) => Some(a.cmp(b)),
             (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
@@ -173,7 +199,9 @@ impl Value {
         match self {
             Value::Unit => out.push_str("nothing"),
             Value::Bool(b) => write!(out, "{b}").unwrap(),
-            Value::Int(IntTy::U128, v) => write!(out, "{}", *v as u128).unwrap(),
+            Value::Int(IntTy::U64, v) => write!(out, "{}", *v as u64).unwrap(),
+            Value::Wide(IntTy::U128, v) => write!(out, "{}", **v as u128).unwrap(),
+            Value::Wide(_, v) => write!(out, "{v}").unwrap(),
             Value::Int(_, v) => write!(out, "{v}").unwrap(),
             Value::F32(f) => write!(out, "{f:?}").unwrap(),
             Value::F64(f) => write!(out, "{f:?}").unwrap(),
@@ -181,7 +209,7 @@ impl Value {
             Value::Char(c) => write!(out, "{c:?}").unwrap(),
             Value::Str(s) if top => out.push_str(s),
             Value::Str(s) => write!(out, "{s:?}").unwrap(),
-            Value::Uuid(u) => out.push_str(&uuid::show(*u)),
+            Value::Uuid(u) => out.push_str(&uuid::show(**u)),
             Value::Arr(items) => {
                 out.push('[');
                 list(items, out);
@@ -245,6 +273,7 @@ impl PartialEq for Value {
             (Value::Bool(a), Value::Bool(b)) => a == b,
             (Value::Char(a), Value::Char(b)) => a == b,
             (Value::Int(_, a), Value::Int(_, b)) => a == b,
+            (Value::Wide(_, a), Value::Wide(_, b)) => a == b,
             (Value::F32(a), Value::F32(b)) => a == b,
             (Value::F64(a), Value::F64(b)) => a == b,
             (Value::Str(a), Value::Str(b)) => a == b,
@@ -268,6 +297,7 @@ impl Hash for Value {
             Value::Bool(b) => b.hash(h),
             Value::Char(c) => c.hash(h),
             Value::Int(_, v) => v.hash(h),
+            Value::Wide(_, v) => v.hash(h),
             Value::Str(s) => s.hash(h),
             Value::Uuid(u) => u.hash(h),
             Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v.hash(h),

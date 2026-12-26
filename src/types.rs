@@ -75,6 +75,12 @@ impl IntTy {
         }
     }
 
+    /// Whether `v` is a number of this type, which has up to 64 bits and is not `u64`.
+    #[inline]
+    pub fn holds(self, v: i64) -> bool {
+        self == I64 || self.wrap(v as i128) == v as i128
+    }
+
     /// The bits of a stored value, without the ones that only extend its sign.
     pub fn bit_pattern(self, v: i128) -> u128 {
         v as u128 & (u128::MAX >> (128 - self.bits()))

@@ -350,6 +350,9 @@ impl<'a> Checker<'a> {
                         let tys = tys.iter().map(|t| self.lower(t, &scope)).collect::<R<_>>()?;
                         out.push((v.name.clone(), tys));
                     }
+                    if out.len() > u16::MAX as usize {
+                        return err(name.span, "an enum can have at most 65535 variants");
+                    }
                     let id = self.adt_names[&self.own(&name.name)] as usize;
                     self.adts[id].kind = AdtKind::Enum(out);
                 }
