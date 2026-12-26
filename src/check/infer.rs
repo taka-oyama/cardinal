@@ -220,6 +220,7 @@ impl Checker<'_> {
                     Bound::Eq => "be compared with `==`",
                     Bound::Hash => "be a map key",
                     ORDERED => "be ordered",
+                    Bound::Trait(CODABLE) => "be encoded or decoded",
                     Bound::Trait(id) => {
                         if self.satisfies(t, b, &mut vec![]) {
                             return Ok(());
@@ -253,6 +254,10 @@ impl Checker<'_> {
         let d = Diag::new(span, format!("`{}` cannot {what}", self.show(t)));
         Err(match (need, t) {
             (Need::Bound(ORDERED), _) => match self.order_help(t) {
+                Some(help) => d.help(help),
+                None => d,
+            },
+            (Need::Bound(Bound::Trait(CODABLE)), _) => match self.codable_help(t) {
                 Some(help) => d.help(help),
                 None => d,
             },
@@ -302,6 +307,10 @@ impl Checker<'_> {
         }
     }
 
+    pub(super) fn supports(&self, t: &Ty, b: Bound) -> bool {
+        self.satisfies(t, b, &mut vec![])
+    }
+
     fn satisfies(&self, t: &Ty, b: Bound, seen: &mut Vec<(Ty, Bound)>) -> bool {
         // A recursive type satisfies a bound if nothing in the cycle breaks it.
         if seen.contains(&(t.clone(), b)) {
@@ -315,9 +324,14 @@ impl Checker<'_> {
             let bounds = &self.params[*p as usize].bounds;
             return bounds.contains(&b) || b == Bound::Eq && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash));
         }
-        let built_in_order = b == ORDERED && !matches!(t, Ty::Adt(..) | Ty::Map(..));
+        let codable = b == Bound::Trait(CODABLE);
+        let built_in = match t {
+            Ty::Adt(id, _) => codable && *id <= SEQ,
+            Ty::Map(..) => codable,
+            _ => codable || b == ORDERED,
+        };
         if let Bound::Trait(id) = b
-            && !built_in_order
+            && !built_in
         {
             let Some(imp) = t.head().and_then(|h| self.impls.get(&(id, h))) else {
                 return false;
@@ -335,11 +349,12 @@ impl Checker<'_> {
         match t {
             Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Never => true,
             Ty::F32 | Ty::F64 => b != Bound::Hash,
-            Ty::Unit => b == Bound::Eq,
+            Ty::Unit => b == Bound::Eq || codable,
             Ty::Arr(e) => self.satisfies(e, b, seen),
-            Ty::Map(_, v) => b == Bound::Eq && self.satisfies(v, b, seen),
+            Ty::Map(k, v) => (b == Bound::Eq || codable && self.is_text_key(k)) && self.satisfies(v, b, seen),
             Ty::Tuple(parts) => parts.iter().all(|t| self.satisfies(t, b, seen)),
             Ty::Adt(SEQ, _) | Ty::Fn(..) => false,
+            Ty::Adt(RESULT, _) if codable => false,
             Ty::Adt(id, args) => {
                 let adt = &self.adts[*id as usize];
                 let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();

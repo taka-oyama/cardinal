@@ -1,0 +1,6 @@
+struct C { n: i64 }
+impl Codable<str> for C {
+  fn encode($self) -> str { "" }
+  fn decode($s: str) -> C { C { n: 1 } } //! `decode` does not match `Codable`
+}
+fn main() {} //! it must be `fn decode($value: str) -> result<C, str>`

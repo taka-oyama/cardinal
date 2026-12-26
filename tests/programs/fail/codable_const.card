@@ -1,0 +1,2 @@
+const A: str = Json.encode(1) //! a constant cannot call functions
+fn main() {}

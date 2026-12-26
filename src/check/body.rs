@@ -13,6 +13,8 @@ pub(super) struct FnCx {
     pub vars: Vec<infer::Var>,
     pub needs: Vec<(Ty, Need, Span)>,
     lits: Vec<(u32, Ty, Lit, Span)>,
+    /// The shapes that `Json.decode` needs, by the type it makes.
+    pub decodes: Vec<(u32, Ty, Span)>,
     types: Scope,
     in_test: bool,
     /// Variables of `is` patterns that can no longer be used.
@@ -113,7 +115,7 @@ enum Operand {
 
 /// What the surrounding code does with an expression's value.
 #[derive(Clone)]
-enum Want {
+pub(super) enum Want {
     Any,
     Ty(Ty),
     Nothing,
@@ -413,10 +415,10 @@ impl<'a> Checker<'a> {
                 _ => unreachable!("literal of type {t:?}"),
             };
         }
-        Ok(())
+        self.finish_decodes()
     }
 
-    fn lower_here(&mut self, t: &TypeExpr) -> R<Ty> {
+    pub(super) fn lower_here(&mut self, t: &TypeExpr) -> R<Ty> {
         let scope = std::mem::take(&mut self.cx.types);
         let ty = self.lower(t, &scope);
         self.cx.types = scope;
@@ -833,7 +835,7 @@ impl<'a> Checker<'a> {
 
     // ---- expressions ----
 
-    fn expr(&mut self, e: &'a Expr, want: &Want) -> R<(E, Ty)> {
+    pub(super) fn expr(&mut self, e: &'a Expr, want: &Want) -> R<(E, Ty)> {
         match &e.kind {
             // These pass `want` on to their branches.
             ExprKind::Block(b) => return self.block(b, want),
@@ -1328,7 +1330,7 @@ impl<'a> Checker<'a> {
         Ok(own.clone())
     }
 
-    fn not_in_const(&self, span: Span) -> R<()> {
+    pub(super) fn not_in_const(&self, span: Span) -> R<()> {
         if self.cx.f.in_const {
             err(span, "a constant cannot call functions or return")
         } else {
@@ -1550,7 +1552,7 @@ impl<'a> Checker<'a> {
         if self.is_module(&path.name) {
             return self.name(&full, span);
         }
-        if self.type_fn(path, name)?.is_some() {
+        if path.name == "Json" || self.type_fn(path, name)?.is_some() {
             return Err(Diag::new(span, format!("`{full}` is a function")).help(format!("call it, as in `{full}()`")));
         }
         let id = self.adt_in_path(path)?;
@@ -2141,6 +2143,9 @@ impl<'a> Checker<'a> {
             if self.is_module(&t.name) {
                 return self.call(None, &t.join(name), targs, args, span);
             }
+            if t.name == "Json" {
+                return self.json(name, targs, args, span);
+            }
             if let Some((b, ty)) = self.type_fn(t, name)? {
                 self.not_in_const(span)?;
                 self.arg_count(&name.name, 0, args.len(), span)?;
@@ -2274,7 +2279,7 @@ impl<'a> Checker<'a> {
         Ok((E::CallValue(Box::new(f), Box::new(call)), sig.ret))
     }
 
-    fn arg_count(&self, name: &str, want: usize, got: usize, span: Span) -> R<()> {
+    pub(super) fn arg_count(&self, name: &str, want: usize, got: usize, span: Span) -> R<()> {
         if want == got {
             return Ok(());
         }

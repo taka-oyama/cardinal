@@ -788,7 +788,22 @@ impl<'m> Vm<'m> {
                     args,
                     builtin,
                 } => {
-                    let v = self.builtin(code.builtins[builtin as usize], window!(args, count), span!())?;
+                    let v = match code.builtins[builtin as usize] {
+                        // These may run functions of the program, which can move the registers.
+                        Builtin::JsonEncode => {
+                            let (v, mut out) = (get!(args).clone(), String::new());
+                            self.write_json(&v, &mut out, span!())?;
+                            refresh!();
+                            Value::str(out)
+                        }
+                        Builtin::JsonDecode(shape) => {
+                            let text = get!(args).clone();
+                            let v = self.read_json(builtins::text(&text), shape, span!())?;
+                            refresh!();
+                            v
+                        }
+                        b => self.builtin(b, window!(args, count), span!())?,
+                    };
                     if args >= code.slots {
                         for r in args..args + count as Reg {
                             set!(r, Value::Unit);
@@ -1278,11 +1293,16 @@ impl<'m> Vm<'m> {
 
     // ---- the order of values that implement `Sortable` ----
 
-    /// Calls a function with one value, above the registers of the running one.
-    fn call_with(&mut self, func: u32, v: &Value, span: Span) -> R<Value> {
+    pub fn check_stack(&self, span: Span) -> R<()> {
         if self.native_base.abs_diff(native_sp()) > STACK_LIMIT {
             return panic(span, "stack overflow: calls are nested too deeply");
         }
+        Ok(())
+    }
+
+    /// Calls a function with one value, above the registers of the running one.
+    pub fn call_with(&mut self, func: u32, v: &Value, span: Span) -> R<Value> {
+        self.check_stack(span)?;
         let f = self.frames.last().expect("a function runs");
         let new = f.base + f.code.regs;
         let code = &self.module.fns[func as usize];

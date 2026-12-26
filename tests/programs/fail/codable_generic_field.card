@@ -1,0 +1,3 @@
+struct Box<T> { it: T }
+impl<T> Codable for Box<T> {} //! its field `it` holds `T`
+fn main() {} //! add a bound: `<T: Codable>`

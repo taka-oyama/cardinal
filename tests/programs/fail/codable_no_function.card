@@ -1,0 +1,2 @@
+fn main() { print(Json.stringify(1)) } //! `Json` has no function `stringify`
+//! it has `Json.encode($value)` and `Json.decode<T>($text)`

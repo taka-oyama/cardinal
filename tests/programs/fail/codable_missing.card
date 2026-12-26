@@ -1,0 +1,3 @@
+struct P { n: i64 }
+fn main() { print(Json.encode([P { n: 1 }])) } //! `arr<P>` cannot be encoded or decoded
+//! write `impl Codable for P {}` to go by its fields

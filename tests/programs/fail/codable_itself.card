@@ -1,0 +1,11 @@
+struct A { n: i64 }
+struct B { n: i64 }
+impl Codable<B> for A { //! this writes `A` as itself, over and over
+  fn encode($self) -> B { B { n: 1 } }
+  fn decode($b: B) -> result<A, str> { err("") }
+}
+impl Codable<A> for B {
+  fn encode($self) -> A { A { n: 1 } }
+  fn decode($b: A) -> result<B, str> { err("") }
+}
+fn main() {}

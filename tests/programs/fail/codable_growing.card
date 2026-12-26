@@ -1,0 +1,3 @@
+struct N<T> { x: T, next: option<N<arr<T>>> }
+impl<T: Codable> Codable for N<T> {}
+fn main() { print(Json.decode<N<i64>>("1").ok?()) } //! this type holds ever larger versions of itself

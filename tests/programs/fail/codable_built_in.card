@@ -1,0 +1,2 @@
+impl Codable for i64 {} //! `i64` is `Codable` already
+fn main() {}

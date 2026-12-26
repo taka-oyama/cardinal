@@ -20,6 +20,7 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         "Some" | "None" | "Ok" | "Err" | "Option" | "Result" | "Self" => {
             d.help(format!("write `{}`", name.to_lowercase()))
         }
+        "JSON" | "json" => d.help("write `Json`"),
         "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
         _ => d,
     }
@@ -43,7 +44,7 @@ fn seq(t: Ty) -> Ty {
     Ty::Adt(SEQ, [t].into())
 }
 
-fn result(t: Ty, e: Ty) -> Ty {
+pub(super) fn result(t: Ty, e: Ty) -> Ty {
     Ty::Adt(RESULT, [t, e].into())
 }
 

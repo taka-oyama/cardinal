@@ -141,6 +141,8 @@ pub enum Item {
     Impl {
         generics: Vec<Generic>,
         trait_: Option<Ident>,
+        /// The type in `Codable<str>`.
+        form: Option<TypeExpr>,
         target: TypeExpr,
         consts: Vec<Const>,
         fns: Vec<Fn>,

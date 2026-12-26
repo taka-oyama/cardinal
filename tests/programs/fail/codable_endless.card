@@ -1,0 +1,6 @@
+struct C { n: i64 }
+impl Codable<arr<C>> for C {
+  fn encode($self) -> arr<C> { [$self] }
+  fn decode($x: arr<C>) -> result<C, str> { err("") }
+}
+fn main() { print(Json.encode(C { n: 1 })) } //! stack overflow

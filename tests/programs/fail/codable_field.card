@@ -1,0 +1,4 @@
+struct Q { n: i64 }
+struct P { n: i64, qs: arr<Q> }
+impl Codable for P {} //! `P` cannot be `Codable`, as its field `qs` holds `arr<Q>`
+fn main() {} //! write `impl Codable for Q {}`

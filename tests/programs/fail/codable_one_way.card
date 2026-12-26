@@ -1,0 +1,3 @@
+struct C { n: i64 }
+impl Codable<i64> for C { fn encode($self) -> i64 { $self.n } } //! this `impl` is missing `decode`
+fn main() {} //! add `fn decode($value: i64) -> result<C, str>`

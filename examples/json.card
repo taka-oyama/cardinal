@@ -1,0 +1,40 @@
+// `Codable` says how a struct or an enum is written down. `Json` turns it into text and back.
+
+// Goes by the fields.
+struct Order { id: i64, status: Status, total: Money, note: option<str> }
+impl Codable for Order {}
+
+// Goes by the names of the variants.
+enum Status { open, sent(str) }
+impl Codable for Status {}
+
+// Is written as a `str`, by functions of its own.
+struct Money { cents: i64 }
+
+impl Codable<str> for Money {
+  fn encode($self) -> str { $"{$self.cents / 100}.{$self.cents % 100 / 10}{$self.cents % 10}" }
+
+  fn decode($value: str) -> result<Money, str> {
+    match $value.replace(".", "").parse<i64>() {
+      ok($cents) => ok(Money { cents: $cents }),
+      err(_) => err($"`{$value}` is not an amount of money"),
+    }
+  }
+}
+
+fn total($body: str) -> result<i64, str> {
+  $orders := try Json.decode<arr<Order>>($body)
+  ok($orders.fold(0, |$sum, $o| $sum + $o.total.cents))
+}
+
+fn main() {
+  $order := Order { id: 1, status: Status.sent("Oslo"), total: Money { cents: 1250 }, note: none }
+  print(Json.encode($order))    //> {"id":1,"status":{"sent":"Oslo"},"total":"12.50","note":null}
+
+  print(total(`[{"id": 1, "status": "open", "total": "3.99"}, {"id": 2, "status": "open", "total": "1.01"}]`))
+  //> ok(500)
+  print(total(`[{"id": 1, "status": "open", "total": "free"}]`))
+  //> err("[0].total: `free` is not an amount of money (line 1, column 39)")
+  print(total(`[{"id": "one"}]`))
+  //> err("[0].id: expected a number, found a string (line 1, column 9)")
+}

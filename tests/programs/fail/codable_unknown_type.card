@@ -1,0 +1,1 @@
+fn main() { $x := Json.decode("1") } //! the type of this cannot be inferred

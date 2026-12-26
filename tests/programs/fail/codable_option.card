@@ -1,0 +1,2 @@
+impl<T: Codable> Codable for option<T> {} //! only structs and enums can implement `Codable`
+fn main() {}

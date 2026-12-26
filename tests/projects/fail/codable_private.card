@@ -1,0 +1,3 @@
+use vault.Sealed
+impl Codable for Sealed {} //! `Sealed` has private fields, which this would show
+fn main() {} //! write this `impl` in the module `vault`

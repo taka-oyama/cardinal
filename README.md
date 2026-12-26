@@ -49,6 +49,8 @@ target/release/cardinal test examples                 # run the tests in a file 
 - Structs, enums, traits, generics and type inference inside functions
 - `impl Sortable for Player` with its one method, `fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions with
   `<T: Sortable>` take players
+- `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable for Player {}`, which goes by the
+  fields, or `impl Codable<str> for Color`, with an `encode` and a `decode` of its own
 - Constants of any type, always named in capitals: `const PORTS: map<str, u16> = ["http": 80]`, also in an `impl`, as `Player.MAX_HP`
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
   `for` and parameters. `(@a, @b) = (@b, @a)` swaps
@@ -72,7 +74,8 @@ target/release/cardinal test examples                 # run the tests in a file 
 
 ## What is missing
 
-- Files, networking, JSON and time
+- Files, networking and time
+- `Json.decode<T>` where `T` is a type parameter
 
 ## How it works
 
@@ -80,6 +83,7 @@ target/release/cardinal test examples                 # run the tests in a file 
 | --- | --- |
 | `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
 | `src/load.rs` | Finds the files of the modules that a program uses |
+| `src/json.rs` | Writes values as JSON and reads them |
 | `src/check/` | Checks types, generics and references, and resolves names |
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
 | `src/vm.rs`, `src/builtins.rs` | Run the bytecode |

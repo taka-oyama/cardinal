@@ -7,6 +7,7 @@ mod check;
 mod compile;
 mod hash;
 mod ir;
+mod json;
 mod lexer;
 mod load;
 mod parser;

@@ -7,9 +7,16 @@ enum result<T, E> { ok(T), err(E) }
 // Only a function that uses `yield`, or `to_seq`, makes one.
 enum seq<T> {}
 
-// What `<`, `sort!` and the like go by, with the lowest number first. It must stay the first trait.
+// The traits must stay first and in this order too.
+//
+// What `<`, `sort!` and the like go by, with the lowest number first.
 // Numbers, text and other built-in types are ordered without it, and have no `order` to call.
 trait Sortable { fn order($self) -> i64 }
+
+// How a value is written down, for `Json`. `impl Codable for Player {}` goes by the fields, and
+// `impl Codable<str> for Color` needs `fn encode($self) -> str` and
+// `fn decode($value: str) -> result<Color, str>`.
+trait Codable {}
 
 impl<T> option<T> {
   fn some?($self) -> bool { match $self { some(_) => true, none => false } }

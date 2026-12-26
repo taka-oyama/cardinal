@@ -68,6 +68,25 @@ test("a sort that stops leaves the `arr` as it was") {
   assert(@seats.map(|$s| $s.row) == [3, 1, 13, 2])
 }
 
+struct Half { n: i64 }
+impl Codable<i64> for Half {
+  // Goes deep enough to need more room for variables.
+  fn encode($self) -> i64 { if $self.n > 5000 { panic("too much") } else { count($self.n) / 2 } }
+  fn decode($n: i64) -> result<self, str> { if $n < 0 { panic("below zero") } else { ok(Half { n: count($n) * 2 }) } }
+}
+fn count($n: i64) -> i64 { if $n == 0 { 0 } else { 1 + count($n - 1) } }
+
+test("code of a type stops while it is written or read") {
+  @halves := [Half { n: 2 }, Half { n: 5000 }]
+  $text := Json.encode(@halves)
+  assert($text == "[1,2500]" and @halves.len() == 2)
+  assert(Json.decode<arr<Half>>($text) == ok(@halves))
+  assert(panics?(Json.decode<arr<Half>>("[1, -1]"), "below zero"))
+  @halves.push!(Half { n: 5001 })
+  assert(panics?(Json.encode(@halves), "too much"))
+  assert($text.len() == 8 and @halves.len() == 3)
+}
+
 test("is a `bool` like any other") {
   $xs := [1, 2]
   $bad := panics?($xs[2])

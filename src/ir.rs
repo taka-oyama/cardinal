@@ -2,7 +2,7 @@
 
 use crate::ast::BinOp;
 use crate::source::Span;
-use crate::types::Head;
+use crate::types::{Head, IntTy};
 use crate::value::Value;
 use std::collections::HashMap;
 
@@ -14,11 +14,36 @@ pub struct Program {
     pub consts: Vec<(Expr, u32)>,
     /// Literals, referred to by index.
     pub pool: Vec<Value>,
+    /// What `Json.decode` makes. They refer to each other by index.
+    pub shapes: Vec<Shape>,
     /// The function and a call of it.
     pub main: Option<(u32, Call)>,
     pub tests: Vec<Test>,
     /// Spans below this offset are in the prelude.
     pub user_start: u32,
+}
+
+/// How to read a value of a type that is `Codable`.
+#[derive(Clone, Debug)]
+pub enum Shape {
+    Unit,
+    Bool,
+    Int(IntTy),
+    F32,
+    F64,
+    Char,
+    Str,
+    Uuid,
+    Option(u32),
+    Arr(u32),
+    Map(u32, u32),
+    Tuple(Vec<u32>),
+    /// The type and its fields.
+    Struct(u32, Vec<u32>),
+    /// The type and the values of its variants.
+    Enum(u32, Vec<Vec<u32>>),
+    /// Another shape, and the function that turns it into the value or an error.
+    As(u32, u32),
 }
 
 pub struct Test {
@@ -203,6 +228,9 @@ pub enum Builtin {
     ReadLine,
     UuidV4,
     UuidV7,
+    JsonEncode,
+    /// The shape of what it makes.
+    JsonDecode(u32),
     // str, arr and map
     Len,
     IsEmpty,

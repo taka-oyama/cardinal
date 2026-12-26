@@ -1,0 +1,2 @@
+fn f<T>($x: T) -> str { Json.encode($x) } //! `T` cannot be encoded or decoded
+fn main() { print(f(1)) } //! add a bound: `<T: Codable>`

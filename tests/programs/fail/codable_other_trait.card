@@ -1,0 +1,4 @@
+trait Named { fn name($self) -> str }
+struct C {}
+impl Named<str> for C { fn name($self) -> str { "" } } //! traits do not take type arguments
+fn main() {}

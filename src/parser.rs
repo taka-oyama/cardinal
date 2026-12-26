@@ -388,9 +388,12 @@ impl Parser {
             "impl" => {
                 self.bump();
                 let generics = self.generics()?;
-                let first = self.ty()?;
+                let mut first = self.ty()?;
+                let mut form = None;
                 let (trait_, target) = if self.eat("for") {
-                    if !first.args.is_empty() {
+                    if first.args.len() == 1 && first.name == "Codable" {
+                        form = first.args.pop();
+                    } else if !first.args.is_empty() {
                         return Err(Diag::new(first.span, "traits do not take type arguments"));
                     }
                     (
@@ -407,6 +410,7 @@ impl Parser {
                 Ok(Item::Impl {
                     generics,
                     trait_,
+                    form,
                     target,
                     consts,
                     fns,

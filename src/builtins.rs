@@ -209,7 +209,7 @@ fn some(v: Value) -> Value {
     Value::Enum(OPTION, SOME as u16, Some(Rc::new(vec![v])))
 }
 
-fn option(v: Option<Value>) -> Value {
+pub fn option(v: Option<Value>) -> Value {
     v.map_or(Value::Enum(OPTION, NONE as u16, None), some)
 }
 

@@ -1,0 +1,6 @@
+struct C { n: i64 }
+impl Codable for C {
+  fn encode($self) -> arr<i64> { [$self.n] } //! this `impl` does not say what `C` is written as
+  fn decode($x: arr<i64>) -> result<C, str> { ok(C { n: $x[0] }) }
+}
+fn main() {} //! write `impl Codable<arr<i64>> for C`

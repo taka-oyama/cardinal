@@ -1,0 +1,3 @@
+enum E { a, b }
+fn main() { print(Json.decode<E>("1")) } //! `E` cannot be encoded or decoded
+//! write `impl Codable for E {}` to go by its variants

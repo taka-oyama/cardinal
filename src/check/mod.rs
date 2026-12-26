@@ -5,6 +5,7 @@
 
 mod body;
 mod builtins;
+mod codable;
 mod exhaustive;
 mod infer;
 mod names;
@@ -17,6 +18,8 @@ use crate::value::Value;
 use body::FnCx;
 use names::Names;
 use std::collections::{HashMap, HashSet};
+
+use codable::Codec;
 
 type R<T> = Result<T, Diag>;
 /// Places in the list of files.
@@ -158,6 +161,11 @@ pub struct Checker<'a> {
     const_code: Vec<(ir::Expr, u32)>,
     jobs: Vec<Job<'a>>,
     pool: Vec<Value>,
+    /// How structs and enums are written down.
+    codecs: HashMap<u32, Codec>,
+    new_codables: Vec<codable::NewCodable>,
+    shapes: Vec<ir::Shape>,
+    shape_ids: Vec<(Ty, u32)>,
     /// Bounds that written types must meet, checked once all impls are known.
     type_needs: Vec<(Ty, Bound, Span)>,
     cx: FnCx,
@@ -194,6 +202,10 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         const_code: vec![],
         jobs: vec![],
         pool: vec![],
+        codecs: HashMap::new(),
+        new_codables: vec![],
+        shapes: vec![],
+        shape_ids: vec![],
         type_needs: vec![],
         cx: FnCx::default(),
         tests: vec![],
@@ -241,6 +253,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         impls: c.impl_fns,
         consts: c.const_code,
         pool: c.pool,
+        shapes: c.shapes,
         main: main.map(|(f, span)| (f, call_of(span))),
         tests: c.tests,
         user_start,
@@ -408,17 +421,21 @@ impl<'a> Checker<'a> {
                 Item::Impl {
                     generics,
                     trait_,
+                    form,
                     target,
                     consts,
                     fns,
-                } => self.declare_impl(generics, trait_.as_ref(), target, consts, fns)?,
+                } => {
+                    let trait_ = trait_.as_ref().map(|t| (t, form.as_ref()));
+                    self.declare_impl(generics, trait_, target, consts, fns)?
+                }
                 _ => {}
             }
         }
         for (ty, bound, span) in std::mem::take(&mut self.type_needs) {
             self.require(&ty, Need::Bound(bound), span)?;
         }
-        Ok(())
+        self.check_codables()
     }
 
     fn new_type_name(&self, name: &ast::Ident) -> R<()> {
@@ -426,7 +443,7 @@ impl<'a> Checker<'a> {
         let taken = self.look(&self.adt_names, n).is_some()
             || self.look(&self.trait_names, n).is_some()
             || is_builtin_type(n)
-            || ["Eq", "Hash", "Self"].contains(&n.as_str());
+            || ["Eq", "Hash", "Self", "Json"].contains(&n.as_str());
         if taken {
             err(name.span, format!("type `{n}` already exists"))
         } else {
@@ -631,7 +648,7 @@ impl<'a> Checker<'a> {
     fn declare_impl(
         &mut self,
         generics: &[Generic],
-        trait_: Option<&ast::Ident>,
+        trait_: Option<(&ast::Ident, Option<&TypeExpr>)>,
         target: &TypeExpr,
         consts: &'a [ast::Const],
         fns: &'a [ast::Fn],
@@ -659,7 +676,7 @@ impl<'a> Checker<'a> {
         }
         scope.insert("self".into(), ty.clone());
 
-        let Some(trait_) = trait_ else {
+        let Some((trait_, form)) = trait_ else {
             if !matches!(head, Head::Adt(_)) && target.span.start >= self.user_start {
                 return Err(
                     Diag::new(target.span, "built-in types only take methods through a trait")
@@ -702,6 +719,9 @@ impl<'a> Checker<'a> {
         let Some(tid) = self.look(&self.trait_names, &trait_.name) else {
             return Err(self.no_such("trait", &trait_.name, trait_.span));
         };
+        if tid == CODABLE {
+            return self.declare_codable((&ty, arg_params), form, target, fns, &scope);
+        }
         if tid == SORTABLE && !matches!(head, Head::Adt(_) | Head::Map) {
             return err(target.span, format!("`{}` has an order already", target.name));
         }

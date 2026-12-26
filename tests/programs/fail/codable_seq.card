@@ -1,0 +1,2 @@
+fn main() { print(Json.encode(0..<3)) } //! `seq<i64>` cannot be encoded or decoded
+//! collect the items with `to_arr()`

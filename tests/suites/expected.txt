@@ -5,35 +5,36 @@ tests/suites/panics.card
   ✓ built-in errors
   ✓ variables are as they were
   ✓ a sort that stops leaves the `arr` as it was
+  ✓ code of a type stops while it is written or read
   ✓ is a `bool` like any other
   ✓ in the middle of loops
   ✗ does not stop
     error: assertion failed
-      --> tests/suites/panics.card:99:3
-       |
-    99 |   assert(panics?([1, 2, 3][1]))
-       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-       = it did not stop with an error, and gave 2
+       --> tests/suites/panics.card:118:3
+        |
+    118 |   assert(panics?([1, 2, 3][1]))
+        |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        = it did not stop with an error, and gave 2
   ✗ does not stop and gives nothing
     error: assertion failed
-       --> tests/suites/panics.card:103:3
+       --> tests/suites/panics.card:122:3
         |
-    103 |   assert(panics?({ _ = 5 }, "five"))
+    122 |   assert(panics?({ _ = 5 }, "five"))
         |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         = it did not stop with an error
   ✗ stops with another error
     error: assertion failed
-       --> tests/suites/panics.card:107:3
+       --> tests/suites/panics.card:126:3
         |
-    107 |   assert(panics?([1][5], "index 5 is out of range"))
+    126 |   assert(panics?([1][5], "index 5 is out of range"))
         |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         = expected message: "index 5 is out of range"
         = found message:    "index 5 is out of range for length 1"
   ✗ shows values with an order of their own
     error: assertion failed
-       --> tests/suites/panics.card:111:3
+       --> tests/suites/panics.card:130:3
         |
-    111 |   assert(Seat { row: 3 } < Seat { row: 1 })
+    130 |   assert(Seat { row: 3 } < Seat { row: 1 })
         |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         = left:  Seat { row: 3 }
         = right: Seat { row: 1 }
@@ -71,4 +72,4 @@ half is 0.5
        |          ^^^^^^^^^^^^^^^^^^^^^^^
   ✓ leaves early
 
-10 passed, 7 failed
+11 passed, 7 failed

@@ -1,0 +1,1 @@
+fn main() { print([1].map(Json.encode)) } //! `Json.encode` is a function

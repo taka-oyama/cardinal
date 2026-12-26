@@ -1,0 +1,1 @@
+fn main() { print(JSON.encode(1)) } //! write `Json`
