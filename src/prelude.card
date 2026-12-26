@@ -135,6 +135,13 @@ impl<T> arr<T> {
 }
 
 impl<K: Hash, V> map<K, V> {
+  fn enumerate($self) -> seq<(u64, (K, V))> {
+    @i: u64 = 0
+    for ($k, $v) in $self {
+      yield (@i, ($k, $v))
+      @i += 1
+    }
+  }
   fn filter($self, $f: fn(K, V) -> bool) -> map<K, V> {
     @out: map<K, V> = [:]
     for ($k, $v) in $self { if $f($k, $v) { @out[$k] = $v } }

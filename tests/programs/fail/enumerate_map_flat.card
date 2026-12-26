@@ -1,0 +1,3 @@
+fn main() {
+  for ($i, $k, $v) in ["a": 1].enumerate() { print($v) }  //! expected `(u64, (str, integer))`, found a tuple of 3
+}
