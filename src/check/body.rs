@@ -1155,7 +1155,7 @@ impl<'a> Checker<'a> {
             ExprKind::Try(kind, inner) => self.try_expr(*kind, inner, span)?,
             ExprKind::While(label, cond, body) => {
                 let (c, _) = self.expr(cond, &Want::Ty(Ty::Bool))?;
-                self.push_loop(label.as_ref());
+                self.push_loop(label.as_ref())?;
                 let (b, _) = self.block(body, &Want::Nothing)?;
                 self.cx.f.loops.pop();
                 (E::While(Box::new(c), Box::new(b)), Ty::Unit)
@@ -1248,11 +1248,17 @@ impl<'a> Checker<'a> {
         })
     }
 
-    fn push_loop(&mut self, label: Option<&ast::Ident>) {
+    fn push_loop(&mut self, label: Option<&ast::Ident>) -> R<()> {
+        if let Some(l) = label
+            && self.cx.f.loops.iter().any(|x| x.label.as_ref() == Some(&l.name))
+        {
+            return err(l.span, format!("a loop around this is already called `{}`", l.name));
+        }
         self.cx.f.loops.push(Loop {
             label: label.map(|l| l.name.clone()),
             ..Loop::default()
         });
+        Ok(())
     }
 
     /// The place of a loop among the enclosing ones, and how many are inside it.
@@ -1270,7 +1276,7 @@ impl<'a> Checker<'a> {
     }
 
     fn loop_expr(&mut self, label: Option<&ast::Ident>, body: &'a Block, want: &Want) -> R<(E, Ty)> {
-        self.push_loop(label);
+        self.push_loop(label)?;
         let this = self.cx.f.loops.last_mut().expect("just pushed");
         this.gives = true;
         if let Want::Ty(t) = want {
@@ -1287,11 +1293,15 @@ impl<'a> Checker<'a> {
             kind: ExprKind::Name(n),
             span,
         }) = value
+            && self
+                .cx
+                .f
+                .loops
+                .iter()
+                .any(|l| l.label.as_ref().is_some_and(|l| l[1..] == *n))
             && !self.consts.contains_key(n)
-            && !self.fn_names.contains_key(n)
-            && !builtins::is_reserved(n)
         {
-            return err(*span, format!("no loop around this is called `{n}`"));
+            return Err(Diag::new(*span, "a label starts with `'`").help(format!("write `break '{n}`")));
         }
         let (i, inside) = self.find_loop(label, span)?;
         self.cx.f.loops[i].breaks = true;
@@ -1438,7 +1448,7 @@ impl<'a> Checker<'a> {
                 None => None,
             };
             let v = c.declare_local(&var.name.name, var.mode.mutable, vt, var.name.span)?;
-            c.push_loop(label);
+            c.push_loop(label)?;
             let (b, _) = c.block(body, &Want::Nothing)?;
             c.cx.f.loops.pop();
             Ok((k, v, b))

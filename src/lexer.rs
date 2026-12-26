@@ -13,6 +13,8 @@ pub enum Tok {
         name: String,
         mutable: bool,
     },
+    /// A loop's label, with its `'`.
+    Label(String),
     Kw(&'static str),
     Punct(&'static str),
     Eof,
@@ -131,6 +133,17 @@ impl Lexer<'_> {
                     name,
                     mutable: c == '@',
                 }
+            } else if c == '\'' {
+                self.pos += 1;
+                let name = self.ident();
+                if name.is_empty() || self.peek() == Some('\'') {
+                    return Err(Diag::new(
+                        self.span(start),
+                        "`'` starts a loop's label, as in `'outer: loop { .. }`",
+                    )
+                    .help("a string is written in double quotes"));
+                }
+                Tok::Label(format!("'{name}"))
             } else if c.is_alphabetic() || c == '_' {
                 let name = self.ident();
                 match KEYWORDS.iter().find(|k| **k == name) {
