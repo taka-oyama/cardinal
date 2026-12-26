@@ -1,3 +1,0 @@
-fn main() {
-  print("é".slice(0, 1))   //! cuts a character in half
-}

@@ -12,3 +12,4 @@ codegen-units = 1
 
 [dependencies]
 getrandom = "0.4"
+unicode-segmentation = "1.14.0"

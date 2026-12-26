@@ -244,8 +244,12 @@ fn one(mut chars: impl Iterator<Item = char>) -> Option<char> {
 
 /// Checks the ends of a slice.
 fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize), Flow> {
-    let a = index(a, len + 1, span)?;
-    let b = index(b, len + 1, span)?;
+    let end = |v: &Value| match v {
+        // One past the last index is a valid end.
+        Value::Int(_, i) if *i == len as i128 => Ok(len),
+        _ => index(v, len, span),
+    };
+    let (a, b) = (end(a)?, end(b)?);
     if a > b {
         return panic(span, format!("the slice starts at {a}, after its end at {b}"));
     }
@@ -296,7 +300,7 @@ impl Interp<'_> {
             (UuidV7, _) => Value::Uuid(self.uuids.make().or_else(|m| panic(span, m))?),
 
             (Len, [v]) => number(match v {
-                Value::Str(s) => s.len(),
+                Value::Str(s) => s.chars().count(),
                 Value::Arr(a) => a.len(),
                 Value::Map(m) => m.len(),
                 _ => unreachable!("checked: this has a length"),
@@ -327,13 +331,14 @@ impl Interp<'_> {
             (Split, [s, t]) if text(t).is_empty() => Value::arr(text(s).chars().map(Value::str).collect()),
             (Split, [s, t]) => Value::arr(text(s).split(text(t)).map(Value::str).collect()),
             (Replace, [s, a, b]) => Value::str(text(s).replace(text(a), text(b))),
+            (ByteLen, [s]) => number(text(s).len()),
+            (Graphemes, [Value::Str(s)]) => Value::Seq(Rc::new(Seq::Graphemes(s.clone()))),
             (StrSlice, [s, a, b]) => {
                 let s = text(s);
-                let (a, b) = range(a, b, s.len(), span)?;
-                match s.get(a..b) {
-                    Some(s) => Value::str(s),
-                    None => return panic(span, "the slice cuts a character in half"),
-                }
+                let (a, b) = range(a, b, s.chars().count(), span)?;
+                let byte = |s: &str, chars| s.char_indices().nth(chars).map_or(s.len(), |(i, _)| i);
+                let rest = &s[byte(s, a)..];
+                Value::str(&rest[..byte(rest, b - a)])
             }
             (Parse(to), [s]) => parse(text(s), &self.prog.pool[to as usize]),
 

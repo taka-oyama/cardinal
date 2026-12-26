@@ -1,6 +1,6 @@
 fn main() {
   $name := "Zoë"
-  print($"Hi {$name}, {$name.len()} bytes")          //> Hi Zoë, 4 bytes
+  print($"Hi {$name}, {$name.len()} letters")        //> Hi Zoë, 3 letters
   print("{\"plain\": \"braces\"} \{$name}")         //> {"plain": "braces"} {$name}
   print($"nested {$name.replace("ë", $"{$name}!")}")  //> nested ZoZoë!
   print("tab\tquote\" \u{41}")                      //> tab	quote" A

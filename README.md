@@ -39,6 +39,7 @@ target/release/cardinal test examples                 # run the tests in a file 
 - Numbers can end in their type, as in `5u8` or `2.5f32`, and `_` groups digits, as in `1_000_000`
 - Numbers in hex and binary, `0xff` and `0b1010`, and `to_hex` and `to_binary` to show one that way
 - `'a'` is a `char`, and looping over a `str` gives them
+- `$s.len()` counts the `char`s of a `str`, `$s.byte_len()` its bytes, and `$s.graphemes()` gives its letters as a reader sees them
 - `uuid`, made with `uuid.v4()`, or with `uuid.v7()` for ids that sort by time, and read with `"..".parse<uuid>()`
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead

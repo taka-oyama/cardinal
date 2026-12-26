@@ -52,6 +52,8 @@ pub enum Seq {
     },
     /// The items of an arr or a str.
     Items(Value),
+    /// The letters of a str as a reader sees them.
+    Graphemes(Rc<String>),
     Range(Range),
 }
 

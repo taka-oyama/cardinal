@@ -2445,6 +2445,15 @@ impl<'a> Checker<'a> {
 
     /// The name of a method that differs only by its `!` or `?`, or by an `is_` in place of the `?`.
     fn marked_method(&mut self, ty: &Ty, name: &str) -> R<Option<String>> {
+        let other = match (ty, name) {
+            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "length" | "size" | "count") => "len",
+            (Ty::Str, "bytes") => "byte_len",
+            (Ty::Str, "chars") => "to_seq",
+            _ => "",
+        };
+        if !other.is_empty() {
+            return Ok(Some(other.into()));
+        }
         let plain = name.strip_prefix("is_").unwrap_or(name);
         for m in [format!("{name}!"), format!("{plain}?")] {
             let own = ty.head().is_some_and(|h| self.methods.contains_key(&(h, m.clone())));

@@ -14,6 +14,7 @@ use crate::value::{FnVal, OrdMap, Range, Seq, Value};
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// How much of the thread's stack a program may use.
 pub const STACK_SIZE: usize = 256 << 20;
@@ -873,6 +874,14 @@ impl<'p> Interp<'p> {
             }
             Value::Seq(s) => match &**s {
                 Seq::Items(v) => return self.each(v, f),
+                Seq::Graphemes(s) => {
+                    for g in s.graphemes(true) {
+                        self.set(Some(f.var), Value::str(g));
+                        if self.stops(&f.body)? {
+                            break;
+                        }
+                    }
+                }
                 Seq::Range(r) => {
                     if !self.count(f.var, *r, &f.body)? && r.open {
                         let name = r.ty.map_or("char", IntTy::name);

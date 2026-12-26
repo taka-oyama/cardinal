@@ -205,6 +205,8 @@ pub enum Builtin {
     Len,
     IsEmpty,
     // str
+    ByteLen,
+    Graphemes,
     StrContains,
     StartsWith,
     EndsWith,

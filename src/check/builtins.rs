@@ -93,6 +93,8 @@ impl Checker<'_> {
             (Ty::Str | Ty::Arr(_) | Ty::Map(..), "len") => get(B::Len, vec![], u64_),
             (Ty::Str | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
 
+            (Ty::Str, "byte_len") => get(B::ByteLen, vec![], u64_),
+            (Ty::Str, "graphemes") => get(B::Graphemes, vec![], seq(Ty::Str)),
             (Ty::Str, "push!") => change(B::Push, vec![Ty::Char], Ty::Unit),
             (Ty::Str, "contains?") => get(B::StrContains, vec![Ty::Str], Ty::Bool),
             (Ty::Str, "starts_with?") => get(B::StartsWith, vec![Ty::Str], Ty::Bool),
