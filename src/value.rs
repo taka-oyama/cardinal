@@ -246,7 +246,7 @@ impl Value {
             Value::Int(IntTy::U64, v) => write!(out, "{}", *v as u64).unwrap(),
             Value::Wide(IntTy::U128, v) => write!(out, "{}", **v as u128).unwrap(),
             Value::Wide(_, v) => write!(out, "{v}").unwrap(),
-            Value::Int(_, v) => write!(out, "{v}").unwrap(),
+            Value::Int(_, v) => show_int(*v, out),
             Value::F32(f) => write!(out, "{f:?}").unwrap(),
             Value::F64(f) => write!(out, "{f:?}").unwrap(),
             Value::Char(c) if top => out.push(*c),
@@ -309,6 +309,27 @@ impl Value {
             }
         }
     }
+}
+
+/// Like `write!`, but several times as fast.
+fn show_int(v: i64, out: &mut String) {
+    // The longest number is -9223372036854775808.
+    let mut digits = [0; 20];
+    let mut at = digits.len();
+    let mut rest = v.unsigned_abs();
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    if v < 0 {
+        at -= 1;
+        digits[at] = b'-';
+    }
+    out.push_str(str::from_utf8(&digits[at..]).expect("digits are text"));
 }
 
 impl PartialEq for Value {

@@ -269,18 +269,34 @@ impl<'m> Vm<'m> {
     fn exec(&mut self) -> R<Value> {
         let module = self.module;
         let mut code: &'m Code<'m>;
-        let mut ops: &'m [Op];
-        let mut pc: usize;
+        // The next operation.
+        let mut ip: *const Op;
         let mut base: usize;
         let mut regs: *mut Value;
 
+        macro_rules! op_at {
+            ($n:expr) => {{
+                debug_assert!(($n as usize) < code.ops.len());
+                // SAFETY: the compiler keeps jumps inside the code.
+                #[allow(unused_unsafe)]
+                unsafe {
+                    code.ops.as_ptr().add($n as usize)
+                }
+            }};
+        }
+        /// The number of the next operation.
+        macro_rules! pc {
+            () => {
+                // SAFETY: `ip` always points into this code.
+                unsafe { ip.offset_from_unsigned(code.ops.as_ptr()) }
+            };
+        }
         /// Goes on with the innermost function.
         macro_rules! resume {
             () => {{
                 let f = self.frames.last().expect("a function runs");
                 code = f.code;
-                ops = &code.ops;
-                pc = f.pc;
+                ip = op_at!(f.pc);
                 base = f.base;
                 // SAFETY: `reserve` made room for the registers of this function.
                 regs = unsafe { self.stack.as_mut_ptr().add(base) };
@@ -290,14 +306,13 @@ impl<'m> Vm<'m> {
         macro_rules! enter {
             ($code:expr, $base:expr, $pc:expr, $dst:expr, $keep:expr, $link:expr) => {{
                 code = $code;
-                ops = &code.ops;
                 base = $base;
-                pc = $pc;
+                ip = op_at!($pc);
                 // SAFETY: `reserve` was called for it.
                 regs = unsafe { self.stack.as_mut_ptr().add(base) };
                 self.frames.push(Frame {
                     code,
-                    pc,
+                    pc: 0,
                     base,
                     dst: $dst,
                     keep: $keep,
@@ -308,7 +323,7 @@ impl<'m> Vm<'m> {
         /// Remembers where to go on after a call.
         macro_rules! wait {
             () => {
-                self.frames.last_mut().expect("a function runs").pc = pc
+                self.frames.last_mut().expect("a function runs").pc = pc!()
             };
         }
         macro_rules! at {
@@ -371,7 +386,7 @@ impl<'m> Vm<'m> {
         }
         macro_rules! span {
             () => {
-                code.spans[pc - 1]
+                code.spans[pc!() - 1]
             };
         }
         macro_rules! arith {
@@ -407,7 +422,7 @@ impl<'m> Vm<'m> {
         macro_rules! jump_if {
             ($cond:expr, $to:expr) => {
                 if $cond {
-                    pc = $to as usize;
+                    ip = op_at!($to);
                 }
             };
         }
@@ -443,11 +458,11 @@ impl<'m> Vm<'m> {
 
         resume!();
         loop {
-            debug_assert!(pc < ops.len());
-            // SAFETY: the compiler ends the code with a return and keeps jumps inside.
-            let op = unsafe { *ops.get_unchecked(pc) };
-            pc += 1;
-            match op {
+            // SAFETY: the compiler ends the code with a return and keeps jumps inside, so this
+            // stays in the code, and the one after a return is never read.
+            let op = unsafe { &*ip };
+            ip = unsafe { ip.add(1) };
+            match *op {
                 Op::Copy { dst, src } => set!(dst, copy(get!(src))),
                 Op::Take { dst, src } => set!(dst, take!(src)),
                 Op::Clear { reg } => set!(reg, Value::Unit),
@@ -485,7 +500,7 @@ impl<'m> Vm<'m> {
                     set!(dst, v);
                 }
 
-                Op::Jump { to } => pc = to as usize,
+                Op::Jump { to } => ip = op_at!(to),
                 Op::JumpIf { reg, when, to } => match get!(reg) {
                     Value::Bool(b) => jump_if!(*b == when, to),
                     _ => unreachable!("checked: this is a bool"),
@@ -527,9 +542,9 @@ impl<'m> Vm<'m> {
                 }
                 Op::IndexTwo { dst, src, i, j } => {
                     let row = item(self.prog, get!(src), get!(i), span!())?;
-                    let v = copy(item(self.prog, row, get!(j), code.spans[pc])?);
+                    let v = copy(item(self.prog, row, get!(j), code.spans[pc!()])?);
                     set!(dst, v);
-                    pc += 1;
+                    ip = op_at!(pc!() + 1);
                 }
                 Op::IndexPart { dst, src, i, part } => {
                     let v = match item(self.prog, get!(src), get!(i), span!())? {
@@ -621,7 +636,7 @@ impl<'m> Vm<'m> {
                     set!(dst, Value::Enum(id, variant, parts));
                 }
                 Op::Format { dst, args, format } => {
-                    let mut s = String::new();
+                    let mut s = String::with_capacity(32);
                     let mut r = args;
                     for p in &code.formats[format as usize] {
                         match p {
@@ -805,16 +820,16 @@ impl<'m> Vm<'m> {
                         unreachable!("checked: only a running seq yields")
                     };
                     if let Iter::Call { at, regs: saved, .. } = &mut *it.borrow_mut() {
-                        *at = pc;
+                        *at = pc!();
                         window!(0, code.regs).swap_with_slice(saved);
                     }
                     // The loop that takes the item waits at its `Next`.
                     resume!();
-                    let Op::Next { var, to, .. } = ops[pc - 1] else {
+                    let Op::Next { var, to, .. } = code.ops[pc!() - 1] else {
                         unreachable!("only `Next` runs a seq")
                     };
                     set!(var, v);
-                    pc = to as usize;
+                    ip = op_at!(to);
                 }
                 Op::Try { dst, src, to } => {
                     // `some` and `ok` are both the first variant.
@@ -822,7 +837,7 @@ impl<'m> Vm<'m> {
                         let v = copy(&p[0]);
                         done!(src);
                         set!(dst, v);
-                        pc = to as usize;
+                        ip = op_at!(to);
                     }
                 }
 
@@ -842,7 +857,7 @@ impl<'m> Vm<'m> {
                             set!(at, first);
                             set!(at + 1, last);
                         }
-                        None => pc = to as usize,
+                        None => ip = op_at!(to),
                     }
                 }
                 Op::RangeNext { at, var, to } => {
@@ -859,7 +874,7 @@ impl<'m> Vm<'m> {
                     if let Some(i) = next {
                         set!(var, copy(&i));
                         set!(at, i);
-                        pc = to as usize;
+                        ip = op_at!(to);
                     }
                 }
                 Op::Iter { at } => {
@@ -899,7 +914,7 @@ impl<'m> Vm<'m> {
                         Some((v, i)) => {
                             set!(at + 1, Value::Int(IntTy::I64, i as i64));
                             set!(var, v);
-                            pc = to as usize;
+                            ip = op_at!(to);
                         }
                         None => set!(at, Value::Unit),
                     }
@@ -921,7 +936,7 @@ impl<'m> Vm<'m> {
                     };
                     if let Some(v) = next {
                         set!(var, v);
-                        pc = to as usize;
+                        ip = op_at!(to);
                     }
                 }
                 Op::RefBack { at, var } => {

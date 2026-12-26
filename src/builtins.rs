@@ -450,6 +450,17 @@ impl Vm<'_> {
     }
 }
 
+fn sort(a: &mut [Value]) {
+    // The items have one type, and the usual ones are sorted by the plain numbers.
+    match a.first() {
+        Some(Value::Int(t, _)) if *t != IntTy::U64 => a.sort_by_key(|v| match v {
+            Value::Int(_, n) => *n,
+            _ => unreachable!("checked: all items are integers"),
+        }),
+        _ => a.sort_by(Value::sort_order),
+    }
+}
+
 /// Runs a built-in method that changes its receiver. It may move the arguments out.
 pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> Result<Value, Fail> {
     use Builtin::*;
@@ -468,7 +479,7 @@ pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> R
                     a.insert(i, take(&mut args[1]));
                 }
                 RemoveAt => return Ok(a.remove(index(&args[0], a.len(), span)?)),
-                Sort => a.sort_by(Value::sort_order),
+                Sort => sort(a),
                 SortByKeys => {
                     let Some(Value::Arr(keys)) = args.first() else {
                         unreachable!("checked: the keys are an arr")

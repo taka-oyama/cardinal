@@ -91,6 +91,7 @@ struct Compiler<'p> {
     /// Where each label is, once that is known. Until the end, jumps go to labels.
     labels: Vec<u32>,
     scopes: Vec<Scope>,
+    /// The last place in the source that was given.
     span: Span,
     too_large: Option<Span>,
 }
@@ -109,7 +110,7 @@ impl<'p> Compiler<'p> {
             top: slots,
             labels: vec![],
             scopes: vec![],
-            span: Span::default(),
+            span: prog.main.as_ref().map_or(Span::default(), |(_, call)| call.span),
             too_large: None,
         }
     }
@@ -139,6 +140,7 @@ impl<'p> Compiler<'p> {
     }
 
     fn emit(&mut self, op: Op, span: Span) {
+        self.span = span;
         self.code.ops.push(op);
         self.code.spans.push(span);
     }
@@ -554,6 +556,7 @@ impl<'p> Compiler<'p> {
 
     fn call(&mut self, callee: Callee, call: &'p Call, dst: Reg) {
         let top = self.top;
+        self.span = call.span;
         let changes = |a: &Arg| matches!(a, Arg::Ref { mutable: true, .. });
         let lasting = |a: &Arg| changes(a) || call.check_overlap && matches!(a, Arg::Ref { .. });
         let mutable = call.args.iter().any(changes);

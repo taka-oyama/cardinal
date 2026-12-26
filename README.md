@@ -72,7 +72,6 @@ target/release/cardinal test examples                 # run the tests in a file 
 ## What is missing
 
 - Files, networking, JSON and time
-- Speed: the interpreter walks the syntax tree, and a bytecode compiler is planned
 
 ## How it works
 
@@ -81,7 +80,8 @@ target/release/cardinal test examples                 # run the tests in a file 
 | `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
 | `src/load.rs` | Finds the files of the modules that a program uses |
 | `src/check/` | Checks types, generics and references, and resolves names |
-| `src/interp.rs`, `src/builtins.rs` | Run the checked program |
+| `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
+| `src/vm.rs`, `src/builtins.rs` | Run the bytecode |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
 
 ## License
