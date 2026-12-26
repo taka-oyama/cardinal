@@ -1,0 +1,6 @@
+struct P {}
+impl P { const X: i64 = 5
+  fn X() -> i64 { 1 } //! `X` already exists on `P`
+}
+fn main() {}
+

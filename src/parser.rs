@@ -333,6 +333,7 @@ impl Parser {
                 let generics = self.generics()?;
                 self.expect("{")?;
                 let fields = self.list("}", |p| {
+                    p.not_const(&name)?;
                     let name = p.ident("a field name")?;
                     p.expect(":")?;
                     Ok((name, p.ty()?))
@@ -345,6 +346,7 @@ impl Parser {
                 let generics = self.generics()?;
                 self.expect("{")?;
                 let variants = self.list("}", |p| {
+                    p.not_const(&name)?;
                     let name = p.ident("a variant name")?;
                     let args = if p.eat("(") { p.list(")", Self::ty)? } else { vec![] };
                     Ok((name, args))
@@ -360,7 +362,7 @@ impl Parser {
                 let name = self.ident("a trait name")?;
                 Ok(Item::Trait {
                     name,
-                    fns: self.fns(true)?,
+                    fns: self.members(None)?.1,
                 })
             }
             "impl" => {
@@ -381,31 +383,46 @@ impl Parser {
                 } else {
                     (None, first)
                 };
+                let (consts, fns) = self.members(Some((trait_.is_some(), &target.name)))?;
                 Ok(Item::Impl {
                     generics,
                     trait_,
                     target,
-                    fns: self.fns(false)?,
+                    consts,
+                    fns,
                 })
             }
-            "const" => {
-                self.bump();
-                let name = self.ident("a constant name")?;
-                if self.is("=") || self.is(":=") {
-                    return Err(Diag::new(name.span, "a constant needs its type").help(format!(
-                        "write it after the name, as in `const {}: i64 = ..`",
-                        name.name
-                    )));
-                }
-                self.expect(":")?;
-                let ty = self.ty()?;
-                self.expect("=")?;
-                let value = self.expr()?;
-                self.end_of_stmt()?;
-                Ok(Item::Const { name, ty, value })
-            }
+            "const" => Ok(Item::Const(self.constant()?)),
             _ => Err(self.unexpected(ITEMS)),
         }
+    }
+
+    fn constant(&mut self) -> R<Const> {
+        self.bump();
+        let name = self.ident("a constant name")?;
+        if self.is("=") || self.is(":=") {
+            return Err(Diag::new(name.span, "a constant needs its type").help(format!(
+                "write it after the name, as in `const {}: i64 = ..`",
+                name.name
+            )));
+        }
+        self.expect(":")?;
+        let ty = self.ty()?;
+        self.expect("=")?;
+        let value = self.expr()?;
+        self.end_of_stmt()?;
+        Ok(Const { name, ty, value })
+    }
+
+    /// Explains where a constant goes that stands among the fields or variants of a type.
+    fn not_const(&self, type_: &Ident) -> R<()> {
+        if self.is("const") {
+            return Err(
+                Diag::new(self.span(), "a constant goes in an `impl`, next to the methods")
+                    .help(format!("write `impl {} {{ const .. }}`", type_.name)),
+            );
+        }
+        Ok(())
     }
 
     /// `test("name") { .. }`. Only its place makes `test` special, so other things can have this name.
@@ -449,13 +466,29 @@ impl Parser {
         })
     }
 
-    fn fns(&mut self, in_trait: bool) -> R<Vec<Fn>> {
+    /// The constants and functions of an `impl`, or those of a trait if `of` is `None`. `of` tells
+    /// whether the `impl` is for a trait, and names its type.
+    fn members(&mut self, of: Option<(bool, &str)>) -> R<(Vec<Const>, Vec<Fn>)> {
         self.expect("{")?;
-        let mut fns = Vec::new();
+        let (mut consts, mut fns) = (Vec::new(), Vec::new());
         while !self.eat("}") {
-            fns.push(self.func(in_trait)?);
+            if !self.is("const") {
+                fns.push(self.func(of.is_none())?);
+                continue;
+            }
+            match of {
+                Some((false, _)) => consts.push(self.constant()?),
+                Some((true, type_)) => {
+                    return Err(Diag::new(self.span(), "a trait has no constants")
+                        .help(format!("put this in an `impl {type_} {{ .. }}` of its own")));
+                }
+                None => {
+                    return Err(Diag::new(self.span(), "a trait has no constants")
+                        .help("declare a method that gives the value, or put this in the `impl` of a type"));
+                }
+            }
         }
-        Ok(fns)
+        Ok((consts, fns))
     }
 
     fn generics(&mut self) -> R<Vec<Generic>> {

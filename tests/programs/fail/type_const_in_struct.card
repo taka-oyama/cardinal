@@ -1,0 +1,6 @@
+struct Player {
+  const MAX_HP: i32 = 100, //! a constant goes in an `impl`, next to the methods
+  hp: i32, //! write `impl Player { const .. }`
+}
+fn main() {}
+

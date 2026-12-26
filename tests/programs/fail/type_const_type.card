@@ -1,0 +1,4 @@
+struct P {}
+impl P { const A: i64 = "a" } //! expected `i64`, found `str`
+fn main() {}
+

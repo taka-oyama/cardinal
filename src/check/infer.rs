@@ -43,6 +43,16 @@ fn map_args(t: &Ty, f: &mut dyn FnMut(&Ty) -> Ty) -> Ty {
     }
 }
 
+/// Whether a type depends on a type parameter.
+pub(super) fn has_param(t: &Ty) -> bool {
+    let mut found = matches!(t, Ty::Param(_));
+    map_args(t, &mut |a| {
+        found |= has_param(a);
+        a.clone()
+    });
+    found
+}
+
 pub(super) fn subst(t: &Ty, s: &Subst) -> Ty {
     match t {
         Ty::Param(p) => s.get(p).cloned().unwrap_or_else(|| t.clone()),

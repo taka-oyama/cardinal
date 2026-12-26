@@ -274,57 +274,67 @@ impl<'a> Checker<'a> {
         })
     }
 
-    pub(super) fn check_consts(&mut self, files: &'a [ast::File]) {
-        for (i, f) in files.iter().enumerate() {
-            for item in &f.items {
-                if let Item::Const { name, .. } = item {
-                    self.file = i;
-                    if let Err(d) = self.constant(&name.name, name.span) {
-                        self.diags.push(d);
-                    }
-                }
+    pub(super) fn check_consts(&mut self) {
+        for id in 0..self.consts.len() as u32 {
+            let span = self.consts[id as usize].decl.name.span;
+            if let Err(d) = self.constant(id, span) {
+                self.diags.push(d);
             }
         }
     }
 
-    /// The constant with this name, if there is one. Constants can stand in any order, so one that
-    /// is not checked yet is checked now.
-    fn constant(&mut self, name: &str, span: Span) -> R<Option<(u32, Ty)>> {
-        if let Some(c) = self.look(&self.consts, name) {
-            return Ok(Some(c));
+    /// The constant that a path names, as `LIMIT`, `shop.LIMIT` or `Player.MAX_HP` do.
+    fn find_const(&self, path: &str) -> Option<u32> {
+        self.look(&self.const_names, path).or_else(|| {
+            let (type_, name) = path.rsplit_once('.')?;
+            self.type_const(self.find_adt(type_)?, name)
+        })
+    }
+
+    fn type_const(&self, adt: u32, name: &str) -> Option<u32> {
+        self.type_consts.get(&(adt, name.into())).copied()
+    }
+
+    /// Where the code of a constant is, and its type. Constants can stand in any order, so one
+    /// that is not checked yet is checked now.
+    fn constant(&mut self, id: u32, span: Span) -> R<(E, Ty)> {
+        let c = &mut self.consts[id as usize];
+        let ast::Const { name, ty, value } = c.decl;
+        match std::mem::replace(&mut c.state, ConstState::Open) {
+            ConstState::New => {}
+            ConstState::Open => return err(span, format!("the constant `{}` needs its own value", name.name)),
+            ConstState::Done(i, ty) => {
+                c.state = ConstState::Done(i, ty.clone());
+                return Ok((E::Const(i), ty));
+            }
         }
-        let Some((file, item)) = self.look(&self.const_items, name) else {
-            return Ok(None);
-        };
-        let Item::Const { name, ty, value } = item else {
-            unreachable!("only constants are listed")
-        };
-        let outer = (self.file, std::mem::take(&mut self.cx));
-        self.file = file;
-        let full = self.own(&name.name);
-        let result = if self.open_consts.contains(&full) {
-            err(span, format!("the constant `{}` needs its own value", name.name))
-        } else {
-            self.open_consts.push(full.clone());
-            self.cx.f.in_const = true;
-            self.cx.f.scopes.push(HashMap::new());
-            let r = self.const_value(ty, value);
-            self.open_consts.pop();
-            r
-        };
-        if let Ok((e, ty)) = result {
-            let i = self.const_code.len() as u32;
-            self.const_code.push((e, self.cx.f.locals.len() as u32));
-            self.consts.insert(full, (i, ty.clone()));
-            (self.file, self.cx) = outer;
-            return Ok(Some((i, ty)));
-        }
+        let outer = (std::mem::replace(&mut self.file, c.file), std::mem::take(&mut self.cx));
+        self.cx.types = c.types.clone();
+        self.cx.f.in_const = true;
+        self.cx.f.scopes.push(HashMap::new());
+        let result = self.const_value(ty, value);
+        let slots = self.cx.f.locals.len() as u32;
         (self.file, self.cx) = outer;
-        result.map(|_| None)
+        self.consts[id as usize].state = ConstState::New;
+        let (code, ty) = result?;
+        let i = self.const_code.len() as u32;
+        self.const_code.push((code, slots));
+        self.consts[id as usize].state = ConstState::Done(i, ty.clone());
+        Ok((E::Const(i), ty))
     }
 
     fn const_value(&mut self, ty: &TypeExpr, value: &'a Expr) -> R<(E, Ty)> {
+        let span = ty.span;
         let ty = self.lower_here(ty)?;
+        if infer::has_param(&ty) {
+            return err(
+                span,
+                format!(
+                    "a constant is the same for every version of its type, so it cannot be a `{}`",
+                    self.show(&ty)
+                ),
+            );
+        }
         let (e, _) = self.expr(value, &Want::Ty(ty.clone()))?;
         self.finish()?;
         Ok((e, ty))
@@ -466,7 +476,7 @@ impl<'a> Checker<'a> {
         let sigil = |m| if m { '@' } else { '$' };
         let shown = format!("{}{name}", sigil(mutable));
         let Some(slot) = self.find(name, self.cx.outer.len(), span)? else {
-            let help = if self.look(&self.const_items, name).is_some() {
+            let help = if self.find_const(name).is_some() {
                 let why = if mutable { ", and cannot change" } else { "" };
                 format!("the constant is written `{name}`{why}")
             } else if self.cx.gone.iter().any(|n| n == name) {
@@ -636,7 +646,7 @@ impl<'a> Checker<'a> {
             ExprKind::Index(b, _) => return self.constant_in(b),
             _ => return None,
         };
-        self.look(&self.const_items, &name).map(|_| name)
+        self.find_const(&name).map(|_| name)
     }
 
     fn by_value(&self, o: Operand, span: Span) -> R<(E, Ty)> {
@@ -672,6 +682,10 @@ impl<'a> Checker<'a> {
         );
         Err(match &ty {
             Ty::Tuple(parts) => d.help(format!("its parts are `.0` to `.{}`", parts.len() - 1)),
+            Ty::Adt(id, _) if self.type_const(*id, &f.name).is_some() => {
+                let type_ = &self.adts[*id as usize].name;
+                d.help(format!("this constant belongs to the type: `{type_}.{}`", f.name))
+            }
             _ => d,
         })
     }
@@ -1476,10 +1490,7 @@ impl<'a> Checker<'a> {
                 return next.is_none().then_some(path);
             }
             let n = &path.name;
-            if self.look(&self.const_items, n).is_some()
-                || self.look(&self.fn_names, n).is_some()
-                || builtins::is_reserved(n)
-            {
+            if self.find_const(n).is_some() || self.look(&self.fn_names, n).is_some() || builtins::is_reserved(n) {
                 return None;
             }
             let Some(next) = next else {
@@ -1502,17 +1513,24 @@ impl<'a> Checker<'a> {
         if let Some(v) = self.variant_named(id, &name.name) {
             return self.variant(id, v, &[], span);
         }
+        if let Some(c) = self.type_const(id, &name.name) {
+            return self.constant(c, span);
+        }
         if self.methods.contains_key(&(Head::Adt(id), name.name.clone())) {
             return Err(Diag::new(span, format!("`{full}` is a function"))
                 .help("call it, or put the call in a closure to pass it on"));
         }
-        err(name.span, format!("`{}` has no variant `{}`", path.name, name.name))
+        let what = match &self.adts[id as usize].kind {
+            AdtKind::Struct(_) => "constant",
+            AdtKind::Enum(_) => "variant or constant",
+        };
+        err(name.span, format!("`{}` has no {what} `{}`", path.name, name.name))
     }
 
     /// A constant, or a function as a value.
     fn name(&mut self, n: &str, span: Span) -> R<(E, Ty)> {
-        if let Some((i, t)) = self.constant(n, span)? {
-            return Ok((E::Const(i), t));
+        if let Some(c) = self.find_const(n) {
+            return self.constant(c, span);
         }
         if n == "nothing" {
             return Ok((E::Unit, Ty::Unit));
@@ -1543,9 +1561,21 @@ impl<'a> Checker<'a> {
             ))
         } else if d.help.is_some() || n.contains('.') {
             d
+        } else if let Some(type_) = self.type_with_const(n) {
+            d.help(format!("write `{type_}.{n}`"))
         } else {
             d.help(format!("variables are written `${n}` or `@{n}`"))
         })
+    }
+
+    /// A type that has a constant with this name, preferably the one whose `impl` this is in.
+    fn type_with_const(&self, name: &str) -> Option<&str> {
+        let own = self.find_adt("Self").and_then(|id| self.type_const(id, name));
+        if own.is_some() {
+            return Some("Self");
+        }
+        let types = self.type_consts.keys().filter(|(_, n)| n == name).map(|(id, _)| *id);
+        types.min().map(|id| self.adts[id as usize].name.as_str())
     }
 
     fn int_lit(&mut self, neg: bool, value: u128, own: Option<&Ty>, span: Span) -> (E, Ty) {
@@ -1669,7 +1699,7 @@ impl<'a> Checker<'a> {
                 .loops
                 .iter()
                 .any(|l| l.label.as_ref().is_some_and(|l| l[1..] == *n))
-            && self.look(&self.consts, n).is_none()
+            && self.find_const(n).is_none()
         {
             return Err(Diag::new(*span, "a label starts with `'`").help(format!("write `break '{n}`")));
         }
@@ -2012,6 +2042,11 @@ impl<'a> Checker<'a> {
                 return self.variant(id, v, args, span);
             }
             self.not_in_const(span)?;
+            if let Some(c) = self.type_const(id, &name.name) {
+                let full = t.join(name).name;
+                let (f, t) = self.constant(c, name.span)?;
+                return self.call_value(f, &t, full, None, args, name.span, span);
+            }
             let Some(&fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) else {
                 return err(name.span, format!("`{}` has no function `{}`", t.name, name.name));
             };
@@ -2054,8 +2089,9 @@ impl<'a> Checker<'a> {
             }
             return Ok((E::Builtin(b, out, span), ret));
         }
-        if let Some((i, t)) = self.constant(&name.name, name.span)? {
-            return self.call_value(E::Const(i), &t, name.name.clone(), None, args, name.span, span);
+        if let Some(c) = self.find_const(&name.name) {
+            let (f, t) = self.constant(c, name.span)?;
+            return self.call_value(f, &t, name.name.clone(), None, args, name.span, span);
         }
         match self.look(&self.fn_names, &name.name) {
             Some(fid) => self.call_fn(fid, name, targs, args, span),

@@ -21,9 +21,8 @@ enum Used {
 
 fn item_name(item: &Item) -> Option<&ast::Ident> {
     match item {
-        Item::Struct { name, .. } | Item::Enum { name, .. } | Item::Trait { name, .. } | Item::Const { name, .. } => {
-            Some(name)
-        }
+        Item::Struct { name, .. } | Item::Enum { name, .. } | Item::Trait { name, .. } => Some(name),
+        Item::Const(c) => Some(&c.name),
         Item::Fn(f) => Some(&f.name),
         Item::Impl { .. } | Item::Test(_) => None,
     }
@@ -79,7 +78,7 @@ impl Checker<'_> {
             for item in &f.items {
                 let Some(name) = item_name(item) else { continue };
                 let full = format!("{prefix}{}", name.name);
-                if let Item::Const { .. } = item {
+                if let Item::Const(_) = item {
                     consts.insert(full.clone());
                 }
                 self.all_names.insert(full);

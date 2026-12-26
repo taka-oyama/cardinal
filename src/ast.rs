@@ -137,16 +137,20 @@ pub enum Item {
         generics: Vec<Generic>,
         trait_: Option<Ident>,
         target: TypeExpr,
+        consts: Vec<Const>,
         fns: Vec<Fn>,
     },
     Fn(Fn),
     /// `test("name") { .. }`, as a function whose name is the text.
     Test(Fn),
-    Const {
-        name: Ident,
-        ty: TypeExpr,
-        value: Expr,
-    },
+    Const(Const),
+}
+
+#[derive(Clone, Debug)]
+pub struct Const {
+    pub name: Ident,
+    pub ty: TypeExpr,
+    pub value: Expr,
 }
 
 #[derive(Clone, Debug)]

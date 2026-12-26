@@ -1,0 +1,2 @@
+use shop.Item
+fn main() { print(Item.MAX) } //! `Item` has no constant `MAX`

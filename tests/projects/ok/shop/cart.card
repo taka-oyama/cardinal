@@ -8,6 +8,7 @@ const RATE: i64 = util.HALF * 2
 struct Cart { items: arr<Item> }
 
 impl Cart {
+  const LIMIT: i64 = RATE + 3
   fn new($items: arr<Item>) -> Cart { Cart { items: $items } }
   fn count(&$self) -> u64 { $self.items.len() }
 }

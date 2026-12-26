@@ -27,6 +27,7 @@ fn main() {
   $other: cart.Cart = cart.Cart { items: [] }
   print($other)                                 //> Cart { items: [] }
   print(cart.Cart.new($items).items.len())    //> 2
+  print((cart.Cart.LIMIT, Cart.LIMIT))          //> (13, 13)
   print(cart.largest<i64>([3, 9, 4]))          //> some(9)
   print($items.map(words.label))               //> ["pear!", "fig!"]
   $size := cart.Size.big(3)

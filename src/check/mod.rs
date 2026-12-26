@@ -64,6 +64,24 @@ enum AdtKind {
     Enum(Vec<(String, Vec<Ty>)>),
 }
 
+/// A constant, which is checked once it is first needed.
+struct Const<'a> {
+    file: usize,
+    decl: &'a ast::Const,
+    /// What `Self` and the type parameters of its `impl` mean.
+    types: Scope,
+    state: ConstState,
+}
+
+#[derive(Clone)]
+enum ConstState {
+    New,
+    /// Its value is being checked, so it cannot be needed for that.
+    Open,
+    /// Where its code is, and its type.
+    Done(u32, Ty),
+}
+
 struct Adt {
     name: String,
     /// The full name if another type has the same one, for errors.
@@ -120,11 +138,11 @@ pub struct Checker<'a> {
     methods: HashMap<(Head, String), u32>,
     impls: HashMap<(u32, Head), Impl>,
     impl_fns: HashMap<(u32, Head), Vec<u32>>,
-    consts: HashMap<String, (u32, Ty)>,
-    /// The constants that are not checked yet.
-    const_items: HashMap<String, (usize, &'a Item)>,
-    /// Those being checked, each needed by the one before.
-    open_consts: Vec<String>,
+    consts: Vec<Const<'a>>,
+    const_names: HashMap<String, u32>,
+    /// Those in an `impl`, by the type they belong to.
+    type_consts: HashMap<(u32, String), u32>,
+    /// The code of those that are checked, and how many slots it needs.
     const_code: Vec<(ir::Expr, u32)>,
     jobs: Vec<Job<'a>>,
     pool: Vec<Value>,
@@ -156,9 +174,9 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         methods: HashMap::new(),
         impls: HashMap::new(),
         impl_fns: HashMap::new(),
-        consts: HashMap::new(),
-        const_items: HashMap::new(),
-        open_consts: vec![],
+        consts: vec![],
+        const_names: HashMap::new(),
+        type_consts: HashMap::new(),
         const_code: vec![],
         jobs: vec![],
         pool: vec![],
@@ -174,7 +192,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         c.diags.sort_by_key(|d| d.span.start);
         return Err(c.diags);
     }
-    c.check_consts(files);
+    c.check_consts();
     let mut bodies: Vec<Option<ir::Func>> = c.fns.iter().map(|_| None).collect();
     for job in std::mem::take(&mut c.jobs) {
         match c.check_fn(&job) {
@@ -352,14 +370,15 @@ impl<'a> Checker<'a> {
                     let file = self.file;
                     self.tests.push(ir::Test { file, name, func, call });
                 }
-                Item::Const { name, .. } => {
+                Item::Const(c) => {
+                    let name = &c.name;
                     let full = self.own(&name.name);
                     // In `Size.small`, the name must be either a type or a value.
                     if self.look(&self.adt_names, &name.name).is_some() {
                         return err(name.span, format!("type `{}` already exists", name.name));
                     }
-                    self.diags.extend(names::not_in_capitals(name));
-                    if self.const_items.insert(full, (self.file, item)).is_some() {
+                    let id = self.add_const(c, Scope::new());
+                    if self.const_names.insert(full, id).is_some() {
                         return err(name.span, format!("constant `{}` already exists", name.name));
                     }
                 }
@@ -367,8 +386,9 @@ impl<'a> Checker<'a> {
                     generics,
                     trait_,
                     target,
+                    consts,
                     fns,
-                } => self.declare_impl(generics, trait_.as_ref(), target, fns)?,
+                } => self.declare_impl(generics, trait_.as_ref(), target, consts, fns)?,
                 _ => {}
             }
         }
@@ -397,6 +417,17 @@ impl<'a> Checker<'a> {
         let file = self.file;
         self.jobs.push(Job { file, fid, func, scope });
         fid
+    }
+
+    fn add_const(&mut self, decl: &'a ast::Const, types: Scope) -> u32 {
+        self.diags.extend(names::not_in_capitals(&decl.name));
+        self.consts.push(Const {
+            file: self.file,
+            decl,
+            types,
+            state: ConstState::New,
+        });
+        self.consts.len() as u32 - 1
     }
 
     fn generics(&mut self, generics: &[Generic], scope: &mut Scope) -> R<Vec<u32>> {
@@ -580,6 +611,7 @@ impl<'a> Checker<'a> {
         generics: &[Generic],
         trait_: Option<&ast::Ident>,
         target: &TypeExpr,
+        consts: &'a [ast::Const],
         fns: &'a [ast::Fn],
     ) -> R<()> {
         let mut scope = Scope::new();
@@ -612,11 +644,26 @@ impl<'a> Checker<'a> {
                         .help("declare a trait and write `impl Trait for ..`"),
                 );
             }
+            for c in consts {
+                let Head::Adt(id) = head else {
+                    return err(c.name.span, "a built-in type cannot have more constants");
+                };
+                let key = (id, c.name.name.clone());
+                if self.variant_named(id, &key.1).is_some()
+                    || self.methods.contains_key(&(head, key.1.clone()))
+                    || self.type_consts.contains_key(&key)
+                {
+                    return err(c.name.span, format!("`{}` already exists on `{}`", key.1, target.name));
+                }
+                let c = self.add_const(c, scope.clone());
+                self.type_consts.insert(key, c);
+            }
             for f in fns {
                 let key = (head, f.name.name.clone());
                 let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, &key.1).is_some());
                 // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
-                if self.methods.contains_key(&key) || is_variant && f.self_mode.is_none() {
+                let is_const = matches!(head, Head::Adt(id) if self.type_consts.contains_key(&(id, key.1.clone())));
+                if self.methods.contains_key(&key) || is_const || is_variant && f.self_mode.is_none() {
                     return err(f.name.span, format!("`{}` already exists on `{}`", key.1, target.name));
                 }
                 let (sig, scope) = self.sig(f, &params, &scope)?;

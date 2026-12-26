@@ -1,0 +1,7 @@
+struct P {}
+impl P {
+  const A: i64 = Self.B //! the constant `B` needs its own value
+  const B: i64 = P.A
+}
+fn main() {}
+

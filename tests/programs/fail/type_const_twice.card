@@ -1,0 +1,4 @@
+struct Player { hp: i32 }
+impl Player { const MAX_HP: i32 = 100 }
+impl Player { const MAX_HP: i32 = 5 } //! `MAX_HP` already exists on `Player`
+fn main() {}

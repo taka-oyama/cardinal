@@ -1,4 +1,4 @@
 enum Color { red, blue }
 fn main() {
-  print(Color.green) //! `Color` has no variant `green`
+  print(Color.green) //! `Color` has no variant or constant `green`
 }
