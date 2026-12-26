@@ -1,0 +1,3 @@
+fn main() {
+  do { print(try [1].get(0)) } catch _ {}     //! a `none` has no error
+}

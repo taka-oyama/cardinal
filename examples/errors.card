@@ -1,0 +1,32 @@
+// `try` passes an error on, and `do` with `catch` handles it.
+
+fn parse_port($text: str) -> result<u16, str> {
+  $port := try $text.parse<u16>()
+  if $port < 1024 { return err("port {$port} is reserved") }
+  ok($port)
+}
+
+fn start($port: u16) -> result<(), str> {
+  if $port == 8080 { return err("port 8080 is in use") }
+  print("listening on {$port}")
+  ok(())
+}
+
+fn main() {
+  for $text in ["3000", "8080", "80"] {
+    do {
+      $port := try parse_port($text)
+      try start($port)
+    } catch $e {
+      print("failed: {$e}")
+    }
+  }
+  //> listening on 3000
+  //> failed: port 8080 is in use
+  //> failed: port 80 is reserved
+
+  $maybe := try? parse_port("80")
+  print($maybe)                           //> none
+  $sure := try! parse_port("3000")        // stops the program on an error
+  print($sure)                            //> 3000
+}

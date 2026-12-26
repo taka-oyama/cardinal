@@ -1,0 +1,1 @@
+fn main() { $x := try 5 }     //! `try` needs an `option` or `result`, found

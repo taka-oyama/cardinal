@@ -1,0 +1,1 @@
+fn main() { $x := try? [1].get(0) }     //! this is already an `option`

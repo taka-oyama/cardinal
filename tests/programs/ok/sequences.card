@@ -63,7 +63,7 @@ fn pick($first: bool) -> seq<i64> { if $first { noisy(1) } else { [7, 8].to_seq(
 fn first_two($xs: seq<i64>) -> result<i64, str> {
   for $x in $xs {
     $s := "{$x}"
-    $n := (if $x == 1 { "bad" } else { $s }).parse<i64>()?
+    $n := try (if $x == 1 { "bad" } else { $s }).parse<i64>()
     print("parsed {$n}")
   }
   ok(0)

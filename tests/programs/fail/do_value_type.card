@@ -1,0 +1,4 @@
+fn a() -> result<i64, str> { err("a") }
+fn main() {
+  $x: i64 = do { try a() } catch $e { $e }     //! expected `i64`, found `str`
+}

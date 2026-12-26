@@ -1,0 +1,75 @@
+fn half($n: i64) -> result<i64, str> { if $n % 2 == 0 { ok($n / 2) } else { err("{$n} is odd") } }
+fn check($n: i64) -> result<(), str> { if $n < 0 { err("negative") } else { ok(()) } }
+
+// It leaves the function, and binds tighter than an operator.
+fn quarter($n: i64) -> result<i64, str> { ok(try half(try half($n)) + 0) }
+fn plus_one($n: i64) -> result<i64, str> { ok(1 + try half($n) * 2) }
+fn as_float($n: i64) -> result<f64, str> { ok(try half($n) as f64) }
+
+fn numbers() -> seq<i64> { do { yield 2; yield 4; yield try half(3) } catch $e { print("in seq: {$e}") } }
+fn change(&@n: i64, $m: i64) { @n += $m }
+
+struct Total { sum: i64 }
+
+fn main() {
+  print(quarter(8))     //> ok(2)
+  print(quarter(6))     //> err("3 is odd")
+  print(plus_one(4))     //> ok(5)
+  print(as_float(4))     //> ok(2.0)
+
+  do {
+    print(try half(4))     //> 2
+    print(try half(5))
+    print("not reached")
+  } catch $e {
+    print("caught {$e}")     //> caught 5 is odd
+  }
+
+  // It has a value, like `if`.
+  $a := do { try half(10) } catch _ { 0 }
+  $b := do { try half(11) } catch _ { 0 }
+  print("{$a} {$b}")     //> 5 0
+
+  // The closest one catches, and `catch` can throw to the next.
+  do {
+    do { print(try half(1)) } catch $e { print("inner {$e}"); print(try half(3)) }     //> inner 1 is odd
+  } catch @e {
+    @e += "!"
+    print("outer {@e}")     //> outer 3 is odd!
+  }
+
+  print((try? half(6)).unwrap_or(0) + (try? half(7)).unwrap_or(0))     //> 3
+  $x := try? half(6)
+  $y := try? half(7)
+  print("{$x} {$y}")     //> some(3) none
+  print(try! half(8))     //> 4
+  print(try! [5].get(0))     //> 5
+
+  // Leaving loops, a `seq`, and calls whose arguments are half done.
+  @seen := 0
+  do {
+    for $n in numbers() { @seen += $n; @seen += try half($n - 1) }
+  } catch $e { print("{$e} {@seen}") }     //> 1 is odd 2
+  for $n in numbers() { print($n) }
+  //> 2
+  //> 4
+  //> in seq: 3 is odd
+
+  @t := Total { sum: 1 }
+  @xs := [1, 2, 3]
+  do { change(&@t.sum, try half(3)) } catch _ { @t.sum += 10 }
+  do { @xs.push!(try half(3)) } catch _ { @xs.push!(4) }
+  do { for &@x in &@xs { @x *= 10; if @x == 20 { try half(1) ; _ = 0 } } } catch _ {}
+  do { @xs[try half(6)] = try half(9) } catch _ {}
+  print("{@t.sum} {@xs}")     //> 11 [10, 20, 3, 4]
+
+  @tries := 0
+  loop {
+    do {
+      @tries += 1
+      try check(@tries - 3)
+      break
+    } catch _ { continue }
+  }
+  print(@tries)     //> 3
+}

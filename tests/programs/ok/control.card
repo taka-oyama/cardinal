@@ -20,7 +20,7 @@ fn find($xs: arr<i64>, $x: i64) -> option<u64> {
   }
 }
 
-fn second($xs: arr<i64>) -> option<i64> { some(add($xs.get(0)?, $xs.get(1)?)) }
+fn second($xs: arr<i64>) -> option<i64> { some(add(try $xs.get(0), try $xs.get(1))) }
 fn add($a: i64, $b: i64) -> i64 { $a + $b }
 
 fn sign($n: i64) -> i64 {
@@ -28,7 +28,7 @@ fn sign($n: i64) -> i64 {
 }
 
 fn fail_first() -> result<i64, str> {
-  $n := "x".parse<i64>()?
+  $n := try "x".parse<i64>()
   ok($n)
 }
 

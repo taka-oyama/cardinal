@@ -9,11 +9,10 @@ impl User {
   fn rename!(&@self, $name: str) { @self.name = $name }
   fn rename($self, $name: str) -> User { User { name: $name, email: $self.email, tags: $self.tags } }
   fn tagged?($self, $tag: str) -> bool { $self.tags.contains?($tag) }
-  // Without a call after it, `?` is still the early return.
-  fn domain($self) -> option<str> { $self.email?.split("@").get(1) }
-  fn both($self) -> option<bool> { some($self.tagged?("a") && $self.email?.len() > 3) }
+  fn domain($self) -> option<str> { (try $self.email).split("@").get(1) }
+  fn both($self) -> option<bool> { some($self.tagged?("a") && (try $self.email).len() > 3) }
   fn first_tag($self) -> option<str> {
-    $tag := $self.tags.get(0)?
+    $tag := try $self.tags.get(0)
     some($tag)
   }
   fn admin?() -> bool { false }

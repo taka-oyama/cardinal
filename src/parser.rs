@@ -353,6 +353,11 @@ impl Parser {
                 span: start.to(self.prev_span()),
             });
         }
+        if self.is("(") && matches!(self.peek_at(1), Tok::Punct(")")) {
+            let span = self.bump().span.to(self.bump().span);
+            let name = "()".into();
+            return self.ty_after(Ident { name, span });
+        }
         let name = self.ident("a type")?;
         self.ty_after(name)
     }
@@ -567,7 +572,11 @@ impl Parser {
                 span,
             });
         }
-        let mut e = self.postfix()?;
+        let mut e = if self.is("try") {
+            self.try_expr()?
+        } else {
+            self.postfix()?
+        };
         while self.continues("as") {
             self.bump();
             let name = self.ident("a number type")?;
@@ -584,6 +593,34 @@ impl Parser {
             };
         }
         Ok(e)
+    }
+
+    /// `try`, `try?` or `try!` and the call after it.
+    fn try_expr(&mut self) -> R<Expr> {
+        let start = self.bump().span;
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(Diag::new(start, "this expression is nested too deeply"));
+        }
+        let kind = match self.peek() {
+            Tok::Punct("?") if self.span().start == start.end => TryKind::Maybe,
+            Tok::Punct("!") if self.span().start == start.end => TryKind::Force,
+            _ => TryKind::Plain,
+        };
+        if kind != TryKind::Plain {
+            self.bump();
+        }
+        let e = if self.is("try") {
+            self.try_expr()?
+        } else {
+            self.postfix()?
+        };
+        self.depth -= 1;
+        let span = start.to(e.span);
+        Ok(Expr {
+            kind: ExprKind::Try(kind, Box::new(e)),
+            span,
+        })
     }
 
     fn postfix(&mut self) -> R<Expr> {
@@ -609,8 +646,8 @@ impl Parser {
                 self.expect("]")?;
                 ExprKind::Index(Box::new(e), Box::new(index))
             } else if self.continues("?") {
-                self.bump();
-                ExprKind::Try(Box::new(e))
+                return Err(Diag::new(self.span(), "`?` does not pass errors on")
+                    .help("write `try` in front of the call, as in `try load()`"));
             } else if self.continues("(") {
                 self.bump();
                 ExprKind::CallValue(Box::new(e), self.args()?)
@@ -621,8 +658,7 @@ impl Parser {
                 ExprKind::Method { recv: e, .. }
                 | ExprKind::Field(e, _)
                 | ExprKind::Index(e, _)
-                | ExprKind::CallValue(e, _)
-                | ExprKind::Try(e) => e.span,
+                | ExprKind::CallValue(e, _) => e.span,
                 _ => unreachable!(),
             };
             e = Expr {
@@ -646,7 +682,7 @@ impl Parser {
     }
 
     /// Reads the `!` or `?` of a called function's name, then its type arguments.
-    /// Without a call after it the mark is an operator, as in `$user.email?`.
+    /// Without a call after it the mark is not part of the name, as in `$a.b!=$c`.
     fn marked_type_args(&mut self, name: &mut Ident) -> Vec<TypeExpr> {
         let (pos, plain) = (self.pos, name.clone());
         let marked = self.mark(name);
@@ -750,6 +786,12 @@ impl Parser {
                 }
             }
             Tok::Punct("(") => {
+                if self.eat(")") {
+                    // The value of a function that returns nothing.
+                    let span = start.to(self.prev_span());
+                    let kind = ExprKind::Block(Block { stmts: vec![], span });
+                    return Ok(Expr { kind, span });
+                }
                 let inner = self.context(true, false, Self::expr)?;
                 self.expect(")")?;
                 return Ok(Expr {
@@ -788,6 +830,31 @@ impl Parser {
                 ExprKind::Match(value, self.context(false, false, Self::arms)?)
             }
             Tok::Kw("loop") => ExprKind::Loop(self.block()?),
+            Tok::Kw("do") => {
+                let body = self.block()?;
+                if !self.eat("catch") {
+                    return Err(
+                        Diag::new(t.span, "this `do` needs a `catch`").help("write `do { .. } catch $e { .. }`")
+                    );
+                }
+                let (mode, name) = match self.peek() {
+                    Tok::Ident(n) if n == "_" => {
+                        let name = Ident {
+                            name: String::new(),
+                            span: self.bump().span,
+                        };
+                        (Mode::default(), name)
+                    }
+                    Tok::Var { .. } => self.mode_and_name()?,
+                    _ => return Err(self.unexpected("a variable for the error, as in `catch $e`, or `_`")),
+                };
+                ExprKind::Do {
+                    body,
+                    name,
+                    mutable: mode.mutable,
+                    catch: self.block()?,
+                }
+            }
             Tok::Kw("while") => ExprKind::While(self.head()?, self.block()?),
             Tok::Kw("for") => self.for_loop()?,
             Tok::Kw("return") => {

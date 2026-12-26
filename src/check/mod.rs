@@ -384,6 +384,7 @@ impl<'a> Checker<'a> {
             return Ok(Ty::Int(*i));
         }
         let simple = match t.name.as_str() {
+            "()" => Some(Ty::Unit),
             "bool" => Some(Ty::Bool),
             "f32" => Some(Ty::F32),
             "f64" => Some(Ty::F64),

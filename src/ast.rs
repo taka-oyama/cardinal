@@ -23,6 +23,16 @@ pub struct FnType {
     pub ret: Option<TypeExpr>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TryKind {
+    /// `try` leaves the `do` or the function.
+    Plain,
+    /// `try?` gives an `option`.
+    Maybe,
+    /// `try!` stops the program.
+    Force,
+}
+
 #[derive(Clone, Debug)]
 pub struct Closure {
     pub params: Vec<ClosureParam>,
@@ -48,7 +58,7 @@ pub struct Generic {
 }
 
 /// How a parameter is passed: `$p`, `@p`, `&$p` or `&@p`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mode {
     pub by_ref: bool,
     pub mutable: bool,
@@ -249,7 +259,14 @@ pub enum ExprKind {
     Not(Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Cast(Box<Expr>, TypeExpr),
-    Try(Box<Expr>),
+    Try(TryKind, Box<Expr>),
+    /// `do { .. } catch $e { .. }`. The name is empty for `_`.
+    Do {
+        body: Block,
+        name: Ident,
+        mutable: bool,
+        catch: Block,
+    },
     If(Box<Expr>, Block, Option<Box<Expr>>),
     Match(Box<Expr>, Vec<Arm>),
     Block(Block),

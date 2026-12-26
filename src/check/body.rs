@@ -3,7 +3,7 @@
 use super::exhaustive::Cover;
 use super::infer::{VarKind, subst};
 use super::*;
-use crate::ast::{Arm, BinOp, Block, Closure, Expr, ExprKind, Iter, LoopVar, PatKind, Stmt};
+use crate::ast::{Arm, BinOp, Block, Closure, Expr, ExprKind, Iter, LoopVar, PatKind, Stmt, TryKind};
 use crate::ir::Expr as E;
 use crate::value::FnVal;
 
@@ -32,6 +32,8 @@ struct Frame {
     /// The parts of variables it uses.
     uses: Vec<Use>,
     ret: Ty,
+    /// For each enclosing `do`, the type of its errors once a `try` in it gave one.
+    dos: Vec<Option<Ty>>,
     /// For each enclosing loop, whether it has a `break`.
     loops: Vec<bool>,
     /// Places a `for &@x in &@place` loop is changing.
@@ -621,6 +623,12 @@ impl<'a> Checker<'a> {
             // These pass `want` on to their branches.
             ExprKind::Block(b) => return self.block(b, want),
             ExprKind::If(cond, then, other) => return self.if_expr(cond, then, other.as_deref(), want, e.span),
+            ExprKind::Do {
+                body,
+                name,
+                mutable,
+                catch,
+            } => return self.do_expr(body, name, *mutable, catch, want, e.span),
             ExprKind::Match(value, arms) => return self.match_expr(value, arms, want, e.span),
             _ => {}
         }
@@ -640,7 +648,7 @@ impl<'a> Checker<'a> {
             Want::Nothing => match self.shallow(&ty) {
                 t @ (Ty::Never | Ty::Unit) => Ok((ir, t)),
                 Ty::Adt(RESULT, _) => Err(Diag::new(e.span, "this `result` is ignored, and it may hold an error")
-                    .help("handle it with `match` or `?`, or write `_ = ..` to ignore it")),
+                    .help("handle it with `try` or `match`, or write `_ = ..` to ignore it")),
                 Ty::Adt(SEQ, _) => Err(Diag::new(e.span, "this `seq` is not used, so none of it runs")
                     .help("loop over it with `for`, or write `_ = ..` to ignore it")),
                 _ => Ok((E::Drop(Box::new(ir)), Ty::Unit)),
@@ -796,6 +804,113 @@ impl<'a> Checker<'a> {
         let (other, t2) = self.expr(other, &self.join_want(want, &t1))?;
         let ty = if self.shallow(&t1) == Ty::Never { t2 } else { t1 };
         Ok((E::If(Box::new(cond), Box::new(then), Some(Box::new(other))), ty))
+    }
+
+    fn do_expr(
+        &mut self,
+        body: &'a Block,
+        name: &'a ast::Ident,
+        mutable: bool,
+        catch: &'a Block,
+        want: &Want,
+        span: Span,
+    ) -> R<(E, Ty)> {
+        self.cx.f.dos.push(None);
+        let (body, t1) = self.block(body, want)?;
+        let Some(error) = self.cx.f.dos.pop().expect("pushed above") else {
+            return Err(
+                Diag::new(span, "nothing in this `do` can fail, so its `catch` never runs")
+                    .help("put `try` in front of the calls that can fail, or remove the `do`"),
+            );
+        };
+        let want = self.join_want(want, &t1);
+        let (slot, (catch, t2)) = self.scoped(|c| {
+            let slot = c.declare_local(&name.name, mutable, error, name.span)?;
+            Ok((slot, c.block(catch, &want)?))
+        })?;
+        let ty = if self.shallow(&t1) == Ty::Never { t2 } else { t1 };
+        Ok((E::Do(Box::new(body), slot, Box::new(catch)), ty))
+    }
+
+    fn try_expr(&mut self, kind: TryKind, inner: &'a Expr, span: Span) -> R<(E, Ty)> {
+        self.not_in_const(span)?;
+        let (e, t) = self.expr(inner, &Want::Any)?;
+        let t = self.known(&t, inner.span)?;
+        let word = match kind {
+            TryKind::Plain => "try",
+            TryKind::Maybe => "try?",
+            TryKind::Force => "try!",
+        };
+        let Ty::Adt(id @ (OPTION | RESULT), args) = &t else {
+            let t = self.show(&self.apply(&t));
+            return err(
+                inner.span,
+                format!("`{word}` needs an `option` or `result`, found `{t}`"),
+            );
+        };
+        let (id, value) = (*id, args[0].clone());
+        let method = match kind {
+            TryKind::Plain => return self.try_plain(e, id, args, span),
+            TryKind::Maybe if id == OPTION => return err(span, "this is already an `option`, so it needs no `try?`"),
+            TryKind::Maybe => "ok",
+            TryKind::Force => "unwrap",
+        };
+        let fid = self.methods[&(Head::Adt(id), method.to_string())];
+        let call = ir::Call {
+            args: vec![ir::Arg::Value(e)],
+            check_overlap: false,
+            span,
+        };
+        let ty = match kind {
+            TryKind::Maybe => Ty::Adt(OPTION, [value].into()),
+            _ => value,
+        };
+        Ok((E::Call(fid, Box::new(call)), ty))
+    }
+
+    /// `try` on `e`, an `option` or `result` with these type arguments.
+    fn try_plain(&mut self, e: E, id: u32, args: &[Ty], span: Span) -> R<(E, Ty)> {
+        let value = args[0].clone();
+        if let Some(caught) = self.cx.f.dos.last().cloned() {
+            if id == OPTION {
+                return Err(Diag::new(span, "a `none` has no error for the `catch` around it")
+                    .help("give it one with `ok_or(..)`, or handle it with `match`"));
+            }
+            match caught {
+                Some(t) if !self.unify(&args[1], &t) => {
+                    let (first, this) = (self.show(&self.apply(&t)), self.show(&self.apply(&args[1])));
+                    return Err(Diag::new(
+                        span,
+                        format!("this fails with `{this}`, but the `catch` around it takes `{first}`"),
+                    )
+                    .help("convert the error with `map_err`"));
+                }
+                Some(_) => {}
+                None => *self.cx.f.dos.last_mut().expect("just seen") = Some(args[1].clone()),
+            }
+            return Ok((E::Throw(Box::new(e)), value));
+        }
+        // The return type of a short closure may be open until its first `try`.
+        if let Ty::Var(_) = self.shallow(&self.cx.f.ret) {
+            let open = self.fresh(VarKind::Any, span);
+            let args = [open].into_iter().chain(args.iter().skip(1).cloned()).collect();
+            let ret = self.cx.f.ret.clone();
+            self.unify(&ret, &Ty::Adt(id, args));
+        }
+        match self.shallow(&self.cx.f.ret) {
+            Ty::Adt(OPTION, _) if id == OPTION => {}
+            Ty::Adt(RESULT, ret) if id == RESULT => self.coerce(&args[1], &ret[1], span)?,
+            _ => {
+                let what = if id == OPTION { "an `option`" } else { "a `result`" };
+                let d = Diag::new(span, format!("`try` on {what} needs a function that returns {what}"));
+                return Err(if id == RESULT {
+                    d.help("or handle the error here, with `do { .. } catch $e { .. }`")
+                } else {
+                    d
+                });
+            }
+        }
+        Ok((E::Try(Box::new(e)), value))
     }
 
     /// What a later branch must give, once an earlier one gave `first`.
@@ -1067,38 +1182,7 @@ impl<'a> Checker<'a> {
                 }
                 (E::Cast(Box::new(i), self.zero(&to_ty, span), span), to_ty)
             }
-            ExprKind::Try(inner) => {
-                self.not_in_const(span)?;
-                let (i, t) = self.expr(inner, &Want::Any)?;
-                let t = self.known(&t, inner.span)?;
-                // The return type of a short closure may be open until its first `?`.
-                if let Ty::Var(_) = self.shallow(&self.cx.f.ret)
-                    && let Ty::Adt(id @ (OPTION | RESULT), args) = &t
-                {
-                    let value = self.fresh(VarKind::Any, span);
-                    let args = [value].into_iter().chain(args.iter().skip(1).cloned()).collect();
-                    let ret = self.cx.f.ret.clone();
-                    self.unify(&ret, &Ty::Adt(*id, args));
-                }
-                let ret = self.shallow(&self.cx.f.ret);
-                let value = match (&t, &ret) {
-                    (Ty::Adt(OPTION, a), Ty::Adt(OPTION, _)) => a[0].clone(),
-                    (Ty::Adt(RESULT, a), Ty::Adt(RESULT, b)) => {
-                        self.coerce(&a[1], &b[1], span)?;
-                        a[0].clone()
-                    }
-                    (Ty::Adt(id @ (OPTION | RESULT), _), _) => {
-                        let name = &self.adts[*id as usize].name;
-                        let msg = format!("`?` on an `{name}` needs a function that returns an `{name}`");
-                        return err(span, msg.replace("an `result`", "a `result`"));
-                    }
-                    _ => {
-                        let t = self.show(&self.apply(&t));
-                        return err(inner.span, format!("`?` needs an `option` or `result`, found `{t}`"));
-                    }
-                };
-                (E::Try(Box::new(i)), value)
-            }
+            ExprKind::Try(kind, inner) => self.try_expr(*kind, inner, span)?,
             ExprKind::Loop(body) => {
                 self.cx.f.loops.push(false);
                 let (b, _) = self.block(body, &Want::Nothing)?;
@@ -1148,6 +1232,7 @@ impl<'a> Checker<'a> {
             ExprKind::Block(_)
             | ExprKind::If(..)
             | ExprKind::Match(..)
+            | ExprKind::Do { .. }
             | ExprKind::Closure(_)
             | ExprKind::Struct(..)
             | ExprKind::Arr(_) => {

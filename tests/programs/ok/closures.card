@@ -51,13 +51,13 @@ fn main() {
   @p.label!(|$s| $s.to_upper())
   print(@p.name)                                    //> ANA!
 
-  // `return` and `?` belong to the closure.
+  // `return` and `try` belong to the closure.
   $check := fn($x: i64) -> str {
     if $x > 5 { return "big" }
     "small"
   }
   print([1, 9].map($check))                         //> ["small", "big"]
-  $half := |$s: str| { $n := $s.parse<i64>()?; ok($n / 2) }
+  $half := |$s: str| { $n := try $s.parse<i64>(); ok($n / 2) }
   print([$half("8"), $half("x")])                   //> [ok(4), err("\"x\" is not a valid i64")]
   print(run(|| 5) + 1)                              //> 6
   run(|| print("side"))                             //> side
