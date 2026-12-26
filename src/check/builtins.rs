@@ -55,6 +55,17 @@ impl Checker<'_> {
         })
     }
 
+    /// A function of a built-in type, such as `uuid::v4`.
+    pub(super) fn type_fn(&self, type_: &ast::Ident, name: &ast::Ident) -> R<Option<(B, Ty)>> {
+        match (type_.name.as_str(), name.name.as_str()) {
+            ("uuid", "v4") => Ok(Some((B::UuidV4, Ty::Uuid))),
+            ("uuid", "v7") => Ok(Some((B::UuidV7, Ty::Uuid))),
+            ("uuid", _) => Err(Diag::new(name.span, format!("`uuid` has no function `{}`", name.name))
+                .help("make one with `uuid::v4()` or `uuid::v7()`, or read one with `.parse<uuid>()`")),
+            _ => Ok(None),
+        }
+    }
+
     pub(super) fn builtin_method(&mut self, recv: &Ty, name: &str, targs: &[Ty], span: Span) -> R<Option<Method>> {
         let int = |c: &mut Self| {
             let t = c.fresh(VarKind::Int, span);

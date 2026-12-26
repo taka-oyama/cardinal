@@ -1,0 +1,47 @@
+struct User { id: uuid, name: str }
+
+trait Tagged { fn tag(&$self) -> str }
+
+impl Tagged for uuid {
+  fn tag(&$self) -> str { $"#{$self}" }
+}
+
+fn find($users: map<uuid, str>, $id: str) -> result<str, str> {
+  $id := try $id.parse<uuid>()
+  match $users.get($id) {
+    some($name) => ok($name),
+    none => err($"no user {$id}"),
+  }
+}
+
+fn main() {
+  // Every new one is different.
+  $a := uuid::v4()
+  $b := uuid::v4()
+  print($a == $a and $a != $b)                  //> true
+  print(($"{$a}".len(), $"{$a}".slice(14, 15)))   //> (36, "4")
+
+  // Version 7 starts with the time, so later ones are greater.
+  @made: arr<uuid> = []
+  for _ in 0..<1000 { @made.push!(uuid::v7()) }
+  @sorted := @made
+  @sorted.sort!()
+  print(@made == @sorted and @made[0] < @made[999])   //> true
+  print($"{@made[0]}".slice(14, 15))            //> 7
+
+  // Text is read in either case and shown in lowercase.
+  print("F81D4FAE-7dec-11d0-a765-00a0c91e6bf6".parse<uuid>())   //> ok(f81d4fae-7dec-11d0-a765-00a0c91e6bf6)
+  $id: uuid = try! "f81d4fae-7dec-11d0-a765-00a0c91e6bf6".parse()
+  print($id)                                    //> f81d4fae-7dec-11d0-a765-00a0c91e6bf6
+  print($id.tag())                              //> #f81d4fae-7dec-11d0-a765-00a0c91e6bf6
+  print("f81d4fae".parse<uuid>())               //> err("\"f81d4fae\" is not a valid uuid")
+
+  // It can be a key, a field and a type argument.
+  $users := [$id: "Ann"]
+  print(find($users, "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"))   //> ok("Ann")
+  print(find($users, "00000000-0000-0000-0000-000000000000"))   //> err("no user 00000000-0000-0000-0000-000000000000")
+  print(find($users, "me").err?())              //> true
+  print(User { id: $id, name: "Ann" })          //> User { id: f81d4fae-7dec-11d0-a765-00a0c91e6bf6, name: "Ann" }
+  $make := || uuid::v4()
+  print($make() == $make())                     //> false
+}

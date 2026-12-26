@@ -1,0 +1,3 @@
+fn main() {
+  $id: str = uuid::v4() //! put it in a string
+}

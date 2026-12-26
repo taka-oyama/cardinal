@@ -9,3 +9,6 @@ repository = "https://github.com/taka-oyama/cardinal"
 [profile.release]
 lto = true
 codegen-units = 1
+
+[dependencies]
+getrandom = "0.4"

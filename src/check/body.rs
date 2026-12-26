@@ -325,6 +325,7 @@ impl<'a> Checker<'a> {
                 (_, Ty::F64) => Value::F64(0.0),
                 (_, Ty::Bool) => Value::Bool(false),
                 (_, Ty::Char) => Value::Char('\0'),
+                (_, Ty::Uuid) => Value::Uuid(0),
                 _ => unreachable!("literal of type {t:?}"),
             };
         }
@@ -1258,6 +1259,10 @@ impl<'a> Checker<'a> {
                 });
             }
             ExprKind::Path(t, n) => {
+                if self.type_fn(t, n)?.is_some() {
+                    let f = format!("{}::{}", t.name, n.name);
+                    return Err(Diag::new(span, format!("`{f}` is a function")).help(format!("call it, as in `{f}()`")));
+                }
                 let id = self.adt_named(t)?;
                 let Some(v) = self.variant_named(id, &n.name) else {
                     return err(n.span, format!("`{}` has no variant `{}`", t.name, n.name));
@@ -1806,6 +1811,11 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<(E, Ty)> {
         if let Some(t) = type_ {
+            if let Some((b, ty)) = self.type_fn(t, name)? {
+                self.not_in_const(span)?;
+                self.arg_count(&name.name, 0, args.len(), span)?;
+                return Ok((E::Builtin(b, vec![], span), ty));
+            }
             let id = self.adt_named(t)?;
             if let Some(v) = self.variant_named(id, &name.name) {
                 return self.variant(id, v, args, span);

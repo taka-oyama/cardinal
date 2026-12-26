@@ -1,0 +1,3 @@
+fn main() {
+  $id := try! "me".parse<uuid>() //! "me" is not a valid uuid
+}

@@ -172,6 +172,10 @@ impl Checker<'_> {
             d = d.help(format!("convert it with `as {}`", self.show(&want)));
         } else if (&want, &got) == (&Ty::Str, &Ty::Char) {
             d = d.help("put it in a string, as in `$\"{$c}\"`");
+        } else if (&want, &got) == (&Ty::Str, &Ty::Uuid) {
+            d = d.help("put it in a string, as in `$\"{$id}\"`");
+        } else if (&want, &got) == (&Ty::Uuid, &Ty::Str) {
+            d = d.help("read it with `.parse<uuid>()`, which gives a `result`");
         } else if (&want, &got) == (&Ty::Char, &Ty::Str) {
             d = d.help("a `char` is written in single quotes, as in `'a'`");
         }
@@ -228,7 +232,10 @@ impl Checker<'_> {
             Need::Int => (is_int, "be used where an integer is needed"),
             Need::Number => (is_num, "be converted to a number"),
             Need::Negate => (is_num && !matches!(t, Ty::Int(i) if !i.signed()), "be negated"),
-            Need::Parse => (is_num || matches!(t, Ty::Bool | Ty::Char), "be parsed from a `str`"),
+            Need::Parse => (
+                is_num || matches!(t, Ty::Bool | Ty::Char | Ty::Uuid),
+                "be parsed from a `str`",
+            ),
         };
         if ok {
             return Ok(());
@@ -269,7 +276,7 @@ impl Checker<'_> {
             });
         }
         match t {
-            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Never => true,
+            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Never => true,
             Ty::F32 | Ty::F64 => b != Bound::Hash,
             Ty::Unit => b == Bound::Eq,
             Ty::Arr(e) => self.satisfies(e, b, seen),
@@ -306,6 +313,7 @@ impl Checker<'_> {
             Ty::Bool => "bool".into(),
             Ty::Char => "char".into(),
             Ty::Str => "str".into(),
+            Ty::Uuid => "uuid".into(),
             Ty::Unit => "nothing".into(),
             Ty::Never => "never".into(),
             Ty::Arr(e) => format!("arr<{}>", self.show(e)),

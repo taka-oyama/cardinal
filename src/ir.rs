@@ -185,6 +185,8 @@ pub enum Builtin {
     Panic,
     Assert,
     ReadLine,
+    UuidV4,
+    UuidV7,
     // str, arr and map
     Len,
     IsEmpty,

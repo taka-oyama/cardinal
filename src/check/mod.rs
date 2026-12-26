@@ -189,7 +189,9 @@ pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, 
     })
 }
 
-const BUILTIN_TYPES: &[&str] = &["nothing", "bool", "char", "f32", "f64", "str", "arr", "map", "Self"];
+const BUILTIN_TYPES: &[&str] = &[
+    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "arr", "map", "Self",
+];
 
 fn is_builtin_type(n: &str) -> bool {
     BUILTIN_TYPES.contains(&n) || IntTy::ALL.iter().any(|t| t.name() == n)
@@ -397,6 +399,7 @@ impl<'a> Checker<'a> {
             "f32" => Some(Ty::F32),
             "f64" => Some(Ty::F64),
             "str" => Some(Ty::Str),
+            "uuid" => Some(Ty::Uuid),
             _ => None,
         };
         if let Some(ty) = simple {

@@ -5,6 +5,7 @@
 
 use crate::ir::Program;
 use crate::types::{Head, IntTy, SEQ};
+use crate::uuid;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -22,6 +23,7 @@ pub enum Value {
     F64(f64),
     Char(char),
     Str(Rc<String>),
+    Uuid(u128),
     Arr(Rc<Vec<Value>>),
     Tuple(Rc<Vec<Value>>),
     Map(Rc<OrdMap>),
@@ -101,6 +103,7 @@ impl Value {
             Value::F32(_) => Head::F32,
             Value::F64(_) => Head::F64,
             Value::Str(_) => Head::Str,
+            Value::Uuid(_) => Head::Uuid,
             Value::Arr(_) => Head::Arr,
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
@@ -115,6 +118,7 @@ impl Value {
             (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
             (Value::Str(a), Value::Str(b)) => Some(a.cmp(b)),
+            (Value::Uuid(a), Value::Uuid(b)) => Some(a.cmp(b)),
             (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
             (Value::Char(a), Value::Char(b)) => Some(a.cmp(b)),
             (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => {
@@ -166,6 +170,7 @@ impl Value {
             Value::Char(c) => write!(out, "{c:?}").unwrap(),
             Value::Str(s) if top => out.push_str(s),
             Value::Str(s) => write!(out, "{s:?}").unwrap(),
+            Value::Uuid(u) => out.push_str(&uuid::show(*u)),
             Value::Arr(items) => {
                 out.push('[');
                 list(items, out);
@@ -232,6 +237,7 @@ impl PartialEq for Value {
             (Value::F32(a), Value::F32(b)) => a == b,
             (Value::F64(a), Value::F64(b)) => a == b,
             (Value::Str(a), Value::Str(b)) => a == b,
+            (Value::Uuid(a), Value::Uuid(b)) => a == b,
             (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => a == b,
             (Value::Map(a), Value::Map(b)) => a.len() == b.len() && a.iter().all(|(k, v)| b.get(k) == Some(v)),
             (Value::Struct(_, a), Value::Struct(_, b)) => a == b,
@@ -252,6 +258,7 @@ impl Hash for Value {
             Value::Char(c) => c.hash(h),
             Value::Int(_, v) => v.hash(h),
             Value::Str(s) => s.hash(h),
+            Value::Uuid(u) => u.hash(h),
             Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v.hash(h),
             Value::Enum(_, i, v) => {
                 i.hash(h);

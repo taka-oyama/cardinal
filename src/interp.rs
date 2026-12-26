@@ -9,6 +9,7 @@ use crate::builtins;
 use crate::ir::*;
 use crate::source::Span;
 use crate::types::*;
+use crate::uuid;
 use crate::value::{FnVal, OrdMap, Range, Seq, Value};
 use std::io::Write;
 use std::mem::take;
@@ -86,6 +87,7 @@ pub struct Interp<'p> {
     /// The loop that takes what the running function yields.
     sink: Option<Rc<Sink<'p>>>,
     loops: usize,
+    pub uuids: uuid::V7,
 }
 
 /// A loop over a `seq`. Its body runs inside the `yield` that feeds it.
@@ -112,6 +114,7 @@ pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
         native_base: native_sp(),
         sink: None,
         loops: 0,
+        uuids: uuid::V7::default(),
     };
     let stop = |f| match f {
         Flow::Panic(p) => *p,

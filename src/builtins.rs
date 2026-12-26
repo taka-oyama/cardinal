@@ -5,6 +5,7 @@ use crate::interp::{Flow, Interp, index, panic};
 use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
 use crate::types::*;
+use crate::uuid;
 use crate::value::{Seq, Value};
 use std::io::BufRead;
 use std::rc::Rc;
@@ -216,6 +217,7 @@ fn parse(s: &str, to: &Value) -> Value {
         Value::F32(_) => s.parse().ok().map(Value::F32),
         Value::F64(_) => s.parse().ok().map(Value::F64),
         Value::Char(_) => s.parse().ok().map(Value::Char),
+        Value::Uuid(_) => uuid::parse(s).map(Value::Uuid),
         _ => s.parse().ok().map(Value::Bool),
     };
     let name = match to {
@@ -223,6 +225,7 @@ fn parse(s: &str, to: &Value) -> Value {
         Value::F32(_) => "f32",
         Value::F64(_) => "f64",
         Value::Char(_) => "char",
+        Value::Uuid(_) => "uuid",
         _ => "bool",
     };
     match v {
@@ -294,6 +297,9 @@ impl Interp<'_> {
                     Err(e) => return panic(span, format!("cannot read standard input: {e}")),
                 }
             }
+
+            (UuidV4, _) => Value::Uuid(uuid::v4().or_else(|m| panic(span, m))?),
+            (UuidV7, _) => Value::Uuid(self.uuids.make().or_else(|m| panic(span, m))?),
 
             (Len, [v]) => number(match v {
                 Value::Str(s) => s.len(),

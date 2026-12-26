@@ -111,6 +111,7 @@ pub enum Ty {
     Bool,
     Char,
     Str,
+    Uuid,
     #[default]
     Unit,
     /// The type of an expression that never finishes, such as `return`.
@@ -138,6 +139,7 @@ pub enum Head {
     Bool,
     Char,
     Str,
+    Uuid,
     Arr,
     Map,
     Adt(u32),
@@ -152,6 +154,7 @@ impl Ty {
             Ty::Bool => Head::Bool,
             Ty::Char => Head::Char,
             Ty::Str => Head::Str,
+            Ty::Uuid => Head::Uuid,
             Ty::Arr(_) => Head::Arr,
             Ty::Map(..) => Head::Map,
             Ty::Adt(id, _) => Head::Adt(*id),

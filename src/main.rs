@@ -9,6 +9,7 @@ mod lexer;
 mod parser;
 mod source;
 mod types;
+mod uuid;
 mod value;
 
 use source::{Diag, Sources, Span};
