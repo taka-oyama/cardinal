@@ -275,6 +275,8 @@ pub enum ExprKind {
     Index(Box<Expr>, Box<Expr>),
     Neg(Box<Expr>),
     Not(Box<Expr>),
+    /// `value is pattern`
+    Is(Box<Expr>, Pat),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     /// `lo...hi`, `lo..<hi` without its end, or `lo...` that goes on.
     Range {

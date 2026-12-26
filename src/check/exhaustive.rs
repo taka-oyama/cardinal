@@ -53,6 +53,17 @@ impl Cut {
     }
 }
 
+impl Cover {
+    /// Whether the pattern fits every value, whatever the type.
+    pub(super) fn always(&self) -> bool {
+        match self {
+            Cover::Any => true,
+            Cover::Tuple(parts) => parts.iter().all(Cover::always),
+            _ => false,
+        }
+    }
+}
+
 impl std::fmt::Display for Cut {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self.0 {

@@ -1,0 +1,5 @@
+fn main() {
+  $x: option<i64> = none
+  assert($x is some(_)) //! assertion failed
+  //! found: none
+}

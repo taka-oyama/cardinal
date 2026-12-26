@@ -1,0 +1,4 @@
+fn main() {
+  $x := 1
+  if $x is { print(1) } //! expected a pattern, found `{`
+}

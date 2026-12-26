@@ -39,7 +39,7 @@ pub struct Token {
 }
 
 const KEYWORDS: &[&str] = &[
-    "and", "as", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if", "impl", "in", "loop",
+    "and", "as", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if", "impl", "in", "is", "loop",
     "match", "not", "or", "return", "struct", "trait", "true", "try", "while", "yield",
 ];
 

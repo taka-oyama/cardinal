@@ -1,0 +1,3 @@
+fn main() {
+  if let some($n) = some(1) { print($n) } //! match with `is`, as in `if $x is some($y)`
+}

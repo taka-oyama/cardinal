@@ -139,6 +139,8 @@ pub enum Expr {
     And(Box<Expr>, Box<Expr>),
     Or(Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
+    /// Whether the value fits the pattern, whose variables are set if it does.
+    Is(Box<Expr>, Pat),
     /// A condition that must hold, and what to say if it does not.
     Assert(Box<Expr>, Option<Box<Expr>>, Span),
     /// Code that must stop with an error, and a text the error must contain.

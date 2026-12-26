@@ -712,6 +712,12 @@ impl Parser {
                 lhs = self.range(lhs)?;
                 continue;
             }
+            // Like `and`, it cannot start a statement, so it may also begin the next line.
+            if min <= COMPARE && self.is("is") {
+                lhs = self.is_pattern(lhs)?;
+                self.not_chained()?;
+                continue;
+            }
             let Some((op, prec, len)) = self.binary_op().filter(|(_, prec, _)| *prec >= min) else {
                 break;
             };
@@ -719,8 +725,8 @@ impl Parser {
                 self.bump();
             }
             let rhs = self.binary(prec + 1)?;
-            if prec == COMPARE && self.binary_op().is_some_and(|(_, p, _)| p == COMPARE) {
-                return Err(Diag::new(self.span(), "comparisons cannot be chained").help("join them with `and`"));
+            if prec == COMPARE {
+                self.not_chained()?;
             }
             let span = lhs.span.to(rhs.span);
             lhs = Expr {
@@ -733,6 +739,29 @@ impl Parser {
         }
         self.depth -= 1;
         Ok(lhs)
+    }
+
+    /// Checks that no other comparison follows one.
+    fn not_chained(&self) -> R<()> {
+        if self.is("is") || self.binary_op().is_some_and(|(_, prec, _)| prec == COMPARE) {
+            return Err(Diag::new(self.span(), "comparisons cannot be chained").help("join them with `and`"));
+        }
+        Ok(())
+    }
+
+    /// The rest of `value is pattern` after the value.
+    fn is_pattern(&mut self, value: Expr) -> R<Expr> {
+        self.bump();
+        if self.is("not") {
+            return Err(self
+                .unexpected("a pattern")
+                .help("put `not` in front, as in `not $x is none`"));
+        }
+        let pat = self.pattern_in(false)?;
+        Ok(Expr {
+            span: value.span.to(pat.span),
+            kind: ExprKind::Is(Box::new(value), pat),
+        })
     }
 
     fn not_foreign(&self) -> R<()> {
@@ -1061,6 +1090,7 @@ impl Parser {
             Tok::Kw("true") => ExprKind::Bool(true),
             Tok::Kw("false") => ExprKind::Bool(false),
             Tok::Kw("if") => {
+                self.not_let()?;
                 let cond = self.head()?;
                 let then = self.block()?;
                 let mut other = None;
@@ -1211,11 +1241,22 @@ impl Parser {
                 Ok(ExprKind::Loop(label, body))
             }
             "while" => {
+                self.not_let()?;
                 let cond = self.head()?;
                 let body = self.block()?;
                 Ok(ExprKind::While(label, cond, body))
             }
             _ => self.for_loop(label),
+        }
+    }
+
+    /// Says what to write for the `if let` of Rust and Swift.
+    fn not_let(&self) -> R<()> {
+        match self.peek() {
+            Tok::Ident(n) if n == "let" => {
+                Err(Diag::new(self.span(), "there is no `let`").help("match with `is`, as in `if $x is some($y)`"))
+            }
+            _ => Ok(()),
         }
     }
 
@@ -1263,13 +1304,20 @@ impl Parser {
     }
 
     fn pattern(&mut self) -> R<Pat> {
+        self.pattern_in(true)
+    }
+
+    /// A pattern. After `is` a new line ends it, and otherwise a `|` can begin the next line.
+    fn pattern_in(&mut self, over_lines: bool) -> R<Pat> {
         let first = self.simple_pattern()?;
-        if !self.is("|") {
+        let more = |p: &Self| if over_lines { p.is("|") } else { p.continues("|") };
+        if !more(self) {
             return Ok(first);
         }
         let start = first.span;
         let mut alts = vec![first];
-        while self.eat("|") {
+        while more(self) {
+            self.bump();
             alts.push(self.simple_pattern()?);
         }
         Ok(Pat {
@@ -1344,7 +1392,11 @@ impl Parser {
         let inclusive = self.is("...");
         if inclusive || self.is("..<") {
             let op = self.bump().span;
-            let more = !matches!(self.peek(), Tok::Punct("=>" | "|" | "," | ")") | Tok::Kw("if"));
+            let ends = matches!(
+                self.peek(),
+                Tok::Punct("=>" | "|" | "," | ")" | "]" | "{" | "}" | ";") | Tok::Kw("if" | "and" | "or") | Tok::Eof
+            );
+            let more = !ends && (self.in_parens || !self.toks[self.pos].nl);
             let hi = if more || lo.is_none() {
                 Some(self.pattern_end()?)
             } else if inclusive {

@@ -1,0 +1,3 @@
+fn main() {
+  if some(1) is some($n) | none { print(1) } //! a pattern joined with `|` cannot declare variables
+}

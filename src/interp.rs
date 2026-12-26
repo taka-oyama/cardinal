@@ -450,6 +450,14 @@ impl<'p> Interp<'p> {
                 }
                 holds
             }
+            Expr::Is(value, pat) => {
+                let v = self.eval(value)?;
+                let holds = self.matches(pat, &v);
+                if !holds {
+                    notes.push(format!("found: {}", self.show_quoted(&v)));
+                }
+                holds
+            }
             _ => self.boolean(cond)?,
         };
         if holds {
@@ -656,6 +664,10 @@ impl<'p> Interp<'p> {
             Expr::Tuple(es) => Value::Tuple(Rc::new(self.list(es)?)),
             Expr::Range(lo, hi, inclusive) => {
                 Value::Seq(Rc::new(Seq::Range(self.range(lo, hi.as_deref(), *inclusive)?)))
+            }
+            Expr::Is(value, pat) => {
+                let v = self.eval(value)?;
+                Value::Bool(self.matches(pat, &v))
             }
             Expr::Assert(cond, msg, span) => self.assert(cond, msg.as_deref(), *span)?,
             Expr::AssertPanics(code, text, span) => self.assert_panics(code, text.as_deref(), *span)?,

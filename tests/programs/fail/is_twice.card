@@ -1,0 +1,3 @@
+fn main() {
+  if some(1) is some($n) and some(2) is some($n) { print($n) } //! `$n` already exists in this scope
+}

@@ -1,0 +1,2 @@
+fn is() {} //! expected a function name, found `is`
+fn main() {}

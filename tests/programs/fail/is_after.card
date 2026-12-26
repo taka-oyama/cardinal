@@ -1,0 +1,5 @@
+fn main() {
+  $x := some(1)
+  if $x is some($n) { print($n) }
+  print($n) //! unknown variable `$n`
+}

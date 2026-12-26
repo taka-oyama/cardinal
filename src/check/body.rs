@@ -15,6 +15,8 @@ pub(super) struct FnCx {
     lits: Vec<(u32, Ty, Lit, Span)>,
     types: Scope,
     in_test: bool,
+    /// Variables of `is` patterns that can no longer be used.
+    gone: Vec<String>,
     /// The innermost function or closure.
     f: Frame,
     /// The ones around it, innermost last.
@@ -435,9 +437,12 @@ impl<'a> Checker<'a> {
         let sigil = |m| if m { '@' } else { '$' };
         let shown = format!("{}{name}", sigil(mutable));
         let Some(slot) = self.find(name, self.cx.outer.len(), span)? else {
-            return Err(
-                Diag::new(span, format!("unknown variable `{shown}`")).help(format!("declare it with `{shown} := ..`"))
-            );
+            let help = if self.cx.gone.iter().any(|n| n == name) {
+                "a variable from an `is` can be used after `and`, and in the block of its `if` or `while`".into()
+            } else {
+                format!("declare it with `{shown} := ..`")
+            };
+            return Err(Diag::new(span, format!("unknown variable `{shown}`")).help(help));
         };
         let local = &self.cx.f.locals[slot as usize];
         if local.mutable != mutable {
@@ -892,7 +897,8 @@ impl<'a> Checker<'a> {
         want: &Want,
         span: Span,
     ) -> R<(E, Ty)> {
-        let (cond, _) = self.expr(cond, &Want::Ty(Ty::Bool))?;
+        self.cx.f.scopes.push(HashMap::new());
+        let cond = self.condition(cond)?;
         let Some(other) = other else {
             if let Want::Ty(t) = want
                 && !self.unify(&Ty::Unit, t)
@@ -900,12 +906,44 @@ impl<'a> Checker<'a> {
                 return Err(no_else(span));
             }
             let (then, _) = self.block(then, &Want::Nothing)?;
+            self.end_condition();
             return Ok((E::If(Box::new(cond), Box::new(then), None), Ty::Unit));
         };
         let (then, t1) = self.block(then, want)?;
+        self.end_condition();
         let (other, t2) = self.expr(other, &self.join_want(want, &t1))?;
         let ty = if self.shallow(&t1) == Ty::Never { t2 } else { t1 };
         Ok((E::If(Box::new(cond), Box::new(then), Some(Box::new(other))), ty))
+    }
+
+    /// Checks a condition. The variables of its `is` patterns go to the innermost scope,
+    /// which should cover what only runs if the condition holds.
+    fn condition(&mut self, e: &'a Expr) -> R<E> {
+        match &e.kind {
+            ExprKind::Binary(BinOp::And, l, r) => {
+                let l = self.condition(l)?;
+                Ok(E::And(Box::new(l), Box::new(self.condition(r)?)))
+            }
+            ExprKind::Is(value, pat) => {
+                let (v, t) = self.expr(value, &Want::Any)?;
+                let (p, cover) = self.pattern(pat, &t, false)?;
+                if cover.always() {
+                    let d = Diag::new(pat.span, "this pattern fits every value, so `is` would always be true");
+                    return Err(d.help(match &pat.kind {
+                        PatKind::Var { .. } => "use `==` to compare with a variable",
+                        _ => "use `:=` to take a value apart",
+                    }));
+                }
+                Ok(E::Is(Box::new(v), p))
+            }
+            _ => Ok(self.expr(e, &Want::Ty(Ty::Bool))?.0),
+        }
+    }
+
+    /// Closes the scope of a condition's variables.
+    fn end_condition(&mut self) {
+        let scope = self.cx.f.scopes.pop().expect("opened for the condition");
+        self.cx.gone.extend(scope.into_keys());
     }
 
     fn try_expr(&mut self, kind: TryKind, inner: &'a Expr, span: Span) -> R<(E, Ty)> {
@@ -985,7 +1023,7 @@ impl<'a> Checker<'a> {
             self.cx.f.scopes.push(HashMap::new());
             let (pat, cover) = self.pattern(&arm.pat, &vt, false)?;
             let guard = match &arm.guard {
-                Some(g) => Some(self.expr(g, &Want::Ty(Ty::Bool))?.0),
+                Some(g) => Some(self.condition(g)?),
                 None => {
                     covers.push(cover);
                     None
@@ -1122,8 +1160,12 @@ impl<'a> Checker<'a> {
                 let t = self.known(ty, p.span)?;
                 let shown = self.show(&self.apply(&t));
                 let Ty::Adt(id, targs) = &t else {
-                    return Err(Diag::new(p.span, format!("`{shown}` has no variant `{}`", name.name))
-                        .help(format!("a variable is written `${0}` or `@{0}`", name.name)));
+                    let d = Diag::new(p.span, format!("`{shown}` has no variant `{}`", name.name));
+                    return Err(d.help(if is_builtin_type(&name.name) {
+                        "a pattern is about the value, as its type is always known".into()
+                    } else {
+                        format!("a variable is written `${0}` or `@{0}`", name.name)
+                    }));
                 };
                 let adt = &self.adts[*id as usize];
                 if let Some(n) = enum_ {
@@ -1318,6 +1360,12 @@ impl<'a> Checker<'a> {
                 let (i, _) = self.expr(inner, &Want::Ty(Ty::Bool))?;
                 (E::Not(Box::new(i)), Ty::Bool)
             }
+            ExprKind::Is(..) | ExprKind::Binary(BinOp::And, ..) => {
+                self.cx.f.scopes.push(HashMap::new());
+                let c = self.condition(e)?;
+                self.end_condition();
+                (c, Ty::Bool)
+            }
             ExprKind::Binary(op, l, r) => self.binary(*op, l, r, span)?,
             ExprKind::Range { lo, hi, inclusive } => {
                 let (lo, t) = self.range_start(lo)?;
@@ -1341,10 +1389,12 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Try(kind, inner) => self.try_expr(*kind, inner, span)?,
             ExprKind::While(label, cond, body) => {
-                let (c, _) = self.expr(cond, &Want::Ty(Ty::Bool))?;
+                self.cx.f.scopes.push(HashMap::new());
+                let c = self.condition(cond)?;
                 self.push_loop(label.as_ref())?;
                 let (b, _) = self.block(body, &Want::Nothing)?;
                 self.cx.f.loops.pop();
+                self.end_condition();
                 (E::While(Box::new(c), Box::new(b)), Ty::Unit)
             }
             ExprKind::For { label, pat, iter, body } => (self.for_loop(label.as_ref(), pat, iter, body)?, Ty::Unit),
@@ -1400,11 +1450,10 @@ impl<'a> Checker<'a> {
     }
 
     fn binary(&mut self, op: BinOp, l: &'a Expr, r: &'a Expr, span: Span) -> R<(E, Ty)> {
-        if matches!(op, BinOp::And | BinOp::Or) {
+        if op == BinOp::Or {
             let (l, _) = self.expr(l, &Want::Ty(Ty::Bool))?;
             let (r, _) = self.expr(r, &Want::Ty(Ty::Bool))?;
-            let make = if op == BinOp::And { E::And } else { E::Or };
-            return Ok((make(Box::new(l), Box::new(r)), Ty::Bool));
+            return Ok((E::Or(Box::new(l), Box::new(r)), Ty::Bool));
         }
         let (li, lt) = self.expr(l, &Want::Any)?;
         if matches!(op, BinOp::Shl | BinOp::Shr) {
