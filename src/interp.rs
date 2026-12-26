@@ -569,7 +569,9 @@ impl<'p> Interp<'p> {
             }
             Expr::Arr(es) => Value::arr(self.list(es)?),
             Expr::Tuple(es) => Value::Tuple(Rc::new(self.list(es)?)),
-            Expr::Range(lo, hi, inclusive) => Value::Seq(Rc::new(Seq::Range(self.range(lo, hi, *inclusive)?))),
+            Expr::Range(lo, hi, inclusive) => {
+                Value::Seq(Rc::new(Seq::Range(self.range(lo, hi.as_deref(), *inclusive)?)))
+            }
             Expr::Unpack(pat, e) => {
                 let v = self.eval(e)?;
                 self.matches(pat, &v);
@@ -649,8 +651,9 @@ impl<'p> Interp<'p> {
             }
             Pat::Lit(i) => self.prog.pool[*i as usize] == *v,
             Pat::Range(lo, hi, inclusive) => {
-                let end = |i: &u32| v.compare(&self.prog.pool[*i as usize]);
-                end(lo).is_some_and(|o| o.is_ge()) && end(hi).is_some_and(|o| o.is_lt() || *inclusive && o.is_eq())
+                let end = |i: u32| v.compare(&self.prog.pool[i as usize]);
+                lo.is_none_or(|i| end(i).is_some_and(|o| o.is_ge()))
+                    && hi.is_none_or(|i| end(i).is_some_and(|o| o.is_lt() || *inclusive && o.is_eq()))
             }
             Pat::Or(alts) => alts.iter().any(|a| self.matches(a, v)),
             Pat::Variant(i, parts) => match v {
@@ -680,19 +683,32 @@ impl<'p> Interp<'p> {
 
     #[inline(never)]
     fn for_range(&mut self, slot: u32, lo: &'p Expr, hi: &'p Expr, inclusive: bool, body: &'p Expr) -> R<Value> {
-        let r = self.range(lo, hi, inclusive)?;
-        self.count(slot, r, body)
+        let r = self.range(lo, Some(hi), inclusive)?;
+        self.count(slot, r, body).map(|_| Value::Unit)
     }
 
-    fn range(&mut self, lo: &'p Expr, hi: &'p Expr, inclusive: bool) -> R<Range> {
-        match (self.eval(lo)?, self.eval(hi)?) {
-            (Value::Int(ty, lo), Value::Int(_, hi)) => Ok(Range { ty, lo, hi, inclusive }),
-            _ => unreachable!("checked: a range has integer ends"),
-        }
+    fn range(&mut self, lo: &'p Expr, hi: Option<&'p Expr>, inclusive: bool) -> R<Range> {
+        let Value::Int(ty, lo) = self.eval(lo)? else {
+            unreachable!("checked: a range has integer ends")
+        };
+        let hi = match hi {
+            Some(hi) => match self.eval(hi)? {
+                Value::Int(_, hi) => Some(hi),
+                _ => unreachable!("checked: a range has integer ends"),
+            },
+            None => None,
+        };
+        Ok(Range {
+            ty,
+            lo,
+            hi: hi.unwrap_or(ty.max()),
+            inclusive,
+            open: hi.is_none(),
+        })
     }
 
-    /// Runs a loop's body for every number in a range.
-    fn count(&mut self, slot: u32, r: Range, body: &'p Expr) -> R<Value> {
+    /// Runs a loop's body for every number in a range, and says whether it was stopped.
+    fn count(&mut self, slot: u32, r: Range, body: &'p Expr) -> R<bool> {
         let less = |a: i128, b: i128| {
             if r.ty == IntTy::U128 {
                 (a as u128) < b as u128
@@ -704,12 +720,15 @@ impl<'p> Interp<'p> {
         let mut i = r.lo;
         while less(i, r.hi) || r.inclusive && i == r.hi {
             self.stack[slot] = Value::Int(r.ty, i);
-            if self.stops(body)? || i == r.hi {
+            if self.stops(body)? {
+                return Ok(true);
+            }
+            if i == r.hi {
                 break;
             }
             i = i.wrapping_add(1);
         }
-        Ok(Value::Unit)
+        Ok(false)
     }
 
     fn set(&mut self, slot: Option<u32>, v: Value) {
@@ -754,7 +773,12 @@ impl<'p> Interp<'p> {
             }
             Value::Seq(s) => match &**s {
                 Seq::Items(v) => return self.each(v, f),
-                Seq::Range(r) => return self.count(f.var, *r, &f.body),
+                Seq::Range(r) => {
+                    if !self.count(f.var, *r, &f.body)? && r.open {
+                        let (name, last) = (r.ty.name(), self.show(&Value::Int(r.ty, r.hi)));
+                        return panic(f.span, format!("this range has no end, but `{name}` stops at {last}"));
+                    }
+                }
                 Seq::Call { func, args } => return self.run_seq(*func, args, f),
             },
             _ => unreachable!("checked: this can be looped over"),

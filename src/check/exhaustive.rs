@@ -9,9 +9,57 @@ pub(super) enum Cover {
     Variant(u32, Vec<Cover>),
     Tuple(Vec<Cover>),
     Bool(bool),
-    /// One value of a type with too many values to list.
+    /// The integers from one cut up to another.
+    Ints(Cut, Cut),
+    /// Some values of a type with too many values to list.
     Literal,
     Or(Vec<Cover>),
+}
+
+/// A place between two integers. The first part is 0 before negative numbers, 1 before the
+/// others and 2 after the largest `u128`, so cuts are ordered like the numbers after them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Cut(u8, u128);
+
+impl Cut {
+    pub(super) const START: Cut = Cut(0, 0);
+    pub(super) const END: Cut = Cut(2, 0);
+
+    pub(super) fn before(neg: bool, value: u128) -> Cut {
+        if neg && value > 0 {
+            Cut(0, u128::MAX - value)
+        } else {
+            Cut(1, value)
+        }
+    }
+
+    /// The cut after the number that follows this one.
+    pub(super) fn next(self) -> Cut {
+        match (self.0, self.1.checked_add(1)) {
+            (0, Some(u128::MAX)) => Cut(1, 0),
+            (side, Some(n)) => Cut(side, n),
+            (_, None) => Cut::END,
+        }
+    }
+
+    /// The cuts around all numbers of a type. A type not known yet may be any of them.
+    fn around(ty: &Ty) -> (Cut, Cut) {
+        let Ty::Int(t) = ty else {
+            return (Cut::START, Cut::END);
+        };
+        let last = Cut::before(false, t.max() as u128);
+        let first = Cut::before(t.signed(), if t.signed() { t.max() as u128 + 1 } else { 0 });
+        (first, last.next())
+    }
+}
+
+impl std::fmt::Display for Cut {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self.0 {
+            0 => write!(f, "-{}", u128::MAX - self.1),
+            _ => write!(f, "{}", self.1),
+        }
+    }
 }
 
 impl Checker<'_> {
@@ -53,9 +101,12 @@ impl Checker<'_> {
                 .collect()
         };
         let ty = self.apply(ty);
-        let listed = flat
-            .iter()
-            .any(|r| matches!(r[0], Cover::Variant(..) | Cover::Tuple(_) | Cover::Bool(_)));
+        let listed = flat.iter().any(|r| {
+            matches!(
+                r[0],
+                Cover::Variant(..) | Cover::Tuple(_) | Cover::Bool(_) | Cover::Ints(..)
+            )
+        });
         match &ty {
             Ty::Adt(id, args) if listed => {
                 let adt = &self.adts[*id as usize];
@@ -94,6 +145,37 @@ impl Checker<'_> {
                 let mut w = self.missing(sub, &[parts, rest].concat())?;
                 let tail = w.split_off(parts.len());
                 Some([vec![format!("({})", w.join(", "))], tail].concat())
+            }
+            Ty::Int(_) | Ty::Var(_) if listed => {
+                let (start, end) = Cut::around(&ty);
+                let mut cuts = vec![start, end];
+                for row in &flat {
+                    if let Cover::Ints(from, to) = row[0] {
+                        cuts.extend([from, to].into_iter().filter(|c| start < *c && *c < end));
+                    }
+                }
+                cuts.sort();
+                cuts.dedup();
+                cuts.windows(2).find_map(|w| {
+                    let (a, b) = (w[0], w[1]);
+                    let sub = narrow(0, &|c| match c {
+                        Cover::Ints(from, to) => (*from <= a && b <= *to).then(Vec::new),
+                        _ => None,
+                    });
+                    let w = self.missing(sub, rest)?;
+                    let case = if (a, b) == (start, end) {
+                        "_".into()
+                    } else if a != Cut::START && a.next() == b {
+                        a.to_string()
+                    } else if a == start {
+                        format!("..<{b}")
+                    } else if b == end {
+                        format!("{a}...")
+                    } else {
+                        format!("{a}..<{b}")
+                    };
+                    Some([vec![case], w].concat())
+                })
             }
             Ty::Bool if listed => [true, false].into_iter().find_map(|b| {
                 let sub = narrow(0, &|c| matches!(c, Cover::Bool(x) if *x == b).then(Vec::new));

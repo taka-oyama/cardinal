@@ -1,0 +1,4 @@
+fn main() {
+  $small: seq<i8> = 126...
+  print($small.count())  //! but `i8` stops at 127
+}

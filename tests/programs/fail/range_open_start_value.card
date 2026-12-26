@@ -1,0 +1,4 @@
+fn main() {
+  $r := ..<5
+  print($r)  //! write where it starts, as in `0..<5`
+}

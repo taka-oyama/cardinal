@@ -201,9 +201,10 @@ pub enum PatKind {
     },
     /// Only as an end of a range.
     Float(f64),
+    /// At least one end is given.
     Range {
-        lo: Box<Pat>,
-        hi: Box<Pat>,
+        lo: Option<Box<Pat>>,
+        hi: Option<Box<Pat>>,
         inclusive: bool,
     },
     Bool(bool),
@@ -268,10 +269,10 @@ pub enum ExprKind {
     Neg(Box<Expr>),
     Not(Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
-    /// `lo...hi`, or `lo..<hi` without its end.
+    /// `lo...hi`, `lo..<hi` without its end, or `lo...` that goes on.
     Range {
         lo: Box<Expr>,
-        hi: Box<Expr>,
+        hi: Option<Box<Expr>>,
         inclusive: bool,
     },
     Cast(Box<Expr>, TypeExpr),

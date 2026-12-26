@@ -1,0 +1,3 @@
+fn main() {
+  match 5 { ... => print(1), _ => print(2) }  //! expected a number, found `=>`
+}

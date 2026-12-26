@@ -51,6 +51,10 @@ fn describe(t: &Tok) -> String {
     }
 }
 
+fn no_last(op: Span) -> Diag {
+    Diag::new(op, "`..<` needs a last number").help("write `...` for a range without an end")
+}
+
 impl Parser {
     fn new(toks: Vec<Token>) -> Parser {
         Parser {
@@ -693,15 +697,18 @@ impl Parser {
             return Err(Diag::new(op, "a range has only two ends"));
         }
         let ends = matches!(self.peek(), Tok::Punct("{" | "}" | ")" | "]" | "," | ";") | Tok::Eof);
-        if ends || !self.in_parens && self.toks[self.pos].nl {
-            return Err(Diag::new(op, "a range needs both ends").help("write the last number too, as in `0...9`"));
-        }
-        let hi = self.binary(RANGE + 1)?;
-        let span = lo.span.to(hi.span);
+        let hi = if !ends && (self.in_parens || !self.toks[self.pos].nl) {
+            Some(Box::new(self.binary(RANGE + 1)?))
+        } else if inclusive {
+            None
+        } else {
+            return Err(no_last(op));
+        };
+        let span = lo.span.to(self.prev_span());
         Ok(Expr {
             kind: ExprKind::Range {
                 lo: Box::new(lo),
-                hi: Box::new(hi),
+                hi,
                 inclusive,
             },
             span,
@@ -710,6 +717,10 @@ impl Parser {
 
     fn unary(&mut self) -> R<Expr> {
         let start = self.span();
+        if self.is("...") || self.is("..<") {
+            return Err(Diag::new(start, "a range without a first number only works in `match`")
+                .help("write where it starts, as in `0..<5`"));
+        }
         if self.is("!") {
             return Err(Diag::new(start, "`!` is not an operator").help("write `not`"));
         }
@@ -1232,7 +1243,7 @@ impl Parser {
                     PatKind::Tuple(parts)
                 }
             }
-            Tok::Int(_) | Tok::Float(_) | Tok::Punct("-") => {
+            Tok::Int(_) | Tok::Float(_) | Tok::Punct("-" | "..." | "..<") => {
                 self.pos -= 1;
                 self.number_pattern()?
             }
@@ -1269,23 +1280,35 @@ impl Parser {
         })
     }
 
-    /// A number, or a range between two.
+    /// A number, or a range with one or both ends.
     fn number_pattern(&mut self) -> R<PatKind> {
-        let lo = self.pattern_number()?;
+        let first = !self.is("...") && !self.is("..<");
+        let lo = if first { Some(self.pattern_number()?) } else { None };
         self.not_foreign()?;
         let inclusive = self.is("...");
         if inclusive || self.is("..<") {
-            self.bump();
+            let op = self.bump().span;
+            let more = !matches!(self.peek(), Tok::Punct("=>" | "|" | "," | ")") | Tok::Kw("if"));
+            let hi = if more || lo.is_none() {
+                Some(self.pattern_number()?)
+            } else if inclusive {
+                None
+            } else {
+                return Err(no_last(op));
+            };
             return Ok(PatKind::Range {
-                lo: Box::new(lo),
-                hi: Box::new(self.pattern_number()?),
+                lo: lo.map(Box::new),
+                hi: hi.map(Box::new),
                 inclusive,
             });
         }
-        match lo.kind {
-            PatKind::Float(_) => Err(Diag::new(lo.span, "a decimal number cannot be a pattern")
+        match lo.expect("without a first number there is a range") {
+            Pat {
+                kind: PatKind::Float(_),
+                span,
+            } => Err(Diag::new(span, "a decimal number cannot be a pattern")
                 .help("use a range, as in `0.0..<1.0`, or a guard, as in `$x if $x == 1.5`")),
-            kind => Ok(kind),
+            p => Ok(p.kind),
         }
     }
 

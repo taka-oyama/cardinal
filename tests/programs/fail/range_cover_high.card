@@ -1,0 +1,4 @@
+fn main() {
+  $x: u16 = 5
+  match $x { ...9 => print(1) }  //! does not cover `10...`
+}

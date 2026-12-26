@@ -47,6 +47,15 @@ impl IntTy {
         }
     }
 
+    /// The largest number, as it is stored.
+    pub fn max(self) -> i128 {
+        if self.signed() {
+            i128::MAX >> (128 - self.bits())
+        } else {
+            (u128::MAX >> (128 - self.bits())) as i128
+        }
+    }
+
     pub fn signed(self) -> bool {
         matches!(self, I8 | I16 | I32 | I64 | I128)
     }

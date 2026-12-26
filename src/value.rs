@@ -56,8 +56,11 @@ pub enum Seq {
 pub struct Range {
     pub ty: IntTy,
     pub lo: i128,
+    /// The largest number of the type if the range is `open`.
     pub hi: i128,
     pub inclusive: bool,
+    /// Written without an end, as in `0...`.
+    pub open: bool,
 }
 
 impl Value {
@@ -175,7 +178,9 @@ impl Value {
                 Seq::Range(r) => {
                     Value::Int(r.ty, r.lo).show(prog, false, out);
                     out.push_str(if r.inclusive { "..." } else { "..<" });
-                    Value::Int(r.ty, r.hi).show(prog, false, out);
+                    if !r.open {
+                        Value::Int(r.ty, r.hi).show(prog, false, out);
+                    }
                 }
                 // The items may be endless, so they are not shown.
                 _ => out.push_str("seq(..)"),
