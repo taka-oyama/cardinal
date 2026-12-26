@@ -12,7 +12,33 @@ pub struct Ident {
 pub struct TypeExpr {
     pub name: String,
     pub args: Vec<TypeExpr>,
+    /// The parameters and return type of `fn(..) -> ..`.
+    pub func: Option<Box<FnType>>,
     pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub struct FnType {
+    pub params: Vec<(Mode, TypeExpr)>,
+    pub ret: Option<TypeExpr>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Closure {
+    pub params: Vec<ClosureParam>,
+    pub ret: Option<TypeExpr>,
+    /// Written as `|$x| ..`, so what is left out is inferred.
+    pub short: bool,
+    pub body: Expr,
+    pub yields: bool,
+}
+
+/// The name is empty for `_`.
+#[derive(Clone, Debug)]
+pub struct ClosureParam {
+    pub name: Ident,
+    pub mode: Mode,
+    pub ty: Option<TypeExpr>,
 }
 
 #[derive(Clone, Debug)]
@@ -206,6 +232,9 @@ pub enum ExprKind {
         targs: Vec<TypeExpr>,
         args: Vec<Arg>,
     },
+    /// A call of a value that holds a function.
+    CallValue(Box<Expr>, Vec<Arg>),
+    Closure(Box<Closure>),
     Method {
         recv: Box<Expr>,
         name: Ident,

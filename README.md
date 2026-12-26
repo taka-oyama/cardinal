@@ -37,6 +37,7 @@ target/release/cardinal check examples/players.card   # only check it
 - Structs, enums, traits, generics, constants and type inference inside functions
 - `match` that must cover every case, `option`, `result` and `?`
 - Names such as `rename!` for functions that change a value, and `empty?` for functions that return `bool`
+- Closures, `|$x| $x * 2` or `fn($x: i64) -> i64 { .. }`, and `map`, `filter`, `fold` and similar methods
 - Lazy sequences: a function that uses `yield` returns a `seq<T>`
 - `$` and `@` variables, pass by value, and `&` references that last for one call or loop
 - Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
@@ -44,7 +45,6 @@ target/release/cardinal check examples/players.card   # only check it
 ## What is missing
 
 - Modules: a program is one file
-- Closures and function values
 - Files, networking, JSON and time
 - Speed: the interpreter walks the syntax tree, and a bytecode compiler is planned
 
@@ -55,7 +55,7 @@ target/release/cardinal check examples/players.card   # only check it
 | `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
 | `src/check/` | Checks types, generics and references, and resolves names |
 | `src/interp.rs`, `src/builtins.rs` | Run the checked program |
-| `src/prelude.card` | `option`, `result` and the `seq` methods, written in Cardinal |
+| `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
 
 ## License
 

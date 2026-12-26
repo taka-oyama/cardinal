@@ -390,6 +390,14 @@ pub fn change(b: Builtin, recv: &mut Value, mut args: Vec<Value>, span: Span) ->
                 }
                 RemoveAt => return Ok(a.remove(index(&args[0], a.len(), span)?)),
                 Sort => a.sort_by(Value::sort_order),
+                SortByKeys => {
+                    let Some(Value::Arr(keys)) = args.first() else {
+                        unreachable!("checked: the keys are an arr")
+                    };
+                    let mut pairs: Vec<(&Value, Value)> = keys.iter().zip(a.drain(..)).collect();
+                    pairs.sort_by(|x, y| x.0.sort_order(y.0));
+                    a.extend(pairs.into_iter().map(|(_, v)| v));
+                }
                 Reverse => a.reverse(),
                 Clear => a.clear(),
                 _ => unreachable!("checked: {b:?} belongs to arr"),

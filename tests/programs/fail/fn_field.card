@@ -1,0 +1,2 @@
+struct R { go: fn(i64) -> i64 }
+fn main() { $r := R { go: |$x| $x }; $r.go(1) }     //! write `(value.go)(..)`

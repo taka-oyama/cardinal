@@ -26,12 +26,20 @@ pub enum Value {
     Struct(u32, Rc<Vec<Value>>),
     Enum(u32, u32, Option<Rc<Vec<Value>>>),
     Seq(Rc<Seq>),
+    Fn(Rc<FnVal>),
+}
+
+#[derive(Debug)]
+pub struct FnVal {
+    pub func: u32,
+    /// Copied variables and the slots they go in.
+    pub captures: Vec<(u32, Value)>,
 }
 
 /// What a `seq` gives when it is looped over. Every loop starts it afresh.
 #[derive(Debug)]
 pub enum Seq {
-    /// A call of a function that uses `yield`.
+    /// A call of a function that uses `yield`, with its slots filled in.
     Call { func: u32, args: Vec<Value> },
     /// The items of an arr or a str.
     Items(Value),
@@ -48,7 +56,7 @@ impl Value {
 
     pub fn head(&self) -> Option<Head> {
         Some(match self {
-            Value::Unit => return None,
+            Value::Unit | Value::Fn(_) => return None,
             Value::Bool(_) => Head::Bool,
             Value::Int(t, _) => Head::Int(*t),
             Value::F32(_) => Head::F32,
@@ -145,6 +153,7 @@ impl Value {
             }
             // Its items may be endless, so they are not shown.
             Value::Seq(_) => out.push_str("seq(..)"),
+            Value::Fn(_) => out.push_str("fn(..)"),
             Value::Enum(id, variant, payload) => {
                 out.push_str(&prog.adts[*id as usize].names[*variant as usize]);
                 if let Some(p) = payload {
@@ -190,7 +199,7 @@ impl Hash for Value {
                 i.hash(h);
                 v.hash(h);
             }
-            Value::F32(_) | Value::F64(_) | Value::Map(_) | Value::Seq(_) => {
+            Value::F32(_) | Value::F64(_) | Value::Map(_) | Value::Seq(_) | Value::Fn(_) => {
                 unreachable!("checked: this type is not a key")
             }
         }

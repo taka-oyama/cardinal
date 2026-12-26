@@ -1,0 +1,52 @@
+fn shifted($xs: arr<i64>, $by: i64) -> seq<i64> {
+  for $x in $xs {
+    $f := |$y| $y + $by + $x
+    yield $f(0)
+  }
+}
+
+fn pairs<A, B>($as: arr<A>, $bs: arr<B>) -> arr<str> {
+  $as.to_seq().flat_map(|$a| $bs.map(|$b| "{$a}{$b}").to_seq()).to_arr()
+}
+
+struct Counter { n: i64, log: arr<str> }
+impl Counter {
+  fn add_all!(&@self, $xs: arr<i64>) {
+    $scaled := $xs.map(|$x| $x * @self.n)
+    for $s in $scaled { @self.n += $s; @self.log.push!("{$s}") }
+  }
+}
+
+fn fact($n: i64) -> i64 { if $n < 2 { 1 } else { $n * fact($n - 1) } }
+
+fn first_big($xss: arr<arr<i64>>) -> option<i64> {
+  for $xs in $xss {
+    match $xs.find(|$x| $x > 10) {
+      some($x) => return some($x)
+      none => {}
+    }
+  }
+  none
+}
+
+fn main() {
+  print(shifted([1, 2], 10).to_arr())               //> [11, 12]
+  print(pairs([1, 2], ["a", "b"]))                  //> ["1a", "1b", "2a", "2b"]
+  @c := Counter { n: 2, log: [] }
+  @c.add_all!([1, 2])
+  print(@c)                                         //> Counter { n: 8, log: ["2", "4"] }
+  print([3, 5].map(fact))                           //> [6, 120]
+  print(first_big([[1], [2, 30], [40]]))            //> some(30)
+  @fs: arr<fn() -> i64> = []
+  for $i in 0..3 { @fs.push!(|| $i * $i) }
+  print(@fs.map(|$f| $f()))                         //> [0, 1, 4]
+  $pick := |$n: i64| match $n { 1 => "one", _ => { $s := "many"; $s } }
+  print([1, 2].map($pick))                          //> ["one", "many"]
+  $x := 1
+  $f := {
+    $g := || $x
+    $x := 5
+    $g() + $x
+  }
+  print($f)                                         //> 6
+}

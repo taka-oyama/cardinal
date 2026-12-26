@@ -129,6 +129,15 @@ impl Checker<'_> {
                     "remove!" => change(B::RemoveAt, vec![int(self)], elem),
                     "clear!" => change(B::Clear, vec![], Ty::Unit),
                     "reverse!" => change(B::Reverse, vec![], Ty::Unit),
+                    // Only for `sort_by!` in the prelude.
+                    "__sort_by_keys!" => {
+                        let k = self.fresh(VarKind::Any, span);
+                        let needs = Some((k.clone(), Need::Bound(Bound::Ord)));
+                        Method {
+                            needs,
+                            ..change(B::SortByKeys, vec![Ty::Arr(k.into())], Ty::Unit)
+                        }
+                    }
                     "sort!" => {
                         let needs = Some((elem, Need::Bound(Bound::Ord)));
                         Method {

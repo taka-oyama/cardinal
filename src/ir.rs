@@ -98,6 +98,9 @@ pub enum Expr {
     Field(Box<Expr>, u32),
     Index(Box<Expr>, Box<Expr>, Span),
     Call(u32, Box<Call>),
+    CallValue(Box<Expr>, Box<Call>),
+    /// A function and the variables it copies: from which slot to which.
+    Closure(u32, Vec<(u32, u32)>),
     /// Trait, method and arguments. The first argument's type picks the function.
     TraitCall(u32, u32, Box<Call>),
     Builtin(Builtin, Vec<Expr>, Span),
@@ -164,6 +167,7 @@ pub enum Builtin {
     ArrContains,
     ArrSlice,
     ToSeq,
+    SortByKeys,
     Join,
     Push,
     Pop,

@@ -3,19 +3,30 @@
 use super::exhaustive::Cover;
 use super::infer::{VarKind, subst};
 use super::*;
-use crate::ast::{Arm, BinOp, Block, Expr, ExprKind, Iter, LoopVar, PatKind, Stmt};
+use crate::ast::{Arm, BinOp, Block, Closure, Expr, ExprKind, Iter, LoopVar, PatKind, Stmt};
 use crate::ir::Expr as E;
+use crate::value::FnVal;
 
-/// State for the function being checked.
+/// State for the function being checked, shared with the closures inside it.
 #[derive(Default)]
 pub(super) struct FnCx {
     pub vars: Vec<infer::Var>,
     pub needs: Vec<(Ty, Need, Span)>,
     lits: Vec<(u32, Ty, Lit, Span)>,
+    types: Scope,
+    /// The innermost function or closure.
+    f: Frame,
+    /// The ones around it, innermost last.
+    outer: Vec<Frame>,
+}
+
+#[derive(Default)]
+struct Frame {
     locals: Vec<Local>,
     /// Innermost last. Maps a name without its prefix to a local.
     scopes: Vec<HashMap<String, u32>>,
-    types: Scope,
+    /// Variables of the enclosing frame that a closure copies: their slot there and here.
+    captures: Vec<(u32, u32)>,
     ret: Ty,
     /// For each enclosing loop, whether it has a `break`.
     loops: Vec<bool>,
@@ -26,8 +37,11 @@ pub(super) struct FnCx {
     yields: Option<Ty>,
 }
 
+#[derive(Clone)]
 struct Local {
     mutable: bool,
+    /// A closure's copy of a variable outside it.
+    captured: bool,
     ty: Ty,
 }
 
@@ -67,6 +81,7 @@ struct PlaceInfo {
     /// The variable, as written.
     root: String,
     mutable: bool,
+    captured: bool,
 }
 
 enum Operand {
@@ -82,6 +97,25 @@ enum Want {
     Nothing,
 }
 
+/// A parameter's mode as far as callers care: whether a value is mutable inside is private.
+fn caller_mode(m: ast::Mode) -> ast::Mode {
+    ast::Mode {
+        mutable: m.by_ref && m.mutable,
+        ..m
+    }
+}
+
+/// A `seq` may be used after the call that made it, so it cannot hold references.
+fn no_refs(params: impl Iterator<Item = (ast::Mode, Span)>) -> R<()> {
+    for (mode, span) in params {
+        if mode.by_ref {
+            return Err(Diag::new(span, "a function that uses `yield` cannot take a reference")
+                .help("the `seq` may be used after the call ends, so pass the value"));
+        }
+    }
+    Ok(())
+}
+
 impl<'a> Checker<'a> {
     // ---- whole functions and constants ----
 
@@ -89,10 +123,10 @@ impl<'a> Checker<'a> {
         let sig = self.fns[job.fid as usize].clone();
         self.cx = FnCx {
             types: job.scope.clone(),
-            ret: sig.ret.clone(),
             ..FnCx::default()
         };
-        self.cx.scopes.push(HashMap::new());
+        self.cx.f.ret = sig.ret.clone();
+        self.cx.f.scopes.push(HashMap::new());
         let mut inputs = sig.inputs.iter();
         if let Some((_, span)) = job.func.self_mode {
             let (mode, ty) = inputs.next().expect("self is the first input");
@@ -109,17 +143,12 @@ impl<'a> Checker<'a> {
                         .help("write `-> seq<T>`, where `T` is the type of what it yields"),
                 );
             };
-            if let Some(i) = sig.inputs.iter().position(|(m, _)| m.by_ref) {
-                let own = job.func.self_mode.map(|(_, span)| span);
-                let mut spans = own.into_iter().chain(job.func.params.iter().map(|p| p.name.span));
-                let span = spans.nth(i).expect("every input has a span");
-                return Err(Diag::new(span, "a function that uses `yield` cannot take a reference")
-                    .help("the `seq` may be used after the call ends, so pass the value"));
-            }
-            self.cx.yields = Some(item[0].clone());
-            self.cx.ret = Ty::Unit;
+            let own = job.func.self_mode.into_iter();
+            no_refs(own.chain(job.func.params.iter().map(|p| (p.mode, p.name.span))))?;
+            self.cx.f.yields = Some(item[0].clone());
+            self.cx.f.ret = Ty::Unit;
         }
-        let want = if self.cx.ret == Ty::Unit {
+        let want = if self.cx.f.ret == Ty::Unit {
             Want::Nothing
         } else {
             Want::Ty(sig.ret.clone())
@@ -129,7 +158,7 @@ impl<'a> Checker<'a> {
         self.finish()?;
         Ok(ir::Func {
             generator: job.func.yields,
-            slots: self.cx.locals.len() as u32,
+            slots: self.cx.f.locals.len() as u32,
             body,
         })
     }
@@ -140,11 +169,9 @@ impl<'a> Checker<'a> {
             let Item::Const { name, ty, value } = item else {
                 continue;
             };
-            self.cx = FnCx {
-                in_const: true,
-                ..FnCx::default()
-            };
-            self.cx.scopes.push(HashMap::new());
+            self.cx = FnCx::default();
+            self.cx.f.in_const = true;
+            self.cx.f.scopes.push(HashMap::new());
             let mut check = || -> R<(E, Ty)> {
                 if self.consts.contains_key(&name.name) || builtins::is_reserved(&name.name) {
                     return err(name.span, format!("constant `{}` already exists", name.name));
@@ -157,7 +184,7 @@ impl<'a> Checker<'a> {
             match check() {
                 Ok((e, ty)) => {
                     self.consts.insert(name.name.clone(), (out.len() as u32, ty));
-                    out.push((e, self.cx.locals.len() as u32));
+                    out.push((e, self.cx.f.locals.len() as u32));
                 }
                 Err(d) => self.diags.push(d),
             }
@@ -227,26 +254,75 @@ impl<'a> Checker<'a> {
     // ---- variables and places ----
 
     fn declare_local(&mut self, name: &str, mutable: bool, ty: Ty, span: Span) -> R<u32> {
-        let slot = self.cx.locals.len() as u32;
-        let scope = self.cx.scopes.last_mut().expect("a scope is open");
+        let slot = self.cx.f.locals.len() as u32;
+        let local = Local {
+            mutable,
+            captured: false,
+            ty,
+        };
+        self.cx.f.locals.push(local);
+        if name.is_empty() {
+            return Ok(slot);
+        }
+        let scope = self.cx.f.scopes.last_mut().expect("a scope is open");
         if let Some(old) = scope.insert(name.into(), slot) {
-            let old = if self.cx.locals[old as usize].mutable { '@' } else { '$' };
+            let old = if self.cx.f.locals[old as usize].mutable {
+                '@'
+            } else {
+                '$'
+            };
             return Err(Diag::new(span, format!("`{old}{name}` already exists in this scope"))
                 .help("use `=` to change a mutable variable, or pick another name"));
         }
-        self.cx.locals.push(Local { mutable, ty });
         Ok(slot)
     }
 
-    fn lookup(&self, name: &str, mutable: bool, span: Span) -> R<u32> {
+    /// Finds a variable by name. One from outside a closure is copied into it.
+    /// `depth` counts the frames around the one to look in.
+    fn find(&mut self, name: &str, depth: usize, span: Span) -> R<Option<u32>> {
+        let frame = self.frame(depth);
+        if let Some(slot) = frame.scopes.iter().rev().find_map(|s| s.get(name)) {
+            return Ok(Some(*slot));
+        }
+        if depth == 0 {
+            return Ok(None);
+        }
+        let Some(from) = self.find(name, depth - 1, span)? else {
+            return Ok(None);
+        };
+        let outer = self.frame(depth - 1);
+        if outer.borrowed.iter().any(|(slot, _)| *slot == from) {
+            return err(
+                span,
+                "a closure cannot copy this while the loop around it is changing it",
+            );
+        }
+        let mut local = outer.locals[from as usize].clone();
+        local.captured = true;
+        let frame = self.frame(depth);
+        let slot = frame.locals.len() as u32;
+        frame.locals.push(local);
+        frame.scopes[0].insert(name.into(), slot);
+        frame.captures.push((from, slot));
+        Ok(Some(slot))
+    }
+
+    fn frame(&mut self, depth: usize) -> &mut Frame {
+        match self.cx.outer.get_mut(depth) {
+            Some(f) => f,
+            None => &mut self.cx.f,
+        }
+    }
+
+    fn lookup(&mut self, name: &str, mutable: bool, span: Span) -> R<u32> {
         let sigil = |m| if m { '@' } else { '$' };
         let shown = format!("{}{name}", sigil(mutable));
-        let Some(slot) = self.cx.scopes.iter().rev().find_map(|s| s.get(name)).copied() else {
+        let Some(slot) = self.find(name, self.cx.outer.len(), span)? else {
             return Err(
                 Diag::new(span, format!("unknown variable `{shown}`")).help(format!("declare it with `{shown} := ..`"))
             );
         };
-        let local = &self.cx.locals[slot as usize];
+        let local = &self.cx.f.locals[slot as usize];
         if local.mutable != mutable {
             let kind = if local.mutable { "mutable" } else { "immutable" };
             return Err(Diag::new(
@@ -272,9 +348,10 @@ impl<'a> Checker<'a> {
                 Ok(PlaceInfo {
                     ir: ir::Place { slot, steps: vec![] },
                     path: vec![],
-                    ty: self.cx.locals[slot as usize].ty.clone(),
+                    ty: self.cx.f.locals[slot as usize].ty.clone(),
                     root: format!("{}{name}", if *mutable { '@' } else { '$' }),
                     mutable: *mutable,
+                    captured: self.cx.f.locals[slot as usize].captured,
                 })
             }
             ExprKind::Field(b, f) => {
@@ -300,7 +377,7 @@ impl<'a> Checker<'a> {
     /// Checks that no loop is holding a place that is read or changed now.
     fn check_free(&self, p: &PlaceInfo, span: Span) -> R<()> {
         let held = |(slot, path): &(u32, Path)| *slot == p.ir.slot && overlap(path, &p.path) != Overlap::No;
-        if self.cx.borrowed.iter().any(held) {
+        if self.cx.f.borrowed.iter().any(held) {
             return Err(Diag::new(span, "this is being changed by the loop around it")
                 .help("use the loop variable, or loop over a copy"));
         }
@@ -329,6 +406,16 @@ impl<'a> Checker<'a> {
                 Diag::new(span, format!("cannot {action} `{}` because it is immutable", p.root))
                     .help(format!("make it mutable: `@{}`", &p.root[1..])),
             );
+        }
+        if p.captured {
+            return Err(Diag::new(
+                span,
+                format!(
+                    "cannot {action} `{}` here, because a closure has its own copy of it",
+                    p.root
+                ),
+            )
+            .help("return the new value, or take the variable as a `&@` parameter"));
         }
         Ok(p)
     }
@@ -394,9 +481,9 @@ impl<'a> Checker<'a> {
     // ---- blocks ----
 
     fn scoped<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
-        self.cx.scopes.push(HashMap::new());
+        self.cx.f.scopes.push(HashMap::new());
         let r = f(self);
-        self.cx.scopes.pop();
+        self.cx.f.scopes.pop();
         r
     }
 
@@ -471,7 +558,10 @@ impl<'a> Checker<'a> {
             ExprKind::Match(value, arms) => return self.match_expr(value, arms, want, e.span),
             _ => {}
         }
-        let (ir, ty) = self.infer(e)?;
+        let (ir, ty) = match &e.kind {
+            ExprKind::Closure(c) => self.closure(c, want, e.span)?,
+            _ => self.infer(e)?,
+        };
         match want {
             Want::Any => Ok((ir, ty)),
             Want::Ty(t) => {
@@ -488,6 +578,99 @@ impl<'a> Checker<'a> {
                 _ => Ok((E::Drop(Box::new(ir)), Ty::Unit)),
             },
         }
+    }
+
+    fn closure(&mut self, c: &'a Closure, want: &Want, span: Span) -> R<(E, Ty)> {
+        let expected = match want {
+            Want::Ty(t) => match self.shallow(t) {
+                Ty::Fn(params, ret) => Some((params, ret)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((params, _)) = &expected
+            && params.len() != c.params.len()
+        {
+            let (want, got) = (params.len(), c.params.len());
+            let s = if want == 1 { "" } else { "s" };
+            return err(span, format!("expected a function of {want} parameter{s}, found {got}"));
+        }
+        let mut params = Vec::new();
+        for (i, p) in c.params.iter().enumerate() {
+            let mode = caller_mode(p.mode);
+            let mut ty = match &p.ty {
+                Some(t) => Some(self.lower_here(t)?),
+                None => None,
+            };
+            if let Some((expected, _)) = &expected {
+                let (m, t) = &expected[i];
+                if *m != mode {
+                    let how = match (m.by_ref, m.mutable) {
+                        (false, _) => "by value",
+                        (true, false) => "by reference, as `&$`",
+                        (true, true) => "by reference, as `&@`",
+                    };
+                    return err(p.name.span, format!("this parameter is passed {how}"));
+                }
+                match &ty {
+                    Some(ty) => self.coerce(ty, t, p.name.span)?,
+                    None => ty = Some(t.clone()),
+                }
+            }
+            let ty = match ty {
+                Some(t) => t,
+                None => self.fresh(VarKind::Any, p.name.span),
+            };
+            params.push((mode, ty));
+        }
+        let ret = match (&c.ret, &expected) {
+            (Some(t), _) => self.lower_here(t)?,
+            (None, _) if !c.short => Ty::Unit,
+            (None, Some((_, ret))) => (**ret).clone(),
+            (None, None) => self.fresh(VarKind::Any, span),
+        };
+
+        let frame = Frame {
+            // The first scope holds the variables copied from outside.
+            scopes: vec![HashMap::new(), HashMap::new()],
+            ret: ret.clone(),
+            ..Frame::default()
+        };
+        let outer = std::mem::replace(&mut self.cx.f, frame);
+        self.cx.outer.push(outer);
+        for (p, (_, ty)) in c.params.iter().zip(&params) {
+            self.declare_local(&p.name.name, p.mode.mutable, ty.clone(), p.name.span)?;
+        }
+        if c.yields {
+            no_refs(c.params.iter().map(|p| (p.mode, p.name.span)))?;
+            let item = self.fresh(VarKind::Any, span);
+            self.coerce(&Ty::Adt(SEQ, [item.clone()].into()), &ret, span)?;
+            self.cx.f.yields = Some(item);
+            self.cx.f.ret = Ty::Unit;
+        }
+        let want = match self.shallow(&self.cx.f.ret) {
+            Ty::Unit => Want::Nothing,
+            Ty::Var(_) => Want::Any,
+            t => Want::Ty(t),
+        };
+        let (body, t) = self.expr(&c.body, &want)?;
+        let ret_now = self.cx.f.ret.clone();
+        if let Want::Any = want {
+            self.coerce(&t, &ret_now, c.body.span)?;
+            if self.shallow(&t) == Ty::Never && matches!(self.shallow(&ret_now), Ty::Var(_)) {
+                // It never returns, so any type will do.
+                self.unify(&ret_now, &Ty::Unit);
+            }
+        }
+        let outer = self.cx.outer.pop().expect("pushed above");
+        let frame = std::mem::replace(&mut self.cx.f, outer);
+        self.closures.push(ir::Func {
+            generator: c.yields,
+            slots: frame.locals.len() as u32,
+            body,
+        });
+        let func = (self.fns.len() + self.closures.len() - 1) as u32;
+        Ok((E::Closure(func, frame.captures), Ty::Fn(params.into(), ret.into())))
     }
 
     fn if_expr(
@@ -528,7 +711,7 @@ impl<'a> Checker<'a> {
         let mut covers = Vec::new();
         let mut ty = Ty::Never;
         for arm in arms {
-            self.cx.scopes.push(HashMap::new());
+            self.cx.f.scopes.push(HashMap::new());
             let (pat, cover) = self.pattern(&arm.pat, &vt, false)?;
             let guard = match &arm.guard {
                 Some(g) => Some(self.expr(g, &Want::Ty(Ty::Bool))?.0),
@@ -538,7 +721,7 @@ impl<'a> Checker<'a> {
                 }
             };
             let (body, t) = self.expr(&arm.body, &self.join_want(want, &ty))?;
-            self.cx.scopes.pop();
+            self.cx.f.scopes.pop();
             if ty == Ty::Never {
                 ty = self.shallow(&t);
             }
@@ -635,7 +818,7 @@ impl<'a> Checker<'a> {
     }
 
     fn not_in_const(&self, span: Span) -> R<()> {
-        if self.cx.in_const {
+        if self.cx.f.in_const {
             err(span, "a constant cannot call functions or return")
         } else {
             Ok(())
@@ -700,10 +883,20 @@ impl<'a> Checker<'a> {
                 if n == "none" {
                     return self.variant(OPTION, NONE, &[], span);
                 }
-                let known = self.fn_names.contains_key(n) || builtins::is_function(n);
+                if let Some(&fid) = self.fn_names.get(n) {
+                    let sig = self.fns[fid as usize].clone();
+                    let s = self.instantiate(&sig.params, span);
+                    let params = sig.inputs.iter().map(|(m, t)| (caller_mode(*m), subst(t, &s)));
+                    let ty = Ty::Fn(params.collect(), subst(&sig.ret, &s).into());
+                    let captures = vec![];
+                    return Ok((self.pooled(Value::Fn(FnVal { func: fid, captures }.into())), ty));
+                }
+                let known = builtins::is_function(n);
                 let d = Diag::new(span, format!("unknown name `{n}`"));
                 return Err(if known {
-                    d.help("functions are not values; call it with `(..)`")
+                    d.help(format!(
+                        "a built-in function is not a value; wrap it, as in `|$x| {n}($x)`"
+                    ))
                 } else {
                     builtins::rust_name(d.help(format!("variables are written `${n}` or `@{n}`")), n)
                 });
@@ -740,6 +933,15 @@ impl<'a> Checker<'a> {
                 targs,
                 args,
             } => self.call(type_.as_ref(), name, targs, args, span)?,
+            ExprKind::CallValue(callee, args) => {
+                self.not_in_const(span)?;
+                let (f, t) = self.expr(callee, &Want::Any)?;
+                let name = match &callee.kind {
+                    ExprKind::Var { name, mutable } => format!("{}{name}", if *mutable { '@' } else { '$' }),
+                    _ => self.show(&self.apply(&t)),
+                };
+                self.call_value(f, &t, name, args, callee.span, span)?
+            }
             ExprKind::Method {
                 recv,
                 name,
@@ -769,7 +971,16 @@ impl<'a> Checker<'a> {
                 self.not_in_const(span)?;
                 let (i, t) = self.expr(inner, &Want::Any)?;
                 let t = self.known(&t, inner.span)?;
-                let ret = self.cx.ret.clone();
+                // The return type of a short closure may be open until its first `?`.
+                if let Ty::Var(_) = self.shallow(&self.cx.f.ret)
+                    && let Ty::Adt(id @ (OPTION | RESULT), args) = &t
+                {
+                    let value = self.fresh(VarKind::Any, span);
+                    let args = [value].into_iter().chain(args.iter().skip(1).cloned()).collect();
+                    let ret = self.cx.f.ret.clone();
+                    self.unify(&ret, &Ty::Adt(*id, args));
+                }
+                let ret = self.shallow(&self.cx.f.ret);
                 let value = match (&t, &ret) {
                     (Ty::Adt(OPTION, a), Ty::Adt(OPTION, _)) => a[0].clone(),
                     (Ty::Adt(RESULT, a), Ty::Adt(RESULT, b)) => {
@@ -789,24 +1000,24 @@ impl<'a> Checker<'a> {
                 (E::Try(Box::new(i)), value)
             }
             ExprKind::Loop(body) => {
-                self.cx.loops.push(false);
+                self.cx.f.loops.push(false);
                 let (b, _) = self.block(body, &Want::Nothing)?;
-                let breaks = self.cx.loops.pop().expect("pushed above");
+                let breaks = self.cx.f.loops.pop().expect("pushed above");
                 (E::Loop(Box::new(b)), if breaks { Ty::Unit } else { Ty::Never })
             }
             ExprKind::While(cond, body) => {
                 let (c, _) = self.expr(cond, &Want::Ty(Ty::Bool))?;
-                self.cx.loops.push(false);
+                self.cx.f.loops.push(false);
                 let (b, _) = self.block(body, &Want::Nothing)?;
-                self.cx.loops.pop();
+                self.cx.f.loops.pop();
                 (E::While(Box::new(c), Box::new(b)), Ty::Unit)
             }
             ExprKind::For { key, var, iter, body } => (self.for_loop(key.as_ref(), var, iter, body)?, Ty::Unit),
             ExprKind::Return(value) => {
                 self.not_in_const(span)?;
-                let ret = self.cx.ret.clone();
+                let ret = self.cx.f.ret.clone();
                 let v = match value {
-                    Some(v) if self.cx.yields.is_some() => {
+                    Some(v) if self.cx.f.yields.is_some() => {
                         return Err(Diag::new(v.span, "a function that uses `yield` cannot return a value")
                             .help("give the value with `yield`, and end early with a plain `return`"));
                     }
@@ -819,14 +1030,14 @@ impl<'a> Checker<'a> {
                 (E::Return(Box::new(v)), Ty::Never)
             }
             ExprKind::Yield(value) => {
-                let Some(t) = self.cx.yields.clone() else {
+                let Some(t) = self.cx.f.yields.clone() else {
                     return err(span, "`yield` only works inside a function");
                 };
                 (E::Yield(Box::new(self.expr(value, &Want::Ty(t))?.0)), Ty::Unit)
             }
             ExprKind::Break | ExprKind::Continue => {
                 let is_break = matches!(e.kind, ExprKind::Break);
-                let Some(l) = self.cx.loops.last_mut() else {
+                let Some(l) = self.cx.f.loops.last_mut() else {
                     return err(span, "this is not inside a loop");
                 };
                 *l |= is_break;
@@ -834,7 +1045,9 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Assign { target, op, value } => self.assign(target, *op, value, span)?,
             ExprKind::Ignore(value) => (E::Drop(Box::new(self.expr(value, &Want::Any)?.0)), Ty::Unit),
-            ExprKind::Block(_) | ExprKind::If(..) | ExprKind::Match(..) => unreachable!("handled in `expr`"),
+            ExprKind::Block(_) | ExprKind::If(..) | ExprKind::Match(..) | ExprKind::Closure(_) => {
+                unreachable!("handled in `expr`")
+            }
         })
     }
 
@@ -965,9 +1178,9 @@ impl<'a> Checker<'a> {
                 ))
             }
             Err((place, path)) => {
-                self.cx.borrowed.push((place.slot, path));
+                self.cx.f.borrowed.push((place.slot, path));
                 let (key, var, body) = self.loop_body(key, var, kt, vt, body)?;
-                self.cx.borrowed.pop();
+                self.cx.f.borrowed.pop();
                 Ok(E::ForRef(
                     place,
                     Box::new(ir::For {
@@ -995,9 +1208,9 @@ impl<'a> Checker<'a> {
                 None => None,
             };
             let v = c.declare_local(&var.name.name, var.mode.mutable, vt, var.name.span)?;
-            c.cx.loops.push(false);
+            c.cx.f.loops.push(false);
             let (b, _) = c.block(body, &Want::Nothing)?;
-            c.cx.loops.pop();
+            c.cx.f.loops.pop();
             Ok((k, v, b))
         })
     }
@@ -1019,7 +1232,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn variant_named(&self, id: u32, name: &str) -> Option<u32> {
+    pub(super) fn variant_named(&self, id: u32, name: &str) -> Option<u32> {
         match &self.adts[id as usize].kind {
             AdtKind::Enum(v) => v.iter().position(|(n, _)| n == name).map(|i| i as u32),
             AdtKind::Struct(_) => None,
@@ -1101,7 +1314,7 @@ impl<'a> Checker<'a> {
                 return self.variant(id, v, args, span);
             }
             self.not_in_const(span)?;
-            let Some(&fid) = self.methods.get(&(id, name.name.clone())) else {
+            let Some(&fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) else {
                 return err(name.span, format!("`{}` has no function `{}`", t.name, name.name));
             };
             if self.fns[fid as usize].has_self {
@@ -1131,6 +1344,9 @@ impl<'a> Checker<'a> {
             }
             return Ok((E::Builtin(b, out, span), ret));
         }
+        if let Some((i, t)) = self.consts.get(&name.name).cloned() {
+            return self.call_value(E::Const(i), &t, name.name.clone(), args, name.span, span);
+        }
         match self.fn_names.get(&name.name) {
             Some(&fid) => self.call_fn(fid, name, targs, args, span),
             None => {
@@ -1138,6 +1354,25 @@ impl<'a> Checker<'a> {
                 Err(builtins::rust_name(d, &name.name))
             }
         }
+    }
+
+    /// Calls the function that `f`, of type `t`, holds.
+    fn call_value(&mut self, f: E, t: &Ty, name: String, args: &'a [ast::Arg], f_span: Span, span: Span) -> R<(E, Ty)> {
+        let t = self.known(t, f_span)?;
+        let Ty::Fn(params, ret) = &t else {
+            let t = self.show(&self.apply(&t));
+            return err(f_span, format!("`{t}` is not a function, so it cannot be called"));
+        };
+        let sig = Sig {
+            name,
+            params: vec![],
+            outer: 0,
+            has_self: false,
+            inputs: params.to_vec(),
+            ret: (**ret).clone(),
+        };
+        let call = self.args(&sig, &Subst::new(), None, args, span)?;
+        Ok((E::CallValue(Box::new(f), Box::new(call)), sig.ret))
     }
 
     fn arg_count(&self, name: &str, want: usize, got: usize, span: Span) -> R<()> {
@@ -1320,22 +1555,18 @@ impl<'a> Checker<'a> {
             return Ok((e, m.ret));
         }
 
-        if let Ty::Adt(id, targs_) = &ty
-            && let Some(&fid) = self.methods.get(&(*id, name.name.clone()))
+        if let Some(head) = ty.head()
+            && let Some(&fid) = self.methods.get(&(head, name.name.clone()))
         {
             let sig = self.fns[fid as usize].clone();
             if !sig.has_self {
-                let t = &self.adts[*id as usize].name;
+                let t = self.show(&ty);
+                let t = t.split('<').next().unwrap_or(&t);
                 return Err(Diag::new(name.span, format!("`{}` does not take `self`", name.name))
                     .help(format!("call it as `{t}::{}(..)`", name.name)));
             }
             let s = self.instantiate(&sig.params, name.span);
-            let Ty::Adt(_, declared) = &sig.inputs[0].1 else {
-                unreachable!("methods belong to an adt")
-            };
-            for (d, t) in declared.iter().zip(targs_.iter()) {
-                self.unify(&subst(d, &s), t);
-            }
+            self.unify(&subst(&sig.inputs[0].1, &s), &ty);
             self.apply_targs(&sig, &s, targs, name.span)?;
             let call = self.args(&sig, &s, Some((recv, recv_span)), args, span)?;
             return Ok((E::Call(fid, Box::new(call)), subst(&sig.ret, &s)));
@@ -1370,6 +1601,19 @@ impl<'a> Checker<'a> {
             [one] => *one,
             [] => {
                 let d = Diag::new(name.span, format!("`{shown}` has no method `{}`", name.name));
+                let field = match &ty {
+                    Ty::Adt(id, _) => match &self.adts[*id as usize].kind {
+                        AdtKind::Struct(f) => f.iter().any(|(n, t)| *n == name.name && matches!(t, Ty::Fn(..))),
+                        AdtKind::Enum(_) => false,
+                    },
+                    _ => false,
+                };
+                if field {
+                    return Err(d.help(format!(
+                        "to call the function in the field, write `(value.{})(..)`",
+                        name.name
+                    )));
+                }
                 return Err(match self.marked_method(&ty, &name.name)? {
                     Some(m) => d.help(format!("the method is called `{m}`")),
                     None => d,
@@ -1397,7 +1641,7 @@ impl<'a> Checker<'a> {
     fn marked_method(&mut self, ty: &Ty, name: &str) -> R<Option<String>> {
         let plain = name.strip_prefix("is_").unwrap_or(name);
         for m in [format!("{name}!"), format!("{plain}?")] {
-            let own = matches!(ty, Ty::Adt(id, _) if self.methods.contains_key(&(*id, m.clone())));
+            let own = ty.head().is_some_and(|h| self.methods.contains_key(&(h, m.clone())));
             if own || self.builtin_method(ty, &m, &[], Span::default())?.is_some() {
                 return Ok(Some(m));
             }

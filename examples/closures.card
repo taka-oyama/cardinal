@@ -1,0 +1,23 @@
+// A closure is a function without a name. The short form infers its types.
+
+fn apply_twice($f: fn(i64) -> i64, $x: i64) -> i64 { $f($f($x)) }
+
+fn adder($n: i64) -> fn(i64) -> i64 { |$x| $x + $n }
+
+fn main() {
+  $double := fn($x: i64) -> i64 { $x * 2 }
+  print(apply_twice($double, 5))              //> 20
+  print(apply_twice(|$x| $x - 1, 5))          //> 3
+  print(adder(10)(1))                         //> 11
+
+  $words := ["pear", "fig", "apple"]
+  print($words.map(|$w| $w.len()))            //> [4, 3, 5]
+  print($words
+    .filter(|$w| $w.len() > 3)
+    .map(|$w| $w.to_upper())
+    .join(" "))                               //> PEAR APPLE
+
+  @sorted := $words
+  @sorted.sort_by!(|$w| $w.len())
+  print(@sorted)                              //> ["fig", "pear", "apple"]
+}

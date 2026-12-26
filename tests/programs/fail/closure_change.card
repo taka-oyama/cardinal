@@ -1,0 +1,4 @@
+fn main() {
+  @n := 0
+  $f := || { @n += 1 }     //! cannot change `@n` here, because a closure has its own copy of it
+}

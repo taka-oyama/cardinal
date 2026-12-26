@@ -14,6 +14,9 @@ impl<T> option<T> {
   fn expect($self, $msg: str) -> T { match $self { some($v) => $v, none => panic($msg) } }
   fn unwrap_or($self, $default: T) -> T { match $self { some($v) => $v, none => $default } }
   fn or($self, $other: option<T>) -> option<T> { match $self { some(_) => $self, none => $other } }
+  fn unwrap_or_else($self, $f: fn() -> T) -> T { match $self { some($v) => $v, none => $f() } }
+  fn map<U>($self, $f: fn(T) -> U) -> option<U> { match $self { some($v) => some($f($v)), none => none } }
+  fn and_then<U>($self, $f: fn(T) -> option<U>) -> option<U> { match $self { some($v) => $f($v), none => none } }
   fn ok_or<E>($self, $err: E) -> result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
 }
 
@@ -23,6 +26,12 @@ impl<T, E> result<T, E> {
   fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic("unwrap on err({$e})") } }
   fn expect($self, $msg: str) -> T { match $self { ok($v) => $v, err($e) => panic("{$msg}: {$e}") } }
   fn unwrap_or($self, $default: T) -> T { match $self { ok($v) => $v, err(_) => $default } }
+  fn unwrap_or_else($self, $f: fn(E) -> T) -> T { match $self { ok($v) => $v, err($e) => $f($e) } }
+  fn map<U>($self, $f: fn(T) -> U) -> result<U, E> { match $self { ok($v) => ok($f($v)), err($e) => err($e) } }
+  fn map_err<F>($self, $f: fn(E) -> F) -> result<T, F> { match $self { ok($v) => ok($v), err($e) => err($f($e)) } }
+  fn and_then<U>($self, $f: fn(T) -> result<U, E>) -> result<U, E> {
+    match $self { ok($v) => $f($v), err($e) => err($e) }
+  }
   fn ok($self) -> option<T> { match $self { ok($v) => some($v), err(_) => none } }
   fn err($self) -> option<E> { match $self { ok(_) => none, err($e) => some($e) } }
 }
@@ -56,5 +65,76 @@ impl<T> seq<T> {
     @n: u64 = 0
     for $x in $self { @n += 1 }
     @n
+  }
+  fn map<U>($self, $f: fn(T) -> U) -> seq<U> { for $x in $self { yield $f($x) } }
+  fn filter($self, $f: fn(T) -> bool) -> seq<T> {
+    for $x in $self { if $f($x) { yield $x } }
+  }
+  fn flat_map<U>($self, $f: fn(T) -> seq<U>) -> seq<U> {
+    for $x in $self { for $y in $f($x) { yield $y } }
+  }
+  fn take_while($self, $f: fn(T) -> bool) -> seq<T> {
+    for $x in $self {
+      if !$f($x) { return }
+      yield $x
+    }
+  }
+  fn fold<A>($self, $start: A, $f: fn(A, T) -> A) -> A {
+    @acc := $start
+    for $x in $self { @acc = $f(@acc, $x) }
+    @acc
+  }
+  fn find($self, $f: fn(T) -> bool) -> option<T> {
+    for $x in $self { if $f($x) { return some($x) } }
+    none
+  }
+  fn any?($self, $f: fn(T) -> bool) -> bool { $self.find($f).some?() }
+  fn all?($self, $f: fn(T) -> bool) -> bool {
+    for $x in $self { if !$f($x) { return false } }
+    true
+  }
+}
+
+impl<T> arr<T> {
+  fn map<U>($self, $f: fn(T) -> U) -> arr<U> {
+    @out: arr<U> = []
+    for $x in $self { @out.push!($f($x)) }
+    @out
+  }
+  fn filter($self, $f: fn(T) -> bool) -> arr<T> {
+    @out: arr<T> = []
+    for $x in $self { if $f($x) { @out.push!($x) } }
+    @out
+  }
+  fn fold<A>($self, $start: A, $f: fn(A, T) -> A) -> A {
+    @acc := $start
+    for $x in $self { @acc = $f(@acc, $x) }
+    @acc
+  }
+  fn find($self, $f: fn(T) -> bool) -> option<T> {
+    for $x in $self { if $f($x) { return some($x) } }
+    none
+  }
+  fn any?($self, $f: fn(T) -> bool) -> bool { $self.find($f).some?() }
+  fn all?($self, $f: fn(T) -> bool) -> bool {
+    for $x in $self { if !$f($x) { return false } }
+    true
+  }
+  fn sort_by!<K: Ord>(&@self, $key: fn(T) -> K) {
+    $keys := @self.map($key)
+    @self.__sort_by_keys!($keys)
+  }
+}
+
+impl<K: Hash, V> map<K, V> {
+  fn filter($self, $f: fn(K, V) -> bool) -> map<K, V> {
+    @out: map<K, V> = [:]
+    for ($k, $v) in $self { if $f($k, $v) { @out[$k] = $v } }
+    @out
+  }
+  fn map_values<U>($self, $f: fn(V) -> U) -> map<K, U> {
+    @out: map<K, U> = [:]
+    for ($k, $v) in $self { @out[$k] = $f($v) }
+    @out
   }
 }

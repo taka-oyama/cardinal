@@ -9,7 +9,7 @@ use crate::builtins;
 use crate::ir::*;
 use crate::source::Span;
 use crate::types::*;
-use crate::value::{OrdMap, Seq, Value};
+use crate::value::{FnVal, OrdMap, Seq, Value};
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
@@ -113,7 +113,7 @@ pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
     }
     let (main, call) = &prog.main;
     let span = call.span;
-    let v = it.call_args(call, |_, _| *main).map_err(stop)?;
+    let v = it.call_args(call, &[], |_, _| *main).map_err(stop)?;
     if let Value::Enum(RESULT, ERR, Some(e)) = v {
         let mut msg = String::from("main returned err(");
         e[0].show(prog, false, &mut msg);
@@ -273,10 +273,15 @@ impl<'p> Interp<'p> {
     }
 
     #[inline(never)]
-    fn call_args(&mut self, call: &'p Call, pick: impl FnOnce(&Self, usize) -> u32) -> R<Value> {
+    fn call_args(
+        &mut self,
+        call: &'p Call,
+        captures: &[(u32, Value)],
+        pick: impl FnOnce(&Self, usize) -> u32,
+    ) -> R<Value> {
         self.check_stack(call.span)?;
         let frame = self.stack.len();
-        let r = self.call_in(frame, call, pick);
+        let r = self.call_in(frame, call, captures, pick);
         self.stack.truncate(frame);
         match r {
             // Blame the caller, not the prelude's own source.
@@ -288,7 +293,13 @@ impl<'p> Interp<'p> {
         }
     }
 
-    fn call_in(&mut self, frame: usize, call: &'p Call, pick: impl FnOnce(&Self, usize) -> u32) -> R<Value> {
+    fn call_in(
+        &mut self,
+        frame: usize,
+        call: &'p Call,
+        captures: &[(u32, Value)],
+        pick: impl FnOnce(&Self, usize) -> u32,
+    ) -> R<Value> {
         let mut refs: Vec<(usize, Target, bool)> = Vec::new();
         for (i, a) in call.args.iter().enumerate() {
             let v = match a {
@@ -323,11 +334,14 @@ impl<'p> Interp<'p> {
         let prog = self.prog;
         let func = pick(self, frame);
         let f = &prog.fns[func as usize];
+        self.stack.resize(frame + f.slots as usize, Value::Unit);
+        for (slot, v) in captures {
+            self.stack[frame + *slot as usize] = v.clone();
+        }
         if f.generator {
             let args = self.stack.split_off(frame);
             return Ok(Value::Seq(Rc::new(Seq::Call { func, args })));
         }
-        self.stack.resize(frame + f.slots as usize, Value::Unit);
         let base = std::mem::replace(&mut self.base, frame);
         let r = self.eval(&f.body);
         self.base = base;
@@ -373,8 +387,12 @@ impl<'p> Interp<'p> {
             Expr::Lit(i) => Ok(self.prog.pool[*i as usize].clone()),
             Expr::Const(i) => Ok(self.consts[*i as usize].clone()),
             Expr::Load(p) => self.load(p),
-            Expr::Call(f, call) => self.call_args(call, |_, _| *f),
-            Expr::TraitCall(t, m, call) => self.call_args(call, |it, recv| {
+            Expr::Call(f, call) => self.call_args(call, &[], |_, _| *f),
+            Expr::CallValue(f, call) => match self.eval(f)? {
+                Value::Fn(f) => self.call_args(call, &f.captures, |_, _| f.func),
+                _ => unreachable!("checked: this is a function"),
+            },
+            Expr::TraitCall(t, m, call) => self.call_args(call, &[], |it, recv| {
                 let head = it.stack[recv].head().expect("checked: the type implements the trait");
                 it.prog.impls[&(*t, head)][*m as usize]
             }),
@@ -535,6 +553,11 @@ impl<'p> Interp<'p> {
                 let at = At::Index(self.eval(i)?, *span);
                 self.step_ref(&v, &at)?.clone()
             }
+            Expr::Closure(func, captures) => {
+                let copy = |(from, to): &(u32, u32)| (*to, self.stack[self.base + *from as usize].clone());
+                let captures = captures.iter().map(copy).collect();
+                Value::Fn(Rc::new(FnVal { func: *func, captures }))
+            }
             Expr::Neg(x, span) => {
                 let v = self.eval(x)?;
                 builtins::negate(&v).or_else(|m| panic(*span, m))?
@@ -685,6 +708,10 @@ impl<'p> Interp<'p> {
                 Flow::Break => Ok(Value::Unit),
                 how => Err(how),
             },
+            Err(Flow::Panic(mut p)) if p.span.start < self.prog.user_start => {
+                p.span = f.span;
+                Err(Flow::Panic(p))
+            }
             Err(f) => Err(f),
         }
     }

@@ -24,6 +24,7 @@ pub(super) fn type_args(t: &Ty) -> Vec<Ty> {
         Ty::Arr(e) => vec![(**e).clone()],
         Ty::Map(k, v) => vec![(**k).clone(), (**v).clone()],
         Ty::Adt(_, args) => args.to_vec(),
+        Ty::Fn(params, ret) => params.iter().map(|(_, t)| t).chain([&**ret]).cloned().collect(),
         _ => vec![],
     }
 }
@@ -33,6 +34,10 @@ fn map_args(t: &Ty, f: &mut dyn FnMut(&Ty) -> Ty) -> Ty {
         Ty::Arr(e) => Ty::Arr(Rc::new(f(e))),
         Ty::Map(k, v) => Ty::Map(Rc::new(f(k)), Rc::new(f(v))),
         Ty::Adt(id, args) => Ty::Adt(*id, args.iter().map(f).collect()),
+        Ty::Fn(params, ret) => {
+            let params = params.iter().map(|(m, t)| (*m, f(t))).collect();
+            Ty::Fn(params, Rc::new(f(ret)))
+        }
         t => t.clone(),
     }
 }
@@ -129,6 +134,7 @@ impl Checker<'_> {
                 fits
             }
             (Ty::Arr(_), Ty::Arr(_)) | (Ty::Map(..), Ty::Map(..)) => self.unify_args(&a, &b),
+            (Ty::Fn(x, _), Ty::Fn(y, _)) if x.iter().map(|p| p.0).eq(y.iter().map(|p| p.0)) => self.unify_args(&a, &b),
             (Ty::Adt(x, _), Ty::Adt(y, _)) if x == y => self.unify_args(&a, &b),
             _ => false,
         }
@@ -247,7 +253,7 @@ impl Checker<'_> {
             Ty::Unit => b == Bound::Eq,
             Ty::Arr(e) => self.satisfies(e, b, seen),
             Ty::Map(_, v) => b == Bound::Eq && self.satisfies(v, b, seen),
-            Ty::Adt(SEQ, _) => false,
+            Ty::Adt(SEQ, _) | Ty::Fn(..) => false,
             Ty::Adt(id, args) => {
                 let adt = &self.adts[*id as usize];
                 let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();
@@ -283,6 +289,26 @@ impl Checker<'_> {
             Ty::Map(k, v) => format!("map<{}, {}>", self.show(k), self.show(v)),
             Ty::Adt(id, a) if a.is_empty() => self.adts[*id as usize].name.clone(),
             Ty::Adt(id, a) => format!("{}<{}>", self.adts[*id as usize].name, args(a)),
+            Ty::Fn(params, ret) => {
+                let params: Vec<String> = params
+                    .iter()
+                    .map(|(m, t)| {
+                        let mark = match (m.by_ref, m.mutable) {
+                            (false, _) => "",
+                            (true, false) => "&$",
+                            (true, true) => "&@",
+                        };
+                        format!("{mark}{}", self.show(t))
+                    })
+                    .collect();
+                let ret = self.show(ret);
+                let ret = if ret == "()" {
+                    String::new()
+                } else {
+                    format!(" -> {ret}")
+                };
+                format!("fn({}){ret}", params.join(", "))
+            }
             Ty::Param(p) => self.params[*p as usize].name.clone(),
             Ty::Var(v) => match self.cx.vars.get(*v as usize).map(|v| v.kind) {
                 Some(VarKind::Int) => "integer".into(),

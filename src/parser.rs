@@ -318,7 +318,44 @@ impl Parser {
         if self.depth > MAX_DEPTH {
             return Err(Diag::new(self.span(), "this type is nested too deeply"));
         }
+        if self.is("fn") {
+            let start = self.bump().span;
+            self.expect("(")?;
+            let params = self.list(")", Self::fn_type_param)?;
+            let ret = if self.eat("->") { Some(self.ty()?) } else { None };
+            self.depth -= 1;
+            return Ok(TypeExpr {
+                name: "fn".into(),
+                args: vec![],
+                func: Some(Box::new(FnType { params, ret })),
+                span: start.to(self.prev_span()),
+            });
+        }
         let name = self.ident("a type")?;
+        self.ty_after(name)
+    }
+
+    /// `T`, `&$T` or `&@T` in a function type.
+    fn fn_type_param(&mut self) -> R<(Mode, TypeExpr)> {
+        let mut mode = Mode {
+            by_ref: self.eat("&"),
+            mutable: false,
+        };
+        if !mode.by_ref {
+            return Ok((mode, self.ty()?));
+        }
+        match self.peek().clone() {
+            Tok::Var { name, mutable } => {
+                mode.mutable = mutable;
+                self.depth += 1;
+                let span = self.bump().span;
+                Ok((mode, self.ty_after(Ident { name, span })?))
+            }
+            _ => Err(self.unexpected("`$` or `@` and a type, as in `&@Player`")),
+        }
+    }
+
+    fn ty_after(&mut self, name: Ident) -> R<TypeExpr> {
         let args = if self.eat("<") {
             self.list(">", Self::ty)?
         } else {
@@ -328,6 +365,7 @@ impl Parser {
         Ok(TypeExpr {
             name: name.name,
             args,
+            func: None,
             span: name.span.to(self.prev_span()),
         })
     }
@@ -512,6 +550,7 @@ impl Parser {
             let ty = TypeExpr {
                 name: name.name,
                 args: vec![],
+                func: None,
                 span: name.span,
             };
             let span = start.to(name.span);
@@ -548,13 +587,18 @@ impl Parser {
             } else if self.continues("?") {
                 self.bump();
                 ExprKind::Try(Box::new(e))
+            } else if self.continues("(") {
+                self.bump();
+                ExprKind::CallValue(Box::new(e), self.args()?)
             } else {
                 return Ok(e);
             };
             let start = match &kind {
-                ExprKind::Method { recv: e, .. } | ExprKind::Field(e, _) | ExprKind::Index(e, _) | ExprKind::Try(e) => {
-                    e.span
-                }
+                ExprKind::Method { recv: e, .. }
+                | ExprKind::Field(e, _)
+                | ExprKind::Index(e, _)
+                | ExprKind::CallValue(e, _)
+                | ExprKind::Try(e) => e.span,
                 _ => unreachable!(),
             };
             e = Expr {
@@ -727,6 +771,12 @@ impl Parser {
                     || matches!(self.peek(), Tok::Punct("}" | "," | ";" | ")" | "]") | Tok::Eof);
                 ExprKind::Return(if ends { None } else { Some(Box::new(self.expr()?)) })
             }
+            Tok::Kw("fn") => {
+                self.expect("(")?;
+                self.closure(")")?
+            }
+            Tok::Punct("|") => self.closure("|")?,
+            Tok::Punct("||") => self.closure("")?,
             Tok::Kw("yield") => {
                 self.yields = true;
                 ExprKind::Yield(Box::new(self.expr()?))
@@ -750,6 +800,59 @@ impl Parser {
             kind,
             span: start.to(self.prev_span()),
         })
+    }
+
+    /// The rest of `fn(..) { .. }` or `|..| ..` after its opening. `close` is empty for `||`.
+    fn closure(&mut self, close: &str) -> R<ExprKind> {
+        let short = close != ")";
+        let mut params = Vec::new();
+        if !close.is_empty() {
+            params = self.list(close, |p| {
+                let (mode, name) = if matches!(p.peek(), Tok::Ident(n) if n == "_") {
+                    let span = p.bump().span;
+                    let mode = Mode {
+                        by_ref: false,
+                        mutable: false,
+                    };
+                    (
+                        mode,
+                        Ident {
+                            name: String::new(),
+                            span,
+                        },
+                    )
+                } else {
+                    p.mode_and_name()?
+                };
+                let typed = if short {
+                    p.eat(":")
+                } else {
+                    p.expect(":").map(|_| true)?
+                };
+                let ty = if typed { Some(p.ty()?) } else { None };
+                Ok(ClosureParam { name, mode, ty })
+            })?;
+        }
+        let ret = if self.eat("->") { Some(self.ty()?) } else { None };
+        let outer = std::mem::take(&mut self.yields);
+        let body = if short && ret.is_none() {
+            self.stmt_expr()?
+        } else {
+            let block = self.block()?;
+            let span = block.span;
+            Expr {
+                kind: ExprKind::Block(block),
+                span,
+            }
+        };
+        let yields = std::mem::replace(&mut self.yields, outer);
+        Ok(ExprKind::Closure(Box::new(Closure {
+            params,
+            ret,
+            short,
+            body,
+            yields,
+        })))
     }
 
     /// The rest of `[a, b]`, `["k": v]` or `[:]` after the `[`.

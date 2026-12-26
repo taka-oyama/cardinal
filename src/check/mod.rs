@@ -98,7 +98,7 @@ pub struct Checker<'a> {
     params: Vec<ParamInfo>,
     fns: Vec<Sig>,
     fn_names: HashMap<String, u32>,
-    methods: HashMap<(u32, String), u32>,
+    methods: HashMap<(Head, String), u32>,
     impls: HashMap<(u32, Head), Impl>,
     impl_fns: HashMap<(u32, Head), Vec<u32>>,
     consts: HashMap<String, (u32, Ty)>,
@@ -107,6 +107,9 @@ pub struct Checker<'a> {
     /// Bounds that written types must meet, checked once all impls are known.
     type_needs: Vec<(Ty, Bound, Span)>,
     cx: FnCx,
+    /// Bodies of closures, numbered after `fns`.
+    closures: Vec<ir::Func>,
+    user_start: u32,
     diags: Vec<Diag>,
 }
 
@@ -128,6 +131,8 @@ pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, 
         pool: vec![],
         type_needs: vec![],
         cx: FnCx::default(),
+        closures: vec![],
+        user_start,
         diags: vec![],
     };
     if let Err(d) = c.declare(items) {
@@ -162,6 +167,7 @@ pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, 
         fns: bodies
             .into_iter()
             .map(|b| b.expect("every function has a body"))
+            .chain(c.closures)
             .collect(),
         impls: c.impl_fns,
         consts,
@@ -349,6 +355,15 @@ impl<'a> Checker<'a> {
 
     /// Turns a written type into a type and notes the bounds it must meet.
     fn lower(&mut self, t: &TypeExpr, scope: &Scope) -> R<Ty> {
+        if let Some(f) = &t.func {
+            let params = f.params.iter().map(|(m, t)| Ok((*m, self.lower(t, scope)?)));
+            let params = params.collect::<R<Vec<_>>>()?;
+            let ret = match &f.ret {
+                Some(t) => self.lower(t, scope)?,
+                None => Ty::Unit,
+            };
+            return Ok(Ty::Fn(params.into(), ret.into()));
+        }
         let args = t.args.iter().map(|a| self.lower(a, scope)).collect::<R<Vec<_>>>()?;
         let count = |n: usize| {
             if args.len() == n {
@@ -480,7 +495,7 @@ impl<'a> Checker<'a> {
         let params = self.generics(generics, &mut scope)?;
         let ty = self.lower(target, &scope)?;
         let Some(head) = ty.head() else {
-            return err(target.span, "an `impl` needs a concrete type, not a type parameter");
+            return err(target.span, "an `impl` needs a struct, an enum or a built-in type");
         };
         let mut arg_params = Vec::new();
         for arg in infer::type_args(&ty) {
@@ -500,16 +515,15 @@ impl<'a> Checker<'a> {
         scope.insert("Self".into(), ty.clone());
 
         let Some(trait_) = trait_ else {
-            let Head::Adt(id) = head else {
+            if !matches!(head, Head::Adt(_)) && target.span.start >= self.user_start {
                 return Err(
                     Diag::new(target.span, "built-in types only take methods through a trait")
                         .help("declare a trait and write `impl Trait for ..`"),
                 );
-            };
+            }
             for f in fns {
-                let key = (id, f.name.name.clone());
-                let is_variant = matches!(&self.adts[id as usize].kind,
-                    AdtKind::Enum(v) if v.iter().any(|(n, _)| *n == key.1));
+                let key = (head, f.name.name.clone());
+                let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, &key.1).is_some());
                 // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
                 if self.methods.contains_key(&key) || is_variant && f.self_mode.is_none() {
                     return err(f.name.span, format!("`{}` already exists on `{}`", key.1, target.name));
