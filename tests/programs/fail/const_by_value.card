@@ -1,0 +1,6 @@
+const SIZES: arr<i64> = [1, 2, 3]
+const PORTS: map<str, u16> = ["http": 80]
+fn total(&$xs: arr<i64>) -> u64 { $xs.len() }
+fn main() {
+  print(total(SIZES)) //! `total` takes this by reference
+}

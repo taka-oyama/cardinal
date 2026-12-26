@@ -391,6 +391,12 @@ impl Parser {
             "const" => {
                 self.bump();
                 let name = self.ident("a constant name")?;
+                if self.is("=") || self.is(":=") {
+                    return Err(Diag::new(name.span, "a constant needs its type").help(format!(
+                        "write it after the name, as in `const {}: i64 = ..`",
+                        name.name
+                    )));
+                }
                 self.expect(":")?;
                 let ty = self.ty()?;
                 self.expect("=")?;

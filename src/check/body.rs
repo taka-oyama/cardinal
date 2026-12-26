@@ -107,7 +107,8 @@ struct PlaceInfo {
 
 enum Operand {
     Place(PlaceInfo),
-    Value(E, Ty),
+    /// Its last part is the constant it comes from, if any.
+    Value(E, Ty, Option<String>),
 }
 
 /// What the surrounding code does with an expression's value.
@@ -465,7 +466,10 @@ impl<'a> Checker<'a> {
         let sigil = |m| if m { '@' } else { '$' };
         let shown = format!("{}{name}", sigil(mutable));
         let Some(slot) = self.find(name, self.cx.outer.len(), span)? else {
-            let help = if self.cx.gone.iter().any(|n| n == name) {
+            let help = if self.look(&self.const_items, name).is_some() {
+                let why = if mutable { ", and cannot change" } else { "" };
+                format!("the constant is written `{name}`{why}")
+            } else if self.cx.gone.iter().any(|n| n == name) {
                 "a variable from an `is` can be used after `and`, and in the block of its `if` or `while`".into()
             } else {
                 format!("declare it with `{shown} := ..`")
@@ -579,9 +583,17 @@ impl<'a> Checker<'a> {
     }
 
     fn mutable(&mut self, o: Operand, action: &str, span: Span) -> R<PlaceInfo> {
-        let Operand::Place(p) = o else {
-            return Err(Diag::new(span, format!("cannot {action} a temporary value"))
-                .help("store it in a mutable variable first"));
+        let p = match o {
+            Operand::Place(p) => p,
+            Operand::Value(.., Some(name)) => {
+                let own = name.rsplit('.').next().unwrap_or(&name).to_lowercase();
+                return Err(Diag::new(span, format!("cannot {action} the constant `{name}`"))
+                    .help(format!("copy it into a variable first, as in `@{own} := {name}`")));
+            }
+            Operand::Value(..) => {
+                return Err(Diag::new(span, format!("cannot {action} a temporary value"))
+                    .help("store it in a mutable variable first"));
+            }
         };
         self.check_free(&p, span)?;
         if !p.mutable {
@@ -610,12 +622,26 @@ impl<'a> Checker<'a> {
             return Ok(Operand::Place(self.place(e)?));
         }
         let (ir, ty) = self.expr(e, &Want::Any)?;
-        Ok(Operand::Value(ir, ty))
+        Ok(Operand::Value(ir, ty, self.constant_in(e)))
+    }
+
+    /// The constant that an expression names, or takes a part of, as in `ROUTES["home"].path`.
+    fn constant_in(&self, e: &Expr) -> Option<String> {
+        let name = match &e.kind {
+            ExprKind::Name(n) => n.clone(),
+            ExprKind::Field(b, name) => match self.path_in_front(b) {
+                Some(path) => path.join(name).name,
+                None => return self.constant_in(b),
+            },
+            ExprKind::Index(b, _) => return self.constant_in(b),
+            _ => return None,
+        };
+        self.look(&self.const_items, &name).map(|_| name)
     }
 
     fn by_value(&self, o: Operand, span: Span) -> R<(E, Ty)> {
         match o {
-            Operand::Value(e, t) => Ok((e, t)),
+            Operand::Value(e, t, _) => Ok((e, t)),
             Operand::Place(p) => {
                 self.check_free(&p, span)?;
                 Ok((E::Load(p.ir), p.ty))
@@ -1704,6 +1730,10 @@ impl<'a> Checker<'a> {
                 let p = self.mutable_place(e, "change")?;
                 (Err((p.ir, p.path)), p.ty, e.span)
             }
+            Iter::Ref(e) if self.constant_in(e).is_some() => {
+                let (ir, t) = self.expr(e, &Want::Any)?;
+                (Ok(ir), t, e.span)
+            }
             Iter::Ref(e) => {
                 if !Self::is_place(e) {
                     return err(e.span, "`&` needs a variable");
@@ -2219,8 +2249,8 @@ impl<'a> Checker<'a> {
                     self.check_free(&p, span)?;
                     p
                 }
-                // A method may read its receiver from a temporary.
-                o if arg.is_none() => {
+                // A method may read its receiver from a temporary. A constant is always there.
+                o if arg.is_none() || matches!(o, Operand::Value(.., Some(_))) => {
                     let (e, t) = self.by_value(o, span)?;
                     self.coerce(&t, &ty, span)?;
                     out.push(ir::Arg::Value(e));
@@ -2293,7 +2323,7 @@ impl<'a> Checker<'a> {
         self.not_in_const(span)?;
         let recv_span = recv.span;
         let recv = self.operand(recv)?;
-        let (Operand::Place(PlaceInfo { ty, .. }) | Operand::Value(_, ty)) = &recv;
+        let (Operand::Place(PlaceInfo { ty, .. }) | Operand::Value(_, ty, _)) = &recv;
         let ty = ty.clone();
         let ty = self.known(&ty, recv_span)?;
 

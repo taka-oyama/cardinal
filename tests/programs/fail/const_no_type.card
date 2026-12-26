@@ -1,0 +1,7 @@
+const SIZES: arr<i64> = [1, 2, 3]
+const PORTS: map<str, u16> = ["http": 80]
+const DAYS = [1, 2] //! as in `const DAYS: i64 = ..`
+fn main() {
+  print(DAYS)
+}
+//! a constant needs its type

@@ -1,0 +1,6 @@
+const SIZES: arr<i64> = [1, 2, 3]
+const PORTS: map<str, u16> = ["http": 80]
+fn main() {
+  print($SIZES) //! unknown variable `$SIZES`
+}
+//! the constant is written `SIZES`

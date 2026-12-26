@@ -1,0 +1,70 @@
+// Constants that hold lists, maps and what can be in them.
+struct Route { path: str, methods: arr<str> }
+enum Level { low, high(i64) }
+
+const SIZES: arr<i64> = [1, 2, 3]
+const EMPTY: arr<str> = []
+const PORTS: map<str, u16> = [
+  "http": 80,
+  "https": 443,
+]
+const NO_PORTS: map<str, u16> = [:]
+const GRID: arr<arr<i64>> = [[1, 2], [3, 4]]
+const ROUTES: map<str, Route> = ["home": Route { path: "/", methods: ["GET"] }]
+const LEVELS: map<char, Level> = ['l': Level.low, 'h': Level.high(3)]
+const PAIRS: arr<(str, i64)> = [("a", 1), ("b", 2)]
+
+// From other constants
+const BY_NAME: map<str, arr<i64>> = ["sizes": SIZES, "more": [4]]
+const FIRST: i64 = SIZES[0]
+const HTTP: u16 = PORTS["http"]
+const HOME: str = ROUTES["home"].path
+
+struct Size { n: i64 }
+impl Size { fn is_in?($self, &$all: arr<i64>) -> bool { $all.contains?($self.n) } }
+
+fn total(&$xs: arr<i64>) -> i64 { $xs.fold(0, |$sum, $x| $sum + $x) }
+fn port(&$ports: map<str, u16>, $name: str) -> u16 { $ports.get($name).unwrap_or(0) }
+
+fn main() {
+  print(SIZES)                            //> [1, 2, 3]
+  print(EMPTY.empty?())                   //> true
+  print(PORTS)                            //> ["http": 80, "https": 443]
+  print(PORTS["https"])                   //> 443
+  print(PORTS.get("ftp"))                 //> none
+  print(NO_PORTS)                         //> [:]
+  print(GRID[1][0])                       //> 3
+  print(ROUTES["home"].methods[0])        //> GET
+  print(LEVELS['h'])                      //> high(3)
+  print(PAIRS[1].0)                       //> b
+  print(BY_NAME)                          //> ["sizes": [1, 2, 3], "more": [4]]
+  print($"{FIRST} {HTTP} {HOME}")         //> 1 80 /
+
+  // By reference
+  print(total(&SIZES))                    //> 6
+  print(total(&GRID[1]))                  //> 7
+  print(total(&BY_NAME["more"]))          //> 4
+  print(port(&PORTS, "http"))             //> 80
+  print(Size { n: 2 }.is_in?(&SIZES))     //> true
+
+  for $s in SIZES { print($s) }
+  //> 1
+  //> 2
+  //> 3
+  for &$row in &GRID { print($row) }
+  //> [1, 2]
+  //> [3, 4]
+  for ($name, &$port) in &PORTS { print($"{$name} {$port}") }
+  //> http 80
+  //> https 443
+
+  // A copy can change, and the constant stays as it is.
+  @ports := PORTS
+  @ports["ftp"] = 21
+  print(@ports.len())                     //> 3
+  print(PORTS.len())                      //> 2
+  @sizes := SIZES
+  @sizes.push!(4)
+  print(@sizes)                           //> [1, 2, 3, 4]
+  print(SIZES)                            //> [1, 2, 3]
+}
