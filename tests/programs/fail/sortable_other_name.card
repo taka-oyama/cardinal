@@ -1,0 +1,3 @@
+struct P { n: i64 }
+impl Sortable<i64> for P { fn before?($self, $o: P) -> bool { $self.n < $o.n } } //! `Sortable` has no function `before?`
+fn main() {} //! it has `order`

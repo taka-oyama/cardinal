@@ -1,3 +1,3 @@
 struct P { name: str }
-impl Sortable for P { fn order($self) -> str { $self.name } } //! `order` does not match its trait
-fn main() {} //! `sort_by!` can sort by other types
+impl Sortable<i64> for P { fn order($self) -> str { $self.name } } //! `order` does not match `Sortable`
+fn main() {} //! it must be `fn order($self) -> i64`

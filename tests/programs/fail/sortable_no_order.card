@@ -1,0 +1,3 @@
+struct P { n: i64 }
+impl Sortable<str> for P {} //! this `impl` is missing `order`
+fn main() {} //! add `fn order($self) -> str`

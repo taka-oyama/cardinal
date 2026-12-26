@@ -62,7 +62,22 @@ fn load($text: str) -> result<i64, str> {
   ok($user.id)
 }
 
+struct Holder<T> { it: T }
+impl<T: Codable> Codable<T> for Holder<T> {
+  fn encode($self) -> T { $self.it }
+  fn decode($value: T) -> result<Holder<T>, str> { ok(Holder { it: $value }) }
+}
+struct Shelf { it: Holder<Holder<i64>> }
+impl Codable<Holder<Holder<i64>>> for Shelf {
+  fn encode($self) -> Holder<Holder<i64>> { $self.it }
+  fn decode($value: Holder<Holder<i64>>) -> result<Shelf, str> { ok(Shelf { it: $value }) }
+}
+
 fn main() {
+  print(Json.encode(Shelf { it: Holder { it: Holder { it: 7 } } }))    //> 7
+  print(Json.decode<arr<Shelf>>("[8]"))
+  //> ok([Shelf { it: Holder { it: Holder { it: 8 } } }])
+
   $ann := Player { name: "Ann \"A\"", score: 3, nick: none, color: Color { red: 255, green: 0, blue: 10 } }
   print(Json.encode($ann))    //> {"name":"Ann \"A\"","score":3,"nick":null,"color":"#ff000a"}
 

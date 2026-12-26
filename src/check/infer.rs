@@ -283,7 +283,7 @@ impl Checker<'_> {
                 let name = &self.adts[*id as usize].shown;
                 if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
                     return Some(format!(
-                        "write `impl Sortable for {name}` with a `fn order($self) -> i64`"
+                        "write `impl Sortable<i64> for {name}` with `fn order($self) -> i64`, or with another type"
                     ));
                 }
                 if !self.satisfies(t, Bound::Eq, &mut vec![]) {

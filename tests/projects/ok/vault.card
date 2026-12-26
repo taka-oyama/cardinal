@@ -10,7 +10,7 @@ impl Safe {
 }
 
 // Works outside too, where `count` is private.
-impl Sortable for Safe { fn order($self) -> i64 { $self.count } }
+impl Sortable<i64> for Safe { fn order($self) -> i64 { $self.count } }
 
 // Shows `count` too, which only a file of this module may decide.
 impl Codable for Safe {}

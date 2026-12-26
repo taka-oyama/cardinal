@@ -1,189 +1,31 @@
-//! `Codable`, which says how a struct or an enum is written down, and `Json`, which uses it.
-//!
-//! `impl Codable for Player {}` goes by the fields, or by the variants of an enum. With a type, as
-//! in `impl Codable<str> for Color`, the value is turned into that type and back by two functions.
+//! What is `Codable`, which says how a struct or an enum is written down, and `Json`, which uses it.
 
 use super::infer::subst;
 use super::*;
 use crate::ir::{Builtin as B, Expr as E, Shape};
 
-/// How a type that implements `Codable` is written down.
-#[derive(Clone)]
-pub(super) enum Codec {
-    Fields,
-    /// As another type, in which the type parameters of the `impl` can occur.
-    As {
-        ty: Ty,
-        params: Vec<u32>,
-        decode: u32,
-    },
-}
-
-/// An `impl` of `Codable`, to be looked at again once all of them are known.
-pub(super) struct NewCodable {
-    id: u32,
-    params: Vec<u32>,
-    span: Span,
-}
-
 const CODABLE_BOUND: Bound = Bound::Trait(CODABLE);
 
 impl<'a> Checker<'a> {
-    /// Checks `impl Codable for ..`. `form` is the type it is written as, if there is one.
-    pub(super) fn declare_codable(
-        &mut self,
-        (ty, params): (&Ty, Vec<u32>),
-        form: Option<&TypeExpr>,
-        target: &TypeExpr,
-        fns: &'a [ast::Fn],
-        scope: &Scope,
-    ) -> R<()> {
-        let &Ty::Adt(id, _) = ty else {
-            return err(target.span, format!("`{}` is `Codable` already", target.name));
-        };
-        if id <= SEQ {
-            return err(target.span, "only structs and enums can implement `Codable`");
-        }
-        let key = (CODABLE, Head::Adt(id));
-        let shown = self.show(ty);
-        if self.impls.contains_key(&key) {
-            return err(target.span, format!("`{}` already implements `Codable`", target.name));
-        }
-        let Some(form) = form else {
-            if let Some(f) = fns.first() {
-                let form = match (&f.ret, f.name.name.as_str()) {
-                    (Some(t), "encode") => self.lower(t, scope).map_or("str".into(), |t| self.show(&t)),
-                    _ => "str".into(),
+    /// Checks a type that is written down by its fields or variants.
+    pub(super) fn check_contents(&self, ty: &Ty, span: Span) -> R<()> {
+        let Ty::Adt(id, _) = ty else { return Ok(()) };
+        for (name, t) in self.contents(ty) {
+            if !self.supports(&t, CODABLE_BOUND) {
+                let what = match &self.adts[*id as usize].kind {
+                    AdtKind::Struct(_) => "field",
+                    AdtKind::Enum(_) => "variant",
                 };
-                return Err(Diag::new(
-                    f.name.span,
-                    format!("this `impl` does not say what `{shown}` is written as"),
-                )
-                .help(format!("write `impl Codable<{form}> for {shown}`")));
-            }
-            let adt = &self.adts[id as usize];
-            if !adt.private.is_empty() && !self.is_inside(&adt.module) {
-                let place = adt.module.trim_end_matches('.');
-                return Err(Diag::new(
-                    target.span,
-                    format!("`{shown}` has private fields, which this would show"),
-                )
-                .help(format!("write this `impl` in the module `{place}`")));
-            }
-            self.codecs.insert(id, Codec::Fields);
-            let new = Impl {
-                arg_params: params.clone(),
-            };
-            self.impls.insert(key, new);
-            let span = target.span;
-            self.new_codables.push(NewCodable { id, params, span });
-            return Ok(());
-        };
-
-        let form_ty = self.lower(form, scope)?;
-        self.type_needs.push((form_ty.clone(), CODABLE_BOUND, form.span));
-        let form_name = self.show(&form_ty);
-        let result = builtins::result(ty.clone(), Ty::Str);
-        let wanted = [
-            ("encode", format!("fn encode($self) -> {form_name}")),
-            (
-                "decode",
-                format!("fn decode($value: {form_name}) -> {}", self.show(&result)),
-            ),
-        ];
-        let mut fids = [None; 2];
-        for f in fns {
-            let name = &f.name.name;
-            let Some(i) = wanted.iter().position(|(n, _)| n == name) else {
-                return Err(Diag::new(f.name.span, format!("`Codable` has no function `{name}`"))
-                    .help("it has `encode` and `decode`"));
-            };
-            let (sig, scope) = self.sig(f, &params, scope)?;
-            let plain = sig.params.len() == sig.outer && sig.inputs.iter().all(|(m, _)| !m.by_ref);
-            let fits = match i {
-                0 => sig.has_self && sig.inputs.len() == 1 && sig.ret == form_ty,
-                _ => !sig.has_self && matches!(&sig.inputs[..], [(_, t)] if *t == form_ty) && sig.ret == result,
-            };
-            if !plain || !fits {
-                return Err(Diag::new(f.name.span, format!("`{name}` does not match `Codable`"))
-                    .help(format!("it must be `{}`", wanted[i].1)));
-            }
-            // They can be called like other methods.
-            let key = (Head::Adt(id), name.clone());
-            if self.methods.contains_key(&key) || i == 1 && self.variant_named(id, name).is_some() {
-                return err(f.name.span, format!("`{name}` already exists on `{}`", target.name));
-            }
-            let fid = self.add_fn(sig, f, scope);
-            self.methods.insert(key, fid);
-            fids[i] = Some(fid);
-        }
-        let missing = |i: usize| {
-            Diag::new(target.span, format!("this `impl` is missing `{}`", wanted[i].0))
-                .help(format!("add `{}`", wanted[i].1))
-        };
-        let encode = fids[0].ok_or_else(|| missing(0))?;
-        let decode = fids[1].ok_or_else(|| missing(1))?;
-        self.impl_fns.insert(key, vec![encode, decode]);
-        let ty = form_ty;
-        let codec = Codec::As {
-            ty,
-            params: params.clone(),
-            decode,
-        };
-        self.codecs.insert(id, codec);
-        self.impls.insert(
-            key,
-            Impl {
-                arg_params: params.clone(),
-            },
-        );
-        let span = form.span;
-        self.new_codables.push(NewCodable { id, params, span });
-        Ok(())
-    }
-
-    /// Checks what every `impl` of `Codable` builds on.
-    pub(super) fn check_codables(&mut self) -> R<()> {
-        for new in std::mem::take(&mut self.new_codables) {
-            let args: Vec<Ty> = new.params.iter().map(|p| Ty::Param(*p)).collect();
-            let ty = Ty::Adt(new.id, args.into());
-            if let Codec::As { .. } = self.codecs[&new.id] {
-                let mut form = self.form(&ty);
-                for _ in 0..self.codecs.len() {
-                    form = form.and_then(|t| self.form(&t));
-                }
-                if form.is_some() {
-                    let msg = format!("this writes `{}` as itself, over and over", self.show(&ty));
-                    return err(new.span, msg);
-                }
-                continue;
-            }
-            for (name, t) in self.contents(&ty) {
-                if !self.supports(&t, CODABLE_BOUND) {
-                    let what = match &self.adts[new.id as usize].kind {
-                        AdtKind::Struct(_) => "field",
-                        AdtKind::Enum(_) => "variant",
-                    };
-                    let (ty, shown) = (self.show(&ty), self.show(&t));
-                    let msg = format!("`{ty}` cannot be `Codable`, as its {what} `{name}` holds `{shown}`");
-                    let d = Diag::new(new.span, msg);
-                    return Err(match self.codable_help(&t) {
-                        Some(help) => d.help(help),
-                        None => d,
-                    });
-                }
+                let (ty, shown) = (self.show(ty), self.show(&t));
+                let msg = format!("`{ty}` cannot be `Codable`, as its {what} `{name}` holds `{shown}`");
+                let d = Diag::new(span, msg);
+                return Err(match self.codable_help(&t) {
+                    Some(help) => d.help(help),
+                    None => d,
+                });
             }
         }
         Ok(())
-    }
-
-    /// The type that this one is written as, if it has functions for that.
-    fn form(&self, t: &Ty) -> Option<Ty> {
-        let Ty::Adt(id, args) = t else { return None };
-        let Codec::As { ty, params, .. } = self.codecs.get(id)? else {
-            return None;
-        };
-        Some(subst(ty, &params.iter().copied().zip(args.iter().cloned()).collect()))
     }
 
     /// The fields of a struct, or the values in the variants of an enum, with their types.
@@ -204,9 +46,11 @@ impl<'a> Checker<'a> {
     pub(super) fn is_text_key(&self, t: &Ty) -> bool {
         match t {
             Ty::Str | Ty::Char | Ty::Uuid | Ty::Bool | Ty::Int(_) => true,
-            Ty::Adt(id, _) => match (self.codecs.get(id), &self.adts[*id as usize].kind) {
-                (Some(Codec::Fields), AdtKind::Enum(v)) => v.iter().all(|(_, values)| values.is_empty()),
-                (Some(Codec::As { .. }), _) => self.form(t).is_some_and(|t| self.is_text_key(&t)),
+            Ty::Adt(id, _) => match (self.form(CODABLE, t), &self.adts[*id as usize].kind) {
+                (Some(form), _) => self.is_text_key(&form),
+                (None, AdtKind::Enum(v)) => {
+                    self.impls.contains_key(&(CODABLE, Head::Adt(*id))) && v.iter().all(|(_, values)| values.is_empty())
+                }
                 _ => false,
             },
             _ => false,
@@ -230,7 +74,7 @@ impl<'a> Checker<'a> {
             }
             Ty::Adt(SEQ, _) => Some("collect the items with `to_arr()`".into()),
             Ty::Adt(id, args) => {
-                if *id > SEQ && !self.codecs.contains_key(id) {
+                if *id > SEQ && !self.impls.contains_key(&(CODABLE, Head::Adt(*id))) {
                     let adt = &self.adts[*id as usize];
                     let by = match adt.kind {
                         AdtKind::Struct(_) => "fields",
@@ -333,11 +177,9 @@ impl<'a> Checker<'a> {
             Ty::Map(k, v) => Shape::Map(of(k)?, of(v)?),
             Ty::Tuple(parts) => Shape::Tuple(parts.iter().map(of).collect::<R<_>>()?),
             Ty::Adt(OPTION, args) => Shape::Option(of(&args[0])?),
-            Ty::Adt(id, _) => match self.form(t) {
+            Ty::Adt(id, _) => match self.form(CODABLE, t) {
                 Some(form) => {
-                    let Codec::As { decode, .. } = self.codecs[id] else {
-                        unreachable!("it has a form")
-                    };
+                    let decode = self.impl_fns[&(CODABLE, Head::Adt(*id))][1];
                     Shape::As(self.shape(&form, depth + 1, span)?, decode)
                 }
                 None => {

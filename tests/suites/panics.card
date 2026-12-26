@@ -58,7 +58,7 @@ test("variables are as they were") {
 }
 
 struct Seat { row: i64 }
-impl Sortable for Seat {
+impl Sortable<i64> for Seat {
   fn order($self) -> i64 { if $self.row == 13 { panic("there is no row 13") } else { $self.row } }
 }
 

@@ -1,0 +1,3 @@
+struct P { by: map<str, i64> }
+impl Sortable<map<str, i64>> for P { fn order($self) -> map<str, i64> { $self.by } } //! `map<str, i64>` cannot be ordered
+fn main() {}

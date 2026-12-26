@@ -2,4 +2,4 @@ struct P { n: i64 }
 fn main() {
   @ps := [P { n: 1 }]
   @ps.sort!() //! `P` cannot be ordered
-} //! write `impl Sortable for P` with a `fn order($self) -> i64`
+} //! write `impl Sortable<i64> for P` with `fn order($self) -> i64`, or with another type

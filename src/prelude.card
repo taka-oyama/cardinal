@@ -9,9 +9,12 @@ enum seq<T> {}
 
 // The traits must stay first and in this order too.
 //
-// What `<`, `sort!` and the like go by, with the lowest number first.
-// Numbers, text and other built-in types are ordered without it, and have no `order` to call.
-trait Sortable { fn order($self) -> i64 }
+// Their `impl` can name a type, as in `impl Sortable<i64> for Player`, and the checker knows which
+// functions it needs then.
+//
+// What `<`, `sort!` and the like go by, lowest first: `fn order($self) -> i64`, or whichever type
+// is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
+trait Sortable {}
 
 // How a value is written down, for `Json`. `impl Codable for Player {}` goes by the fields, and
 // `impl Codable<str> for Color` needs `fn encode($self) -> str` and

@@ -391,10 +391,16 @@ impl Parser {
                 let mut first = self.ty()?;
                 let mut form = None;
                 let (trait_, target) = if self.eat("for") {
-                    if first.args.len() == 1 && first.name == "Codable" {
+                    let takes_form = matches!(first.name.as_str(), "Sortable" | "Codable");
+                    if first.args.len() == 1 && takes_form {
                         form = first.args.pop();
                     } else if !first.args.is_empty() {
-                        return Err(Diag::new(first.span, "traits do not take type arguments"));
+                        return Err(if takes_form {
+                            Diag::new(first.span, format!("`{}` takes one type", first.name))
+                                .help(format!("put several into a tuple: `{}<(..)>`", first.name))
+                        } else {
+                            Diag::new(first.span, "traits do not take type arguments")
+                        });
                     }
                     (
                         Some(Ident {
@@ -569,6 +575,10 @@ impl Parser {
                 bounds.push(p.path("a trait name")?);
                 while p.eat("+") {
                     bounds.push(p.path("a trait name")?);
+                }
+                if p.is("<") {
+                    let bound = bounds.last().map_or("", |b| &b.name);
+                    return Err(p.unexpected("`,` or `>`").help(format!("write only `{bound}` here")));
                 }
             }
             Ok(Generic { name, bounds })

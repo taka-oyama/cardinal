@@ -1,6 +1,6 @@
 struct P { f: fn() -> i64 }
 struct Box<T> { it: T }
-impl<T> Sortable for Box<T> { fn order($self) -> i64 { 1 } }
+impl<T> Sortable<i64> for Box<T> { fn order($self) -> i64 { 1 } }
 fn main() {
   $p := P { f: fn() -> i64 { 1 } }
   print(Box { it: $p } < Box { it: $p }) //! `Box<P>` cannot be ordered

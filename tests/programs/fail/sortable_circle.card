@@ -1,0 +1,5 @@
+struct A { n: i64 }
+struct B { n: i64 }
+impl Sortable<B> for A { fn order($self) -> B { B { n: $self.n } } } //! this sorts `A` by itself, over and over
+impl Sortable<A> for B { fn order($self) -> A { A { n: $self.n } } }
+fn main() {}

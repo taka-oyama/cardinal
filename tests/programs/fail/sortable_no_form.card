@@ -1,0 +1,5 @@
+struct P { n: i64, name: str }
+impl Sortable for P {
+  fn order($self) -> (i64, str) { ($self.n, $self.name) } //! this `impl` does not say what `P` is sorted by
+}
+fn main() {} //! write `impl Sortable<(i64, str)> for P`

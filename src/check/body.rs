@@ -2571,6 +2571,15 @@ impl<'a> Checker<'a> {
                 return Err(names::private(&what, module, &format!("trait {}", t.name), name.span));
             }
             [] => {
+                let help = match name.name.as_str() {
+                    "order" if self.supports(&ty, Bound::Trait(SORTABLE)) => "compare the values themselves, with `<`",
+                    "encode" if self.supports(&ty, Bound::Trait(CODABLE)) => "write `Json.encode(..)`",
+                    _ => "",
+                };
+                if !help.is_empty() && matches!(ty, Ty::Param(_)) {
+                    let d = format!("`{shown}` may be a built-in type, which has no `{}`", name.name);
+                    return Err(Diag::new(name.span, d).help(help));
+                }
                 let d = Diag::new(name.span, format!("`{shown}` has no method `{}`", name.name));
                 let field = match &ty {
                     Ty::Adt(id, _) => match &self.adts[*id as usize].kind {
@@ -2597,10 +2606,6 @@ impl<'a> Checker<'a> {
                 );
             }
         };
-        if tid == SORTABLE && matches!(ty, Ty::Param(_)) {
-            let d = format!("`{shown}` may be a built-in type, which has no `{}`", name.name);
-            return Err(Diag::new(name.span, d).help("compare the values themselves, with `<`"));
-        }
         let tr = &self.traits[tid as usize];
         let (sig, self_param) = (tr.methods[m].0.clone(), tr.self_param);
         self.need(&ty, Need::Bound(Bound::Trait(tid)), name.span);

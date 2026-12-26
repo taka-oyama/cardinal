@@ -1320,7 +1320,9 @@ impl<'m> Vm<'m> {
             Value::Tuple(parts) => Value::Tuple(Rc::new(self.keys(parts, span)?)),
             _ => {
                 let order = self.implementation(SORTABLE, 0, v);
-                self.call_with(order, v, span)?
+                let by = self.call_with(order, v, span)?;
+                // It may be sorted by something that has an `order` as well.
+                self.key(&by, span)?
             }
         })
     }

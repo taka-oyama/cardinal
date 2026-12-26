@@ -1,13 +1,13 @@
-// `Sortable` gives a struct or an enum an order, with one method. The lowest number comes first.
+// `Sortable` gives a struct or an enum an order, with one method. The lowest comes first.
 struct Player { name: str, score: i64 }
 
-impl Sortable for Player {
+impl Sortable<i64> for Player {
   fn order($self) -> i64 { -$self.score }   // the best score comes first
 }
 
 struct Version { major: i64, minor: i64 }
 
-impl Sortable for Version {
+impl Sortable<i64> for Version {
   fn order($self) -> i64 {
     if $self.major == 0 { return $self.minor }
     $self.major * 1000 + $self.minor
@@ -16,13 +16,43 @@ impl Sortable for Version {
 
 enum Size { small, medium, large, custom(i64) }
 
-impl Sortable for Size {
+impl Sortable<i64> for Size {
   fn order($self) -> i64 { match $self { small => 1, medium => 2, large => 3, custom($n) => $n } }
 }
 
-// A generic type cannot go by what it holds, but by how much of it.
+// By a number and then by text.
+struct File { name: str }
+
+impl Sortable<(i64, str)> for File {
+  fn order($self) -> (i64, str) { ($self.name.split(".")[0].parse<i64>().unwrap_or(0), $self.name) }
+}
+
+struct Tag { text: str }
+impl Sortable<str> for Tag { fn order($self) -> str { $self.text } }
+
+// By other types with an order of their own.
+struct Entry { size: Size, tags: arr<Tag> }
+impl Sortable<(Size, arr<Tag>)> for Entry { fn order($self) -> (Size, arr<Tag>) { ($self.size, $self.tags) } }
+
+// By what it holds, whatever that is.
+struct Box<T> { it: T }
+impl<T: Sortable> Sortable<T> for Box<T> { fn order($self) -> T { $self.it } }
+struct Crate { boxed: Box<Box<Tag>> }
+impl Sortable<Box<Box<Tag>>> for Crate { fn order($self) -> Box<Box<Tag>> { $self.boxed } }
+
+// By others of its own type.
+struct Tree { id: i64, parts: arr<Tree> }
+impl Sortable<arr<Tree>> for Tree { fn order($self) -> arr<Tree> { $self.parts } }
+
+struct Reading { value: f64 }
+impl Sortable<f64> for Reading { fn order($self) -> f64 { $self.value } }
+
+impl<T: Sortable> Sortable<arr<T>> for option<T> {
+  fn order($self) -> arr<T> { match $self { some($v) => [$v], none => [] } }
+}
+
 struct Pile<T> { items: arr<T> }
-impl<T> Sortable for Pile<T> { fn order($self) -> i64 { $self.items.len() as i64 } }
+impl<T> Sortable<i64> for Pile<T> { fn order($self) -> i64 { $self.items.len() as i64 } }
 
 fn largest<T: Sortable>($xs: arr<T>) -> option<T> {
   @best: option<T> = none
@@ -87,6 +117,37 @@ fn main() {
   print(sorted([[Size.large], [], [Size.small, Size.large]]))      //> [[], [small, large], [large]]
   $none: arr<Size> = []
   print(sorted($none))                               //> []
+
+  @files := ["11. b.txt", "1. b.txt", "notes.txt", "2. c.txt", "1. a.txt"].map(|$name| File { name: $name })
+  @files.sort!()
+  print(@files.map(|$f| $f.name))                    //> ["notes.txt", "1. a.txt", "1. b.txt", "2. c.txt", "11. b.txt"]
+  print(@files[1].order())                           //> (1, "1. a.txt")
+  print(@files[3] < @files[4])                       //> true
+  print(largest(@files))                             //> some(File { name: "11. b.txt" })
+
+  ($a, $b) := (Tag { text: "a" }, Tag { text: "b" })
+  print(($a < $b, $b <= $a))                         //> (true, false)
+  @entries := [
+    Entry { size: Size.large, tags: [] },
+    Entry { size: Size.small, tags: [$b] },
+    Entry { size: Size.small, tags: [$a, $b] },
+  ]
+  @entries.sort!()
+  print(@entries.map(|$e| $e.tags.len()))            //> [2, 1, 0]
+  print(sorted([Box { it: 2 }, Box { it: 1 }]))      //> [Box { it: 1 }, Box { it: 2 }]
+  print(Box { it: Box { it: $b } } > Box { it: Box { it: $a } })      //> true
+  $crates := [$b, $a].map(|$t| Crate { boxed: Box { it: Box { it: $t } } })
+  print(sorted($crates)[0].boxed.it.it.text)         //> a
+
+  $leaf := Tree { id: 1, parts: [] }
+  $twig := Tree { id: 2, parts: [$leaf] }
+  $trees := [Tree { id: 3, parts: [$twig] }, Tree { id: 4, parts: [$leaf, $leaf] }, $twig, $leaf]
+  print(sorted($trees).map(|$t| $t.id))              //> [1, 2, 4, 3]
+
+  $readings := [0.0 / 0.0, 2.5, -1.0].map(|$value| Reading { value: $value })
+  print(sorted($readings).map(|$r| $r.value))        //> [-1.0, 2.5, NaN]
+  print($readings[0] < $readings[1])                 //> false
+  print(sorted([some(2), none, some(1)]))            //> [none, some(1), some(2)]
 
   print(5.order("pears"))                            //> 5 pears
   print(Cart { order: "tea" }.order())               //> tea
