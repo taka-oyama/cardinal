@@ -221,6 +221,7 @@ impl<'a> Checker<'a> {
 
     pub(super) fn check_fn(&mut self, job: &Job<'a>) -> R<ir::Func> {
         let sig = self.fns[job.fid as usize].clone();
+        self.file = job.file;
         self.cx = FnCx {
             types: job.scope.clone(),
             in_test: self.tests.iter().any(|t| t.func == job.fid),
@@ -272,33 +273,60 @@ impl<'a> Checker<'a> {
         })
     }
 
-    pub(super) fn check_consts(&mut self, items: &'a [Item]) -> Vec<(E, u32)> {
-        let mut out = Vec::new();
-        for item in items {
-            let Item::Const { name, ty, value } = item else {
-                continue;
-            };
-            self.cx = FnCx::default();
-            self.cx.f.in_const = true;
-            self.cx.f.scopes.push(HashMap::new());
-            let mut check = || -> R<(E, Ty)> {
-                if self.consts.contains_key(&name.name) || builtins::is_reserved(&name.name) {
-                    return err(name.span, format!("constant `{}` already exists", name.name));
+    pub(super) fn check_consts(&mut self, files: &'a [ast::File]) {
+        for (i, f) in files.iter().enumerate() {
+            for item in &f.items {
+                if let Item::Const { name, .. } = item {
+                    self.file = i;
+                    if let Err(d) = self.constant(&name.name, name.span) {
+                        self.diags.push(d);
+                    }
                 }
-                let ty = self.lower_here(ty)?;
-                let (e, _) = self.expr(value, &Want::Ty(ty.clone()))?;
-                self.finish()?;
-                Ok((e, ty))
-            };
-            match check() {
-                Ok((e, ty)) => {
-                    self.consts.insert(name.name.clone(), (out.len() as u32, ty));
-                    out.push((e, self.cx.f.locals.len() as u32));
-                }
-                Err(d) => self.diags.push(d),
             }
         }
-        out
+    }
+
+    /// The constant with this name, if there is one. Constants can stand in any order, so one that
+    /// is not checked yet is checked now.
+    fn constant(&mut self, name: &str, span: Span) -> R<Option<(u32, Ty)>> {
+        if let Some(c) = self.look(&self.consts, name) {
+            return Ok(Some(c));
+        }
+        let Some((file, item)) = self.look(&self.const_items, name) else {
+            return Ok(None);
+        };
+        let Item::Const { name, ty, value } = item else {
+            unreachable!("only constants are listed")
+        };
+        let outer = (self.file, std::mem::take(&mut self.cx));
+        self.file = file;
+        let full = self.own(&name.name);
+        let result = if self.open_consts.contains(&full) {
+            err(span, format!("the constant `{}` needs its own value", name.name))
+        } else {
+            self.open_consts.push(full.clone());
+            self.cx.f.in_const = true;
+            self.cx.f.scopes.push(HashMap::new());
+            let r = self.const_value(ty, value);
+            self.open_consts.pop();
+            r
+        };
+        if let Ok((e, ty)) = result {
+            let i = self.const_code.len() as u32;
+            self.const_code.push((e, self.cx.f.locals.len() as u32));
+            self.consts.insert(full, (i, ty.clone()));
+            (self.file, self.cx) = outer;
+            return Ok(Some((i, ty)));
+        }
+        (self.file, self.cx) = outer;
+        result.map(|_| None)
+    }
+
+    fn const_value(&mut self, ty: &TypeExpr, value: &'a Expr) -> R<(E, Ty)> {
+        let ty = self.lower_here(ty)?;
+        let (e, _) = self.expr(value, &Want::Ty(ty.clone()))?;
+        self.finish()?;
+        Ok((e, ty))
     }
 
     /// Settles what inference left open once the whole body is known.
@@ -1172,7 +1200,7 @@ impl<'a> Checker<'a> {
                 };
                 let adt = &self.adts[*id as usize];
                 if let Some(n) = enum_ {
-                    let named = self.adt_names.get(&n.name).copied();
+                    let named = self.look(&self.adt_names, &n.name);
                     let is_self = n.name == "Self" && self.cx.types.get("Self").and_then(Ty::head) == t.head();
                     if named != Some(*id) && !is_self {
                         return err(n.span, format!("expected a variant of `{shown}`, found `{}`", n.name));
@@ -1276,44 +1304,16 @@ impl<'a> Checker<'a> {
                 let (i, t) = self.index(&t, i, b.span)?;
                 (E::Index(Box::new(b_ir), Box::new(i), span), t)
             }
-            ExprKind::Name(n) => {
-                if let Some((i, t)) = self.consts.get(n) {
-                    return Ok((E::Const(*i), t.clone()));
-                }
-                if n == "nothing" {
-                    return Ok((E::Unit, Ty::Unit));
-                }
-                if n == "none" {
-                    return self.variant(OPTION, NONE, &[], span);
-                }
-                if let Some(&fid) = self.fn_names.get(n) {
-                    let sig = self.fns[fid as usize].clone();
-                    let s = self.instantiate(&sig.params, span);
-                    let params = sig.inputs.iter().map(|(m, t)| (caller_mode(*m), subst(t, &s)));
-                    let ty = Ty::Fn(params.collect(), subst(&sig.ret, &s).into());
-                    let f = FnVal {
-                        func: fid,
-                        captures: vec![],
-                        refs: vec![],
-                    };
-                    return Ok((self.pooled(Value::Fn(f.into())), ty));
-                }
-                let known = builtins::is_function(n);
-                let d = Diag::new(span, format!("unknown name `{n}`"));
-                return Err(if known {
-                    d.help(format!(
-                        "a built-in function is not a value; wrap it, as in `|$x| {n}($x)`"
-                    ))
-                } else {
-                    builtins::rust_name(d.help(format!("variables are written `${n}` or `@{n}`")), n)
-                });
-            }
+            ExprKind::Name(n) => return self.name(n, span),
             ExprKind::Path(t, n) => {
+                if self.is_module(&t.name) {
+                    return self.name(&format!("{}::{}", t.name, n.name), span);
+                }
                 if self.type_fn(t, n)?.is_some() {
                     let f = format!("{}::{}", t.name, n.name);
                     return Err(Diag::new(span, format!("`{f}` is a function")).help(format!("call it, as in `{f}()`")));
                 }
-                let id = self.adt_named(t)?;
+                let id = self.adt_in_path(t)?;
                 let Some(v) = self.variant_named(id, &n.name) else {
                     return err(n.span, format!("`{}` has no variant `{}`", t.name, n.name));
                 };
@@ -1440,6 +1440,45 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// A constant, or a function as a value.
+    fn name(&mut self, n: &str, span: Span) -> R<(E, Ty)> {
+        if let Some((i, t)) = self.constant(n, span)? {
+            return Ok((E::Const(i), t));
+        }
+        if n == "nothing" {
+            return Ok((E::Unit, Ty::Unit));
+        }
+        if n == "none" {
+            return self.variant(OPTION, NONE, &[], span);
+        }
+        if let Some(fid) = self.look(&self.fn_names, n) {
+            let sig = self.fns[fid as usize].clone();
+            let s = self.instantiate(&sig.params, span);
+            let params = sig.inputs.iter().map(|(m, t)| (caller_mode(*m), subst(t, &s)));
+            let ty = Ty::Fn(params.collect(), subst(&sig.ret, &s).into());
+            let f = FnVal {
+                func: fid,
+                captures: vec![],
+                refs: vec![],
+            };
+            return Ok((self.pooled(Value::Fn(f.into())), ty));
+        }
+        if self.is_module(n) {
+            return Err(Diag::new(span, format!("`{n}` is a module, not a value"))
+                .help(format!("name something in it, as in `{n}::..`")));
+        }
+        let d = self.no_such("name", n, span);
+        Err(if builtins::is_function(n) {
+            d.help(format!(
+                "a built-in function is not a value; wrap it, as in `|$x| {n}($x)`"
+            ))
+        } else if d.help.is_some() || n.contains("::") {
+            d
+        } else {
+            d.help(format!("variables are written `${n}` or `@{n}`"))
+        })
+    }
+
     fn int_lit(&mut self, neg: bool, value: u128, own: Option<&Ty>, span: Span) -> (E, Ty) {
         let t = own.cloned().unwrap_or_else(|| self.fresh(VarKind::Int, span));
         (E::Lit(self.lit(t.clone(), Lit::Int { neg, value }, span)), t)
@@ -1561,7 +1600,7 @@ impl<'a> Checker<'a> {
                 .loops
                 .iter()
                 .any(|l| l.label.as_ref().is_some_and(|l| l[1..] == *n))
-            && !self.consts.contains_key(n)
+            && self.look(&self.consts, n).is_none()
         {
             return Err(Diag::new(*span, "a label starts with `'`").help(format!("write `break '{n}`")));
         }
@@ -1734,13 +1773,23 @@ impl<'a> Checker<'a> {
         {
             return Ok(*id);
         }
-        match self.adt_names.get(&t.name) {
-            Some(id) => Ok(*id),
-            None => {
-                let d = Diag::new(t.span, format!("unknown struct or enum `{}`", t.name));
-                Err(builtins::rust_name(d, &t.name))
+        self.look(&self.adt_names, &t.name)
+            .ok_or_else(|| self.no_such("struct or enum", &t.name, t.span))
+    }
+
+    /// The type in front of the last name in a path. A module could stand there too.
+    fn adt_in_path(&self, t: &ast::Ident) -> R<u32> {
+        self.adt_named(t).map_err(|d| {
+            if self.modules.contains(&t.name) {
+                let d = Diag::new(t.span, format!("unknown path `{}`", t.name));
+                return self.not_used(d, &t.name);
             }
-        }
+            if d.help.is_some() || t.name.contains("::") {
+                return d;
+            }
+            let msg = format!("unknown struct, enum or module `{}`", t.name);
+            self.not_used(Diag::new(t.span, msg), &t.name)
+        })
     }
 
     pub(super) fn variant_named(&self, id: u32, name: &str) -> Option<u32> {
@@ -1862,18 +1911,25 @@ impl<'a> Checker<'a> {
     fn call(
         &mut self,
         type_: Option<&ast::Ident>,
-        name: &'a ast::Ident,
+        name: &ast::Ident,
         targs: &[TypeExpr],
         args: &'a [ast::Arg],
         span: Span,
     ) -> R<(E, Ty)> {
         if let Some(t) = type_ {
+            if self.is_module(&t.name) {
+                let name = ast::Ident {
+                    name: format!("{}::{}", t.name, name.name),
+                    span: t.span.to(name.span),
+                };
+                return self.call(None, &name, targs, args, span);
+            }
             if let Some((b, ty)) = self.type_fn(t, name)? {
                 self.not_in_const(span)?;
                 self.arg_count(&name.name, 0, args.len(), span)?;
                 return Ok((E::Builtin(b, vec![], span), ty));
             }
-            let id = self.adt_named(t)?;
+            let id = self.adt_in_path(t)?;
             if let Some(v) = self.variant_named(id, &name.name) {
                 return self.variant(id, v, args, span);
             }
@@ -1920,15 +1976,12 @@ impl<'a> Checker<'a> {
             }
             return Ok((E::Builtin(b, out, span), ret));
         }
-        if let Some((i, t)) = self.consts.get(&name.name).cloned() {
+        if let Some((i, t)) = self.constant(&name.name, name.span)? {
             return self.call_value(E::Const(i), &t, name.name.clone(), None, args, name.span, span);
         }
-        match self.fn_names.get(&name.name) {
-            Some(&fid) => self.call_fn(fid, name, targs, args, span),
-            None => {
-                let d = Diag::new(name.span, format!("unknown function `{}`", name.name));
-                Err(builtins::rust_name(d, &name.name))
-            }
+        match self.look(&self.fn_names, &name.name) {
+            Some(fid) => self.call_fn(fid, name, targs, args, span),
+            None => Err(self.no_such("function", &name.name, name.span)),
         }
     }
 

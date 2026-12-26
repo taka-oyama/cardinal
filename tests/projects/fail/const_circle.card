@@ -1,0 +1,3 @@
+const A: i64 = B //! the constant `A` needs its own value
+const B: i64 = A
+fn main() {}

@@ -1,0 +1,3 @@
+mod shop
+
+struct Item { name: str, cents: i64 }

@@ -1,0 +1,2 @@
+use shop::total as print //! `print` is a built-in name
+fn main() {}

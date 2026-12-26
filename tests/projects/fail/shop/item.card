@@ -1,0 +1,8 @@
+mod shop
+
+struct Item { name: str, cents: i64 }
+struct Note { text: str }
+trait Area { fn area(&$self) -> i64 }
+fn note() -> Note { Note { text: "" } }
+fn total($items: arr<Item>) -> i64 { $items.len() as i64 }
+const LIMIT: i64 = 5

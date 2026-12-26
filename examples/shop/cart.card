@@ -1,0 +1,15 @@
+mod shop::cart
+
+use shop::Item
+
+struct Cart { items: arr<Item> }
+
+impl Cart {
+  fn add!(&@self, $item: Item) { @self.items.push!($item) }
+}
+
+fn total($cart: Cart) -> i64 {
+  @sum := 0
+  for $item in $cart.items { @sum += $item.cents }
+  @sum
+}

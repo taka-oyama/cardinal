@@ -1,0 +1,2 @@
+use broken::f //! tests/projects/fail/broken/syntax.card:3:7
+fn main() {}

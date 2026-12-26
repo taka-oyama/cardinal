@@ -1,0 +1,2 @@
+use shop
+fn main() { print(shop::LIMITS) } //! the module `shop` has no name `LIMITS`

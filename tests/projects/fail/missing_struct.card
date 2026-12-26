@@ -1,0 +1,2 @@
+use shop
+fn main() { print(shop::Itme { a: 1 }) } //! the module `shop` has no struct or enum `Itme`

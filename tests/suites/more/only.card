@@ -1,4 +1,8 @@
-// A file of tests needs no `main`.
+// A module or a file of tests needs no `main`.
+mod more::only
+
+fn helper() -> i64 { 2 }
+
 test("runs without `main`") {
   assert(['a', 'b'].contains?('b'))
 }

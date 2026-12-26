@@ -7,6 +7,7 @@ mod body;
 mod builtins;
 mod exhaustive;
 mod infer;
+mod names;
 
 use crate::ast::{self, Generic, Item, Mode, TypeExpr};
 use crate::ir;
@@ -14,9 +15,14 @@ use crate::source::{Diag, Span};
 use crate::types::*;
 use crate::value::Value;
 use body::FnCx;
-use std::collections::HashMap;
+use names::Names;
+use std::collections::{HashMap, HashSet};
 
 type R<T> = Result<T, Diag>;
+/// Places in the list of files.
+const PRELUDE: usize = 0;
+pub const ENTRY: usize = 1;
+
 type Scope = HashMap<String, Ty>;
 type Subst = HashMap<u32, Ty>;
 
@@ -60,6 +66,8 @@ enum AdtKind {
 
 struct Adt {
     name: String,
+    /// The full name if another type has the same one, for errors.
+    shown: String,
     params: Vec<u32>,
     kind: AdtKind,
 }
@@ -89,12 +97,19 @@ struct Impl {
 }
 
 struct Job<'a> {
+    file: usize,
     fid: u32,
     func: &'a ast::Fn,
     scope: Scope,
 }
 
 pub struct Checker<'a> {
+    /// The file that names are looked up for.
+    file: usize,
+    names: Vec<Names>,
+    all_names: HashSet<String>,
+    modules: HashSet<String>,
+    // The tables below hold items under the names that `names.rs` describes.
     adts: Vec<Adt>,
     adt_names: HashMap<String, u32>,
     traits: Vec<Trait>,
@@ -106,6 +121,11 @@ pub struct Checker<'a> {
     impls: HashMap<(u32, Head), Impl>,
     impl_fns: HashMap<(u32, Head), Vec<u32>>,
     consts: HashMap<String, (u32, Ty)>,
+    /// The constants that are not checked yet.
+    const_items: HashMap<String, (usize, &'a Item)>,
+    /// Those being checked, each needed by the one before.
+    open_consts: Vec<String>,
+    const_code: Vec<(ir::Expr, u32)>,
     jobs: Vec<Job<'a>>,
     pool: Vec<Value>,
     /// Bounds that written types must meet, checked once all impls are known.
@@ -118,9 +138,14 @@ pub struct Checker<'a> {
     diags: Vec<Diag>,
 }
 
-/// Checks the prelude and the program together. Only a program that will run needs a `main`.
-pub fn check(items: &[Item], user_start: u32, end: Span, needs_main: bool) -> Result<ir::Program, Vec<Diag>> {
+/// Checks the prelude, the file a program starts with and those it uses. Only a program that will
+/// run needs a `main`.
+pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) -> Result<ir::Program, Vec<Diag>> {
     let mut c = Checker {
+        file: PRELUDE,
+        names: vec![],
+        all_names: HashSet::new(),
+        modules: HashSet::new(),
         adts: vec![],
         adt_names: HashMap::new(),
         traits: vec![],
@@ -132,6 +157,9 @@ pub fn check(items: &[Item], user_start: u32, end: Span, needs_main: bool) -> Re
         impls: HashMap::new(),
         impl_fns: HashMap::new(),
         consts: HashMap::new(),
+        const_items: HashMap::new(),
+        open_consts: vec![],
+        const_code: vec![],
         jobs: vec![],
         pool: vec![],
         type_needs: vec![],
@@ -141,11 +169,11 @@ pub fn check(items: &[Item], user_start: u32, end: Span, needs_main: bool) -> Re
         user_start,
         diags: vec![],
     };
-    if let Err(d) = c.declare(items) {
+    if let Err(d) = c.resolve_uses(files).and_then(|()| c.declare(files)) {
         c.diags.push(d);
         return Err(c.diags);
     }
-    let consts = c.check_consts(items);
+    c.check_consts(files);
     let mut bodies: Vec<Option<ir::Func>> = c.fns.iter().map(|_| None).collect();
     for job in std::mem::take(&mut c.jobs) {
         match c.check_fn(&job) {
@@ -153,9 +181,11 @@ pub fn check(items: &[Item], user_start: u32, end: Span, needs_main: bool) -> Re
             Err(d) => c.diags.push(d),
         }
     }
-    let main = c.find_main(items, end, needs_main);
+    let main = c.find_main(&files[ENTRY].items, end, needs_main);
     if !c.diags.is_empty() {
         c.diags.sort_by_key(|d| d.span.start);
+        // A constant that others need may have been tried more than once.
+        c.diags.dedup_by(|a, b| a.span == b.span && a.msg == b.msg);
         return Err(c.diags);
     }
     Ok(ir::Program {
@@ -176,7 +206,7 @@ pub fn check(items: &[Item], user_start: u32, end: Span, needs_main: bool) -> Re
             .chain(c.closures)
             .collect(),
         impls: c.impl_fns,
-        consts,
+        consts: c.const_code,
         pool: c.pool,
         main: main.map(|(f, span)| (f, call_of(span))),
         tests: c.tests,
@@ -204,23 +234,32 @@ fn is_builtin_type(n: &str) -> bool {
 impl<'a> Checker<'a> {
     // ---- declarations ----
 
-    fn declare(&mut self, items: &'a [Item]) -> R<()> {
+    fn declare(&mut self, files: &'a [ast::File]) -> R<()> {
+        let items: Vec<(usize, &'a Item)> = files
+            .iter()
+            .enumerate()
+            .flat_map(|(i, f)| f.items.iter().map(move |item| (i, item)))
+            .collect();
         // Names first, so that declarations can refer to each other in any order.
-        for item in items {
+        for &(file, item) in &items {
+            self.file = file;
             match item {
                 Item::Struct { name, .. } | Item::Enum { name, .. } => {
                     self.new_type_name(name)?;
-                    self.adt_names.insert(name.name.clone(), self.adts.len() as u32);
+                    self.adt_names.insert(self.own(&name.name), self.adts.len() as u32);
                     let kind = AdtKind::Struct(vec![]);
+                    let same = self.adts.iter().any(|a| a.name == name.name);
+                    let shown = if same { self.own(&name.name) } else { name.name.clone() };
                     self.adts.push(Adt {
                         name: name.name.clone(),
+                        shown,
                         params: vec![],
                         kind,
                     });
                 }
                 Item::Trait { name, .. } => {
                     self.new_type_name(name)?;
-                    self.trait_names.insert(name.name.clone(), self.traits.len() as u32);
+                    self.trait_names.insert(self.own(&name.name), self.traits.len() as u32);
                     let self_param = self.params.len() as u32;
                     let bounds = vec![Bound::Trait(self.traits.len() as u32)];
                     self.params.push(ParamInfo {
@@ -237,16 +276,18 @@ impl<'a> Checker<'a> {
             }
         }
         let mut scopes = Vec::new();
-        for item in items {
+        for &(file, item) in &items {
+            self.file = file;
             if let Item::Struct { name, generics, .. } | Item::Enum { name, generics, .. } = item {
                 let mut scope = Scope::new();
-                let id = self.adt_names[&name.name] as usize;
+                let id = self.adt_names[&self.own(&name.name)] as usize;
                 self.adts[id].params = self.generics(generics, &mut scope)?;
                 scopes.push(scope);
             }
         }
         let mut scopes = scopes.into_iter();
-        for item in items {
+        for &(file, item) in &items {
+            self.file = file;
             match item {
                 Item::Struct { name, fields, .. } => {
                     let scope = scopes.next().expect("one scope per type");
@@ -257,7 +298,8 @@ impl<'a> Checker<'a> {
                         }
                         out.push((f.name.clone(), self.lower(t, &scope)?));
                     }
-                    self.adts[self.adt_names[&name.name] as usize].kind = AdtKind::Struct(out);
+                    let id = self.adt_names[&self.own(&name.name)] as usize;
+                    self.adts[id].kind = AdtKind::Struct(out);
                 }
                 Item::Enum { name, variants, .. } => {
                     let scope = scopes.next().expect("one scope per type");
@@ -269,16 +311,19 @@ impl<'a> Checker<'a> {
                         let tys = tys.iter().map(|t| self.lower(t, &scope)).collect::<R<_>>()?;
                         out.push((v.name.clone(), tys));
                     }
-                    self.adts[self.adt_names[&name.name] as usize].kind = AdtKind::Enum(out);
+                    let id = self.adt_names[&self.own(&name.name)] as usize;
+                    self.adts[id].kind = AdtKind::Enum(out);
                 }
                 Item::Trait { name, fns } => self.declare_trait(name, fns)?,
                 _ => {}
             }
         }
-        for item in items {
+        for &(file, item) in &items {
+            self.file = file;
             match item {
                 Item::Fn(f) => {
-                    if self.fn_names.contains_key(&f.name.name) || builtins::is_reserved(&f.name.name) {
+                    let full = self.own(&f.name.name);
+                    if self.fn_names.contains_key(&full) || builtins::is_reserved(&f.name.name) {
                         return err(f.name.span, format!("function `{}` already exists", f.name.name));
                     }
                     if let Some((_, span)) = f.self_mode {
@@ -286,11 +331,11 @@ impl<'a> Checker<'a> {
                     }
                     let (sig, scope) = self.sig(f, &[], &Scope::new())?;
                     let fid = self.add_fn(sig, f, scope);
-                    self.fn_names.insert(f.name.name.clone(), fid);
+                    self.fn_names.insert(full, fid);
                 }
                 Item::Test(f) => {
                     let name = f.name.name.clone();
-                    if self.tests.iter().any(|t| t.name == name) {
+                    if self.tests.iter().any(|t| t.file == self.file && t.name == name) {
                         return err(f.name.span, "another test has this name");
                     }
                     let sig = Sig {
@@ -303,7 +348,14 @@ impl<'a> Checker<'a> {
                     };
                     let func = self.add_fn(sig, f, Scope::new());
                     let call = call_of(f.name.span);
-                    self.tests.push(ir::Test { name, func, call });
+                    let file = self.file;
+                    self.tests.push(ir::Test { file, name, func, call });
+                }
+                Item::Const { name, .. } => {
+                    let full = self.own(&name.name);
+                    if builtins::is_reserved(&name.name) || self.const_items.insert(full, (self.file, item)).is_some() {
+                        return err(name.span, format!("constant `{}` already exists", name.name));
+                    }
                 }
                 Item::Impl {
                     generics,
@@ -322,8 +374,8 @@ impl<'a> Checker<'a> {
 
     fn new_type_name(&self, name: &ast::Ident) -> R<()> {
         let n = &name.name;
-        let taken = self.adt_names.contains_key(n)
-            || self.trait_names.contains_key(n)
+        let taken = self.look(&self.adt_names, n).is_some()
+            || self.look(&self.trait_names, n).is_some()
             || is_builtin_type(n)
             || ["Eq", "Ord", "Hash"].contains(&n.as_str());
         if taken {
@@ -336,7 +388,8 @@ impl<'a> Checker<'a> {
     fn add_fn(&mut self, sig: Sig, func: &'a ast::Fn, scope: Scope) -> u32 {
         let fid = self.fns.len() as u32;
         self.fns.push(sig);
-        self.jobs.push(Job { fid, func, scope });
+        let file = self.file;
+        self.jobs.push(Job { file, fid, func, scope });
         fid
     }
 
@@ -373,9 +426,9 @@ impl<'a> Checker<'a> {
             "Eq" => Bound::Eq,
             "Ord" => Bound::Ord,
             "Hash" => Bound::Hash,
-            n => match self.trait_names.get(n) {
-                Some(t) => Bound::Trait(*t),
-                None => return err(b.span, format!("unknown trait `{n}`")),
+            n => match self.look(&self.trait_names, n) {
+                Some(t) => Bound::Trait(t),
+                None => return Err(self.no_such("trait", n, b.span)),
             },
         })
     }
@@ -436,7 +489,7 @@ impl<'a> Checker<'a> {
             self.type_needs.push((args[0].clone(), Bound::Hash, t.args[0].span));
             return Ok(Ty::Map(args[0].clone().into(), args[1].clone().into()));
         }
-        if let Some(&id) = self.adt_names.get(&t.name) {
+        if let Some(id) = self.look(&self.adt_names, &t.name) {
             let params = self.adts[id as usize].params.clone();
             count(params.len())?;
             for (i, p) in params.into_iter().enumerate() {
@@ -446,12 +499,11 @@ impl<'a> Checker<'a> {
             }
             return Ok(Ty::Adt(id, args.into()));
         }
-        if self.trait_names.contains_key(&t.name) {
+        if self.look(&self.trait_names, &t.name).is_some() {
             return err(t.span, format!("`{}` is a trait, not a type", t.name))
                 .map_err(|d| d.help(format!("take a type parameter: `<T: {}>`", t.name)));
         }
-        let d = Diag::new(t.span, format!("unknown type `{}`", t.name));
-        Err(builtins::rust_name(d, &t.name))
+        Err(self.no_such("type", &t.name, t.span))
     }
 
     /// Lowers a function's signature. `scope` holds the enclosing type parameters.
@@ -500,7 +552,7 @@ impl<'a> Checker<'a> {
     }
 
     fn declare_trait(&mut self, name: &ast::Ident, fns: &'a [ast::Fn]) -> R<()> {
-        let id = self.trait_names[&name.name] as usize;
+        let id = self.trait_names[&self.own(&name.name)] as usize;
         let self_param = self.traits[id].self_param;
         let scope = Scope::from([("Self".to_string(), Ty::Param(self_param))]);
         for f in fns {
@@ -568,8 +620,8 @@ impl<'a> Checker<'a> {
             return Ok(());
         };
 
-        let Some(&tid) = self.trait_names.get(&trait_.name) else {
-            return err(trait_.span, format!("unknown trait `{}`", trait_.name));
+        let Some(tid) = self.look(&self.trait_names, &trait_.name) else {
+            return Err(self.no_such("trait", &trait_.name, trait_.span));
         };
         if self.impls.contains_key(&(tid, head)) {
             return err(
@@ -674,7 +726,8 @@ impl<'a> Checker<'a> {
             }
             return None;
         };
-        let fid = self.fn_names["main"];
+        self.file = ENTRY;
+        let fid = self.fn_names[&self.own("main")];
         let sig = &self.fns[fid as usize];
         let ret_ok = sig.ret == Ty::Unit || matches!(sig.ret, Ty::Adt(RESULT, _));
         if !sig.inputs.is_empty() || !sig.params.is_empty() || !ret_ok {

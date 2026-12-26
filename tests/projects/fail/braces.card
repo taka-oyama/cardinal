@@ -1,0 +1,3 @@
+mod shop { //! a module covers its whole file
+  fn f() {}
+}

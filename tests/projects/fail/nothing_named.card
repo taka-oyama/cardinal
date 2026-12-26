@@ -1,0 +1,2 @@
+use shop::{} //! this `use` names nothing
+fn main() {}

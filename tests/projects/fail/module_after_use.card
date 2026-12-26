@@ -1,0 +1,3 @@
+use shop::Item
+mod shop //! the `mod` line goes first in the file
+fn main() {}

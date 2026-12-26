@@ -6,6 +6,7 @@ mod check;
 mod interp;
 mod ir;
 mod lexer;
+mod load;
 mod parser;
 mod source;
 mod types;
@@ -13,7 +14,9 @@ mod uuid;
 mod value;
 
 use ast::Item;
-use source::{Sources, Span};
+use load::Program;
+use source::Span;
+use std::collections::HashSet;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -59,8 +62,8 @@ fn main() -> ExitCode {
     let thread = std::thread::Builder::new()
         .stack_size(interp::STACK_SIZE)
         .spawn(move || match task {
-            Task::Run(path) => run(&path),
-            Task::Check(path) => Source::read(&path).is_some_and(|s| s.check(!s.has_tests()).is_some()),
+            Task::Run(path) => report(run(&path)),
+            Task::Check(path) => report(only_check(&path)),
             Task::Test(paths) => test(&paths),
         });
     match thread.expect("a thread can be started").join() {
@@ -69,78 +72,62 @@ fn main() -> ExitCode {
     }
 }
 
-/// A parsed file, with the prelude.
-struct Source {
-    sources: Sources,
-    items: Vec<Item>,
-    /// The part of all text that is the file's own.
-    span: Span,
+/// Reads a file and those it uses. Gives nothing for a file without tests if only those matter.
+fn load(path: &str, only_tests: bool) -> Result<Option<Program>, Vec<String>> {
+    let shown = |e| match e {
+        load::Error::Read(e) => vec![format!("error: cannot read {path}: {e}\n")],
+        load::Error::Text(errors) => errors,
+    };
+    let mut program = Program::open(path).map_err(shown)?;
+    if only_tests && !has_tests(&program) {
+        return Ok(None);
+    }
+    program.load().map_err(shown)?;
+    Ok(Some(program))
 }
 
-impl Source {
-    /// Reads a file, and shows what is wrong if that fails.
-    fn read(path: &str) -> Option<Source> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("error: cannot read {path}: {e}");
-                return None;
-            }
-        };
-        let mut sources = Sources::default();
-        let prelude = include_str!("prelude.card");
-        let prelude_start = sources.add("<prelude>", prelude);
-        let start = sources.add(path, &text);
-        let end = start + text.trim_end().len() as u32;
-        let mut items = parser::parse(prelude, prelude_start).expect("the prelude parses");
-        match parser::parse(&text, start) {
-            Ok(i) => items.extend(i),
-            Err(d) => {
-                eprintln!("{}", sources.render("error", &d));
-                return None;
-            }
-        }
-        let span = Span { start, end };
-        Some(Source { sources, items, span })
-    }
-
-    fn has_tests(&self) -> bool {
-        self.items.iter().any(|i| matches!(i, Item::Test(_)))
-    }
-
-    /// Checks the program, and shows what is wrong with it.
-    fn check(&self, needs_main: bool) -> Option<ir::Program> {
-        let Span { start, end } = self.span;
-        match check::check(&self.items, start, Span { start: end, end }, needs_main) {
-            Ok(p) => Some(p),
-            Err(diags) => {
-                for d in diags {
-                    eprintln!("{}", self.sources.render("error", &d));
-                }
-                None
-            }
-        }
-    }
+fn has_tests(program: &Program) -> bool {
+    let entry = &program.files[check::ENTRY];
+    entry.items.iter().any(|i| matches!(i, Item::Test(_)))
 }
 
-fn run(path: &str) -> bool {
-    let Some(source) = Source::read(path) else {
-        return false;
+/// Checks a program, or gives what is wrong with it.
+fn check(program: &Program, needs_main: bool) -> Result<ir::Program, Vec<String>> {
+    let Span { start, end } = program.entry;
+    check::check(&program.files, start, Span { start: end, end }, needs_main)
+        .map_err(|diags| diags.iter().map(|d| program.sources.render("error", d)).collect())
+}
+
+fn only_check(path: &str) -> Result<(), Vec<String>> {
+    let Some(program) = load(path, false)? else {
+        return Ok(());
     };
-    let Some(prog) = source.check(true) else {
-        return false;
+    // A file with a module or tests is a part of a program.
+    let part = has_tests(&program) || program.files[check::ENTRY].module.is_some();
+    check(&program, !part).map(|_| ())
+}
+
+fn run(path: &str) -> Result<(), Vec<String>> {
+    let Some(program) = load(path, false)? else {
+        return Ok(());
     };
-    drop(source.items);
+    let prog = check(&program, true)?;
+    let sources = program.sources;
+    drop(program.files);
     let mut out = BufWriter::new(io::stdout());
     let result = interp::run(&prog, &mut out);
     let flushed = out.flush();
-    match result {
-        Err(p) => {
-            eprint!("{}", source.sources.render("runtime error", &p.diag()));
-            false
-        }
-        Ok(()) => flushed.is_ok(),
-    }
+    result.map_err(|p| vec![sources.render("runtime error", &p.diag())])?;
+    flushed.map_err(|_| vec![])
+}
+
+/// Shows errors and tells whether there were none.
+fn report(result: Result<(), Vec<String>>) -> bool {
+    let Err(errors) = result else {
+        return true;
+    };
+    eprint!("{}", errors.join("\n"));
+    false
 }
 
 /// Runs the tests in all these files and folders. Files without tests are left out.
@@ -155,21 +142,26 @@ fn test(paths: &[String]) -> bool {
     }
     let mut out = BufWriter::new(io::stdout());
     let (mut passed, mut failed) = (0, 0);
+    // Files that share a broken one would all show its errors.
+    let mut seen = HashSet::new();
     for path in files {
         let path = path.strip_prefix(".").unwrap_or(&path).display().to_string();
-        let Some(source) = Source::read(&path) else {
-            broken += 1;
-            continue;
+        let checked = match load(&path, true) {
+            Ok(None) => continue,
+            Ok(Some(program)) => check(&program, false).map(|prog| (program.sources, prog)),
+            Err(errors) => Err(errors),
         };
-        if !source.has_tests() {
-            continue;
-        }
-        let Some(prog) = source.check(false) else {
-            broken += 1;
-            continue;
+        let (sources, prog) = match checked {
+            Ok(p) => p,
+            Err(mut errors) => {
+                broken += 1;
+                errors.retain(|e| seen.insert(e.clone()));
+                report(Err(errors));
+                continue;
+            }
         };
         let _ = writeln!(out, "{path}");
-        for test in &prog.tests {
+        for test in prog.tests.iter().filter(|t| t.file == check::ENTRY) {
             match interp::run_test(&prog, test, &mut out) {
                 Ok(()) => {
                     passed += 1;
@@ -178,7 +170,7 @@ fn test(paths: &[String]) -> bool {
                 Err(p) => {
                     failed += 1;
                     let _ = writeln!(out, "  ✗ {}", test.name);
-                    for line in source.sources.render("error", &p.diag()).lines() {
+                    for line in sources.render("error", &p.diag()).lines() {
                         let _ = writeln!(out, "    {line}");
                     }
                 }

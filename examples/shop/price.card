@@ -1,0 +1,4 @@
+mod shop
+
+// Another file of the same module. It could use `Item` without a `use` line.
+fn discount($cents: i64, $percent: i64) -> i64 { $cents - $cents * $percent / 100 }

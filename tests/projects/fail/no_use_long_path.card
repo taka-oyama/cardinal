@@ -1,0 +1,2 @@
+use shop::cart::Cart
+fn main() { print(shop::cart::total(Cart { items: 1 })) } //! write `use shop::cart` at the top of the file

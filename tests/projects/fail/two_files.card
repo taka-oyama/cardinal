@@ -1,0 +1,2 @@
+use twice::f //! function `f` already exists
+fn main() {}

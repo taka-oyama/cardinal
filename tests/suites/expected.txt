@@ -29,6 +29,12 @@ tests/suites/panics.card
        = expected message: "index 5 is out of range"
        = found message:    "index 5 is out of range for length 1"
 
+tests/suites/parts/mean.card
+  ✓ adds
+
+tests/suites/parts/sum.card
+  ✓ adds
+
 tests/suites/total.card
   ✓ adds up a list
   ✗ shows what differs
@@ -56,4 +62,4 @@ half is 0.5
        |          ^^^^^^^^^^^^^^^^^^^^^^^
   ✓ leaves early
 
-7 passed, 6 failed
+9 passed, 6 failed

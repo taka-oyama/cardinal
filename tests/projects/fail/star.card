@@ -1,0 +1,2 @@
+use shop::* //! `use` takes names, not `*`
+fn main() {}

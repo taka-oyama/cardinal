@@ -1,0 +1,2 @@
+fn main() {}
+use shop::Item //! `use` goes at the top of the file

@@ -1,0 +1,2 @@
+// A program of its own, which `util` leaves alone.
+fn main() { print(nothing_here) }

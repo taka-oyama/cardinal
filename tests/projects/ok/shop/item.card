@@ -1,0 +1,5 @@
+mod shop
+
+struct Item { name: str, cents: i64 }
+
+trait Area { fn area(&$self) -> i64 }

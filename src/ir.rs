@@ -22,6 +22,8 @@ pub struct Program {
 }
 
 pub struct Test {
+    /// The place of its file in the program.
+    pub file: usize,
     pub name: String,
     pub func: u32,
     pub call: Call,

@@ -1,0 +1,2 @@
+fn main() {}
+mod shop //! the `mod` line goes first in the file

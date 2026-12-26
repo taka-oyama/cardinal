@@ -42,6 +42,8 @@ target/release/cardinal test examples                 # run the tests in a file 
 - `uuid`, made with `uuid::v4()`, or with `uuid::v7()` for ids that sort by time, and read with `"..".parse<uuid>()`
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
+- Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop::Cart` brings in a name
+  from another module. A module can have several files
 - Structs, enums, traits, generics, constants and type inference inside functions
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
   `for` and parameters. `(@a, @b) = (@b, @a)` swaps
@@ -65,7 +67,7 @@ target/release/cardinal test examples                 # run the tests in a file 
 
 ## What is missing
 
-- Modules: a program is one file
+- Private names: everything in a module can be used from other modules
 - Files, networking, JSON and time
 - Speed: the interpreter walks the syntax tree, and a bytecode compiler is planned
 
@@ -74,6 +76,7 @@ target/release/cardinal test examples                 # run the tests in a file 
 | File | Job |
 | --- | --- |
 | `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
+| `src/load.rs` | Finds the files of the modules that a program uses |
 | `src/check/` | Checks types, generics and references, and resolves names |
 | `src/interp.rs`, `src/builtins.rs` | Run the checked program |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |

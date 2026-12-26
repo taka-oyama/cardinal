@@ -1,0 +1,4 @@
+mod shop::cart
+
+struct Cart { items: i64 }
+fn total($cart: Cart) -> i64 { $cart.items }

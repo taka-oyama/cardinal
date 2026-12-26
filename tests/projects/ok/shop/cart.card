@@ -1,0 +1,19 @@
+mod shop::cart
+
+use shop::Item
+use util
+
+const RATE: i64 = util::HALF * 2
+
+struct Cart { items: arr<Item> }
+
+impl Cart {
+  fn new($items: arr<Item>) -> Cart { Cart { items: $items } }
+  fn count(&$self) -> u64 { $self.items.len() }
+}
+
+fn total($cart: Cart) -> i64 {
+  @sum := 0
+  for $item in $cart.items { @sum += $item.cents }
+  @sum
+}

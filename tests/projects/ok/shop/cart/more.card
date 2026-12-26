@@ -1,0 +1,22 @@
+mod shop::cart
+
+use shop::Item
+
+enum Size { small, big(i64) }
+
+// The same name as in `main.card`, but another type.
+struct Note { cents: i64 }
+
+fn note() -> Note { Note { cents: 5 } }
+
+impl Cart {
+  fn add!(&@self, $item: Item) { @self.items.push!($item) }
+}
+
+fn largest<T: Ord>($xs: arr<T>) -> option<T> {
+  @best: option<T> = none
+  for $x in $xs {
+    if not (@best is some($b) and $b > $x) { @best = some($x) }
+  }
+  @best
+}

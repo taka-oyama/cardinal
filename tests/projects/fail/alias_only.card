@@ -1,0 +1,3 @@
+use shop::Item as Thing
+fn main() {}
+fn f($x: Item) {} //! unknown type `Item`

@@ -1,0 +1,2 @@
+use shop
+fn main() { print(shop) } //! `shop` is a module, not a value

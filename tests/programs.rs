@@ -13,7 +13,14 @@ fn run_dir(dir: &str) {
     let mut paths: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
     paths.sort();
     for path in paths {
+        if path.is_dir() {
+            continue;
+        }
         let text = std::fs::read_to_string(&path).unwrap();
+        // The programs use this file.
+        if text.starts_with("mod ") && !text.contains("//! ") {
+            continue;
+        }
         let marked = |mark: &str| -> Vec<String> {
             text.lines()
                 .filter_map(|l| l.split_once(mark))
@@ -62,6 +69,12 @@ fn programs_that_work() {
 #[test]
 fn programs_that_fail() {
     run_dir("tests/programs/fail");
+}
+
+#[test]
+fn programs_in_several_files() {
+    run_dir("tests/projects/ok");
+    run_dir("tests/projects/fail");
 }
 
 #[test]

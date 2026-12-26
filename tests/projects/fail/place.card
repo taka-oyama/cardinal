@@ -1,0 +1,2 @@
+mod shop //! a file here cannot be in the module `shop`
+fn main() {}

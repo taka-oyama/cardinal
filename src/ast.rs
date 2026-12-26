@@ -9,6 +9,23 @@ pub struct Ident {
     pub span: Span,
 }
 
+/// A parsed file.
+#[derive(Clone, Debug, Default)]
+pub struct File {
+    /// Its parts are joined, as in `shop::cart`. So are those of every other path.
+    pub module: Option<Ident>,
+    pub uses: Vec<Use>,
+    pub items: Vec<Item>,
+}
+
+/// `use path`, one for each name in `use path::{..}`.
+#[derive(Clone, Debug)]
+pub struct Use {
+    pub path: Ident,
+    /// What the file calls it.
+    pub name: Ident,
+}
+
 #[derive(Clone, Debug)]
 pub struct TypeExpr {
     /// Empty for a tuple, whose parts are in `args`.

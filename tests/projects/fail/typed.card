@@ -1,0 +1,2 @@
+mod typed
+fn f() -> i64 { "a" }

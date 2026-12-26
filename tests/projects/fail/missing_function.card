@@ -1,0 +1,2 @@
+use shop
+fn main() { print(shop::totl([])) } //! the module `shop` has no function `totl`

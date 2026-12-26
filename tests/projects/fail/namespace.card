@@ -1,0 +1,2 @@
+namespace shop //! write `mod shop` at the top of a file
+fn main() {}

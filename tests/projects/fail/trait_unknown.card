@@ -1,0 +1,3 @@
+use shop
+fn main() {}
+fn f<T: shop::Aera>($x: T) {} //! the module `shop` has no trait `Aera`

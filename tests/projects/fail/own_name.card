@@ -1,0 +1,3 @@
+use own::f //! tests/projects/fail/own/b.card:3:11
+//! `f` is in the module of this file
+fn main() {}

@@ -1,0 +1,2 @@
+use shop.Item //! the parts of a path are joined with `::`
+fn main() {}

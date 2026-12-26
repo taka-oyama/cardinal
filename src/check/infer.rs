@@ -319,8 +319,8 @@ impl Checker<'_> {
             Ty::Arr(e) => format!("arr<{}>", self.show(e)),
             Ty::Map(k, v) => format!("map<{}, {}>", self.show(k), self.show(v)),
             Ty::Tuple(parts) => format!("({})", args(parts)),
-            Ty::Adt(id, a) if a.is_empty() => self.adts[*id as usize].name.clone(),
-            Ty::Adt(id, a) => format!("{}<{}>", self.adts[*id as usize].name, args(a)),
+            Ty::Adt(id, a) if a.is_empty() => self.adts[*id as usize].shown.clone(),
+            Ty::Adt(id, a) => format!("{}<{}>", self.adts[*id as usize].shown, args(a)),
             Ty::Fn(params, ret) => {
                 let params: Vec<String> = params
                     .iter()

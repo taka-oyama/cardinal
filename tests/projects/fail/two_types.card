@@ -1,0 +1,4 @@
+use shop
+struct Note { text: str }
+fn f($n: Note) {}
+fn main() { f(shop::note()) } //! expected `Note`, found `shop::Note`
