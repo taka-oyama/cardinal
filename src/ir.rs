@@ -14,8 +14,8 @@ pub struct Program {
     pub consts: Vec<(Expr, u32)>,
     /// Literals, referred to by index.
     pub pool: Vec<Value>,
-    /// The function and where its name is written.
-    pub main: (u32, Span),
+    /// The function and a call of it.
+    pub main: (u32, Call),
     /// Spans below this offset are in the prelude.
     pub user_start: u32,
 }
@@ -27,6 +27,8 @@ pub struct AdtInfo {
 }
 
 pub struct Func {
+    /// Whether a call gives a `seq` that runs the body when looped over.
+    pub generator: bool,
     pub slots: u32,
     pub body: Expr,
 }
@@ -75,6 +77,8 @@ pub struct Call {
 
 #[derive(Debug)]
 pub struct For {
+    /// What is looped over.
+    pub span: Span,
     pub key: Option<u32>,
     pub var: Option<u32>,
     pub body: Expr,
@@ -126,6 +130,7 @@ pub enum Expr {
         body: Box<Expr>,
     },
     Return(Box<Expr>),
+    Yield(Box<Expr>),
     Break,
     Continue,
     Assign(Place, Box<Expr>),
@@ -158,6 +163,7 @@ pub enum Builtin {
     ArrGet,
     ArrContains,
     ArrSlice,
+    ToSeq,
     Join,
     Push,
     Pop,

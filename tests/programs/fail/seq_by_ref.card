@@ -1,0 +1,4 @@
+fn main() {
+  @s := [1].to_seq()
+  for &@x in &@s {}    //! cannot loop over `seq<i64>` like this
+}

@@ -9,7 +9,7 @@ use crate::builtins;
 use crate::ir::*;
 use crate::source::Span;
 use crate::types::*;
-use crate::value::{OrdMap, Value};
+use crate::value::{OrdMap, Seq, Value};
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
@@ -30,6 +30,9 @@ pub enum Flow {
     Break,
     Continue,
     Return(Value),
+    /// The body of the loop with this number ended early, in the given way,
+    /// so the `seq` it loops over stops too.
+    Stop(usize, Box<Flow>),
     Panic(Box<Panic>),
 }
 
@@ -68,6 +71,17 @@ pub struct Interp<'p> {
     base: usize,
     consts: Vec<Value>,
     native_base: usize,
+    /// The loop that takes what the running function yields.
+    sink: Option<Rc<Sink<'p>>>,
+    loops: usize,
+}
+
+/// A loop over a `seq`. Its body runs inside the `yield` that feeds it.
+struct Sink<'p> {
+    id: usize,
+    base: usize,
+    body: &'p For,
+    outer: Option<Rc<Sink<'p>>>,
 }
 
 fn native_sp() -> usize {
@@ -84,6 +98,8 @@ pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
         base: 0,
         consts: vec![],
         native_base: native_sp(),
+        sink: None,
+        loops: 0,
     };
     let stop = |f| match f {
         Flow::Panic(p) => *p,
@@ -95,13 +111,9 @@ pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
         it.consts.push(v);
         it.stack.clear();
     }
-    let (main, span) = prog.main;
-    let call = Call {
-        args: vec![],
-        check_overlap: false,
-        span,
-    };
-    let v = it.call_args(&call, |_, _| main).map_err(stop)?;
+    let (main, call) = &prog.main;
+    let span = call.span;
+    let v = it.call_args(call, |_, _| *main).map_err(stop)?;
     if let Value::Enum(RESULT, ERR, Some(e)) = v {
         let mut msg = String::from("main returned err(");
         e[0].show(prog, false, &mut msg);
@@ -125,7 +137,7 @@ impl<'p> Interp<'p> {
 
     // ---- places ----
 
-    fn target(&mut self, p: &Place) -> R<Target> {
+    fn target(&mut self, p: &'p Place) -> R<Target> {
         let slot = self.base + p.slot as usize;
         let mut steps = Vec::with_capacity(p.steps.len());
         for s in &p.steps {
@@ -181,7 +193,7 @@ impl<'p> Interp<'p> {
         Ok(v)
     }
 
-    fn load(&mut self, p: &Place) -> R<Value> {
+    fn load(&mut self, p: &'p Place) -> R<Value> {
         let slot = self.base + p.slot as usize;
         match p.steps.as_slice() {
             [] => Ok(self.stack[slot].clone()),
@@ -214,7 +226,7 @@ impl<'p> Interp<'p> {
     }
 
     #[inline(never)]
-    fn assign(&mut self, p: &Place, v: Value) -> R<()> {
+    fn assign(&mut self, p: &'p Place, v: Value) -> R<()> {
         let mut t = self.target(p)?;
         // Assigning to a new map key adds it, so the last step is not a lookup.
         if let Some(At::Index(..)) = t.steps.last() {
@@ -235,7 +247,7 @@ impl<'p> Interp<'p> {
         Ok(())
     }
 
-    fn assign_op(&mut self, p: &Place, op: BinOp, rhs: Value, span: Span) -> R<()> {
+    fn assign_op(&mut self, p: &'p Place, op: BinOp, rhs: Value, span: Span) -> R<()> {
         let apply = |v: &mut Value| -> R<()> {
             match (&mut *v, &rhs) {
                 (Value::Str(a), Value::Str(b)) => Rc::make_mut(a).push_str(b),
@@ -253,11 +265,16 @@ impl<'p> Interp<'p> {
 
     // ---- calls ----
 
-    #[inline(never)]
-    fn call_args(&mut self, call: &Call, pick: impl FnOnce(&Self, usize) -> u32) -> R<Value> {
+    fn check_stack(&self, span: Span) -> R<()> {
         if self.native_base.abs_diff(native_sp()) > STACK_LIMIT {
-            return panic(call.span, "stack overflow: calls are nested too deeply");
+            return panic(span, "stack overflow: calls are nested too deeply");
         }
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn call_args(&mut self, call: &'p Call, pick: impl FnOnce(&Self, usize) -> u32) -> R<Value> {
+        self.check_stack(call.span)?;
         let frame = self.stack.len();
         let r = self.call_in(frame, call, pick);
         self.stack.truncate(frame);
@@ -271,7 +288,7 @@ impl<'p> Interp<'p> {
         }
     }
 
-    fn call_in(&mut self, frame: usize, call: &Call, pick: impl FnOnce(&Self, usize) -> u32) -> R<Value> {
+    fn call_in(&mut self, frame: usize, call: &'p Call, pick: impl FnOnce(&Self, usize) -> u32) -> R<Value> {
         let mut refs: Vec<(usize, Target, bool)> = Vec::new();
         for (i, a) in call.args.iter().enumerate() {
             let v = match a {
@@ -304,7 +321,12 @@ impl<'p> Interp<'p> {
             }
         }
         let prog = self.prog;
-        let f = &prog.fns[pick(self, frame) as usize];
+        let func = pick(self, frame);
+        let f = &prog.fns[func as usize];
+        if f.generator {
+            let args = self.stack.split_off(frame);
+            return Ok(Value::Seq(Rc::new(Seq::Call { func, args })));
+        }
         self.stack.resize(frame + f.slots as usize, Value::Unit);
         let base = std::mem::replace(&mut self.base, frame);
         let r = self.eval(&f.body);
@@ -334,18 +356,18 @@ impl<'p> Interp<'p> {
         }
     }
 
-    fn boolean(&mut self, e: &Expr) -> R<bool> {
+    fn boolean(&mut self, e: &'p Expr) -> R<bool> {
         match self.eval(e)? {
             Value::Bool(b) => Ok(b),
             _ => unreachable!("checked: this is a bool"),
         }
     }
 
-    fn list(&mut self, es: &[Expr]) -> R<Vec<Value>> {
+    fn list(&mut self, es: &'p [Expr]) -> R<Vec<Value>> {
         es.iter().map(|e| self.eval(e)).collect()
     }
 
-    pub fn eval(&mut self, e: &Expr) -> R<Value> {
+    pub fn eval(&mut self, e: &'p Expr) -> R<Value> {
         match e {
             Expr::Unit => Ok(Value::Unit),
             Expr::Lit(i) => Ok(self.prog.pool[*i as usize].clone()),
@@ -432,6 +454,10 @@ impl<'p> Interp<'p> {
                 let v = self.eval(e)?;
                 Err(Flow::Return(v))
             }
+            Expr::Yield(e) => {
+                let v = self.eval(e)?;
+                self.give(v)
+            }
             Expr::Break => Err(Flow::Break),
             Expr::Continue => Err(Flow::Continue),
             Expr::Loop(body) => loop {
@@ -467,7 +493,7 @@ impl<'p> Interp<'p> {
 
     /// The less frequent expressions, kept apart so `eval` uses less stack.
     #[inline(never)]
-    fn build(&mut self, e: &Expr) -> R<Value> {
+    fn build(&mut self, e: &'p Expr) -> R<Value> {
         Ok(match e {
             Expr::Interp(pieces) => {
                 let mut s = String::new();
@@ -526,7 +552,7 @@ impl<'p> Interp<'p> {
         })
     }
 
-    fn matches(&mut self, p: &Pat, v: &Value) -> bool {
+    fn matches(&mut self, p: &'p Pat, v: &Value) -> bool {
         match p {
             Pat::Wild => true,
             Pat::Bind(slot) => {
@@ -549,7 +575,7 @@ impl<'p> Interp<'p> {
     // ---- loops ----
 
     /// Runs a loop body once and says whether the loop should stop.
-    fn stops(&mut self, body: &Expr) -> R<bool> {
+    fn stops(&mut self, body: &'p Expr) -> R<bool> {
         match self.eval(body) {
             Ok(_) | Err(Flow::Continue) => Ok(false),
             Err(Flow::Break) => Ok(true),
@@ -558,7 +584,7 @@ impl<'p> Interp<'p> {
     }
 
     #[inline(never)]
-    fn for_range(&mut self, slot: u32, lo: &Expr, hi: &Expr, inclusive: bool, body: &Expr) -> R<Value> {
+    fn for_range(&mut self, slot: u32, lo: &'p Expr, hi: &'p Expr, inclusive: bool, body: &'p Expr) -> R<Value> {
         let (lo, hi) = (self.eval(lo)?, self.eval(hi)?);
         let (Value::Int(t, mut i), Value::Int(_, end)) = (lo, hi) else {
             unreachable!("checked: a range has integer ends")
@@ -589,8 +615,13 @@ impl<'p> Interp<'p> {
     }
 
     #[inline(never)]
-    fn for_each(&mut self, over: &Expr, f: &For) -> R<Value> {
-        match self.eval(over)? {
+    fn for_each(&mut self, over: &'p Expr, f: &'p For) -> R<Value> {
+        let v = self.eval(over)?;
+        self.each(&v, f)
+    }
+
+    fn each(&mut self, over: &Value, f: &'p For) -> R<Value> {
+        match over {
             Value::Arr(a) => {
                 for v in a.iter() {
                     self.set(f.var, v.clone());
@@ -616,14 +647,68 @@ impl<'p> Interp<'p> {
                     }
                 }
             }
+            Value::Seq(s) => match &**s {
+                Seq::Items(v) => return self.each(v, f),
+                Seq::Call { func, args } => return self.run_seq(*func, args, f),
+            },
             _ => unreachable!("checked: this can be looped over"),
         }
         Ok(Value::Unit)
     }
 
+    /// Runs a function that uses `yield`, with `f` as the loop it feeds.
+    #[inline(never)]
+    fn run_seq(&mut self, func: u32, args: &[Value], f: &'p For) -> R<Value> {
+        self.check_stack(f.span)?;
+        self.loops += 1;
+        let id = self.loops;
+        let outer = self.sink.take();
+        self.sink = Some(Rc::new(Sink {
+            id,
+            base: self.base,
+            body: f,
+            outer: outer.clone(),
+        }));
+        let frame = self.stack.len();
+        let prog = self.prog;
+        let func = &prog.fns[func as usize];
+        self.stack.extend_from_slice(args);
+        self.stack.resize(frame + func.slots as usize, Value::Unit);
+        let base = std::mem::replace(&mut self.base, frame);
+        let r = self.eval(&func.body);
+        self.base = base;
+        self.stack.truncate(frame);
+        self.sink = outer;
+        match r {
+            Ok(_) | Err(Flow::Return(_)) => Ok(Value::Unit),
+            Err(Flow::Stop(i, how)) if i == id => match *how {
+                Flow::Break => Ok(Value::Unit),
+                how => Err(how),
+            },
+            Err(f) => Err(f),
+        }
+    }
+
+    /// Runs the body of the loop that takes a yielded value.
+    #[inline(never)]
+    fn give(&mut self, v: Value) -> R<Value> {
+        let sink = self.sink.clone().expect("checked: only a running seq yields");
+        let inner = std::mem::replace(&mut self.sink, sink.outer.clone());
+        let base = std::mem::replace(&mut self.base, sink.base);
+        self.set(sink.body.var, v);
+        let r = self.eval(&sink.body.body);
+        self.base = base;
+        self.sink = inner;
+        match r {
+            Ok(_) | Err(Flow::Continue) => Ok(Value::Unit),
+            Err(Flow::Panic(p)) => Err(Flow::Panic(p)),
+            Err(how) => Err(Flow::Stop(sink.id, Box::new(how))),
+        }
+    }
+
     /// Moves the collection out for the loop and each element into the loop variable.
     #[inline(never)]
-    fn for_ref(&mut self, place: &Place, f: &For) -> R<Value> {
+    fn for_ref(&mut self, place: &'p Place, f: &'p For) -> R<Value> {
         let t = self.target(place)?;
         let mut over = take(self.get_mut(&t)?);
         let var = self.base + f.var.expect("a loop has a variable") as usize;
@@ -659,7 +744,7 @@ impl<'p> Interp<'p> {
     }
 
     #[inline(never)]
-    fn builtin_mut(&mut self, b: Builtin, place: &Place, args: &[Expr], span: Span) -> R<Value> {
+    fn builtin_mut(&mut self, b: Builtin, place: &'p Place, args: &'p [Expr], span: Span) -> R<Value> {
         let t = self.target(place)?;
         let args = self.list(args)?;
         builtins::change(b, self.get_mut(&t)?, args, span)

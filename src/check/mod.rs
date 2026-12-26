@@ -166,7 +166,15 @@ pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, 
         impls: c.impl_fns,
         consts,
         pool: c.pool,
-        main: main.expect("no main is an error"),
+        main: {
+            let (f, span) = main.expect("no main is an error");
+            let call = ir::Call {
+                args: vec![],
+                check_overlap: false,
+                span,
+            };
+            (f, call)
+        },
         user_start,
     })
 }

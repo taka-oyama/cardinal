@@ -22,6 +22,8 @@ pub(super) struct FnCx {
     /// Places a `for &@x in &@place` loop is changing.
     borrowed: Vec<(u32, Path)>,
     in_const: bool,
+    /// What `yield` gives, in a function that uses it.
+    yields: Option<Ty>,
 }
 
 struct Local {
@@ -99,7 +101,25 @@ impl<'a> Checker<'a> {
         for (p, (mode, ty)) in job.func.params.iter().zip(inputs) {
             self.declare_local(&p.name.name, mode.mutable, ty.clone(), p.name.span)?;
         }
-        let want = if sig.ret == Ty::Unit {
+        if job.func.yields {
+            let Ty::Adt(SEQ, item) = &sig.ret else {
+                let span = job.func.ret.as_ref().map_or(job.func.name.span, |t| t.span);
+                return Err(
+                    Diag::new(span, format!("`{}` uses `yield`, so it must return a `seq`", sig.name))
+                        .help("write `-> seq<T>`, where `T` is the type of what it yields"),
+                );
+            };
+            if let Some(i) = sig.inputs.iter().position(|(m, _)| m.by_ref) {
+                let own = job.func.self_mode.map(|(_, span)| span);
+                let mut spans = own.into_iter().chain(job.func.params.iter().map(|p| p.name.span));
+                let span = spans.nth(i).expect("every input has a span");
+                return Err(Diag::new(span, "a function that uses `yield` cannot take a reference")
+                    .help("the `seq` may be used after the call ends, so pass the value"));
+            }
+            self.cx.yields = Some(item[0].clone());
+            self.cx.ret = Ty::Unit;
+        }
+        let want = if self.cx.ret == Ty::Unit {
             Want::Nothing
         } else {
             Want::Ty(sig.ret.clone())
@@ -108,6 +128,7 @@ impl<'a> Checker<'a> {
         let (body, _) = self.block(body, &want)?;
         self.finish()?;
         Ok(ir::Func {
+            generator: job.func.yields,
             slots: self.cx.locals.len() as u32,
             body,
         })
@@ -462,6 +483,8 @@ impl<'a> Checker<'a> {
                 t @ (Ty::Never | Ty::Unit) => Ok((ir, t)),
                 Ty::Adt(RESULT, _) => Err(Diag::new(e.span, "this `result` is ignored, and it may hold an error")
                     .help("handle it with `match` or `?`, or write `_ = ..` to ignore it")),
+                Ty::Adt(SEQ, _) => Err(Diag::new(e.span, "this `seq` is not used, so none of it runs")
+                    .help("loop over it with `for`, or write `_ = ..` to ignore it")),
                 _ => Ok((E::Drop(Box::new(ir)), Ty::Unit)),
             },
         }
@@ -783,6 +806,10 @@ impl<'a> Checker<'a> {
                 self.not_in_const(span)?;
                 let ret = self.cx.ret.clone();
                 let v = match value {
+                    Some(v) if self.cx.yields.is_some() => {
+                        return Err(Diag::new(v.span, "a function that uses `yield` cannot return a value")
+                            .help("give the value with `yield`, and end early with a plain `return`"));
+                    }
                     Some(v) => self.expr(v, &Want::Ty(ret))?.0,
                     None => {
                         self.coerce(&Ty::Unit, &ret, span)?;
@@ -790,6 +817,12 @@ impl<'a> Checker<'a> {
                     }
                 };
                 (E::Return(Box::new(v)), Ty::Never)
+            }
+            ExprKind::Yield(value) => {
+                let Some(t) = self.cx.yields.clone() else {
+                    return err(span, "`yield` only works inside a function");
+                };
+                (E::Yield(Box::new(self.expr(value, &Want::Ty(t))?.0)), Ty::Unit)
             }
             ExprKind::Break | ExprKind::Continue => {
                 let is_break = matches!(e.kind, ExprKind::Break);
@@ -900,6 +933,7 @@ impl<'a> Checker<'a> {
         let (kt, vt) = match (&over, key) {
             (Ty::Arr(t), None) => (Ty::Unit, (**t).clone()),
             (Ty::Str, None) if source.is_ok() => (Ty::Unit, Ty::Str),
+            (Ty::Adt(SEQ, t), None) if source.is_ok() => (Ty::Unit, t[0].clone()),
             (Ty::Map(k, v), Some(_)) => ((**k).clone(), (**v).clone()),
             (Ty::Map(..), None) => {
                 return Err(Diag::new(over_span, "looping over a `map` needs a key and a value")
@@ -923,6 +957,7 @@ impl<'a> Checker<'a> {
                 Ok(E::For(
                     Box::new(ir),
                     Box::new(ir::For {
+                        span: over_span,
                         key,
                         var: Some(var),
                         body,
@@ -936,6 +971,7 @@ impl<'a> Checker<'a> {
                 Ok(E::ForRef(
                     place,
                     Box::new(ir::For {
+                        span: over_span,
                         key,
                         var: Some(var),
                         body,

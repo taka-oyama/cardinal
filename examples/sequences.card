@@ -1,0 +1,45 @@
+// A function that uses `yield` returns a `seq`, which runs only as far as it is looped over.
+
+fn naturals() -> seq<i64> {
+  @n := 0
+  loop {
+    yield @n
+    @n += 1
+  }
+}
+
+fn evens($xs: seq<i64>) -> seq<i64> {
+  for $x in $xs {
+    if $x % 2 == 0 { yield $x }
+  }
+}
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+impl Tree {
+  fn walk($self) -> seq<i64> {
+    match $self {
+      Leaf => {}
+      Node($left, $value, $right) => {
+        for $x in $left.walk() { yield $x }
+        yield $value
+        for $x in $right.walk() { yield $x }
+      }
+    }
+  }
+}
+
+fn main() {
+  for $n in naturals() {
+    if $n == 3 { break }
+    print($n)
+  }
+  //> 0
+  //> 1
+  //> 2
+
+  print(evens(naturals()).skip(2).take(3).to_arr())   //> [4, 6, 8]
+
+  $tree := Tree::Node(Tree::Node(Tree::Leaf, 1, Tree::Leaf), 2, Tree::Node(Tree::Leaf, 3, Tree::Leaf))
+  print($tree.walk().to_arr())                        //> [1, 2, 3]
+}

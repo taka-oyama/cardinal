@@ -1,0 +1,5 @@
+fn f() -> seq<i64> {
+  yield 1
+  return 2          //! cannot return a value
+}
+fn main() {}

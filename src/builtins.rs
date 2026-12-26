@@ -5,7 +5,7 @@ use crate::interp::{Flow, Interp, index, panic};
 use crate::ir::Builtin;
 use crate::source::Span;
 use crate::types::*;
-use crate::value::Value;
+use crate::value::{Seq, Value};
 use std::io::BufRead;
 use std::rc::Rc;
 
@@ -311,6 +311,7 @@ impl Interp<'_> {
                 let (a, b) = range(a, b, v.len(), span)?;
                 Value::arr(v[a..b].to_vec())
             }
+            (ToSeq, [v]) => Value::Seq(Rc::new(Seq::Items(v.clone()))),
             (Join, [Value::Arr(a), sep]) => Value::str(a.iter().map(text).collect::<Vec<_>>().join(text(sep))),
 
             (MapGet, [Value::Map(m), k]) => option(m.get(k).cloned()),

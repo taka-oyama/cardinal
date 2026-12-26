@@ -27,6 +27,8 @@ struct Parser {
     in_parens: bool,
     /// In the head of `if`, `while`, `for` or `match`, where `Name {` is not a struct literal.
     in_head: bool,
+    /// Whether the function being parsed has used `yield`.
+    yields: bool,
     depth: u32,
 }
 
@@ -48,6 +50,7 @@ impl Parser {
             pos: 0,
             in_parens: false,
             in_head: false,
+            yields: false,
             depth: 0,
         }
     }
@@ -293,6 +296,7 @@ impl Parser {
             .flatten()
             .collect();
         let ret = if self.eat("->") { Some(self.ty()?) } else { None };
+        self.yields = false;
         let body = if body_optional && !self.is("{") {
             None
         } else {
@@ -305,6 +309,7 @@ impl Parser {
             params,
             ret,
             body,
+            yields: self.yields,
         })
     }
 
@@ -633,6 +638,7 @@ impl Parser {
                             sub.depth = self.depth;
                             sub.in_parens = true;
                             let e = sub.expr()?;
+                            self.yields |= sub.yields;
                             if sub.peek() != &Tok::Eof {
                                 return Err(sub.unexpected("`}`"));
                             }
@@ -720,6 +726,10 @@ impl Parser {
                 let ends = !self.in_parens && self.toks[self.pos].nl
                     || matches!(self.peek(), Tok::Punct("}" | "," | ";" | ")" | "]") | Tok::Eof);
                 ExprKind::Return(if ends { None } else { Some(Box::new(self.expr()?)) })
+            }
+            Tok::Kw("yield") => {
+                self.yields = true;
+                ExprKind::Yield(Box::new(self.expr()?))
             }
             Tok::Kw("break") => ExprKind::Break,
             Tok::Kw("continue") => ExprKind::Continue,

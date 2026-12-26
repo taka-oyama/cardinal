@@ -4,7 +4,7 @@
 //! copy it only when a shared one is changed.
 
 use crate::ir::Program;
-use crate::types::{Head, IntTy};
+use crate::types::{Head, IntTy, SEQ};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -25,6 +25,16 @@ pub enum Value {
     Map(Rc<OrdMap>),
     Struct(u32, Rc<Vec<Value>>),
     Enum(u32, u32, Option<Rc<Vec<Value>>>),
+    Seq(Rc<Seq>),
+}
+
+/// What a `seq` gives when it is looped over. Every loop starts it afresh.
+#[derive(Debug)]
+pub enum Seq {
+    /// A call of a function that uses `yield`.
+    Call { func: u32, args: Vec<Value> },
+    /// The items of an arr or a str.
+    Items(Value),
 }
 
 impl Value {
@@ -47,6 +57,7 @@ impl Value {
             Value::Arr(_) => Head::Arr,
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
+            Value::Seq(_) => Head::Adt(SEQ),
         })
     }
 
@@ -132,6 +143,8 @@ impl Value {
                 }
                 out.push_str(if fields.is_empty() { "}" } else { " }" });
             }
+            // Its items may be endless, so they are not shown.
+            Value::Seq(_) => out.push_str("seq(..)"),
             Value::Enum(id, variant, payload) => {
                 out.push_str(&prog.adts[*id as usize].names[*variant as usize]);
                 if let Some(p) = payload {
@@ -177,7 +190,9 @@ impl Hash for Value {
                 i.hash(h);
                 v.hash(h);
             }
-            Value::F32(_) | Value::F64(_) | Value::Map(_) => unreachable!("checked: this type is not a key"),
+            Value::F32(_) | Value::F64(_) | Value::Map(_) | Value::Seq(_) => {
+                unreachable!("checked: this type is not a key")
+            }
         }
     }
 }

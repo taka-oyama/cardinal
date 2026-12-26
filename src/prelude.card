@@ -1,8 +1,11 @@
-// Loaded before every program. `option` and `result` must stay first and in this order.
+// Loaded before every program. `option`, `result` and `seq` must stay first and in this order.
 
 enum option<T> { some(T), none }
 
 enum result<T, E> { ok(T), err(E) }
+
+// Only a function that uses `yield`, or `to_seq`, makes one.
+enum seq<T> {}
 
 impl<T> option<T> {
   fn some?($self) -> bool { match $self { some(_) => true, none => false } }
@@ -22,4 +25,36 @@ impl<T, E> result<T, E> {
   fn unwrap_or($self, $default: T) -> T { match $self { ok($v) => $v, err(_) => $default } }
   fn ok($self) -> option<T> { match $self { ok($v) => some($v), err(_) => none } }
   fn err($self) -> option<E> { match $self { ok(_) => none, err($e) => some($e) } }
+}
+
+impl<T> seq<T> {
+  fn to_arr($self) -> arr<T> {
+    @out: arr<T> = []
+    for $x in $self { @out.push!($x) }
+    @out
+  }
+  fn take($self, $n: u64) -> seq<T> {
+    if $n == 0 { return }
+    @left := $n
+    for $x in $self {
+      yield $x
+      @left -= 1
+      if @left == 0 { return }
+    }
+  }
+  fn skip($self, $n: u64) -> seq<T> {
+    @left := $n
+    for $x in $self {
+      if @left == 0 { yield $x } else { @left -= 1 }
+    }
+  }
+  fn first($self) -> option<T> {
+    for $x in $self { return some($x) }
+    none
+  }
+  fn count($self) -> u64 {
+    @n: u64 = 0
+    for $x in $self { @n += 1 }
+    @n
+  }
 }

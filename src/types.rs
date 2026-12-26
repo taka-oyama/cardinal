@@ -138,9 +138,10 @@ impl Ty {
     }
 }
 
-/// `option` and `result` come first in the prelude, so their ids are fixed.
+/// `option`, `result` and `seq` come first in the prelude, so their ids are fixed.
 pub const OPTION: u32 = 0;
 pub const RESULT: u32 = 1;
+pub const SEQ: u32 = 2;
 /// Variants of `option` and `result`.
 pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;

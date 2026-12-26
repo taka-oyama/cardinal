@@ -35,6 +35,10 @@ pub(super) fn option(t: Ty) -> Ty {
     Ty::Adt(OPTION, [t].into())
 }
 
+fn seq(t: Ty) -> Ty {
+    Ty::Adt(SEQ, [t].into())
+}
+
 fn result(t: Ty, e: Ty) -> Ty {
     Ty::Adt(RESULT, [t, e].into())
 }
@@ -84,6 +88,7 @@ impl Checker<'_> {
             (Ty::Str, "ends_with?") => get(B::EndsWith, vec![Ty::Str], Ty::Bool),
             (Ty::Str, "to_upper") => get(B::ToUpper, vec![], Ty::Str),
             (Ty::Str, "to_lower") => get(B::ToLower, vec![], Ty::Str),
+            (Ty::Str, "to_seq") => get(B::ToSeq, vec![], seq(Ty::Str)),
             (Ty::Str, "trim") => get(B::Trim, vec![], Ty::Str),
             (Ty::Str, "split") => get(B::Split, vec![Ty::Str], Ty::Arr(Ty::Str.into())),
             (Ty::Str, "replace") => get(B::Replace, vec![Ty::Str, Ty::Str], Ty::Str),
@@ -110,6 +115,7 @@ impl Checker<'_> {
                             ..get(B::ArrContains, vec![elem], Ty::Bool)
                         }
                     }
+                    "to_seq" => get(B::ToSeq, vec![], seq(elem)),
                     "slice" => get(B::ArrSlice, vec![int(self), int(self)], recv.clone()),
                     "join" => {
                         if !self.unify(&elem, &Ty::Str) {

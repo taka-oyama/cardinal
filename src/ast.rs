@@ -43,6 +43,8 @@ pub struct Fn {
     pub params: Vec<Param>,
     pub ret: Option<TypeExpr>,
     pub body: Option<Block>,
+    /// Whether the body uses `yield`.
+    pub yields: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -229,6 +231,7 @@ pub enum ExprKind {
         body: Block,
     },
     Return(Option<Box<Expr>>),
+    Yield(Box<Expr>),
     Break,
     Continue,
     Assign {

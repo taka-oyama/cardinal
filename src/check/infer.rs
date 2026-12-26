@@ -247,6 +247,7 @@ impl Checker<'_> {
             Ty::Unit => b == Bound::Eq,
             Ty::Arr(e) => self.satisfies(e, b, seen),
             Ty::Map(_, v) => b == Bound::Eq && self.satisfies(v, b, seen),
+            Ty::Adt(SEQ, _) => false,
             Ty::Adt(id, args) => {
                 let adt = &self.adts[*id as usize];
                 let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();
