@@ -1,0 +1,4 @@
+trait T1 { fn f($self) -> i64 }
+struct S {}
+impl T1 for S { fn f($self) -> str { "" } }     //! does not match its trait
+fn main() {}

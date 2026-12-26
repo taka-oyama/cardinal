@@ -1,0 +1,4 @@
+trait T1 { fn f($self) }
+struct S {}
+impl T1 for S {}     //! missing method `f`
+fn main() {}

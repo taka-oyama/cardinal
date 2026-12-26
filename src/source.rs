@@ -1,0 +1,96 @@
+//! Source text, spans and error rendering.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Span {
+    pub start: u32,
+    pub end: u32,
+}
+
+impl Span {
+    pub fn to(self, other: Span) -> Span {
+        Span {
+            start: self.start,
+            end: other.end.max(self.end),
+        }
+    }
+}
+
+/// An error at a place in the source.
+#[derive(Clone, Debug)]
+pub struct Diag {
+    pub span: Span,
+    pub msg: String,
+    pub help: Option<String>,
+}
+
+impl Diag {
+    pub fn new(span: Span, msg: impl Into<String>) -> Diag {
+        Diag {
+            span,
+            msg: msg.into(),
+            help: None,
+        }
+    }
+
+    pub fn help(mut self, help: impl Into<String>) -> Diag {
+        self.help = Some(help.into());
+        self
+    }
+}
+
+struct File {
+    name: String,
+    text: String,
+    start: u32,
+}
+
+/// All loaded files. They share one offset space, so a span alone identifies a place.
+#[derive(Default)]
+pub struct Sources {
+    files: Vec<File>,
+}
+
+impl Sources {
+    /// Adds a file and returns the offset of its first byte.
+    pub fn add(&mut self, name: &str, text: &str) -> u32 {
+        let start = self.files.last().map_or(0, |f| f.start + f.text.len() as u32 + 1);
+        self.files.push(File {
+            name: name.into(),
+            text: text.into(),
+            start,
+        });
+        start
+    }
+
+    pub fn render(&self, kind: &str, d: &Diag) -> String {
+        let file = self
+            .files
+            .iter()
+            .rev()
+            .find(|f| f.start <= d.span.start)
+            .expect("span in a file");
+        let at = ((d.span.start - file.start) as usize).min(file.text.len());
+        let line_start = file.text[..at].rfind('\n').map_or(0, |i| i + 1);
+        let line_end = file.text[at..].find('\n').map_or(file.text.len(), |i| at + i);
+        let line_no = file.text[..at].matches('\n').count() + 1;
+        let col = file.text[line_start..at].chars().count() + 1;
+        let line = &file.text[line_start..line_end];
+        let end = ((d.span.end - file.start) as usize).clamp(at, line_end);
+        let width = file.text[at..end].chars().count().max(1);
+        let pad: String = file.text[line_start..at]
+            .chars()
+            .map(|c| if c == '\t' { '\t' } else { ' ' })
+            .collect();
+        let gutter = " ".repeat(line_no.to_string().len());
+        let mut out = format!(
+            "{kind}: {}\n{gutter}--> {}:{line_no}:{col}\n{gutter} |\n{line_no} | {line}\n{gutter} | {pad}{}\n",
+            d.msg,
+            file.name,
+            "^".repeat(width)
+        );
+        if let Some(h) = &d.help {
+            out += &format!("{gutter} = help: {h}\n");
+        }
+        out
+    }
+}

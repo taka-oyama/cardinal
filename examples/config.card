@@ -1,0 +1,30 @@
+// There is no null and there are no exceptions: a function returns its errors.
+
+enum ConfigError {
+  Missing(str),
+  BadPort(str),
+}
+
+fn port(&$config: map<str, str>) -> Result<u16, ConfigError> {
+  $raw := $config.get("port").ok_or(ConfigError::Missing("port"))?
+  match $raw.parse<u16>() {
+    Ok($n) => Ok($n),
+    Err(_) => Err(ConfigError::BadPort($raw)),
+  }
+}
+
+fn main() {
+  $good := ["port": "8080"]
+  $bad := ["port": "eighty"]
+  $empty: map<str, str> = [:]
+  for $config in [$good, $bad, $empty] {
+    match port(&$config) {
+      Ok($n) => print("port {$n}")
+      Err(Missing($key)) => print("{$key} is missing")
+      Err(BadPort($text)) => print("{$text} is not a port")
+    }
+  }
+  //> port 8080
+  //> eighty is not a port
+  //> port is missing
+}

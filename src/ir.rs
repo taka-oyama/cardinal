@@ -1,0 +1,192 @@
+//! The checked program: names are resolved to slots and ids, and types are gone.
+
+use crate::ast::BinOp;
+use crate::source::Span;
+use crate::types::Head;
+use crate::value::Value;
+use std::collections::HashMap;
+
+pub struct Program {
+    pub adts: Vec<AdtInfo>,
+    pub fns: Vec<Func>,
+    /// Functions that implement a trait for a type, in the trait's order.
+    pub impls: HashMap<(u32, Head), Vec<u32>>,
+    pub consts: Vec<(Expr, u32)>,
+    /// Literals, referred to by index.
+    pub pool: Vec<Value>,
+    /// The function and where its name is written.
+    pub main: (u32, Span),
+    /// Spans below this offset are in the prelude.
+    pub user_start: u32,
+}
+
+pub struct AdtInfo {
+    pub name: String,
+    /// Field names of a struct, or variant names of an enum.
+    pub names: Vec<String>,
+}
+
+pub struct Func {
+    pub slots: u32,
+    pub body: Expr,
+}
+
+/// Somewhere a value lives: a variable and the way into it.
+#[derive(Debug)]
+pub struct Place {
+    pub slot: u32,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug)]
+pub enum Step {
+    Field(u32),
+    Index(Expr, Span),
+}
+
+#[derive(Debug)]
+pub enum Arg {
+    Value(Expr),
+    Ref { place: Place, mutable: bool },
+}
+
+#[derive(Debug)]
+pub enum Pat {
+    Wild,
+    Bind(u32),
+    Lit(u32),
+    Variant(u32, Vec<Pat>),
+    Or(Vec<Pat>),
+}
+
+#[derive(Debug)]
+pub enum Piece {
+    Lit(String),
+    Expr(Expr),
+}
+
+#[derive(Debug)]
+pub struct Call {
+    pub args: Vec<Arg>,
+    /// Whether two reference arguments may overlap, which only the run can tell.
+    pub check_overlap: bool,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub struct For {
+    pub key: Option<u32>,
+    pub var: Option<u32>,
+    pub body: Expr,
+}
+
+#[derive(Debug)]
+pub enum Expr {
+    Unit,
+    Lit(u32),
+    Const(u32),
+    Load(Place),
+    Interp(Vec<Piece>),
+    Arr(Vec<Expr>),
+    Map(Vec<(Expr, Expr)>),
+    Struct(u32, Vec<(u32, Expr)>),
+    Variant(u32, u32, Vec<Expr>),
+    Field(Box<Expr>, u32),
+    Index(Box<Expr>, Box<Expr>, Span),
+    Call(u32, Box<Call>),
+    /// Trait, method and arguments. The first argument's type picks the function.
+    TraitCall(u32, u32, Box<Call>),
+    Builtin(Builtin, Vec<Expr>, Span),
+    /// A built-in method that changes its receiver.
+    BuiltinMut(Builtin, Place, Vec<Expr>, Span),
+    Binary(BinOp, Box<Expr>, Box<Expr>, Span),
+    And(Box<Expr>, Box<Expr>),
+    Or(Box<Expr>, Box<Expr>),
+    Not(Box<Expr>),
+    Neg(Box<Expr>, Span),
+    /// The literal is a zero of the target type.
+    Cast(Box<Expr>, u32, Span),
+    Try(Box<Expr>),
+    If(Box<Expr>, Box<Expr>, Option<Box<Expr>>),
+    Match(Box<Expr>, Vec<(Pat, Option<Expr>, Expr)>),
+    /// Runs all and gives the last one's value.
+    Block(Vec<Expr>),
+    /// Runs the expression and drops its value.
+    Drop(Box<Expr>),
+    Let(u32, Box<Expr>),
+    Loop(Box<Expr>),
+    While(Box<Expr>, Box<Expr>),
+    For(Box<Expr>, Box<For>),
+    ForRef(Place, Box<For>),
+    ForRange {
+        slot: u32,
+        lo: Box<Expr>,
+        hi: Box<Expr>,
+        inclusive: bool,
+        body: Box<Expr>,
+    },
+    Return(Box<Expr>),
+    Break,
+    Continue,
+    Assign(Place, Box<Expr>),
+    AssignOp(Place, BinOp, Box<Expr>, Span),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Builtin {
+    // functions
+    Print,
+    Panic,
+    Assert,
+    ReadLine,
+    // str, arr and map
+    Len,
+    IsEmpty,
+    // str
+    StrContains,
+    StartsWith,
+    EndsWith,
+    ToUpper,
+    ToLower,
+    Trim,
+    Split,
+    Replace,
+    StrSlice,
+    /// The literal is a zero of the target type.
+    Parse(u32),
+    // arr
+    ArrGet,
+    ArrContains,
+    ArrSlice,
+    Join,
+    Push,
+    Pop,
+    Insert,
+    RemoveAt,
+    Sort,
+    Reverse,
+    // map
+    MapGet,
+    ContainsKey,
+    Keys,
+    Values,
+    RemoveKey,
+    // arr and map
+    Clear,
+    // numbers
+    Abs,
+    Min,
+    Max,
+    Pow,
+    WrappingAdd,
+    WrappingSub,
+    WrappingMul,
+    CheckedAdd,
+    CheckedSub,
+    CheckedMul,
+    Sqrt,
+    Floor,
+    Ceil,
+    Round,
+    IsNan,
+}

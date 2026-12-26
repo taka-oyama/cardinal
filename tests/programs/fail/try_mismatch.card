@@ -1,0 +1,2 @@
+fn f() -> i64 { "1".parse<i64>()? }   //! needs a function that returns a `Result`
+fn main() {}

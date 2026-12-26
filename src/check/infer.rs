@@ -1,0 +1,293 @@
+//! Type inference by unification, and checks on what types support.
+
+use super::*;
+use crate::ast::BinOp;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum VarKind {
+    Any,
+    /// An integer literal: any integer type, `i64` if nothing else decides.
+    Int,
+    /// A decimal literal: `f32` or `f64`, `f64` if nothing else decides.
+    Float,
+}
+
+pub(super) struct Var {
+    pub kind: VarKind,
+    pub bound: Option<Ty>,
+    pub span: Span,
+}
+
+pub(super) fn type_args(t: &Ty) -> Vec<Ty> {
+    match t {
+        Ty::Arr(e) => vec![(**e).clone()],
+        Ty::Map(k, v) => vec![(**k).clone(), (**v).clone()],
+        Ty::Adt(_, args) => args.to_vec(),
+        _ => vec![],
+    }
+}
+
+fn map_args(t: &Ty, f: &mut dyn FnMut(&Ty) -> Ty) -> Ty {
+    match t {
+        Ty::Arr(e) => Ty::Arr(Rc::new(f(e))),
+        Ty::Map(k, v) => Ty::Map(Rc::new(f(k)), Rc::new(f(v))),
+        Ty::Adt(id, args) => Ty::Adt(*id, args.iter().map(f).collect()),
+        t => t.clone(),
+    }
+}
+
+pub(super) fn subst(t: &Ty, s: &Subst) -> Ty {
+    match t {
+        Ty::Param(p) => s.get(p).cloned().unwrap_or_else(|| t.clone()),
+        t => map_args(t, &mut |a| subst(a, s)),
+    }
+}
+
+impl Checker<'_> {
+    pub(super) fn fresh(&mut self, kind: VarKind, span: Span) -> Ty {
+        self.cx.vars.push(Var {
+            kind,
+            bound: None,
+            span,
+        });
+        Ty::Var(self.cx.vars.len() as u32 - 1)
+    }
+
+    /// The type with its outermost variable resolved.
+    pub(super) fn shallow(&self, t: &Ty) -> Ty {
+        let mut t = t.clone();
+        while let Ty::Var(v) = t {
+            match &self.cx.vars[v as usize].bound {
+                Some(b) => t = b.clone(),
+                None => break,
+            }
+        }
+        t
+    }
+
+    /// The type with every variable resolved as far as known.
+    pub(super) fn apply(&self, t: &Ty) -> Ty {
+        map_args(&self.shallow(t), &mut |a| self.apply(a))
+    }
+
+    /// The type, which must be known here because a method, field or pattern depends on it.
+    pub(super) fn known(&mut self, t: &Ty, span: Span) -> R<Ty> {
+        let t = self.shallow(t);
+        if let Ty::Var(v) = t {
+            self.default_var(v);
+            if self.cx.vars[v as usize].bound.is_none() {
+                return Err(Diag::new(span, "the type of this is not known yet").help("add a type annotation"));
+            }
+        }
+        Ok(self.shallow(&t))
+    }
+
+    pub(super) fn default_var(&mut self, v: u32) {
+        let var = &mut self.cx.vars[v as usize];
+        if var.bound.is_none() {
+            var.bound = match var.kind {
+                VarKind::Any => None,
+                VarKind::Int => Some(Ty::Int(IntTy::I64)),
+                VarKind::Float => Some(Ty::F64),
+            };
+        }
+    }
+
+    fn occurs(&self, v: u32, t: &Ty) -> bool {
+        match self.shallow(t) {
+            Ty::Var(w) => v == w,
+            t => type_args(&t).iter().any(|a| self.occurs(v, a)),
+        }
+    }
+
+    pub(super) fn unify(&mut self, a: &Ty, b: &Ty) -> bool {
+        let (a, b) = (self.shallow(a), self.shallow(b));
+        match (&a, &b) {
+            _ if a == b => true,
+            (Ty::Var(v), t) | (t, Ty::Var(v)) => {
+                let kind = self.cx.vars[*v as usize].kind;
+                if let Ty::Var(w) = t {
+                    let other = self.cx.vars[*w as usize].kind;
+                    let (from, to) = match (kind, other) {
+                        (VarKind::Any, _) => (*v, *w),
+                        (_, VarKind::Any) => (*w, *v),
+                        _ if kind == other => (*v, *w),
+                        _ => return false,
+                    };
+                    self.cx.vars[from as usize].bound = Some(Ty::Var(to));
+                    return true;
+                }
+                let fits = match kind {
+                    VarKind::Any => !self.occurs(*v, t),
+                    VarKind::Int => matches!(t, Ty::Int(_)),
+                    VarKind::Float => matches!(t, Ty::F32 | Ty::F64),
+                };
+                if fits {
+                    self.cx.vars[*v as usize].bound = Some(t.clone());
+                }
+                fits
+            }
+            (Ty::Arr(_), Ty::Arr(_)) | (Ty::Map(..), Ty::Map(..)) => self.unify_args(&a, &b),
+            (Ty::Adt(x, _), Ty::Adt(y, _)) if x == y => self.unify_args(&a, &b),
+            _ => false,
+        }
+    }
+
+    fn unify_args(&mut self, a: &Ty, b: &Ty) -> bool {
+        type_args(a).iter().zip(&type_args(b)).all(|(x, y)| self.unify(x, y))
+    }
+
+    /// Requires a value of type `got` to be usable as `want`.
+    pub(super) fn coerce(&mut self, got: &Ty, want: &Ty, span: Span) -> R<()> {
+        if self.shallow(got) == Ty::Never || self.unify(got, want) {
+            return Ok(());
+        }
+        let (got, want) = (self.apply(got), self.apply(want));
+        let mut d = Diag::new(
+            span,
+            format!("expected `{}`, found `{}`", self.show(&want), self.show(&got)),
+        );
+        let is_num = |t: &Ty| matches!(t, Ty::Int(_) | Ty::F32 | Ty::F64);
+        if matches!(want, Ty::F32 | Ty::F64) && matches!(got, Ty::Var(_)) {
+            d = d.help("a decimal literal needs a point, as in `1.0`");
+        } else if is_num(&want) && is_num(&got) {
+            d = d.help(format!("convert it with `as {}`", self.show(&want)));
+        }
+        Err(d)
+    }
+
+    pub(super) fn instantiate(&mut self, params: &[u32], span: Span) -> Subst {
+        let mut s = Subst::new();
+        for p in params {
+            let v = self.fresh(VarKind::Any, span);
+            for b in self.params[*p as usize].bounds.clone() {
+                self.need(&v, Need::Bound(b), span);
+            }
+            s.insert(*p, v);
+        }
+        s
+    }
+
+    pub(super) fn need(&mut self, t: &Ty, need: Need, span: Span) {
+        self.cx.needs.push((t.clone(), need, span));
+    }
+
+    // ---- what types support ----
+
+    pub(super) fn require(&self, t: &Ty, need: Need, span: Span) -> R<()> {
+        let is_int = matches!(t, Ty::Int(_));
+        let is_num = is_int || matches!(t, Ty::F32 | Ty::F64);
+        let (ok, what) = match need {
+            _ if *t == Ty::Never => return Ok(()),
+            Need::Bound(b) => {
+                let name = match b {
+                    Bound::Eq => "be compared with `==`",
+                    Bound::Ord => "be ordered",
+                    Bound::Hash => "be a map key",
+                    Bound::Trait(id) => {
+                        if self.satisfies(t, b, &mut vec![]) {
+                            return Ok(());
+                        }
+                        let name = &self.traits[id as usize].name;
+                        return err(span, format!("`{}` does not implement `{name}`", self.show(t)));
+                    }
+                };
+                (self.satisfies(t, b, &mut vec![]), name)
+            }
+            Need::Arith(BinOp::Add) => (is_num || *t == Ty::Str, "be added"),
+            Need::Arith(BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) => (is_num, "be used in arithmetic"),
+            Need::Arith(_) => (is_int, "be used with bit operators"),
+            Need::Int => (is_int, "be used where an integer is needed"),
+            Need::Number => (is_num, "be converted to a number"),
+            Need::Negate => (is_num && !matches!(t, Ty::Int(i) if !i.signed()), "be negated"),
+            Need::Parse => (is_num || *t == Ty::Bool, "be parsed from a `str`"),
+        };
+        if ok {
+            return Ok(());
+        }
+        let d = Diag::new(span, format!("`{}` cannot {what}", self.show(t)));
+        Err(match (need, t) {
+            (Need::Bound(b), Ty::Param(p)) => {
+                let name = &self.params[*p as usize].name;
+                d.help(format!("add a bound: `<{name}: {b:?}>`"))
+            }
+            _ => d,
+        })
+    }
+
+    fn satisfies(&self, t: &Ty, b: Bound, seen: &mut Vec<(Ty, Bound)>) -> bool {
+        // A recursive type satisfies a bound if nothing in the cycle breaks it.
+        if seen.contains(&(t.clone(), b)) {
+            return true;
+        }
+        if seen.len() > 200 {
+            return false;
+        }
+        seen.push((t.clone(), b));
+        if let Ty::Param(p) = t {
+            let bounds = &self.params[*p as usize].bounds;
+            return bounds.contains(&b)
+                || b == Bound::Eq && bounds.iter().any(|b| matches!(b, Bound::Ord | Bound::Hash));
+        }
+        if let Bound::Trait(id) = b {
+            let Some(imp) = t.head().and_then(|h| self.impls.get(&(id, h))) else {
+                return false;
+            };
+            return imp.arg_params.iter().zip(type_args(t)).all(|(p, arg)| {
+                self.params[*p as usize]
+                    .bounds
+                    .iter()
+                    .all(|b| self.satisfies(&arg, *b, seen))
+            });
+        }
+        match t {
+            Ty::Int(_) | Ty::Bool | Ty::Str | Ty::Never => true,
+            Ty::F32 | Ty::F64 => b != Bound::Hash,
+            Ty::Unit => b == Bound::Eq,
+            Ty::Arr(e) => self.satisfies(e, b, seen),
+            Ty::Map(_, v) => b == Bound::Eq && self.satisfies(v, b, seen),
+            Ty::Adt(id, args) => {
+                let adt = &self.adts[*id as usize];
+                let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();
+                let mut all = |tys: &mut dyn Iterator<Item = &Ty>| {
+                    for t in tys {
+                        if !self.satisfies(&subst(t, &s), b, seen) {
+                            return false;
+                        }
+                    }
+                    true
+                };
+                b != Bound::Ord
+                    && match &adt.kind {
+                        AdtKind::Struct(f) => all(&mut f.iter().map(|(_, t)| t)),
+                        AdtKind::Enum(v) => all(&mut v.iter().flat_map(|(_, t)| t)),
+                    }
+            }
+            Ty::Param(_) | Ty::Var(_) => false,
+        }
+    }
+
+    pub(super) fn show(&self, t: &Ty) -> String {
+        let args = |args: &[Ty]| args.iter().map(|a| self.show(a)).collect::<Vec<_>>().join(", ");
+        match t {
+            Ty::Int(i) => i.name().into(),
+            Ty::F32 => "f32".into(),
+            Ty::F64 => "f64".into(),
+            Ty::Bool => "bool".into(),
+            Ty::Str => "str".into(),
+            Ty::Unit => "()".into(),
+            Ty::Never => "never".into(),
+            Ty::Arr(e) => format!("arr<{}>", self.show(e)),
+            Ty::Map(k, v) => format!("map<{}, {}>", self.show(k), self.show(v)),
+            Ty::Adt(id, a) if a.is_empty() => self.adts[*id as usize].name.clone(),
+            Ty::Adt(id, a) => format!("{}<{}>", self.adts[*id as usize].name, args(a)),
+            Ty::Param(p) => self.params[*p as usize].name.clone(),
+            Ty::Var(v) => match self.cx.vars.get(*v as usize).map(|v| v.kind) {
+                Some(VarKind::Int) => "integer".into(),
+                Some(VarKind::Float) => "decimal".into(),
+                _ => "_".into(),
+            },
+        }
+    }
+}

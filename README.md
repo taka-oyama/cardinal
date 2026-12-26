@@ -1,8 +1,59 @@
 # Cardinal
 
-Cardinal is an interpreted programming language for expert programmers.
+Cardinal is a statically typed, interpreted language in the style of Rust, for expert programmers. It is meant mainly for web APIs, and also for light games.
 
-The project is at the very beginning: there is no interpreter to run yet.
+```
+struct Player { name: str, hp: i32 }
+
+fn weaken(&@p: Player) {          // `&` passes by reference
+  @p.hp -= 10
+}
+
+fn main() {
+  @ana := Player { name: "Ana", hp: 100 }   // `@` is mutable
+  $before := @ana                           // `$` is immutable, and this is a copy
+  weaken(&@ana)
+  print("{$before.hp} {@ana.hp}")           // 100 90
+}
+```
+
+This is an early version, and the language will still change.
+
+## Try it
+
+You need a recent [Rust toolchain](https://rustup.rs).
+
+```
+cargo build --release
+target/release/cardinal examples/players.card
+target/release/cardinal check examples/players.card   # only check it
+```
+
+[`examples`](examples) holds short programs. `cargo test` runs them, together with those in [`tests/programs`](tests/programs), and compares their output.
+
+## What works
+
+- `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `str`, `arr` and an insertion-ordered `map`
+- Structs, enums, traits, generics, constants and type inference inside functions
+- `match` that must cover every case, `Option`, `Result` and `?`
+- `$` and `@` variables, pass by value, and `&` references that last for one call or loop
+- Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
+
+## What is missing
+
+- Modules: a program is one file
+- Closures and function values
+- Files, networking, JSON and time
+- Speed: the interpreter walks the syntax tree, and a bytecode compiler is planned
+
+## How it works
+
+| File | Job |
+| --- | --- |
+| `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
+| `src/check/` | Checks types, generics and references, and resolves names |
+| `src/interp.rs`, `src/builtins.rs` | Run the checked program |
+| `src/prelude.card` | `Option` and `Result`, written in Cardinal |
 
 ## License
 

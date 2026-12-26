@@ -1,0 +1,3 @@
+fn main() {
+  $m: map<f64, i64> = [:]   //! `f64` cannot be a map key
+}

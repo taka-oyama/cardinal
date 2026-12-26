@@ -1,0 +1,4 @@
+fn main() {
+  $xs := [[1]]
+  $xs[0].push(2)     //! because it is immutable
+}

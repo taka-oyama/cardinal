@@ -1,0 +1,680 @@
+//! Runs a checked program by walking its tree.
+//!
+//! A `&@` argument is moved into the callee's frame for the call and moved back
+//! afterwards. Nothing else can see the value in between, so this behaves like
+//! a reference, and the value stays unshared and can be changed in place.
+
+use crate::ast::BinOp;
+use crate::builtins;
+use crate::ir::*;
+use crate::source::Span;
+use crate::types::*;
+use crate::value::{OrdMap, Value};
+use std::io::Write;
+use std::mem::take;
+use std::rc::Rc;
+
+/// How much of the thread's stack a program may use.
+pub const STACK_SIZE: usize = 256 << 20;
+const STACK_LIMIT: usize = STACK_SIZE - (32 << 20);
+
+/// An error that stops the program.
+#[derive(Debug)]
+pub struct Panic {
+    pub span: Span,
+    pub msg: String,
+}
+
+/// Why an expression did not produce a value.
+pub enum Flow {
+    Break,
+    Continue,
+    Return(Value),
+    Panic(Box<Panic>),
+}
+
+type R<T> = Result<T, Flow>;
+
+pub fn panic<T>(span: Span, msg: impl Into<String>) -> R<T> {
+    Err(Flow::Panic(Box::new(Panic { span, msg: msg.into() })))
+}
+
+/// A `Place` whose indices have been worked out.
+struct Target {
+    slot: usize,
+    steps: Vec<At>,
+}
+
+enum At {
+    Field(u32),
+    Index(Value, Span),
+}
+
+impl At {
+    fn same(&self, other: &At) -> bool {
+        match (self, other) {
+            (At::Field(a), At::Field(b)) => a == b,
+            (At::Index(a, _), At::Index(b, _)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+pub struct Interp<'p> {
+    pub prog: &'p Program,
+    pub out: &'p mut dyn Write,
+    /// The locals of every running function.
+    stack: Vec<Value>,
+    base: usize,
+    consts: Vec<Value>,
+    native_base: usize,
+}
+
+fn native_sp() -> usize {
+    let x = 0u8;
+    &x as *const u8 as usize
+}
+
+/// Runs `main`. An `Err` it returns is an error of the program.
+pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
+    let mut it = Interp {
+        prog,
+        out,
+        stack: vec![],
+        base: 0,
+        consts: vec![],
+        native_base: native_sp(),
+    };
+    let stop = |f| match f {
+        Flow::Panic(p) => *p,
+        _ => unreachable!("checked: control flow stays inside functions"),
+    };
+    for (e, slots) in &prog.consts {
+        it.stack.resize(*slots as usize, Value::Unit);
+        let v = it.eval(e).map_err(stop)?;
+        it.consts.push(v);
+        it.stack.clear();
+    }
+    let (main, span) = prog.main;
+    let call = Call {
+        args: vec![],
+        check_overlap: false,
+        span,
+    };
+    let v = it.call_args(&call, |_, _| main).map_err(stop)?;
+    if let Value::Enum(RESULT, ERR, Some(e)) = v {
+        let mut msg = String::from("main returned Err(");
+        e[0].show(prog, false, &mut msg);
+        return Err(Panic { span, msg: msg + ")" });
+    }
+    Ok(())
+}
+
+impl<'p> Interp<'p> {
+    pub fn show(&self, v: &Value) -> String {
+        let mut s = String::new();
+        v.show(self.prog, true, &mut s);
+        s
+    }
+
+    fn show_quoted(&self, v: &Value) -> String {
+        let mut s = String::new();
+        v.show(self.prog, false, &mut s);
+        s
+    }
+
+    // ---- places ----
+
+    fn target(&mut self, p: &Place) -> R<Target> {
+        let slot = self.base + p.slot as usize;
+        let mut steps = Vec::with_capacity(p.steps.len());
+        for s in &p.steps {
+            steps.push(match s {
+                Step::Field(i) => At::Field(*i),
+                Step::Index(e, span) => At::Index(self.eval(e)?, *span),
+            });
+        }
+        Ok(Target { slot, steps })
+    }
+
+    fn no_key<T>(&self, k: &Value, span: Span) -> R<T> {
+        panic(span, format!("the map has no key {}", self.show_quoted(k)))
+    }
+
+    fn step_ref<'v>(&self, v: &'v Value, at: &At) -> R<&'v Value> {
+        match (v, at) {
+            (Value::Struct(_, f), At::Field(i)) => Ok(&f[*i as usize]),
+            (Value::Arr(a), At::Index(i, span)) => Ok(&a[index(i, a.len(), *span)?]),
+            (Value::Map(m), At::Index(k, span)) => match m.get(k) {
+                Some(v) => Ok(v),
+                None => self.no_key(k, *span),
+            },
+            _ => unreachable!("checked: the step fits the value"),
+        }
+    }
+
+    fn get_mut(&mut self, t: &Target) -> R<&mut Value> {
+        self.walk_mut(t.slot, &t.steps)
+    }
+
+    fn walk_mut(&mut self, slot: usize, steps: &[At]) -> R<&mut Value> {
+        let prog = self.prog;
+        let mut v = &mut self.stack[slot];
+        for at in steps {
+            v = match (v, at) {
+                (Value::Struct(_, f), At::Field(i)) => &mut Rc::make_mut(f)[*i as usize],
+                (Value::Arr(a), At::Index(i, span)) => {
+                    let i = index(i, a.len(), *span)?;
+                    &mut Rc::make_mut(a)[i]
+                }
+                (Value::Map(m), At::Index(k, span)) => match Rc::make_mut(m).get_mut(k) {
+                    Some(v) => v,
+                    None => {
+                        let mut s = String::new();
+                        k.show(prog, false, &mut s);
+                        return panic(*span, format!("the map has no key {s}"));
+                    }
+                },
+                _ => unreachable!("checked: the step fits the value"),
+            };
+        }
+        Ok(v)
+    }
+
+    fn load(&mut self, p: &Place) -> R<Value> {
+        let slot = self.base + p.slot as usize;
+        match p.steps.as_slice() {
+            [] => Ok(self.stack[slot].clone()),
+            [Step::Index(e, span)] => {
+                let at = At::Index(self.eval(e)?, *span);
+                self.step_ref(&self.stack[slot], &at).cloned()
+            }
+            steps if steps.iter().all(|s| matches!(s, Step::Field(_))) => {
+                let mut v = &self.stack[slot];
+                for s in steps {
+                    if let (Value::Struct(_, f), Step::Field(i)) = (v, s) {
+                        v = &f[*i as usize];
+                    }
+                }
+                Ok(v.clone())
+            }
+            _ => {
+                let t = self.target(p)?;
+                self.load_target(&t)
+            }
+        }
+    }
+
+    fn load_target(&self, t: &Target) -> R<Value> {
+        let mut v = &self.stack[t.slot];
+        for at in &t.steps {
+            v = self.step_ref(v, at)?;
+        }
+        Ok(v.clone())
+    }
+
+    #[inline(never)]
+    fn assign(&mut self, p: &Place, v: Value) -> R<()> {
+        let mut t = self.target(p)?;
+        // Assigning to a new map key adds it, so the last step is not a lookup.
+        if let Some(At::Index(..)) = t.steps.last() {
+            let Some(At::Index(k, span)) = t.steps.pop() else {
+                unreachable!()
+            };
+            match self.get_mut(&t)? {
+                Value::Map(m) => Rc::make_mut(m).insert(k, v),
+                Value::Arr(a) => {
+                    let i = index(&k, a.len(), span)?;
+                    Rc::make_mut(a)[i] = v;
+                }
+                _ => unreachable!("checked: only arr and map are indexed"),
+            }
+            return Ok(());
+        }
+        *self.get_mut(&t)? = v;
+        Ok(())
+    }
+
+    fn assign_op(&mut self, p: &Place, op: BinOp, rhs: Value, span: Span) -> R<()> {
+        let apply = |v: &mut Value| -> R<()> {
+            match (&mut *v, &rhs) {
+                (Value::Str(a), Value::Str(b)) => Rc::make_mut(a).push_str(b),
+                _ => *v = builtins::arith(op, v, &rhs).or_else(|m| panic(span, m))?,
+            }
+            Ok(())
+        };
+        if p.steps.is_empty() {
+            let slot = self.base + p.slot as usize;
+            return apply(&mut self.stack[slot]);
+        }
+        let t = self.target(p)?;
+        apply(self.get_mut(&t)?)
+    }
+
+    // ---- calls ----
+
+    #[inline(never)]
+    fn call_args(&mut self, call: &Call, pick: impl FnOnce(&Self, usize) -> u32) -> R<Value> {
+        if self.native_base.abs_diff(native_sp()) > STACK_LIMIT {
+            return panic(call.span, "stack overflow: calls are nested too deeply");
+        }
+        let frame = self.stack.len();
+        let r = self.call_in(frame, call, pick);
+        self.stack.truncate(frame);
+        match r {
+            // Blame the caller, not the prelude's own source.
+            Err(Flow::Panic(mut p)) if p.span.start < self.prog.user_start => {
+                p.span = call.span;
+                Err(Flow::Panic(p))
+            }
+            r => r,
+        }
+    }
+
+    fn call_in(&mut self, frame: usize, call: &Call, pick: impl FnOnce(&Self, usize) -> u32) -> R<Value> {
+        let mut refs: Vec<(usize, Target, bool)> = Vec::new();
+        for (i, a) in call.args.iter().enumerate() {
+            let v = match a {
+                // A `return` in here leaves the caller, not the function being called.
+                Arg::Value(e) => self.eval(e)?,
+                Arg::Ref { place, mutable } => {
+                    let t = self.target(place)?;
+                    let v = if *mutable { Value::Unit } else { self.load_target(&t)? };
+                    if *mutable || call.check_overlap {
+                        refs.push((i, t, *mutable));
+                    }
+                    v
+                }
+            };
+            self.stack.push(v);
+        }
+        if call.check_overlap {
+            for (n, (_, a, m1)) in refs.iter().enumerate() {
+                for (_, b, m2) in &refs[..n] {
+                    let overlaps = a.slot == b.slot && a.steps.iter().zip(&b.steps).all(|(x, y)| x.same(y));
+                    if (*m1 || *m2) && overlaps {
+                        return panic(call.span, "this call takes two references to the same value");
+                    }
+                }
+            }
+        }
+        for (i, t, mutable) in &refs {
+            if *mutable {
+                self.stack[frame + i] = take(self.get_mut(t)?);
+            }
+        }
+        let prog = self.prog;
+        let f = &prog.fns[pick(self, frame) as usize];
+        self.stack.resize(frame + f.slots as usize, Value::Unit);
+        let base = std::mem::replace(&mut self.base, frame);
+        let r = self.eval(&f.body);
+        self.base = base;
+        let v = match r {
+            Ok(v) | Err(Flow::Return(v)) => v,
+            Err(f) => return Err(f),
+        };
+        for (i, t, mutable) in &refs {
+            if *mutable {
+                let v = take(&mut self.stack[frame + i]);
+                *self.get_mut(t)? = v;
+            }
+        }
+        Ok(v)
+    }
+
+    // ---- expressions ----
+
+    /// The value of a literal or a whole variable, without copying it.
+    #[inline]
+    fn at_hand(&self, e: &Expr) -> Option<&Value> {
+        match e {
+            Expr::Lit(i) => Some(&self.prog.pool[*i as usize]),
+            Expr::Load(p) if p.steps.is_empty() => Some(&self.stack[self.base + p.slot as usize]),
+            _ => None,
+        }
+    }
+
+    fn boolean(&mut self, e: &Expr) -> R<bool> {
+        match self.eval(e)? {
+            Value::Bool(b) => Ok(b),
+            _ => unreachable!("checked: this is a bool"),
+        }
+    }
+
+    fn list(&mut self, es: &[Expr]) -> R<Vec<Value>> {
+        es.iter().map(|e| self.eval(e)).collect()
+    }
+
+    pub fn eval(&mut self, e: &Expr) -> R<Value> {
+        match e {
+            Expr::Unit => Ok(Value::Unit),
+            Expr::Lit(i) => Ok(self.prog.pool[*i as usize].clone()),
+            Expr::Const(i) => Ok(self.consts[*i as usize].clone()),
+            Expr::Load(p) => self.load(p),
+            Expr::Call(f, call) => self.call_args(call, |_, _| *f),
+            Expr::TraitCall(t, m, call) => self.call_args(call, |it, recv| {
+                let head = it.stack[recv].head().expect("checked: the type implements the trait");
+                it.prog.impls[&(*t, head)][*m as usize]
+            }),
+            Expr::Binary(op, l, r, span) => {
+                // Most operands are literals and variables, which need no copy.
+                let result = match (self.at_hand(l), self.at_hand(r)) {
+                    (Some(l), Some(r)) => builtins::binary(*op, l, r),
+                    (None, Some(_)) => {
+                        let l = self.eval(l)?;
+                        builtins::binary(*op, &l, self.at_hand(r).expect("checked just above"))
+                    }
+                    _ => {
+                        let l = self.eval(l)?;
+                        let r = self.eval(r)?;
+                        builtins::binary(*op, &l, &r)
+                    }
+                };
+                result.or_else(|m| panic(*span, m))
+            }
+            Expr::And(l, r) => Ok(Value::Bool(self.boolean(l)? && self.boolean(r)?)),
+            Expr::Or(l, r) => Ok(Value::Bool(self.boolean(l)? || self.boolean(r)?)),
+            Expr::Not(x) => Ok(Value::Bool(!self.boolean(x)?)),
+            Expr::If(c, a, b) => {
+                if self.boolean(c)? {
+                    self.eval(a)
+                } else if let Some(b) = b {
+                    self.eval(b)
+                } else {
+                    Ok(Value::Unit)
+                }
+            }
+            Expr::Block(es) => {
+                let mut v = Value::Unit;
+                for e in es {
+                    v = self.eval(e)?;
+                }
+                Ok(v)
+            }
+            Expr::Drop(e) => self.eval(e).map(|_| Value::Unit),
+            Expr::Let(slot, e) => {
+                let v = self.eval(e)?;
+                let i = self.base + *slot as usize;
+                self.stack[i] = v;
+                Ok(Value::Unit)
+            }
+            Expr::Assign(p, e) => {
+                let v = self.eval(e)?;
+                if p.steps.is_empty() {
+                    let i = self.base + p.slot as usize;
+                    self.stack[i] = v;
+                } else {
+                    self.assign(p, v)?;
+                }
+                Ok(Value::Unit)
+            }
+            Expr::AssignOp(p, op, e, span) => {
+                let v = self.eval(e)?;
+                self.assign_op(p, *op, v, *span)?;
+                Ok(Value::Unit)
+            }
+            Expr::Match(v, arms) => {
+                let v = self.eval(v)?;
+                for (pat, guard, body) in arms {
+                    if self.matches(pat, &v)
+                        && match guard {
+                            Some(g) => self.boolean(g)?,
+                            None => true,
+                        }
+                    {
+                        drop(v);
+                        return self.eval(body);
+                    }
+                }
+                unreachable!("checked: a match covers every value")
+            }
+            Expr::Return(e) => {
+                let v = self.eval(e)?;
+                Err(Flow::Return(v))
+            }
+            Expr::Break => Err(Flow::Break),
+            Expr::Continue => Err(Flow::Continue),
+            Expr::Loop(body) => loop {
+                if self.stops(body)? {
+                    return Ok(Value::Unit);
+                }
+            },
+            Expr::While(c, body) => {
+                while self.boolean(c)? {
+                    if self.stops(body)? {
+                        break;
+                    }
+                }
+                Ok(Value::Unit)
+            }
+            Expr::ForRange {
+                slot,
+                lo,
+                hi,
+                inclusive,
+                body,
+            } => self.for_range(*slot, lo, hi, *inclusive, body),
+            Expr::For(over, f) => self.for_each(over, f),
+            Expr::ForRef(place, f) => self.for_ref(place, f),
+            Expr::Builtin(b, args, span) => {
+                let args = self.list(args)?;
+                self.builtin(*b, args, *span)
+            }
+            Expr::BuiltinMut(b, place, args, span) => self.builtin_mut(*b, place, args, *span),
+            _ => self.build(e),
+        }
+    }
+
+    /// The less frequent expressions, kept apart so `eval` uses less stack.
+    #[inline(never)]
+    fn build(&mut self, e: &Expr) -> R<Value> {
+        Ok(match e {
+            Expr::Interp(pieces) => {
+                let mut s = String::new();
+                for p in pieces {
+                    match p {
+                        Piece::Lit(l) => s.push_str(l),
+                        Piece::Expr(e) => {
+                            let v = self.eval(e)?;
+                            v.show(self.prog, true, &mut s);
+                        }
+                    }
+                }
+                Value::str(s)
+            }
+            Expr::Arr(es) => Value::arr(self.list(es)?),
+            Expr::Map(pairs) => {
+                let mut m = OrdMap::default();
+                for (k, v) in pairs {
+                    let k = self.eval(k)?;
+                    m.insert(k, self.eval(v)?);
+                }
+                Value::Map(Rc::new(m))
+            }
+            Expr::Struct(id, fields) => {
+                let mut vals = vec![Value::Unit; fields.len()];
+                for (i, e) in fields {
+                    vals[*i as usize] = self.eval(e)?;
+                }
+                Value::Struct(*id, Rc::new(vals))
+            }
+            Expr::Variant(id, v, es) if es.is_empty() => Value::Enum(*id, *v, None),
+            Expr::Variant(id, v, es) => Value::Enum(*id, *v, Some(Rc::new(self.list(es)?))),
+            Expr::Field(b, i) => {
+                let v = self.eval(b)?;
+                self.step_ref(&v, &At::Field(*i))?.clone()
+            }
+            Expr::Index(b, i, span) => {
+                let v = self.eval(b)?;
+                let at = At::Index(self.eval(i)?, *span);
+                self.step_ref(&v, &at)?.clone()
+            }
+            Expr::Neg(x, span) => {
+                let v = self.eval(x)?;
+                builtins::negate(&v).or_else(|m| panic(*span, m))?
+            }
+            Expr::Cast(x, to, span) => {
+                let v = self.eval(x)?;
+                builtins::cast(&v, &self.prog.pool[*to as usize]).or_else(|m| panic(*span, m))?
+            }
+            Expr::Try(x) => match self.eval(x)? {
+                // `Some` and `Ok` are both the first variant.
+                Value::Enum(_, 0, Some(p)) => p[0].clone(),
+                other => return Err(Flow::Return(other)),
+            },
+            _ => unreachable!("handled in `eval`"),
+        })
+    }
+
+    fn matches(&mut self, p: &Pat, v: &Value) -> bool {
+        match p {
+            Pat::Wild => true,
+            Pat::Bind(slot) => {
+                let i = self.base + *slot as usize;
+                self.stack[i] = v.clone();
+                true
+            }
+            Pat::Lit(i) => self.prog.pool[*i as usize] == *v,
+            Pat::Or(alts) => alts.iter().any(|a| self.matches(a, v)),
+            Pat::Variant(i, parts) => match v {
+                Value::Enum(_, j, payload) if i == j => match payload {
+                    Some(vals) => parts.iter().zip(vals.iter()).all(|(p, v)| self.matches(p, v)),
+                    None => true,
+                },
+                _ => false,
+            },
+        }
+    }
+
+    // ---- loops ----
+
+    /// Runs a loop body once and says whether the loop should stop.
+    fn stops(&mut self, body: &Expr) -> R<bool> {
+        match self.eval(body) {
+            Ok(_) | Err(Flow::Continue) => Ok(false),
+            Err(Flow::Break) => Ok(true),
+            Err(f) => Err(f),
+        }
+    }
+
+    #[inline(never)]
+    fn for_range(&mut self, slot: u32, lo: &Expr, hi: &Expr, inclusive: bool, body: &Expr) -> R<Value> {
+        let (lo, hi) = (self.eval(lo)?, self.eval(hi)?);
+        let (Value::Int(t, mut i), Value::Int(_, end)) = (lo, hi) else {
+            unreachable!("checked: a range has integer ends")
+        };
+        let less = |a: i128, b: i128| {
+            if t == IntTy::U128 {
+                (a as u128) < b as u128
+            } else {
+                a < b
+            }
+        };
+        let slot = self.base + slot as usize;
+        while less(i, end) || inclusive && i == end {
+            self.stack[slot] = Value::Int(t, i);
+            if self.stops(body)? || i == end {
+                break;
+            }
+            i = i.wrapping_add(1);
+        }
+        Ok(Value::Unit)
+    }
+
+    fn set(&mut self, slot: Option<u32>, v: Value) {
+        if let Some(s) = slot {
+            let i = self.base + s as usize;
+            self.stack[i] = v;
+        }
+    }
+
+    #[inline(never)]
+    fn for_each(&mut self, over: &Expr, f: &For) -> R<Value> {
+        match self.eval(over)? {
+            Value::Arr(a) => {
+                for v in a.iter() {
+                    self.set(f.var, v.clone());
+                    if self.stops(&f.body)? {
+                        break;
+                    }
+                }
+            }
+            Value::Map(m) => {
+                for (k, v) in m.iter() {
+                    self.set(f.key, k.clone());
+                    self.set(f.var, v.clone());
+                    if self.stops(&f.body)? {
+                        break;
+                    }
+                }
+            }
+            Value::Str(s) => {
+                for c in s.chars() {
+                    self.set(f.var, Value::str(c));
+                    if self.stops(&f.body)? {
+                        break;
+                    }
+                }
+            }
+            _ => unreachable!("checked: this can be looped over"),
+        }
+        Ok(Value::Unit)
+    }
+
+    /// Moves the collection out for the loop and each element into the loop variable.
+    #[inline(never)]
+    fn for_ref(&mut self, place: &Place, f: &For) -> R<Value> {
+        let t = self.target(place)?;
+        let mut over = take(self.get_mut(&t)?);
+        let var = self.base + f.var.expect("a loop has a variable") as usize;
+        let mut result = Ok(false);
+        let mut i = 0;
+        while let Ok(false) = result {
+            match &mut over {
+                Value::Arr(a) => {
+                    let Some(v) = Rc::make_mut(a).get_mut(i) else { break };
+                    self.stack[var] = take(v);
+                    result = self.stops(&f.body);
+                    *v = take(&mut self.stack[var]);
+                }
+                Value::Map(m) => {
+                    let Some(entry) = Rc::make_mut(m).entry_mut(i) else {
+                        break;
+                    };
+                    if let Some((k, v)) = entry {
+                        self.set(f.key, k.clone());
+                        self.stack[var] = take(v);
+                        result = self.stops(&f.body);
+                        *v = take(&mut self.stack[var]);
+                    }
+                }
+                _ => unreachable!("checked: this can be looped over"),
+            }
+            i += 1;
+        }
+        if !matches!(result, Err(Flow::Panic(_))) {
+            *self.get_mut(&t)? = over;
+        }
+        result.map(|_| Value::Unit)
+    }
+
+    #[inline(never)]
+    fn builtin_mut(&mut self, b: Builtin, place: &Place, args: &[Expr], span: Span) -> R<Value> {
+        let t = self.target(place)?;
+        let args = self.list(args)?;
+        builtins::change(b, self.get_mut(&t)?, args, span)
+    }
+}
+
+/// Checks an index against a length.
+pub fn index(i: &Value, len: usize, span: Span) -> R<usize> {
+    let Value::Int(t, v) = i else {
+        unreachable!("checked: an index is an integer")
+    };
+    let (neg, mag) = t.parts(*v);
+    if neg || mag >= len as u128 {
+        let sign = if neg { "-" } else { "" };
+        return panic(span, format!("index {sign}{mag} is out of range for length {len}"));
+    }
+    Ok(mag as usize)
+}

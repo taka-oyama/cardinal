@@ -1,0 +1,3 @@
+fn main() {
+  "x".parse<i64>()   //! this `Result` is ignored
+}

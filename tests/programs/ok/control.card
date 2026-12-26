@@ -1,0 +1,85 @@
+enum Cmd { Go(i64, bool), Say(str), Stop }
+
+fn run($c: Cmd) -> str {
+  match $c {
+    Go(0, _) => "nowhere"
+    Go($n, true) if $n > 10 => "far"
+    Go($n, $back) => "go {$n} {$back}"
+    Cmd::Say("hi" | "hello") => "greeting"
+    Say($s) => $s
+    Stop => "stop"
+  }
+}
+
+fn find($xs: arr<i64>, $x: i64) -> Option<u64> {
+  @i: u64 = 0
+  loop {
+    if @i == $xs.len() { return None }
+    if $xs[@i] == $x { return Some(@i) }
+    @i += 1
+  }
+}
+
+fn second($xs: arr<i64>) -> Option<i64> { Some(add($xs.get(0)?, $xs.get(1)?)) }
+fn add($a: i64, $b: i64) -> i64 { $a + $b }
+
+fn sign($n: i64) -> i64 {
+  if $n < 0 { -1 } else if $n == 0 { 0 } else { 1 }
+}
+
+fn fail_first() -> Result<i64, str> {
+  $n := "x".parse<i64>()?
+  Ok($n)
+}
+
+fn main() -> Result<bool, str> {
+  for $c in [Cmd::Go(0, true), Cmd::Go(11, true), Cmd::Go(3, false), Cmd::Say("hi"), Cmd::Say("yo"), Cmd::Stop] {
+    print(run($c))
+  }
+  //> nowhere
+  //> far
+  //> go 3 false
+  //> greeting
+  //> yo
+  //> stop
+  print(find([4, 5], 5))              //> Some(1)
+  print(find([4, 5], 6))              //> None
+  print(second([1]))                  //> None
+  print(second([1, 2]))               //> Some(3)
+  print(fail_first())                 //> Err("\"x\" is not a valid i64")
+  print([sign(-4), sign(0), sign(9)]) //> [-1, 0, 1]
+
+  @total := 0
+  for $i in 1..=10 {
+    if $i % 2 == 0 { continue }
+    if $i > 7 { break }
+    @total += $i
+  }
+  print(@total)                       //> 16
+  @n := 27
+  @steps := 0
+  while @n != 1 {
+    @n = if @n % 2 == 0 { @n / 2 } else { 3 * @n + 1 }
+    @steps += 1
+  }
+  print(@steps)                       //> 111
+  $x := 1
+  {
+    $x := "inner"
+    print($x)                         //> inner
+  }
+  print($x)                           //> 1
+  $v := match $x { 1 => { $y := 2; $y * 10 }, _ => panic("no") }
+  print($v)                           //> 20
+  for $b in 254..=255 { $u: u8 = $b; print($u) }
+  //> 254
+  //> 255
+  @xs := [3, 1, 2]
+  @xs.sort()
+  @xs.insert(0, 9)
+  print(@xs.remove(1))                //> 1
+  @xs.reverse()
+  print(@xs)                          //> [3, 2, 9]
+  print(@xs.slice(1, 3).contains(9))  //> true
+  Ok(true)
+}

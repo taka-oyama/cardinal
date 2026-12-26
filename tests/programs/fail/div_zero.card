@@ -1,0 +1,4 @@
+fn main() {
+  $z := 0
+  print(1 / $z)      //! division by zero
+}

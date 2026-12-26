@@ -1,0 +1,1 @@
+fn main() -> Result<bool, str> { Err("bad") }   //! main returned Err("bad")

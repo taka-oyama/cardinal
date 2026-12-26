@@ -1,0 +1,4 @@
+fn main() {
+  $limit := 11
+  $limit = 12        //! cannot change `$limit` because it is immutable
+}

@@ -1,0 +1,608 @@
+//! Checks a whole program and lowers it to `ir`.
+//!
+//! Declarations are collected first, then every function body is checked on its
+//! own. Generic code is checked once against its bounds and runs unspecialised.
+
+mod body;
+mod builtins;
+mod exhaustive;
+mod infer;
+
+use crate::ast::{self, Generic, Item, Mode, TypeExpr};
+use crate::ir;
+use crate::source::{Diag, Span};
+use crate::types::*;
+use crate::value::Value;
+use body::FnCx;
+use std::collections::HashMap;
+
+type R<T> = Result<T, Diag>;
+type Scope = HashMap<String, Ty>;
+type Subst = HashMap<u32, Ty>;
+
+fn err<T>(span: Span, msg: impl Into<String>) -> R<T> {
+    Err(Diag::new(span, msg))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bound {
+    Eq,
+    Ord,
+    Hash,
+    Trait(u32),
+}
+
+/// Something a type must turn out to support once inference is done.
+#[derive(Clone, Copy, Debug)]
+enum Need {
+    Bound(Bound),
+    /// Works with this operator.
+    Arith(ast::BinOp),
+    Int,
+    Number,
+    Negate,
+    Parse,
+}
+
+struct ParamInfo {
+    name: String,
+    bounds: Vec<Bound>,
+}
+
+enum AdtKind {
+    Struct(Vec<(String, Ty)>),
+    Enum(Vec<(String, Vec<Ty>)>),
+}
+
+struct Adt {
+    name: String,
+    params: Vec<u32>,
+    kind: AdtKind,
+}
+
+#[derive(Clone)]
+struct Sig {
+    name: String,
+    /// Type parameters: the enclosing ones first, then the function's own.
+    params: Vec<u32>,
+    outer: usize,
+    has_self: bool,
+    /// Includes `self`.
+    inputs: Vec<(Mode, Ty)>,
+    ret: Ty,
+}
+
+struct Trait {
+    name: String,
+    self_param: u32,
+    /// Each method with the function holding its default body, if any.
+    methods: Vec<(Sig, Option<u32>)>,
+}
+
+struct Impl {
+    /// The parameter at each type argument of the target.
+    arg_params: Vec<u32>,
+}
+
+struct Job<'a> {
+    fid: u32,
+    func: &'a ast::Fn,
+    scope: Scope,
+}
+
+pub struct Checker<'a> {
+    adts: Vec<Adt>,
+    adt_names: HashMap<String, u32>,
+    traits: Vec<Trait>,
+    trait_names: HashMap<String, u32>,
+    params: Vec<ParamInfo>,
+    fns: Vec<Sig>,
+    fn_names: HashMap<String, u32>,
+    methods: HashMap<(u32, String), u32>,
+    impls: HashMap<(u32, Head), Impl>,
+    impl_fns: HashMap<(u32, Head), Vec<u32>>,
+    consts: HashMap<String, (u32, Ty)>,
+    jobs: Vec<Job<'a>>,
+    pool: Vec<Value>,
+    /// Bounds that written types must meet, checked once all impls are known.
+    type_needs: Vec<(Ty, Bound, Span)>,
+    cx: FnCx,
+    diags: Vec<Diag>,
+}
+
+/// Checks the prelude and the program together.
+pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, Vec<Diag>> {
+    let mut c = Checker {
+        adts: vec![],
+        adt_names: HashMap::new(),
+        traits: vec![],
+        trait_names: HashMap::new(),
+        params: vec![],
+        fns: vec![],
+        fn_names: HashMap::new(),
+        methods: HashMap::new(),
+        impls: HashMap::new(),
+        impl_fns: HashMap::new(),
+        consts: HashMap::new(),
+        jobs: vec![],
+        pool: vec![],
+        type_needs: vec![],
+        cx: FnCx::default(),
+        diags: vec![],
+    };
+    if let Err(d) = c.declare(items) {
+        c.diags.push(d);
+        return Err(c.diags);
+    }
+    let consts = c.check_consts(items);
+    let mut bodies: Vec<Option<ir::Func>> = c.fns.iter().map(|_| None).collect();
+    for job in std::mem::take(&mut c.jobs) {
+        match c.check_fn(&job) {
+            Ok(f) => bodies[job.fid as usize] = Some(f),
+            Err(d) => c.diags.push(d),
+        }
+    }
+    let main = c.find_main(items, end);
+    if !c.diags.is_empty() {
+        c.diags.sort_by_key(|d| d.span.start);
+        return Err(c.diags);
+    }
+    Ok(ir::Program {
+        adts: c
+            .adts
+            .iter()
+            .map(|a| ir::AdtInfo {
+                name: a.name.clone(),
+                names: match &a.kind {
+                    AdtKind::Struct(f) => f.iter().map(|(n, _)| n.clone()).collect(),
+                    AdtKind::Enum(v) => v.iter().map(|(n, _)| n.clone()).collect(),
+                },
+            })
+            .collect(),
+        fns: bodies
+            .into_iter()
+            .map(|b| b.expect("every function has a body"))
+            .collect(),
+        impls: c.impl_fns,
+        consts,
+        pool: c.pool,
+        main: main.expect("no main is an error"),
+        user_start,
+    })
+}
+
+const BUILTIN_TYPES: &[&str] = &["bool", "f32", "f64", "str", "arr", "map", "Self"];
+
+fn is_builtin_type(n: &str) -> bool {
+    BUILTIN_TYPES.contains(&n) || IntTy::ALL.iter().any(|t| t.name() == n)
+}
+
+impl<'a> Checker<'a> {
+    // ---- declarations ----
+
+    fn declare(&mut self, items: &'a [Item]) -> R<()> {
+        // Names first, so that declarations can refer to each other in any order.
+        for item in items {
+            match item {
+                Item::Struct { name, .. } | Item::Enum { name, .. } => {
+                    self.new_type_name(name)?;
+                    self.adt_names.insert(name.name.clone(), self.adts.len() as u32);
+                    let kind = AdtKind::Struct(vec![]);
+                    self.adts.push(Adt {
+                        name: name.name.clone(),
+                        params: vec![],
+                        kind,
+                    });
+                }
+                Item::Trait { name, .. } => {
+                    self.new_type_name(name)?;
+                    self.trait_names.insert(name.name.clone(), self.traits.len() as u32);
+                    let self_param = self.params.len() as u32;
+                    let bounds = vec![Bound::Trait(self.traits.len() as u32)];
+                    self.params.push(ParamInfo {
+                        name: "Self".into(),
+                        bounds,
+                    });
+                    self.traits.push(Trait {
+                        name: name.name.clone(),
+                        self_param,
+                        methods: vec![],
+                    });
+                }
+                _ => {}
+            }
+        }
+        let mut scopes = Vec::new();
+        for item in items {
+            if let Item::Struct { name, generics, .. } | Item::Enum { name, generics, .. } = item {
+                let mut scope = Scope::new();
+                let id = self.adt_names[&name.name] as usize;
+                self.adts[id].params = self.generics(generics, &mut scope)?;
+                scopes.push(scope);
+            }
+        }
+        let mut scopes = scopes.into_iter();
+        for item in items {
+            match item {
+                Item::Struct { name, fields, .. } => {
+                    let scope = scopes.next().expect("one scope per type");
+                    let mut out: Vec<(String, Ty)> = Vec::new();
+                    for (f, t) in fields {
+                        if out.iter().any(|(n, _)| *n == f.name) {
+                            return err(f.span, format!("field `{}` is declared twice", f.name));
+                        }
+                        out.push((f.name.clone(), self.lower(t, &scope)?));
+                    }
+                    self.adts[self.adt_names[&name.name] as usize].kind = AdtKind::Struct(out);
+                }
+                Item::Enum { name, variants, .. } => {
+                    let scope = scopes.next().expect("one scope per type");
+                    let mut out: Vec<(String, Vec<Ty>)> = Vec::new();
+                    for (v, tys) in variants {
+                        if out.iter().any(|(n, _)| *n == v.name) {
+                            return err(v.span, format!("variant `{}` is declared twice", v.name));
+                        }
+                        let tys = tys.iter().map(|t| self.lower(t, &scope)).collect::<R<_>>()?;
+                        out.push((v.name.clone(), tys));
+                    }
+                    self.adts[self.adt_names[&name.name] as usize].kind = AdtKind::Enum(out);
+                }
+                Item::Trait { name, fns } => self.declare_trait(name, fns)?,
+                _ => {}
+            }
+        }
+        for item in items {
+            match item {
+                Item::Fn(f) => {
+                    if self.fn_names.contains_key(&f.name.name) || builtins::is_function(&f.name.name) {
+                        return err(f.name.span, format!("function `{}` already exists", f.name.name));
+                    }
+                    if let Some((_, span)) = f.self_mode {
+                        return err(span, "only functions in an `impl` or `trait` take `self`");
+                    }
+                    let (sig, scope) = self.sig(f, &[], &Scope::new())?;
+                    let fid = self.add_fn(sig, f, scope);
+                    self.fn_names.insert(f.name.name.clone(), fid);
+                }
+                Item::Impl {
+                    generics,
+                    trait_,
+                    target,
+                    fns,
+                } => self.declare_impl(generics, trait_.as_ref(), target, fns)?,
+                _ => {}
+            }
+        }
+        for (ty, bound, span) in std::mem::take(&mut self.type_needs) {
+            self.require(&ty, Need::Bound(bound), span)?;
+        }
+        Ok(())
+    }
+
+    fn new_type_name(&self, name: &ast::Ident) -> R<()> {
+        let n = &name.name;
+        let taken = self.adt_names.contains_key(n)
+            || self.trait_names.contains_key(n)
+            || is_builtin_type(n)
+            || ["Eq", "Ord", "Hash"].contains(&n.as_str());
+        if taken {
+            err(name.span, format!("type `{n}` already exists"))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn add_fn(&mut self, sig: Sig, func: &'a ast::Fn, scope: Scope) -> u32 {
+        let fid = self.fns.len() as u32;
+        self.fns.push(sig);
+        self.jobs.push(Job { fid, func, scope });
+        fid
+    }
+
+    fn generics(&mut self, generics: &[Generic], scope: &mut Scope) -> R<Vec<u32>> {
+        let mut out = Vec::new();
+        for g in generics {
+            // A parameter may reuse the name of a struct, enum or trait and hides it.
+            if is_builtin_type(&g.name.name) {
+                return err(g.name.span, format!("type `{}` already exists", g.name.name));
+            }
+            if scope.contains_key(&g.name.name) {
+                return err(
+                    g.name.span,
+                    format!("type parameter `{}` is declared twice", g.name.name),
+                );
+            }
+            let mut bounds = Vec::new();
+            for b in &g.bounds {
+                bounds.push(self.bound(b)?);
+            }
+            let id = self.params.len() as u32;
+            self.params.push(ParamInfo {
+                name: g.name.name.clone(),
+                bounds,
+            });
+            scope.insert(g.name.name.clone(), Ty::Param(id));
+            out.push(id);
+        }
+        Ok(out)
+    }
+
+    fn bound(&self, b: &ast::Ident) -> R<Bound> {
+        Ok(match b.name.as_str() {
+            "Eq" => Bound::Eq,
+            "Ord" => Bound::Ord,
+            "Hash" => Bound::Hash,
+            n => match self.trait_names.get(n) {
+                Some(t) => Bound::Trait(*t),
+                None => return err(b.span, format!("unknown trait `{n}`")),
+            },
+        })
+    }
+
+    /// Turns a written type into a type and notes the bounds it must meet.
+    fn lower(&mut self, t: &TypeExpr, scope: &Scope) -> R<Ty> {
+        let args = t.args.iter().map(|a| self.lower(a, scope)).collect::<R<Vec<_>>>()?;
+        let count = |n: usize| {
+            if args.len() == n {
+                return Ok(());
+            }
+            let s = if n == 1 { "" } else { "s" };
+            err(
+                t.span,
+                format!("`{}` takes {n} type argument{s}, found {}", t.name, args.len()),
+            )
+        };
+        if let Some(ty) = scope.get(&t.name) {
+            count(0)?;
+            return Ok(ty.clone());
+        }
+        if let Some(i) = IntTy::ALL.iter().find(|i| i.name() == t.name) {
+            count(0)?;
+            return Ok(Ty::Int(*i));
+        }
+        let simple = match t.name.as_str() {
+            "bool" => Some(Ty::Bool),
+            "f32" => Some(Ty::F32),
+            "f64" => Some(Ty::F64),
+            "str" => Some(Ty::Str),
+            _ => None,
+        };
+        if let Some(ty) = simple {
+            count(0)?;
+            return Ok(ty);
+        }
+        if t.name == "arr" {
+            count(1)?;
+            return Ok(Ty::Arr(args[0].clone().into()));
+        }
+        if t.name == "map" {
+            count(2)?;
+            self.type_needs.push((args[0].clone(), Bound::Hash, t.args[0].span));
+            return Ok(Ty::Map(args[0].clone().into(), args[1].clone().into()));
+        }
+        if let Some(&id) = self.adt_names.get(&t.name) {
+            let params = self.adts[id as usize].params.clone();
+            count(params.len())?;
+            for (i, p) in params.into_iter().enumerate() {
+                for b in self.params[p as usize].bounds.clone() {
+                    self.type_needs.push((args[i].clone(), b, t.args[i].span));
+                }
+            }
+            return Ok(Ty::Adt(id, args.into()));
+        }
+        if self.trait_names.contains_key(&t.name) {
+            return err(t.span, format!("`{}` is a trait, not a type", t.name))
+                .map_err(|d| d.help(format!("take a type parameter: `<T: {}>`", t.name)));
+        }
+        err(t.span, format!("unknown type `{}`", t.name))
+    }
+
+    /// Lowers a function's signature. `scope` holds the enclosing type parameters.
+    fn sig(&mut self, f: &ast::Fn, outer: &[u32], scope: &Scope) -> R<(Sig, Scope)> {
+        let mut scope = scope.clone();
+        let mut params = outer.to_vec();
+        params.extend(self.generics(&f.generics, &mut scope)?);
+        let mut inputs = Vec::new();
+        if let Some((mode, _)) = f.self_mode {
+            inputs.push((mode, scope["Self"].clone()));
+        }
+        for p in &f.params {
+            inputs.push((p.mode, self.lower(&p.ty, &scope)?));
+        }
+        let ret = match &f.ret {
+            Some(t) => self.lower(t, &scope)?,
+            None => Ty::Unit,
+        };
+        let has_self = f.self_mode.is_some();
+        Ok((
+            Sig {
+                name: f.name.name.clone(),
+                params,
+                outer: outer.len(),
+                has_self,
+                inputs,
+                ret,
+            },
+            scope,
+        ))
+    }
+
+    fn declare_trait(&mut self, name: &ast::Ident, fns: &'a [ast::Fn]) -> R<()> {
+        let id = self.trait_names[&name.name] as usize;
+        let self_param = self.traits[id].self_param;
+        let scope = Scope::from([("Self".to_string(), Ty::Param(self_param))]);
+        for f in fns {
+            if f.self_mode.is_none() {
+                return err(f.name.span, "a trait function must take `self`");
+            }
+            if self.traits[id].methods.iter().any(|(m, _)| m.name == f.name.name) {
+                return err(f.name.span, format!("method `{}` is declared twice", f.name.name));
+            }
+            let (sig, scope) = self.sig(f, &[self_param], &scope)?;
+            let default = f.body.is_some().then(|| self.add_fn(sig.clone(), f, scope));
+            self.traits[id].methods.push((sig, default));
+        }
+        Ok(())
+    }
+
+    fn declare_impl(
+        &mut self,
+        generics: &[Generic],
+        trait_: Option<&ast::Ident>,
+        target: &TypeExpr,
+        fns: &'a [ast::Fn],
+    ) -> R<()> {
+        let mut scope = Scope::new();
+        let params = self.generics(generics, &mut scope)?;
+        let ty = self.lower(target, &scope)?;
+        let Some(head) = ty.head() else {
+            return err(target.span, "an `impl` needs a concrete type, not a type parameter");
+        };
+        let mut arg_params = Vec::new();
+        for arg in infer::type_args(&ty) {
+            match arg {
+                Ty::Param(p) if !arg_params.contains(&p) => arg_params.push(p),
+                _ => {
+                    return Err(
+                        Diag::new(target.span, "an `impl` must cover every version of a generic type")
+                            .help("give each type argument its own type parameter"),
+                    );
+                }
+            }
+        }
+        if arg_params.len() != params.len() {
+            return err(target.span, "a type parameter of this `impl` is not used in its type");
+        }
+        scope.insert("Self".into(), ty.clone());
+
+        let Some(trait_) = trait_ else {
+            let Head::Adt(id) = head else {
+                return Err(
+                    Diag::new(target.span, "built-in types only take methods through a trait")
+                        .help("declare a trait and write `impl Trait for ..`"),
+                );
+            };
+            for f in fns {
+                let key = (id, f.name.name.clone());
+                let is_variant = matches!(&self.adts[id as usize].kind,
+                    AdtKind::Enum(v) if v.iter().any(|(n, _)| *n == key.1));
+                if self.methods.contains_key(&key) || is_variant {
+                    return err(f.name.span, format!("`{}` already exists on `{}`", key.1, target.name));
+                }
+                let (sig, scope) = self.sig(f, &params, &scope)?;
+                let fid = self.add_fn(sig, f, scope);
+                self.methods.insert(key, fid);
+            }
+            return Ok(());
+        };
+
+        let Some(&tid) = self.trait_names.get(&trait_.name) else {
+            return err(trait_.span, format!("unknown trait `{}`", trait_.name));
+        };
+        if self.impls.contains_key(&(tid, head)) {
+            return err(
+                target.span,
+                format!("`{}` already implements `{}`", target.name, trait_.name),
+            );
+        }
+        self.impls.insert((tid, head), Impl { arg_params });
+        let mut found: HashMap<&str, u32> = HashMap::new();
+        for f in fns {
+            let trait_info = &self.traits[tid as usize];
+            let Some((want, _)) = trait_info.methods.iter().find(|(m, _)| m.name == f.name.name) else {
+                return err(
+                    f.name.span,
+                    format!("trait `{}` has no method `{}`", trait_.name, f.name.name),
+                );
+            };
+            let want = want.clone();
+            let (sig, scope) = self.sig(f, &params, &scope)?;
+            if !self.sig_matches(&want, &sig, self.traits[tid as usize].self_param, &ty) {
+                let help = format!("the trait declares {}", self.show_sig(&want));
+                return Err(Diag::new(f.name.span, format!("`{}` does not match its trait", f.name.name)).help(help));
+            }
+            let fid = self.add_fn(sig, f, scope);
+            if found.insert(&f.name.name, fid).is_some() {
+                return err(f.name.span, format!("method `{}` is written twice", f.name.name));
+            }
+        }
+        let mut fids = Vec::new();
+        for (m, default) in &self.traits[tid as usize].methods {
+            match found.get(m.name.as_str()).copied().or(*default) {
+                Some(fid) => fids.push(fid),
+                None => return err(target.span, format!("this `impl` is missing method `{}`", m.name)),
+            }
+        }
+        self.impl_fns.insert((tid, head), fids);
+        Ok(())
+    }
+
+    fn sig_matches(&self, want: &Sig, got: &Sig, self_param: u32, self_ty: &Ty) -> bool {
+        let (a, b) = (&want.params[want.outer..], &got.params[got.outer..]);
+        let mut sub = Subst::from([(self_param, self_ty.clone())]);
+        for (x, y) in a.iter().zip(b) {
+            sub.insert(*x, Ty::Param(*y));
+        }
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(x, y)| {
+                let (x, y) = (&self.params[*x as usize].bounds, &self.params[*y as usize].bounds);
+                x.len() == y.len() && x.iter().all(|b| y.contains(b))
+            })
+            && want.inputs.len() == got.inputs.len()
+            && want.has_self == got.has_self
+            && want
+                .inputs
+                .iter()
+                .zip(&got.inputs)
+                .all(|(x, y)| x.0 == y.0 && infer::subst(&x.1, &sub) == y.1)
+            && infer::subst(&want.ret, &sub) == got.ret
+    }
+
+    fn show_sig(&self, sig: &Sig) -> String {
+        let inputs: Vec<String> = sig
+            .inputs
+            .iter()
+            .enumerate()
+            .map(|(i, (m, t))| {
+                let prefix = format!(
+                    "{}{}",
+                    if m.by_ref { "&" } else { "" },
+                    if m.mutable { '@' } else { '$' }
+                );
+                if i == 0 && sig.has_self {
+                    format!("{prefix}self")
+                } else {
+                    format!("{prefix}_: {}", self.show(t))
+                }
+            })
+            .collect();
+        let ret = if sig.ret == Ty::Unit {
+            String::new()
+        } else {
+            format!(" -> {}", self.show(&sig.ret))
+        };
+        format!("`fn {}({}){ret}`", sig.name, inputs.join(", "))
+    }
+
+    fn find_main(&mut self, items: &[Item], end: Span) -> Option<(u32, Span)> {
+        let found = items.iter().find_map(|i| match i {
+            Item::Fn(f) if f.name.name == "main" => Some(f.name.span),
+            _ => None,
+        });
+        let Some(span) = found else {
+            self.diags
+                .push(Diag::new(end, "there is no `main` function").help("add `fn main() { .. }`"));
+            return None;
+        };
+        let fid = self.fn_names["main"];
+        let sig = &self.fns[fid as usize];
+        let ret_ok = sig.ret == Ty::Unit || matches!(sig.ret, Ty::Adt(RESULT, _));
+        if !sig.inputs.is_empty() || !sig.params.is_empty() || !ret_ok {
+            self.diags.push(Diag::new(
+                span,
+                "`main` takes no parameters and returns nothing or a `Result`",
+            ));
+        }
+        Some((fid, span))
+    }
+}

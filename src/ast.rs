@@ -1,0 +1,241 @@
+//! The syntax tree the parser produces.
+
+use crate::source::Span;
+
+#[derive(Clone, Debug)]
+pub struct Ident {
+    pub name: String,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub struct TypeExpr {
+    pub name: String,
+    pub args: Vec<TypeExpr>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub struct Generic {
+    pub name: Ident,
+    pub bounds: Vec<Ident>,
+}
+
+/// How a parameter is passed: `$p`, `@p`, `&$p` or `&@p`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mode {
+    pub by_ref: bool,
+    pub mutable: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Param {
+    pub name: Ident,
+    pub mode: Mode,
+    pub ty: TypeExpr,
+}
+
+#[derive(Clone, Debug)]
+pub struct Fn {
+    pub name: Ident,
+    pub generics: Vec<Generic>,
+    pub self_mode: Option<(Mode, Span)>,
+    pub params: Vec<Param>,
+    pub ret: Option<TypeExpr>,
+    pub body: Option<Block>,
+}
+
+#[derive(Clone, Debug)]
+pub enum Item {
+    Struct {
+        name: Ident,
+        generics: Vec<Generic>,
+        fields: Vec<(Ident, TypeExpr)>,
+    },
+    Enum {
+        name: Ident,
+        generics: Vec<Generic>,
+        variants: Vec<(Ident, Vec<TypeExpr>)>,
+    },
+    Trait {
+        name: Ident,
+        fns: Vec<Fn>,
+    },
+    Impl {
+        generics: Vec<Generic>,
+        trait_: Option<Ident>,
+        target: TypeExpr,
+        fns: Vec<Fn>,
+    },
+    Fn(Fn),
+    Const {
+        name: Ident,
+        ty: TypeExpr,
+        value: Expr,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct Block {
+    pub stmts: Vec<Stmt>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub enum Stmt {
+    Let {
+        name: Ident,
+        mutable: bool,
+        ty: Option<TypeExpr>,
+        value: Expr,
+    },
+    Expr(Expr),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BinOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    And,
+    Or,
+}
+
+#[derive(Clone, Debug)]
+pub struct Arg {
+    pub by_ref: bool,
+    pub expr: Expr,
+}
+
+#[derive(Clone, Debug)]
+pub enum Piece {
+    Lit(String),
+    Expr(Expr),
+}
+
+#[derive(Clone, Debug)]
+pub struct Arm {
+    pub pat: Pat,
+    pub guard: Option<Expr>,
+    pub body: Expr,
+}
+
+#[derive(Clone, Debug)]
+pub struct Pat {
+    pub kind: PatKind,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub enum PatKind {
+    Wild,
+    Var {
+        name: String,
+        mutable: bool,
+    },
+    Int {
+        value: u128,
+        neg: bool,
+    },
+    Bool(bool),
+    Str(String),
+    Variant {
+        enum_: Option<Ident>,
+        name: Ident,
+        args: Vec<Pat>,
+    },
+    Or(Vec<Pat>),
+}
+
+/// A loop variable: `$x`, `@x`, `&$x` or `&@x`.
+#[derive(Clone, Debug)]
+pub struct LoopVar {
+    pub name: Ident,
+    pub mode: Mode,
+}
+
+#[derive(Clone, Debug)]
+pub enum Iter {
+    Value(Expr),
+    Ref(Expr),
+    Range { lo: Expr, hi: Expr, inclusive: bool },
+}
+
+#[derive(Clone, Debug)]
+pub struct Expr {
+    pub kind: ExprKind,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub enum ExprKind {
+    Int(u128),
+    Float(f64),
+    Bool(bool),
+    Str(Vec<Piece>),
+    Var {
+        name: String,
+        mutable: bool,
+    },
+    /// A bare name: a constant or a variant such as `None`.
+    Name(String),
+    /// `Type::name`.
+    Path(Ident, Ident),
+    Arr(Vec<Expr>),
+    Map(Vec<(Expr, Expr)>),
+    Struct(Ident, Vec<(Ident, Expr)>),
+    /// `name(..)` or `Type::name(..)`.
+    Call {
+        type_: Option<Ident>,
+        name: Ident,
+        targs: Vec<TypeExpr>,
+        args: Vec<Arg>,
+    },
+    Method {
+        recv: Box<Expr>,
+        name: Ident,
+        targs: Vec<TypeExpr>,
+        args: Vec<Arg>,
+    },
+    Field(Box<Expr>, Ident),
+    Index(Box<Expr>, Box<Expr>),
+    Neg(Box<Expr>),
+    Not(Box<Expr>),
+    Binary(BinOp, Box<Expr>, Box<Expr>),
+    Cast(Box<Expr>, TypeExpr),
+    Try(Box<Expr>),
+    If(Box<Expr>, Block, Option<Box<Expr>>),
+    Match(Box<Expr>, Vec<Arm>),
+    Block(Block),
+    Loop(Block),
+    While(Box<Expr>, Block),
+    For {
+        key: Option<LoopVar>,
+        var: LoopVar,
+        iter: Box<Iter>,
+        body: Block,
+    },
+    Return(Option<Box<Expr>>),
+    Break,
+    Continue,
+    Assign {
+        target: Box<Expr>,
+        op: Option<BinOp>,
+        value: Box<Expr>,
+    },
+    /// `_ = value`.
+    Ignore(Box<Expr>),
+}

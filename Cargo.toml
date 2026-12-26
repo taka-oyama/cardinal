@@ -1,0 +1,11 @@
+[package]
+name = "cardinal"
+version = "0.1.0"
+edition = "2024"
+description = "A statically typed, interpreted language with value semantics"
+license = "MIT"
+repository = "https://github.com/taka-oyama/cardinal"
+
+[profile.release]
+lto = true
+codegen-units = 1

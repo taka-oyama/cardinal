@@ -1,0 +1,4 @@
+fn main() {
+  @x := 1
+  print($x)          //! `x` is mutable, so it is written `@x`
+}

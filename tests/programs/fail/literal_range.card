@@ -1,0 +1,3 @@
+fn main() {
+  $x: u8 = 256       //! this number does not fit in `u8`
+}

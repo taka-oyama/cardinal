@@ -1,0 +1,158 @@
+//! Types of the built-in functions and methods.
+
+use super::*;
+use crate::ir::Builtin as B;
+use infer::VarKind;
+
+pub(super) fn is_function(name: &str) -> bool {
+    matches!(name, "print" | "panic" | "assert" | "read_line")
+}
+
+pub(super) struct Method {
+    pub builtin: B,
+    /// Whether it changes its receiver.
+    pub mutates: bool,
+    pub args: Vec<Ty>,
+    pub ret: Ty,
+    /// What the method needs from a type.
+    pub needs: Option<(Ty, Need)>,
+}
+
+pub(super) fn option(t: Ty) -> Ty {
+    Ty::Adt(OPTION, [t].into())
+}
+
+fn result(t: Ty, e: Ty) -> Ty {
+    Ty::Adt(RESULT, [t, e].into())
+}
+
+impl Checker<'_> {
+    /// Parameters and return type of a built-in function. `None` takes any type.
+    pub(super) fn builtin_fn(&self, name: &str) -> Option<(B, Vec<Option<Ty>>, Ty)> {
+        Some(match name {
+            "print" => (B::Print, vec![None], Ty::Unit),
+            "panic" => (B::Panic, vec![Some(Ty::Str)], Ty::Never),
+            "assert" => (B::Assert, vec![Some(Ty::Bool)], Ty::Unit),
+            "read_line" => (B::ReadLine, vec![], option(Ty::Str)),
+            _ => return None,
+        })
+    }
+
+    pub(super) fn builtin_method(&mut self, recv: &Ty, name: &str, targs: &[Ty], span: Span) -> R<Option<Method>> {
+        let int = |c: &mut Self| {
+            let t = c.fresh(VarKind::Int, span);
+            c.need(&t, Need::Int, span);
+            t
+        };
+        let get = |builtin, args, ret| Method {
+            builtin,
+            mutates: false,
+            args,
+            ret,
+            needs: None,
+        };
+        let change = |builtin, args, ret| Method {
+            builtin,
+            mutates: true,
+            args,
+            ret,
+            needs: None,
+        };
+        let u64_ = Ty::Int(IntTy::U64);
+        if name != "parse" && !targs.is_empty() {
+            return Ok(None);
+        }
+        let m = match (recv, name) {
+            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "len") => get(B::Len, vec![], u64_),
+            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "is_empty") => get(B::IsEmpty, vec![], Ty::Bool),
+
+            (Ty::Str, "contains") => get(B::StrContains, vec![Ty::Str], Ty::Bool),
+            (Ty::Str, "starts_with") => get(B::StartsWith, vec![Ty::Str], Ty::Bool),
+            (Ty::Str, "ends_with") => get(B::EndsWith, vec![Ty::Str], Ty::Bool),
+            (Ty::Str, "to_upper") => get(B::ToUpper, vec![], Ty::Str),
+            (Ty::Str, "to_lower") => get(B::ToLower, vec![], Ty::Str),
+            (Ty::Str, "trim") => get(B::Trim, vec![], Ty::Str),
+            (Ty::Str, "split") => get(B::Split, vec![Ty::Str], Ty::Arr(Ty::Str.into())),
+            (Ty::Str, "replace") => get(B::Replace, vec![Ty::Str, Ty::Str], Ty::Str),
+            (Ty::Str, "slice") => get(B::StrSlice, vec![int(self), int(self)], Ty::Str),
+            (Ty::Str, "parse") => {
+                let t = match targs {
+                    [] => self.fresh(VarKind::Any, span),
+                    [t] => t.clone(),
+                    _ => return err(span, "`parse` takes one type argument"),
+                };
+                self.need(&t, Need::Parse, span);
+                let zero = self.zero(&t, span);
+                get(B::Parse(zero), vec![], result(t, Ty::Str))
+            }
+
+            (Ty::Arr(e), _) => {
+                let elem = (**e).clone();
+                match name {
+                    "get" => get(B::ArrGet, vec![int(self)], option(elem)),
+                    "contains" => {
+                        let needs = Some((elem.clone(), Need::Bound(Bound::Eq)));
+                        Method {
+                            needs,
+                            ..get(B::ArrContains, vec![elem], Ty::Bool)
+                        }
+                    }
+                    "slice" => get(B::ArrSlice, vec![int(self), int(self)], recv.clone()),
+                    "join" => {
+                        if !self.unify(&elem, &Ty::Str) {
+                            return err(span, format!("`join` needs an `arr<str>`, found `{}`", self.show(recv)));
+                        }
+                        get(B::Join, vec![Ty::Str], Ty::Str)
+                    }
+                    "push" => change(B::Push, vec![elem], Ty::Unit),
+                    "pop" => change(B::Pop, vec![], option(elem)),
+                    "insert" => change(B::Insert, vec![int(self), elem], Ty::Unit),
+                    "remove" => change(B::RemoveAt, vec![int(self)], elem),
+                    "clear" => change(B::Clear, vec![], Ty::Unit),
+                    "reverse" => change(B::Reverse, vec![], Ty::Unit),
+                    "sort" => {
+                        let needs = Some((elem, Need::Bound(Bound::Ord)));
+                        Method {
+                            needs,
+                            ..change(B::Sort, vec![], Ty::Unit)
+                        }
+                    }
+                    _ => return Ok(None),
+                }
+            }
+
+            (Ty::Map(k, v), _) => {
+                let (k, v) = ((**k).clone(), (**v).clone());
+                match name {
+                    "get" => get(B::MapGet, vec![k], option(v)),
+                    "contains_key" => get(B::ContainsKey, vec![k], Ty::Bool),
+                    "keys" => get(B::Keys, vec![], Ty::Arr(k.into())),
+                    "values" => get(B::Values, vec![], Ty::Arr(v.into())),
+                    "remove" => change(B::RemoveKey, vec![k], option(v)),
+                    "clear" => change(B::Clear, vec![], Ty::Unit),
+                    _ => return Ok(None),
+                }
+            }
+
+            (Ty::Int(_) | Ty::F32 | Ty::F64, "min") => get(B::Min, vec![recv.clone()], recv.clone()),
+            (Ty::Int(_) | Ty::F32 | Ty::F64, "max") => get(B::Max, vec![recv.clone()], recv.clone()),
+            (Ty::Int(i), "abs") if i.signed() => get(B::Abs, vec![], recv.clone()),
+            (Ty::Int(_), "pow") => get(B::Pow, vec![Ty::Int(IntTy::U32)], recv.clone()),
+            (Ty::Int(_), "wrapping_add") => get(B::WrappingAdd, vec![recv.clone()], recv.clone()),
+            (Ty::Int(_), "wrapping_sub") => get(B::WrappingSub, vec![recv.clone()], recv.clone()),
+            (Ty::Int(_), "wrapping_mul") => get(B::WrappingMul, vec![recv.clone()], recv.clone()),
+            (Ty::Int(_), "checked_add") => get(B::CheckedAdd, vec![recv.clone()], option(recv.clone())),
+            (Ty::Int(_), "checked_sub") => get(B::CheckedSub, vec![recv.clone()], option(recv.clone())),
+            (Ty::Int(_), "checked_mul") => get(B::CheckedMul, vec![recv.clone()], option(recv.clone())),
+            (Ty::F32 | Ty::F64, "abs") => get(B::Abs, vec![], recv.clone()),
+            (Ty::F32 | Ty::F64, "pow") => get(B::Pow, vec![recv.clone()], recv.clone()),
+            (Ty::F32 | Ty::F64, "sqrt") => get(B::Sqrt, vec![], recv.clone()),
+            (Ty::F32 | Ty::F64, "floor") => get(B::Floor, vec![], recv.clone()),
+            (Ty::F32 | Ty::F64, "ceil") => get(B::Ceil, vec![], recv.clone()),
+            (Ty::F32 | Ty::F64, "round") => get(B::Round, vec![], recv.clone()),
+            (Ty::F32 | Ty::F64, "is_nan") => get(B::IsNan, vec![], Ty::Bool),
+            _ => return Ok(None),
+        };
+        Ok(Some(m))
+    }
+}

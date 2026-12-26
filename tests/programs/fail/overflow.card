@@ -1,0 +1,5 @@
+fn main() {
+  $x: i32 = 2147483647
+  print("before")    //> before
+  print($x + 1)      //! the result does not fit in `i32`
+}

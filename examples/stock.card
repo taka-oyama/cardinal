@@ -1,0 +1,17 @@
+// A map keeps the order in which its keys were added.
+
+fn main() {
+  @stock := ["pear": 4, "fig": 2]
+  @stock["apple"] = 7
+  @stock["pear"] = 1        // keeps its first position
+
+  for ($name, $count) in @stock {
+    print("{$name}: {$count}")
+  }
+  //> pear: 1
+  //> fig: 2
+  //> apple: 7
+
+  $none: map<str, i64> = [:]
+  print($none.len())        //> 0
+}

@@ -1,0 +1,29 @@
+fn main() {
+  $name := "Zoë"
+  print("Hi {$name}, {$name.len()} bytes")          //> Hi Zoë, 4 bytes
+  print("{\"plain\": \"braces\"} \{$name}")         //> {"plain": "braces"} {$name}
+  print("nested {$name.replace("ë", "{$name}!")}")  //> nested ZoZoë!
+  print("tab\tquote\" \u{41}")                      //> tab	quote" A
+  @s := "a"
+  @s += "b"
+  $t := @s
+  @s += "c"
+  print(@s + $t)                                    //> abcab
+  for $c in "añb" { print($c) }
+  //> a
+  //> ñ
+  //> b
+  print("a,b,,c".split(","))                        //> ["a", "b", "", "c"]
+  print(["x", "y"].join("-"))                       //> x-y
+  print("hello".slice(1, 3))                        //> el
+  print("  pad ".trim().to_upper())                 //> PAD
+  print("abc" < "abd")                              //> true
+  print("12".parse<i32>())                          //> Ok(12)
+  print("300".parse<u8>())                          //> Err("\"300\" is not a valid u8")
+  $x: Result<f64, str> = "2.5".parse()
+  print($x.unwrap())                                //> 2.5
+  print("true".parse<bool>().unwrap_or(false))      //> true
+  print("line one"
+    .to_upper()
+    .contains("ONE"))                               //> true
+}
