@@ -1,34 +1,41 @@
 //! Operators and built-in functions at run time.
 
 use crate::ast::BinOp;
-use crate::interp::{Flow, Interp, index, panic};
 use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
 use crate::types::*;
 use crate::uuid;
 use crate::value::{Seq, Value};
+use crate::vm::{Fail, Vm, index, panic};
 use std::io::BufRead;
+use std::mem::take;
 use std::rc::Rc;
 
 #[inline]
 pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
-    if let (Value::Int(t, x), Value::Int(_, y)) = (a, b)
-        && *t != IntTy::U64
-    {
-        // Values of these types fit in an `i64`, which the machine handles at once.
-        let r = match op {
-            BinOp::Add => x.checked_add(*y),
-            BinOp::Sub => x.checked_sub(*y),
-            BinOp::Mul => x.checked_mul(*y),
-            BinOp::Eq => return Ok(Value::Bool(x == y)),
-            BinOp::Ne => return Ok(Value::Bool(x != y)),
-            BinOp::Lt => return Ok(Value::Bool(x < y)),
-            BinOp::Le => return Ok(Value::Bool(x <= y)),
-            BinOp::Gt => return Ok(Value::Bool(x > y)),
-            BinOp::Ge => return Ok(Value::Bool(x >= y)),
-            _ => None,
+    // The machine handles 64 bits at once, unlike the 128 that `arith` works with.
+    macro_rules! quick {
+        ($x:expr, $y:expr) => {
+            match op {
+                BinOp::Add => $x.checked_add($y),
+                BinOp::Sub => $x.checked_sub($y),
+                BinOp::Mul => $x.checked_mul($y),
+                BinOp::Eq => return Ok(Value::Bool($x == $y)),
+                BinOp::Ne => return Ok(Value::Bool($x != $y)),
+                BinOp::Lt => return Ok(Value::Bool($x < $y)),
+                BinOp::Le => return Ok(Value::Bool($x <= $y)),
+                BinOp::Gt => return Ok(Value::Bool($x > $y)),
+                BinOp::Ge => return Ok(Value::Bool($x >= $y)),
+                _ => None,
+            }
         };
-        if let Some(r) = r
+    }
+    if let (Value::Int(t, x), Value::Int(_, y)) = (a, b) {
+        if *t == IntTy::U64 {
+            if let Some(r) = quick!((*x as u64), *y as u64) {
+                return Ok(Value::Int(*t, r as i64));
+            }
+        } else if let Some(r) = quick!(*x, *y)
             && t.holds(r)
         {
             return Ok(Value::Int(*t, r));
@@ -219,10 +226,7 @@ fn number(v: usize) -> Value {
 fn parse(s: &str, to: &Value) -> Value {
     let v = match to {
         // Rust also accepts a leading `+`; both signs are fine here.
-        Value::Wide(IntTy::U128, _) => s
-            .parse::<u128>()
-            .ok()
-            .map(|v| Value::int(IntTy::U128, v as i128)),
+        Value::Wide(IntTy::U128, _) => s.parse::<u128>().ok().map(|v| Value::int(IntTy::U128, v as i128)),
         Value::Int(t, _) | Value::Wide(t, _) => s
             .parse::<i128>()
             .ok()
@@ -293,7 +297,7 @@ fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, Strin
 }
 
 /// Checks the ends of a slice.
-fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize), Flow> {
+fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize), Fail> {
     let end = |v: &Value| match v {
         // One past the last index is a valid end.
         Value::Int(_, i) if *i == len as i64 => Ok(len),
@@ -316,18 +320,19 @@ macro_rules! float_fn {
     };
 }
 
-impl Interp<'_> {
+impl Vm<'_> {
     #[inline(never)]
-    pub fn builtin(&mut self, b: Builtin, args: Vec<Value>, span: Span) -> Result<Value, Flow> {
+    pub fn builtin(&mut self, b: Builtin, args: &[Value], span: Span) -> Result<Value, Fail> {
         use Builtin::*;
         if let Some((t, x)) = args.first().and_then(Value::num)
             && let Some(v) = integer(b, t, x, args.get(1).and_then(Value::num).map_or(0, |(_, y)| y))
         {
             return v.or_else(|m| panic(span, m));
         }
-        Ok(match (b, args.as_slice()) {
+        Ok(match (b, args) {
             (Print, [v]) => {
-                let mut s = self.show(v);
+                let mut s = String::new();
+                v.show(self.prog, true, &mut s);
                 s.push('\n');
                 if self.out.write_all(s.as_bytes()).is_err() {
                     return panic(span, "cannot write to standard output");
@@ -445,8 +450,8 @@ impl Interp<'_> {
     }
 }
 
-/// Runs a built-in method that changes its receiver.
-pub fn change(b: Builtin, recv: &mut Value, mut args: Vec<Value>, span: Span) -> Result<Value, Flow> {
+/// Runs a built-in method that changes its receiver. It may move the arguments out.
+pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> Result<Value, Fail> {
     use Builtin::*;
     match recv {
         Value::Str(s) => match args.first() {
@@ -456,11 +461,11 @@ pub fn change(b: Builtin, recv: &mut Value, mut args: Vec<Value>, span: Span) ->
         Value::Arr(a) => {
             let a = Rc::make_mut(a);
             match b {
-                Push => a.push(args.remove(0)),
+                Push => a.push(take(&mut args[0])),
                 Pop => return Ok(option(a.pop())),
                 Insert => {
                     let i = index(&args[0], a.len() + 1, span)?;
-                    a.insert(i, args.remove(1));
+                    a.insert(i, take(&mut args[1]));
                 }
                 RemoveAt => return Ok(a.remove(index(&args[0], a.len(), span)?)),
                 Sort => a.sort_by(Value::sort_order),

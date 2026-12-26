@@ -2,8 +2,9 @@
 
 mod ast;
 mod builtins;
+mod bytecode;
 mod check;
-mod interp;
+mod compile;
 mod ir;
 mod lexer;
 mod load;
@@ -12,6 +13,7 @@ mod source;
 mod types;
 mod uuid;
 mod value;
+mod vm;
 
 use ast::Item;
 use load::Program;
@@ -60,7 +62,7 @@ fn main() -> ExitCode {
     };
     // Deeply nested programs recurse in Rust too, so they get a large stack.
     let thread = std::thread::Builder::new()
-        .stack_size(interp::STACK_SIZE)
+        .stack_size(vm::STACK_SIZE)
         .spawn(move || match task {
             Task::Run(path) => report(run(&path)),
             Task::Check(path) => report(only_check(&path)),
@@ -114,8 +116,9 @@ fn run(path: &str) -> Result<(), Vec<String>> {
     let prog = check(&program, true)?;
     let sources = program.sources;
     drop(program.files);
+    let code = compile::compile(&prog).map_err(|d| vec![sources.render("error", &d)])?;
     let mut out = BufWriter::new(io::stdout());
-    let result = interp::run(&prog, &mut out);
+    let result = vm::run(&code, &mut out);
     let flushed = out.flush();
     result.map_err(|p| vec![sources.render("runtime error", &p.diag())])?;
     flushed.map_err(|_| vec![])
@@ -160,9 +163,18 @@ fn test(paths: &[String]) -> bool {
                 continue;
             }
         };
+        let code = match compile::compile(&prog) {
+            Ok(code) => code,
+            Err(d) => {
+                broken += 1;
+                report(Err(vec![sources.render("error", &d)]));
+                continue;
+            }
+        };
         let _ = writeln!(out, "{path}");
-        for test in prog.tests.iter().filter(|t| t.file == check::ENTRY) {
-            match interp::run_test(&prog, test, &mut out) {
+        let tests = prog.tests.iter().zip(&code.tests);
+        for (test, call) in tests.filter(|(t, _)| t.file == check::ENTRY) {
+            match vm::run_test(&code, call, &mut out) {
                 Ok(()) => {
                     passed += 1;
                     let _ = writeln!(out, "  ✓ {}", test.name);

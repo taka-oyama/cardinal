@@ -6,6 +6,7 @@
 use crate::ir::Program;
 use crate::types::{Head, IntTy, SEQ};
 use crate::uuid;
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -19,12 +20,13 @@ pub enum Value {
     Bool(bool),
     /// An integer of up to 64 bits. A `u64` is stored as the `i64` with the same bits.
     Int(IntTy, i64),
-    /// An `i128` or `u128`, which is stored as the `i128` with the same bits. It is kept
-    /// elsewhere, as most programs have few of them and every value would need the space.
-    Wide(IntTy, Rc<i128>),
     F32(f32),
     F64(f64),
     Char(char),
+    // The values up to here are plain, see `is_plain`.
+    /// An `i128` or `u128`, which is stored as the `i128` with the same bits. It is kept
+    /// elsewhere, as most programs have few of them and every value would need the space.
+    Wide(IntTy, Rc<i128>),
     Str(Rc<String>),
     Uuid(Rc<u128>),
     Arr(Rc<Vec<Value>>),
@@ -34,21 +36,26 @@ pub enum Value {
     Enum(u32, u16, Option<Rc<Vec<Value>>>),
     Seq(Rc<Seq>),
     Fn(Rc<FnVal>),
+    /// The state of a loop over a `seq`. Programs never see it.
+    Iter(Rc<RefCell<Iter>>),
 }
+
+// Everything a program works with is moved around as this, so its size matters.
+const _: () = assert!(size_of::<Value>() == 16);
 
 #[derive(Debug)]
 pub struct FnVal {
     pub func: u32,
-    /// Copied variables and the slots they go in.
-    pub captures: Vec<(u32, Value)>,
-    /// Variables it changes: the slots they go in, and where on the stack they are.
-    pub refs: Vec<(u32, usize)>,
+    /// Copied variables and the registers they go in.
+    pub captures: Vec<(u16, Value)>,
+    /// Variables it changes: the registers they go in, and where on the stack they are.
+    pub refs: Vec<(u16, usize)>,
 }
 
 /// What a `seq` gives when it is looped over. Every loop starts it afresh.
 #[derive(Debug)]
 pub enum Seq {
-    /// A call of a function that uses `yield`, with its slots filled in.
+    /// A call of a function that uses `yield`, with its variables filled in.
     Call {
         func: u32,
         args: Vec<Value>,
@@ -58,6 +65,17 @@ pub enum Seq {
     /// The letters of a str as a reader sees them.
     Graphemes(Rc<String>),
     Range(Range),
+}
+
+/// How far a loop over a `seq` has got.
+#[derive(Debug)]
+pub enum Iter {
+    /// A function that uses `yield`, between two items: where it goes on, and its registers.
+    Call { func: u32, at: usize, regs: Vec<Value> },
+    /// A text and how many of its bytes are done.
+    Graphemes(Rc<String>, usize),
+    /// The next number and the last one, if there is another one.
+    Range(Range, Option<(i128, i128)>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -88,9 +106,35 @@ impl Range {
             i.wrapping_add(1)
         }
     }
+
+    /// Whether `i`, which is not below the start, is in the range.
+    pub fn holds(&self, i: i128) -> bool {
+        let less = if self.ty == Some(IntTy::U128) {
+            (i as u128) < self.hi as u128
+        } else {
+            i < self.hi
+        };
+        less || self.inclusive && i == self.hi
+    }
+
+    /// The last item, if there is one.
+    pub fn last(&self) -> Option<i128> {
+        self.holds(self.lo).then_some(match self.hi {
+            hi if self.inclusive => hi,
+            0xe000 if self.ty.is_none() => 0xd7ff,
+            hi => hi.wrapping_sub(1),
+        })
+    }
 }
 
 impl Value {
+    /// Whether the value is all there is to it, so that copying or dropping it takes nothing more.
+    #[inline(always)]
+    pub fn is_plain(&self) -> bool {
+        use Value::*;
+        matches!(self, Unit | Bool(_) | Int(..) | F32(_) | F64(_) | Char(_))
+    }
+
     pub fn str(s: impl Into<String>) -> Value {
         Value::Str(Rc::new(s.into()))
     }
@@ -122,7 +166,7 @@ impl Value {
 
     pub fn head(&self) -> Option<Head> {
         Some(match self {
-            Value::Unit | Value::Tuple(_) | Value::Fn(_) => return None,
+            Value::Unit | Value::Tuple(_) | Value::Fn(_) | Value::Iter(_) => return None,
             Value::Bool(_) => Head::Bool,
             Value::Char(_) => Head::Char,
             Value::Int(t, _) | Value::Wide(t, _) => Head::Int(*t),
@@ -254,6 +298,7 @@ impl Value {
                 _ => out.push_str("seq(..)"),
             },
             Value::Fn(_) => out.push_str("fn(..)"),
+            Value::Iter(_) => unreachable!("only loops have these"),
             Value::Enum(id, variant, payload) => {
                 out.push_str(&prog.adts[*id as usize].names[*variant as usize]);
                 if let Some(p) = payload {
@@ -305,7 +350,7 @@ impl Hash for Value {
                 i.hash(h);
                 v.hash(h);
             }
-            Value::F32(_) | Value::F64(_) | Value::Map(_) | Value::Seq(_) | Value::Fn(_) => {
+            Value::F32(_) | Value::F64(_) | Value::Map(_) | Value::Seq(_) | Value::Fn(_) | Value::Iter(_) => {
                 unreachable!("checked: this type is not a key")
             }
         }
@@ -357,6 +402,12 @@ impl OrdMap {
 
     pub fn iter(&self) -> impl Iterator<Item = (&Value, &Value)> {
         self.entries.iter().flatten().map(|(k, v)| (k, v))
+    }
+
+    /// The first entry from a position on, with its position.
+    pub fn entry_from(&self, i: usize) -> Option<(usize, &Value, &Value)> {
+        let mut rest = self.entries.iter().enumerate().skip(i);
+        rest.find_map(|(i, e)| e.as_ref().map(|(k, v)| (i, k, v)))
     }
 
     /// The entry at a position, which may be a gap.

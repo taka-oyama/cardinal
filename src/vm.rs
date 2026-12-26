@@ -1,0 +1,1292 @@
+//! Runs bytecode.
+//!
+//! All running functions keep their registers on one stack, each above those of
+//! its caller. The arguments of a call are the first registers of the callee.
+//!
+//! A `&@` argument is moved into the callee's registers for the call and moved
+//! back afterwards. Nothing else can see the value in between, so this behaves
+//! like a reference, and the value stays unshared and can be changed in place.
+//!
+//! The main loop reads registers through a pointer without checks. This relies
+//! on two things: the compiler only names registers below `Code::regs`, and
+//! `Vm::reserve` makes room for that many before a function starts.
+
+use crate::ast::BinOp;
+use crate::builtins;
+use crate::bytecode::*;
+use crate::ir::{Pat, Program};
+use crate::source::{Diag, Span};
+use crate::types::*;
+use crate::uuid;
+use crate::value::{FnVal, Iter, OrdMap, Range, Seq, Value};
+use std::cell::RefCell;
+use std::io::Write;
+use std::mem::take;
+use std::rc::Rc;
+use unicode_segmentation::UnicodeSegmentation;
+
+/// The size of the thread's stack. Deeply nested code and values need it, not calls.
+pub const STACK_SIZE: usize = 256 << 20;
+/// How many registers and calls there can be at once.
+const MAX_REGISTERS: usize = 16 << 20;
+const MAX_CALLS: usize = 1 << 20;
+
+/// An error that stops the program.
+#[derive(Debug)]
+pub struct Panic {
+    pub span: Span,
+    pub msg: String,
+    /// More about what happened, a line each.
+    pub notes: Vec<String>,
+}
+
+impl Panic {
+    pub fn diag(self) -> Diag {
+        let mut d = Diag::new(self.span, self.msg);
+        d.notes = self.notes;
+        d
+    }
+}
+
+pub type Fail = Box<Panic>;
+type R<T> = Result<T, Fail>;
+
+#[cold]
+pub fn panic<T>(span: Span, msg: impl Into<String>) -> R<T> {
+    let (msg, notes) = (msg.into(), vec![]);
+    Err(Box::new(Panic { span, msg, notes }))
+}
+
+/// Runs `main`. An `Err` it returns is an error of the program.
+pub fn run(module: &Module, out: &mut dyn Write) -> Result<(), Panic> {
+    let (main, span) = module.main.as_ref().expect("checked: there is a `main` to run");
+    let v = start(module, main, out).map_err(|p| *p)?;
+    if let Value::Enum(RESULT, variant, Some(e)) = v
+        && variant as u32 == ERR
+    {
+        let mut msg = String::from("main returned err(");
+        e[0].show(module.prog, false, &mut msg);
+        return Err(Panic {
+            span: *span,
+            msg: msg + ")",
+            notes: vec![],
+        });
+    }
+    Ok(())
+}
+
+/// Runs the call of one test. It shares nothing with the others.
+pub fn run_test(module: &Module, call: &Code, out: &mut dyn Write) -> Result<(), Panic> {
+    start(module, call, out).map(|_| ()).map_err(|p| *p)
+}
+
+fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
+    let mut vm = Vm {
+        module,
+        prog: module.prog,
+        out,
+        stack: vec![],
+        frames: vec![],
+        consts: vec![],
+        handlers: vec![],
+        impls: [None; IMPLS],
+        uuids: uuid::V7::default(),
+    };
+    for c in &module.consts {
+        let v = vm.run(c)?;
+        vm.consts.push(v);
+    }
+    vm.run(code)
+}
+
+/// A function that is running, or waits for one that it called.
+struct Frame<'m> {
+    code: &'m Code<'m>,
+    /// The next operation. Only kept up to date while the function waits.
+    pc: usize,
+    base: usize,
+    /// The caller's register for the result.
+    dst: Reg,
+    /// How many of its first registers the caller still needs.
+    keep: u8,
+    link: Link,
+}
+
+enum Link {
+    None,
+    /// A closure that has variables of others, which it must give back.
+    Closure(Rc<FnVal>),
+    /// A function that uses `yield`. The loop it feeds is the caller.
+    Seq(Rc<RefCell<Iter>>),
+}
+
+/// Where to go on after an error, in a test.
+struct Handler {
+    /// How many functions were running.
+    frames: usize,
+    /// Their registers. Code that stops half way leaves gaps where it had taken values out.
+    stack: Vec<Value>,
+    dst: Reg,
+    to: usize,
+    text: Value,
+}
+
+const IMPLS: usize = 64;
+
+pub struct Vm<'m> {
+    module: &'m Module<'m>,
+    pub prog: &'m Program,
+    pub out: &'m mut dyn Write,
+    stack: Vec<Value>,
+    frames: Vec<Frame<'m>>,
+    consts: Vec<Value>,
+    handlers: Vec<Handler>,
+    /// The implementations of traits that were used last.
+    impls: [Option<(u32, Head, &'m [u32])>; IMPLS],
+    pub uuids: uuid::V7,
+}
+
+// ---- registers ----
+
+/// Copies a value. The usual ones are just bits.
+#[inline(always)]
+fn copy(v: &Value) -> Value {
+    if v.is_plain() {
+        // SAFETY: a plain value owns nothing, so there can be two of it.
+        unsafe { std::ptr::read(v) }
+    } else {
+        v.clone()
+    }
+}
+
+/// Overwrites a register.
+///
+/// # Safety
+/// `r` must point to a register of the running function, or one it has room for.
+#[inline(always)]
+unsafe fn put(r: *mut Value, v: Value) {
+    // SAFETY: the caller guarantees that `r` points to a value.
+    unsafe {
+        if (*r).is_plain() {
+            r.write(v);
+        } else {
+            *r = v;
+        }
+    }
+}
+
+/// Divides by numbers of 32 bits if possible, which is much faster on many machines.
+macro_rules! divide {
+    ($x:expr, $y:expr, $op:tt, $checked:ident) => {
+        if ($x | $y) as u64 >> 32 == 0 && $y != 0 {
+            Some(($x as u32 $op $y as u32) as i64)
+        } else {
+            $x.$checked($y)
+        }
+    };
+}
+
+impl<'m> Vm<'m> {
+    fn show(&self, v: &Value) -> String {
+        let mut s = String::new();
+        v.show(self.prog, false, &mut s);
+        s
+    }
+
+    /// Runs code that nothing has called.
+    fn run(&mut self, code: &'m Code<'m>) -> R<Value> {
+        self.reserve(code.regs, Span::default())?;
+        self.frames.push(Frame {
+            code,
+            pc: 0,
+            base: 0,
+            dst: 0,
+            keep: 0,
+            link: Link::None,
+        });
+        loop {
+            match self.exec() {
+                Ok(v) => return Ok(v),
+                Err(p) => self.unwind(p)?,
+            }
+        }
+    }
+
+    /// Makes room for registers up to `end`. This may move all of them.
+    #[inline(always)]
+    fn reserve(&mut self, end: usize, span: Span) -> R<()> {
+        if end > self.stack.len() || self.frames.len() >= MAX_CALLS {
+            return self.grow(end, span);
+        }
+        Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn grow(&mut self, end: usize, span: Span) -> R<()> {
+        if end > MAX_REGISTERS || self.frames.len() >= MAX_CALLS {
+            return panic(span, "stack overflow: calls are nested too deeply");
+        }
+        self.stack.resize_with((2 * end).max(256), Value::default);
+        Ok(())
+    }
+
+    /// Leaves functions until one can handle the error.
+    #[cold]
+    fn unwind(&mut self, mut p: Fail) -> R<()> {
+        loop {
+            if self.handlers.last().is_some_and(|h| h.frames == self.frames.len()) {
+                let h = self.handlers.pop().expect("looked at just above");
+                let size = self.stack.len();
+                self.stack = h.stack;
+                self.stack.resize_with(size, Value::default);
+                let f = self.frames.last_mut().expect("the function with the handler runs");
+                f.pc = h.to;
+                let at = f.base + h.dst as usize;
+                let notes = match &h.text {
+                    Value::Str(t) if **t != p.msg => vec![
+                        format!("expected message: {}", self.show(&h.text)),
+                        format!("found message:    {}", self.show(&Value::str(p.msg))),
+                    ],
+                    _ => vec![],
+                };
+                self.stack[at] = Value::Bool(notes.is_empty());
+                self.stack[at + 1] = Value::arr(notes.into_iter().map(Value::str).collect());
+                return Ok(());
+            }
+            self.frames.pop();
+            let Some(caller) = self.frames.last() else {
+                return Err(p);
+            };
+            // Blame the caller, not the prelude's own source.
+            if p.span.start < self.prog.user_start {
+                p.span = caller.code.spans[caller.pc - 1];
+            }
+        }
+    }
+
+    /// Runs until the outermost function returns.
+    fn exec(&mut self) -> R<Value> {
+        let module = self.module;
+        let mut code: &'m Code<'m>;
+        let mut ops: &'m [Op];
+        let mut pc: usize;
+        let mut base: usize;
+        let mut regs: *mut Value;
+
+        /// Goes on with the innermost function.
+        macro_rules! resume {
+            () => {{
+                let f = self.frames.last().expect("a function runs");
+                code = f.code;
+                ops = &code.ops;
+                pc = f.pc;
+                base = f.base;
+                // SAFETY: `reserve` made room for the registers of this function.
+                regs = unsafe { self.stack.as_mut_ptr().add(base) };
+            }};
+        }
+        /// Starts a function, whose registers must be ready.
+        macro_rules! enter {
+            ($code:expr, $base:expr, $pc:expr, $dst:expr, $keep:expr, $link:expr) => {{
+                code = $code;
+                ops = &code.ops;
+                base = $base;
+                pc = $pc;
+                // SAFETY: `reserve` was called for it.
+                regs = unsafe { self.stack.as_mut_ptr().add(base) };
+                self.frames.push(Frame {
+                    code,
+                    pc,
+                    base,
+                    dst: $dst,
+                    keep: $keep,
+                    link: $link,
+                });
+            }};
+        }
+        /// Remembers where to go on after a call.
+        macro_rules! wait {
+            () => {
+                self.frames.last_mut().expect("a function runs").pc = pc
+            };
+        }
+        macro_rules! at {
+            ($r:expr) => {{
+                debug_assert!(($r as usize) < code.regs);
+                // SAFETY: the compiler only names registers that the function has.
+                #[allow(unused_unsafe)]
+                unsafe {
+                    regs.add($r as usize)
+                }
+            }};
+        }
+        macro_rules! get {
+            ($r:expr) => {{
+                let r = at!($r);
+                // SAFETY: registers always hold a value.
+                unsafe { &*r }
+            }};
+        }
+        macro_rules! set {
+            ($r:expr, $v:expr) => {{
+                let v = $v;
+                let r = at!($r);
+                // SAFETY: as in `at`.
+                unsafe { put(r, v) }
+            }};
+        }
+        macro_rules! take {
+            ($r:expr) => {{
+                let r = at!($r);
+                // SAFETY: as in `at`. Nothing else refers to the register now.
+                unsafe { r.replace(Value::Unit) }
+            }};
+        }
+        /// Moves a temporary out, and copies a variable.
+        macro_rules! grab {
+            ($r:expr) => {
+                if $r >= code.slots {
+                    take!($r)
+                } else {
+                    copy(get!($r))
+                }
+            };
+        }
+        /// Empties a register that was read, unless it is a variable.
+        macro_rules! done {
+            ($r:expr) => {
+                if $r >= code.slots {
+                    set!($r, Value::Unit);
+                }
+            };
+        }
+        /// Registers next to each other.
+        macro_rules! window {
+            ($first:expr, $count:expr) => {{
+                debug_assert!($first as usize + $count as usize <= code.regs);
+                // SAFETY: as in `at`. Nothing else refers to these registers now.
+                unsafe { std::slice::from_raw_parts_mut(regs.add($first as usize), $count as usize) }
+            }};
+        }
+        macro_rules! span {
+            () => {
+                code.spans[pc - 1]
+            };
+        }
+        macro_rules! arith {
+            ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {{
+                let v = match (get!($a), get!($b)) {
+                    (Value::Int(IntTy::I64, $x), Value::Int(_, $y)) => $int.map(|n| Value::Int(IntTy::I64, n)),
+                    (Value::F64(x), Value::F64(y)) => Some(Value::F64(x $sign y)),
+                    _ => None,
+                };
+                match v {
+                    Some(v) => set!($dst, v),
+                    None => self.operator(BinOp::$op, base, code, [$dst, $a, $b], span!())?,
+                }
+            }};
+        }
+        macro_rules! arith_int {
+            ($op:ident, $dst:expr, $a:expr, $n:expr, $x:ident, $y:ident, $int:expr) => {{
+                let $y = &($n as i64);
+                let v = match get!($a) {
+                    Value::Int(IntTy::I64, $x) => $int.map(|n| Value::Int(IntTy::I64, n)),
+                    _ => None,
+                };
+                match v {
+                    Some(v) => set!($dst, v),
+                    None => {
+                        let v = with_int(BinOp::$op, get!($a), $n, span!())?;
+                        done!($a);
+                        set!($dst, v);
+                    }
+                }
+            }};
+        }
+        macro_rules! jump_if {
+            ($cond:expr, $to:expr) => {
+                if $cond {
+                    pc = $to as usize;
+                }
+            };
+        }
+        macro_rules! compare {
+            ($op:ident, $when:expr, $a:expr, $b:expr, $to:expr, $sign:tt) => {{
+                let holds = match (get!($a), get!($b)) {
+                    (Value::Int(t, x), Value::Int(_, y)) => {
+                        if *t == IntTy::U64 { (*x as u64) $sign (*y as u64) } else { x $sign y }
+                    }
+                    (Value::F64(x), Value::F64(y)) => x $sign y,
+                    (a, b) => {
+                        let holds = builtins::binary(BinOp::$op, a, b) == Ok(Value::Bool(true));
+                        done!($a);
+                        done!($b);
+                        holds
+                    }
+                };
+                jump_if!(holds == $when, $to);
+            }};
+        }
+        macro_rules! compare_int {
+            ($op:ident, $when:expr, $a:expr, $n:expr, $to:expr, $sign:tt) => {{
+                let holds = match get!($a) {
+                    Value::Int(t, x) => {
+                        let n = $n as i64;
+                        if *t == IntTy::U64 { (*x as u64) $sign (n as u64) } else { *x $sign n }
+                    }
+                    _ => unreachable!("only integers of up to 64 bits have small literals"),
+                };
+                jump_if!(holds == $when, $to);
+            }};
+        }
+
+        resume!();
+        loop {
+            debug_assert!(pc < ops.len());
+            // SAFETY: the compiler ends the code with a return and keeps jumps inside.
+            let op = unsafe { *ops.get_unchecked(pc) };
+            pc += 1;
+            match op {
+                Op::Copy { dst, src } => set!(dst, copy(get!(src))),
+                Op::Take { dst, src } => set!(dst, take!(src)),
+                Op::Clear { reg } => set!(reg, Value::Unit),
+                Op::Unit { dst } => set!(dst, Value::Unit),
+                Op::Bool { dst, value } => set!(dst, Value::Bool(value)),
+                Op::Lit { dst, lit } => set!(dst, copy(&self.prog.pool[lit as usize])),
+                Op::Const { dst, id } => set!(dst, self.consts[id as usize].clone()),
+
+                Op::Add { dst, a, b } => arith!(Add, dst, a, b, x, y, x.checked_add(*y), +),
+                Op::Sub { dst, a, b } => arith!(Sub, dst, a, b, x, y, x.checked_sub(*y), -),
+                Op::Mul { dst, a, b } => arith!(Mul, dst, a, b, x, y, x.checked_mul(*y), *),
+                Op::Div { dst, a, b } => arith!(Div, dst, a, b, x, y, divide!(*x, *y, /, checked_div), /),
+                Op::Rem { dst, a, b } => arith!(Rem, dst, a, b, x, y, divide!(*x, *y, %, checked_rem), %),
+                Op::AddInt { dst, a, n } => arith_int!(Add, dst, a, n, x, y, x.checked_add(*y)),
+                Op::SubInt { dst, a, n } => arith_int!(Sub, dst, a, n, x, y, x.checked_sub(*y)),
+                Op::MulInt { dst, a, n } => arith_int!(Mul, dst, a, n, x, y, x.checked_mul(*y)),
+                Op::DivInt { dst, a, n } => arith_int!(Div, dst, a, n, x, y, divide!(*x, *y, /, checked_div)),
+                Op::RemInt { dst, a, n } => arith_int!(Rem, dst, a, n, x, y, divide!(*x, *y, %, checked_rem)),
+                Op::Binary { op, dst, a, b } => {
+                    let v = builtins::binary(op, get!(a), get!(b)).or_else(|m| panic(span!(), m))?;
+                    done!(a);
+                    done!(b);
+                    set!(dst, v);
+                }
+                Op::Neg { dst, a } => {
+                    let v = builtins::negate(get!(a)).or_else(|m| panic(span!(), m))?;
+                    set!(dst, v);
+                }
+                Op::Cast { dst, a, to } => {
+                    let to = &self.prog.pool[to as usize];
+                    let v = match (get!(a), to) {
+                        (Value::Int(IntTy::I64, n), Value::F64(_)) => Value::F64(*n as f64),
+                        (v, to) => builtins::cast(v, to).or_else(|m| panic(span!(), m))?,
+                    };
+                    set!(dst, v);
+                }
+
+                Op::Jump { to } => pc = to as usize,
+                Op::JumpIf { reg, when, to } => match get!(reg) {
+                    Value::Bool(b) => jump_if!(*b == when, to),
+                    _ => unreachable!("checked: this is a bool"),
+                },
+                Op::JumpEq { when, a, b, to } => compare!(Eq, when, a, b, to, ==),
+                Op::JumpNe { when, a, b, to } => compare!(Ne, when, a, b, to, !=),
+                Op::JumpLt { when, a, b, to } => compare!(Lt, when, a, b, to, <),
+                Op::JumpLe { when, a, b, to } => compare!(Le, when, a, b, to, <=),
+                Op::JumpGt { when, a, b, to } => compare!(Gt, when, a, b, to, >),
+                Op::JumpGe { when, a, b, to } => compare!(Ge, when, a, b, to, >=),
+                Op::JumpEqInt { when, a, n, to } => compare_int!(Eq, when, a, n, to, ==),
+                Op::JumpNeInt { when, a, n, to } => compare_int!(Ne, when, a, n, to, !=),
+                Op::JumpLtInt { when, a, n, to } => compare_int!(Lt, when, a, n, to, <),
+                Op::JumpLeInt { when, a, n, to } => compare_int!(Le, when, a, n, to, <=),
+                Op::JumpGtInt { when, a, n, to } => compare_int!(Gt, when, a, n, to, >),
+                Op::JumpGeInt { when, a, n, to } => compare_int!(Ge, when, a, n, to, >=),
+                Op::JumpVariant { src, variant, to } => match get!(src) {
+                    Value::Enum(_, v, _) => jump_if!(*v != variant, to),
+                    _ => unreachable!("checked: this is an enum"),
+                },
+                Op::JumpLit { src, lit, to } => {
+                    jump_if!(*get!(src) != self.prog.pool[lit as usize], to);
+                }
+                Op::JumpPat { src, pat, to } => {
+                    let v = get!(src).clone();
+                    jump_if!(!self.matches(base, code.pats[pat as usize], &v), to);
+                }
+
+                Op::Part { dst, src, i } => {
+                    let v = match get!(src) {
+                        Value::Struct(_, f) | Value::Tuple(f) | Value::Enum(_, _, Some(f)) => copy(&f[i as usize]),
+                        _ => unreachable!("checked: this has parts"),
+                    };
+                    set!(dst, v);
+                }
+                Op::Index { dst, src, i } => {
+                    let v = copy(item(self.prog, get!(src), get!(i), span!())?);
+                    set!(dst, v);
+                }
+                Op::IndexTwo { dst, src, i, j } => {
+                    let row = item(self.prog, get!(src), get!(i), span!())?;
+                    let v = copy(item(self.prog, row, get!(j), code.spans[pc])?);
+                    set!(dst, v);
+                    pc += 1;
+                }
+                Op::IndexPart { dst, src, i, part } => {
+                    let v = match item(self.prog, get!(src), get!(i), span!())? {
+                        Value::Struct(_, f) | Value::Tuple(f) => copy(&f[part as usize]),
+                        _ => unreachable!("checked: this has parts"),
+                    };
+                    set!(dst, v);
+                }
+                Op::Skipped => {}
+                Op::Load { dst, path } => {
+                    let path = &code.paths[path as usize];
+                    let mut v = get!(path.root);
+                    for s in &path.steps {
+                        v = match (s, v) {
+                            (Step::Field(i), Value::Struct(_, f) | Value::Tuple(f)) => &f[*i as usize],
+                            (Step::Index(i, span), v) => item(self.prog, v, get!(*i), *span)?,
+                            _ => unreachable!("checked: the step fits the value"),
+                        };
+                    }
+                    set!(dst, copy(v));
+                }
+                Op::TakeFrom { dst, path } => {
+                    let v = take(self.place(base, &code.paths[path as usize])?);
+                    set!(dst, v);
+                }
+                Op::SetIndex { root, i, val } => {
+                    let v = grab!(val);
+                    // SAFETY: as in `at`. Nothing else refers to the register now.
+                    let root = unsafe { &mut *at!(root) };
+                    match (root, get!(i)) {
+                        (Value::Arr(a), i) => {
+                            let i = index(i, a.len(), span!())?;
+                            // SAFETY: `v` is not in the arr, so writing it leaves the arr intact.
+                            unsafe { put(&mut unique(a)[i], v) }
+                        }
+                        (Value::Map(m), k) => Rc::make_mut(m).insert(k.clone(), v),
+                        _ => unreachable!("checked: only arr and map are indexed"),
+                    }
+                }
+                Op::Set { path, val } => {
+                    let v = grab!(val);
+                    self.assign(base, &code.paths[path as usize], v)?;
+                }
+                Op::Update { op, path, val } => {
+                    let by = copy(get!(val));
+                    let v = self.place(base, &code.paths[path as usize])?;
+                    match (&mut *v, &by) {
+                        (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
+                        (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
+                        (Value::Str(a), Value::Str(b)) => Rc::make_mut(a).push_str(b),
+                        _ => *v = builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))?,
+                    }
+                }
+
+                Op::Arr { dst, args, count } => {
+                    let v = Value::arr(window!(args, count).iter_mut().map(take).collect());
+                    set!(dst, v);
+                }
+                Op::Tuple { dst, args, count } => {
+                    let v = Value::Tuple(Rc::new(window!(args, count).iter_mut().map(take).collect()));
+                    set!(dst, v);
+                }
+                Op::Map { dst, args, count } => {
+                    let mut m = OrdMap::default();
+                    for pair in window!(args, count).chunks_exact_mut(2) {
+                        m.insert(take(&mut pair[0]), take(&mut pair[1]));
+                    }
+                    set!(dst, Value::Map(Rc::new(m)));
+                }
+                Op::Insert { map, key, val } => {
+                    let (k, v) = (take!(key), take!(val));
+                    match window!(map, 1) {
+                        [Value::Map(m)] => Rc::make_mut(m).insert(k, v),
+                        _ => unreachable!("the compiler made a map"),
+                    }
+                }
+                Op::Struct { dst, args, count, id } => {
+                    let fields = window!(args, count).iter_mut().map(take).collect();
+                    set!(dst, Value::Struct(id, Rc::new(fields)));
+                }
+                Op::Enum {
+                    count,
+                    variant,
+                    dst,
+                    args,
+                    id,
+                } => {
+                    let parts = (count > 0).then(|| Rc::new(window!(args, count).iter_mut().map(take).collect()));
+                    set!(dst, Value::Enum(id, variant, parts));
+                }
+                Op::Format { dst, args, format } => {
+                    let mut s = String::new();
+                    let mut r = args;
+                    for p in &code.formats[format as usize] {
+                        match p {
+                            Piece::Lit(l) => s.push_str(l),
+                            Piece::Value => {
+                                get!(r).show(self.prog, true, &mut s);
+                                done!(r);
+                                r += 1;
+                            }
+                        }
+                    }
+                    set!(dst, Value::str(s));
+                }
+                Op::Range { inclusive, dst, lo, hi } => {
+                    let r = range(get!(lo), (hi != NO_REG).then(|| get!(hi)), inclusive);
+                    set!(dst, Value::Seq(Rc::new(Seq::Range(r))));
+                }
+                Op::Closure { dst, closure } => {
+                    let c = &code.closures[closure as usize];
+                    let v = FnVal {
+                        func: c.func,
+                        captures: c.copies.iter().map(|(from, to)| (*to, copy(get!(*from)))).collect(),
+                        refs: c.refs.iter().map(|(from, to)| (*to, base + *from as usize)).collect(),
+                    };
+                    set!(dst, Value::Fn(Rc::new(v)));
+                }
+
+                Op::Call { keep, dst, args, func } => {
+                    let f = &module.fns[func as usize];
+                    let new = base + args as usize;
+                    self.reserve(new + f.regs, span!())?;
+                    wait!();
+                    if f.generator {
+                        let v = self.seq(func, new);
+                        resume!();
+                        set!(dst, v);
+                    } else {
+                        enter!(f, new, 0, dst, keep, Link::None);
+                    }
+                }
+                Op::CallTrait {
+                    keep,
+                    dst,
+                    args,
+                    method,
+                } => {
+                    let method = &code.traits[method as usize];
+                    let func = self.implementation(method, get!(args));
+                    let f = &module.fns[func as usize];
+                    let new = base + args as usize;
+                    self.reserve(new + f.regs, span!())?;
+                    wait!();
+                    if f.generator {
+                        let v = self.seq(func, new);
+                        resume!();
+                        set!(dst, v);
+                    } else {
+                        enter!(f, new, 0, dst, keep, Link::None);
+                    }
+                }
+                Op::CallValue { keep, dst, args, func } => {
+                    let Value::Fn(c) = get!(func) else {
+                        unreachable!("checked: this is a function")
+                    };
+                    let c = Rc::clone(c);
+                    let f = &module.fns[c.func as usize];
+                    let new = base + args as usize;
+                    self.reserve(new + f.regs, span!())?;
+                    wait!();
+                    for (r, v) in &c.captures {
+                        self.stack[new + *r as usize] = copy(v);
+                    }
+                    // The function that has the variable is waiting for this call, so it won't miss it.
+                    for (r, home) in &c.refs {
+                        self.stack[new + *r as usize] = take(&mut self.stack[*home]);
+                    }
+                    if f.generator {
+                        let v = self.seq(c.func, new);
+                        resume!();
+                        set!(dst, v);
+                    } else {
+                        let link = if c.refs.is_empty() {
+                            Link::None
+                        } else {
+                            Link::Closure(c)
+                        };
+                        enter!(f, new, 0, dst, keep, link);
+                    }
+                }
+                Op::Overlap { refs } => {
+                    let refs = &code.overlaps[refs as usize];
+                    for (n, (a, m1)) in refs.iter().enumerate() {
+                        for (b, m2) in &refs[..n] {
+                            let same = |(x, y): (&Step, &Step)| match (x, y) {
+                                (Step::Field(x), Step::Field(y)) => x == y,
+                                (Step::Index(x, _), Step::Index(y, _)) => get!(*x) == get!(*y),
+                                _ => false,
+                            };
+                            if (*m1 || *m2) && a.root == b.root && a.steps.iter().zip(&b.steps).all(same) {
+                                return panic(span!(), "this call takes two references to the same value");
+                            }
+                        }
+                    }
+                }
+                Op::Builtin {
+                    count,
+                    dst,
+                    args,
+                    builtin,
+                } => {
+                    let v = self.builtin(code.builtins[builtin as usize], window!(args, count), span!())?;
+                    if args >= code.slots {
+                        for r in args..args + count as Reg {
+                            set!(r, Value::Unit);
+                        }
+                    }
+                    set!(dst, v);
+                }
+                Op::Change { dst, change } => {
+                    let c = &code.changes[change as usize];
+                    let args = window!(c.args, c.count);
+                    let recv = self.place(base, &c.path)?;
+                    let v = builtins::change(c.builtin, recv, args, span!())?;
+                    for r in c.args..c.args + c.count {
+                        set!(r, Value::Unit);
+                    }
+                    set!(dst, v);
+                }
+                Op::Push { arr, val } => {
+                    let v = grab!(val);
+                    match (window!(arr, 1), v) {
+                        ([Value::Arr(a)], v) => unique(a).push(v),
+                        ([Value::Str(s)], Value::Char(c)) => Rc::make_mut(s).push(c),
+                        _ => unreachable!("checked: this has `push!`"),
+                    }
+                }
+                Op::Return { src, top } => {
+                    let f = self.frames.pop().expect("a function runs");
+                    let given_back = matches!(f.link, Link::Closure(_));
+                    let v = if src < f.keep as Reg || given_back && src < code.slots {
+                        copy(get!(src))
+                    } else {
+                        take!(src)
+                    };
+                    if !matches!(f.link, Link::None) {
+                        self.unlink(&f);
+                    }
+                    for r in f.keep as Reg..top {
+                        set!(r, Value::Unit);
+                    }
+                    if self.frames.is_empty() {
+                        return Ok(v);
+                    }
+                    resume!();
+                    if let Link::Seq(_) = f.link {
+                        continue;
+                    }
+                    set!(f.dst, v);
+                }
+                Op::ReturnUnit { top } => {
+                    let f = self.frames.pop().expect("a function runs");
+                    if !matches!(f.link, Link::None) {
+                        self.unlink(&f);
+                    }
+                    for r in f.keep as Reg..top {
+                        set!(r, Value::Unit);
+                    }
+                    if self.frames.is_empty() {
+                        return Ok(Value::Unit);
+                    }
+                    resume!();
+                    if let Link::Seq(_) = f.link {
+                        continue;
+                    }
+                    set!(f.dst, Value::Unit);
+                }
+                Op::Yield { src } => {
+                    let v = grab!(src);
+                    let f = self.frames.pop().expect("a function runs");
+                    let Link::Seq(it) = f.link else {
+                        unreachable!("checked: only a running seq yields")
+                    };
+                    if let Iter::Call { at, regs: saved, .. } = &mut *it.borrow_mut() {
+                        *at = pc;
+                        window!(0, code.regs).swap_with_slice(saved);
+                    }
+                    // The loop that takes the item waits at its `Next`.
+                    resume!();
+                    let Op::Next { var, to, .. } = ops[pc - 1] else {
+                        unreachable!("only `Next` runs a seq")
+                    };
+                    set!(var, v);
+                    pc = to as usize;
+                }
+                Op::Try { dst, src, to } => {
+                    // `some` and `ok` are both the first variant.
+                    if let Value::Enum(_, 0, Some(p)) = get!(src) {
+                        let v = copy(&p[0]);
+                        done!(src);
+                        set!(dst, v);
+                        pc = to as usize;
+                    }
+                }
+
+                Op::RangeStart { inclusive, at, var, to } => {
+                    let state = match (get!(at), get!(at + 1)) {
+                        (Value::Int(t, lo), Value::Int(_, hi)) if *t != IntTy::U64 => (*lo < *hi
+                            || inclusive && lo == hi)
+                            .then(|| (Value::Int(*t, *lo), Value::Int(*t, *hi - !inclusive as i64))),
+                        (lo, hi) => {
+                            let r = range(lo, Some(hi), inclusive);
+                            r.last().map(|last| (r.item(r.lo), r.item(last)))
+                        }
+                    };
+                    match state {
+                        Some((first, last)) => {
+                            set!(var, copy(&first));
+                            set!(at, first);
+                            set!(at + 1, last);
+                        }
+                        None => pc = to as usize,
+                    }
+                }
+                Op::RangeNext { at, var, to } => {
+                    let next = match (get!(at), get!(at + 1)) {
+                        (Value::Int(t, i), Value::Int(_, last)) => {
+                            (i != last).then(|| Value::Int(*t, i.wrapping_add(1)))
+                        }
+                        (i, last) if i == last => None,
+                        (i, last) => {
+                            let r = range(i, Some(last), true);
+                            Some(r.item(r.next(r.lo)))
+                        }
+                    };
+                    if let Some(i) = next {
+                        set!(var, copy(&i));
+                        set!(at, i);
+                        pc = to as usize;
+                    }
+                }
+                Op::Iter { at } => {
+                    let v = self.iterate(take!(at));
+                    set!(at, v);
+                    set!(at + 1, Value::Int(IntTy::I64, 0));
+                }
+                Op::Next { at, key, var, to } => {
+                    let Value::Int(_, i) = *get!(at + 1) else {
+                        unreachable!("this is the position of the loop")
+                    };
+                    let i = i as usize;
+                    let next = match get!(at) {
+                        Value::Arr(a) => a.get(i).map(|v| (copy(v), i + 1)),
+                        Value::Map(m) => m.entry_from(i).map(|(i, k, v)| {
+                            if key != NO_REG {
+                                set!(key, copy(k));
+                            }
+                            (copy(v), i + 1)
+                        }),
+                        Value::Str(s) => s[i..].chars().next().map(|c| (Value::Char(c), i + c.len_utf8())),
+                        Value::Iter(it) => {
+                            if let Iter::Call { func, at, regs: saved } = &mut *it.borrow_mut() {
+                                let f = &module.fns[*func as usize];
+                                let new = base + code.regs;
+                                self.reserve(new + f.regs, span!())?;
+                                wait!();
+                                self.stack[new..new + f.regs].swap_with_slice(saved);
+                                enter!(f, new, *at, 0, 0, Link::Seq(Rc::clone(it)));
+                                continue;
+                            }
+                            self.advance(&mut it.borrow_mut(), span!())?.map(|v| (v, 0))
+                        }
+                        _ => unreachable!("checked: this can be looped over"),
+                    };
+                    match next {
+                        Some((v, i)) => {
+                            set!(at + 1, Value::Int(IntTy::I64, i as i64));
+                            set!(var, v);
+                            pc = to as usize;
+                        }
+                        None => set!(at, Value::Unit),
+                    }
+                }
+                Op::RefNext { at, key, var, to } => {
+                    let [over, Value::Int(_, i)] = window!(at, 2) else {
+                        unreachable!("this is the position of the loop")
+                    };
+                    let next = match over {
+                        Value::Arr(a) => unique(a).get_mut(*i as usize).map(take),
+                        Value::Map(m) => m.entry_from(*i as usize).map(|(i, k, _)| (i, copy(k))).map(|(n, k)| {
+                            *i = n as i64;
+                            if key != NO_REG {
+                                set!(key, k);
+                            }
+                            entry(m, n).map(take).expect("found just above")
+                        }),
+                        _ => unreachable!("checked: this can be looped over"),
+                    };
+                    if let Some(v) = next {
+                        set!(var, v);
+                        pc = to as usize;
+                    }
+                }
+                Op::RefBack { at, var } => {
+                    let v = take!(var);
+                    let [over, Value::Int(_, i)] = window!(at, 2) else {
+                        unreachable!("this is the position of the loop")
+                    };
+                    let n = *i as usize;
+                    *i += 1;
+                    match over {
+                        Value::Arr(a) => unique(a)[n] = v,
+                        Value::Map(m) => *entry(m, n).expect("the item came from here") = v,
+                        _ => unreachable!("checked: this can be looped over"),
+                    }
+                }
+
+                Op::Fail { why, a, b, msg } => {
+                    let notes = match why {
+                        Why::Plain => vec![],
+                        Why::Compare => vec![
+                            format!("left:  {}", self.show(get!(a))),
+                            format!("right: {}", self.show(get!(b))),
+                        ],
+                        Why::Is => vec![format!("found: {}", self.show(get!(a)))],
+                        Why::Panics => match get!(a) {
+                            Value::Arr(notes) => notes.iter().map(|n| builtins::text(n).to_string()).collect(),
+                            _ => unreachable!("`Catch` leaves notes"),
+                        },
+                    };
+                    let msg = match msg {
+                        NO_REG => "assertion failed".into(),
+                        r => format!("assertion failed: {}", builtins::text(get!(r))),
+                    };
+                    let span = span!();
+                    return Err(Box::new(Panic { span, msg, notes }));
+                }
+                Op::Catch { dst, to } => {
+                    let text = take!(dst + 1);
+                    self.handlers.push(Handler {
+                        frames: self.frames.len(),
+                        stack: self.stack[..base + code.regs].to_vec(),
+                        dst,
+                        to: to as usize,
+                        text,
+                    });
+                }
+                Op::EndCatch { dst, src } => {
+                    self.handlers.pop();
+                    let note = match take!(src) {
+                        Value::Unit => "it did not stop with an error".into(),
+                        v => format!("it did not stop with an error, and gave {}", self.show(&v)),
+                    };
+                    set!(dst, Value::Bool(false));
+                    set!(dst + 1, Value::arr(vec![Value::str(note)]));
+                }
+                Op::Uncatch => {
+                    self.handlers.pop();
+                }
+            }
+        }
+    }
+
+    // ---- operators and patterns ----
+
+    /// Operators on other values than the usual ones. `regs` are the result and the operands.
+    #[inline(never)]
+    fn operator(&mut self, op: BinOp, base: usize, code: &Code, regs: [Reg; 3], span: Span) -> R<()> {
+        let [dst, a, b] = regs.map(|r| base + r as usize);
+        let temps = base + code.slots as usize;
+        let v = match (&self.stack[a], &self.stack[b]) {
+            // Text that nobody else needs grows in place.
+            (Value::Str(_), Value::Str(y)) if a == dst || a >= temps => {
+                let y = Rc::clone(y);
+                let mut v = take(&mut self.stack[a]);
+                if let Value::Str(x) = &mut v {
+                    Rc::make_mut(x).push_str(&y);
+                }
+                v
+            }
+            (x, y) => builtins::binary(op, x, y).or_else(|m| panic(span, m))?,
+        };
+        for r in [a, b] {
+            if r >= temps {
+                self.stack[r] = Value::Unit;
+            }
+        }
+        self.stack[dst] = v;
+        Ok(())
+    }
+
+    /// Sets the variables of a pattern and says whether the value fits it.
+    #[inline(never)]
+    fn matches(&mut self, base: usize, p: &Pat, v: &Value) -> bool {
+        let pool = &self.prog.pool;
+        match p {
+            Pat::Wild => true,
+            Pat::Bind(slot) => {
+                self.stack[base + *slot as usize] = v.clone();
+                true
+            }
+            Pat::Lit(i) => pool[*i as usize] == *v,
+            Pat::Range(lo, hi, inclusive) => {
+                let end = |i: u32| v.compare(&pool[i as usize]);
+                lo.is_none_or(|i| end(i).is_some_and(|o| o.is_ge()))
+                    && hi.is_none_or(|i| end(i).is_some_and(|o| o.is_lt() || *inclusive && o.is_eq()))
+            }
+            Pat::Or(alts) => alts.iter().any(|a| self.matches(base, a, v)),
+            Pat::Variant(i, parts) => match v {
+                Value::Enum(_, j, payload) if *i == *j as u32 => match payload {
+                    Some(vals) => parts.iter().zip(vals.iter()).all(|(p, v)| self.matches(base, p, v)),
+                    None => true,
+                },
+                _ => false,
+            },
+            Pat::Tuple(parts) => match v {
+                Value::Tuple(vals) => parts.iter().zip(vals.iter()).all(|(p, v)| self.matches(base, p, v)),
+                _ => unreachable!("checked: this is a tuple"),
+            },
+        }
+    }
+
+    // ---- places ----
+
+    /// The value at a place, to be changed.
+    fn place(&mut self, base: usize, path: &Path) -> R<&mut Value> {
+        self.walk(base, path.root, &path.steps)
+    }
+
+    fn walk(&mut self, base: usize, root: Reg, steps: &[Step]) -> R<&mut Value> {
+        let prog = self.prog;
+        let (vars, rest) = self.stack[base..].split_at_mut(root as usize + 1);
+        // An index is in another register than the root, before or after it.
+        let (root, vars) = vars.split_last_mut().expect("the root is in it");
+        let mut v = root;
+        for s in steps {
+            v = match (s, v) {
+                (Step::Field(i), Value::Struct(_, f) | Value::Tuple(f)) => &mut unique(f)[*i as usize],
+                (Step::Index(r, span), v) => {
+                    let r = *r as usize;
+                    let i = if r < vars.len() {
+                        &vars[r]
+                    } else {
+                        &rest[r - vars.len() - 1]
+                    };
+                    match v {
+                        Value::Arr(a) => {
+                            let i = index(i, a.len(), *span)?;
+                            &mut unique(a)[i]
+                        }
+                        Value::Map(m) => match Rc::make_mut(m).get_mut(i) {
+                            Some(v) => v,
+                            None => return no_key(prog, i, *span),
+                        },
+                        _ => unreachable!("checked: only arr and map are indexed"),
+                    }
+                }
+                _ => unreachable!("checked: the step fits the value"),
+            };
+        }
+        Ok(v)
+    }
+
+    #[inline(never)]
+    fn assign(&mut self, base: usize, path: &Path, v: Value) -> R<()> {
+        // Assigning to a new map key adds it, so the last step is not a lookup.
+        if let Some((Step::Index(r, span), steps)) = path.steps.split_last() {
+            let k = self.stack[base + *r as usize].clone();
+            match self.walk(base, path.root, steps)? {
+                Value::Map(m) => Rc::make_mut(m).insert(k, v),
+                Value::Arr(a) => {
+                    let i = index(&k, a.len(), *span)?;
+                    unique(a)[i] = v;
+                }
+                _ => unreachable!("checked: only arr and map are indexed"),
+            }
+        } else {
+            *self.place(base, path)? = v;
+        }
+        Ok(())
+    }
+
+    // ---- calls ----
+
+    /// The `seq` for a call of a function that uses `yield`, whose arguments are at `new`.
+    fn seq(&mut self, func: u32, new: usize) -> Value {
+        let slots = self.module.fns[func as usize].slots as usize;
+        let args = self.stack[new..new + slots].iter_mut().map(take).collect();
+        Value::Seq(Rc::new(Seq::Call { func, args }))
+    }
+
+    /// The function that implements a method of a trait for this value.
+    #[inline(always)]
+    fn implementation(&mut self, m: &TraitMethod, v: &Value) -> u32 {
+        let head = v.head().expect("checked: the type implements the trait");
+        let n = match head {
+            Head::Adt(id) => id as usize + 16,
+            Head::Int(t) => t as usize,
+            _ => 10,
+        };
+        let place = (n + 31 * m.trait_ as usize) % IMPLS;
+        let fns = match self.impls[place] {
+            Some((t, h, fns)) if t == m.trait_ && h == head => fns,
+            _ => {
+                let fns = self.prog.impls[&(m.trait_, head)].as_slice();
+                self.impls[place] = Some((m.trait_, head, fns));
+                fns
+            }
+        };
+        fns[m.method as usize]
+    }
+
+    /// What some functions do when they return.
+    #[inline(never)]
+    fn unlink(&mut self, f: &Frame) {
+        match &f.link {
+            Link::None => {}
+            Link::Closure(c) => {
+                for (r, home) in &c.refs {
+                    self.stack[*home] = take(&mut self.stack[f.base + *r as usize]);
+                }
+            }
+            Link::Seq(_) => {
+                // The loop goes on after its `Next`, as it does when there are no more items.
+                let caller = self.frames.last().expect("a loop takes the items");
+                if let Op::Next { at, .. } = caller.code.ops[caller.pc - 1] {
+                    self.stack[caller.base + at as usize] = Value::Unit;
+                }
+            }
+        }
+    }
+
+    // ---- loops ----
+
+    /// The state of a loop over this value.
+    fn iterate(&self, mut v: Value) -> Value {
+        loop {
+            let Value::Seq(s) = &v else {
+                return v;
+            };
+            let it = match &**s {
+                Seq::Items(items) => {
+                    v = items.clone();
+                    continue;
+                }
+                Seq::Graphemes(s) => Iter::Graphemes(s.clone(), 0),
+                Seq::Range(r) => Iter::Range(*r, r.last().map(|last| (r.lo, last))),
+                Seq::Call { func, args } => {
+                    let mut regs = Vec::with_capacity(self.module.fns[*func as usize].regs);
+                    regs.extend_from_slice(args);
+                    regs.resize_with(regs.capacity(), Value::default);
+                    Iter::Call {
+                        func: *func,
+                        at: 0,
+                        regs,
+                    }
+                }
+            };
+            return Value::Iter(Rc::new(RefCell::new(it)));
+        }
+    }
+
+    /// The next item of a `seq` that no function makes.
+    fn advance(&self, it: &mut Iter, span: Span) -> R<Option<Value>> {
+        Ok(match it {
+            Iter::Graphemes(s, at) => s[*at..].graphemes(true).next().map(|g| {
+                *at += g.len();
+                Value::str(g)
+            }),
+            Iter::Range(r, state) => match *state {
+                Some((i, last)) => {
+                    *state = (i != last).then(|| (r.next(i), last));
+                    Some(r.item(i))
+                }
+                None if r.open => {
+                    let name = r.ty.map_or("char", IntTy::name);
+                    let last = self.show(&r.item(r.hi));
+                    return panic(span, format!("this range has no end, but `{name}` stops at {last}"));
+                }
+                None => None,
+            },
+            Iter::Call { .. } => unreachable!("`Next` runs the function"),
+        })
+    }
+}
+
+/// `a op n`, where the usual case has failed or is not this one.
+#[cold]
+#[inline(never)]
+fn with_int(op: BinOp, a: &Value, n: i32, span: Span) -> R<Value> {
+    let Value::Int(t, _) = a else {
+        unreachable!("only integers of up to 64 bits have small literals")
+    };
+    builtins::binary(op, a, &Value::Int(*t, n as i64)).or_else(|m| panic(span, m))
+}
+
+/// The items of an arr or the parts of a value, to be changed. They are copied first if
+/// others share them.
+#[inline(always)]
+fn unique(v: &mut Rc<Vec<Value>>) -> &mut Vec<Value> {
+    Rc::make_mut(v)
+}
+
+fn entry(m: &mut Rc<OrdMap>, i: usize) -> Option<&mut Value> {
+    Rc::make_mut(m).entry_mut(i)?.as_mut().map(|(_, v)| v)
+}
+
+/// The item of an arr or a map.
+#[inline(always)]
+fn item<'v>(prog: &Program, v: &'v Value, i: &Value, span: Span) -> R<&'v Value> {
+    match (v, i) {
+        (Value::Arr(a), i) => {
+            // A negative number becomes a large one, and is out of range too.
+            if let Value::Int(_, n) = i
+                && let Some(v) = a.get(*n as usize)
+            {
+                return Ok(v);
+            }
+            Ok(&a[index(i, a.len(), span)?])
+        }
+        (Value::Map(m), k) => match m.get(k) {
+            Some(v) => Ok(v),
+            None => no_key(prog, k, span),
+        },
+        _ => unreachable!("checked: only arr and map are indexed"),
+    }
+}
+
+#[cold]
+fn no_key<T>(prog: &Program, k: &Value, span: Span) -> R<T> {
+    let mut s = String::from("the map has no key ");
+    k.show(prog, false, &mut s);
+    panic(span, s)
+}
+
+fn range(lo: &Value, hi: Option<&Value>, inclusive: bool) -> Range {
+    let end = |v: &Value| match v {
+        Value::Char(c) => (None, *c as i128),
+        v => v
+            .num()
+            .map(|(t, n)| (Some(t), n))
+            .expect("checked: a range has integers or chars"),
+    };
+    let (ty, lo) = end(lo);
+    Range {
+        ty,
+        lo,
+        hi: hi.map_or(ty.map_or(char::MAX as i128, IntTy::max), |hi| end(hi).1),
+        inclusive,
+        open: hi.is_none(),
+    }
+}
+
+/// Checks an index against a length.
+#[inline]
+pub fn index(i: &Value, len: usize, span: Span) -> R<usize> {
+    if let Value::Int(_, n) = i
+        && (*n as usize) < len
+    {
+        return Ok(*n as usize);
+    }
+    let (t, v) = i.num().expect("checked: an index is an integer");
+    let (neg, mag) = t.parts(v);
+    if neg || mag >= len as u128 {
+        let sign = if neg { "-" } else { "" };
+        return panic(span, format!("index {sign}{mag} is out of range for length {len}"));
+    }
+    Ok(mag as usize)
+}
