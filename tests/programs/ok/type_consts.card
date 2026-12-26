@@ -4,18 +4,18 @@ struct Player { name: str, hp: i32 }
 impl Player {
   const MAX_HP: i32 = 100
   const NAMES: arr<str> = ["Ana", "Bo"]
-  const START: Self = Self { name: Self.NAMES[0], hp: Self.MAX_HP }
+  const START: self = self { name: self.NAMES[0], hp: self.MAX_HP }
   const HALF: i32 = Player.MAX_HP / STEP
 
-  fn new($name: str) -> Player { Player { name: $name, hp: Self.MAX_HP } }
+  fn new($name: str) -> Player { Player { name: $name, hp: self.MAX_HP } }
   fn heal!(&@self, $by: i32) {
     @self.hp += $by
-    if @self.hp > Self.MAX_HP { @self.hp = Player.MAX_HP }
+    if @self.hp > self.MAX_HP { @self.hp = Player.MAX_HP }
   }
-  fn full?($self) -> bool { $self.hp == Self.MAX_HP }
+  fn full?($self) -> bool { $self.hp == self.MAX_HP }
 
   // After the methods, and from another constant of the type
-  const DOUBLE: i32 = Self.MAX_HP * 2
+  const DOUBLE: i32 = self.MAX_HP * 2
 }
 
 const STEP: i32 = 2
@@ -27,14 +27,14 @@ impl Player { const TAG: str = "player" }
 enum Level { low, high(i64) }
 impl Level {
   const TOP: Level = Level.high(9)
-  const ALL: arr<Level> = [Self.low, Self.TOP]
+  const ALL: arr<Level> = [self.low, self.TOP]
 }
 
 struct Stack<T> { items: arr<T> }
 impl<T> Stack<T> {
   const LIMIT: u64 = 3
   const SAMPLE: Stack<i64> = Stack { items: [1, 2] }
-  fn full?($self) -> bool { $self.items.len() >= Self.LIMIT }
+  fn full?($self) -> bool { $self.items.len() >= self.LIMIT }
 }
 
 struct Ops {}

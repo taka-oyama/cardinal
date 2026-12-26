@@ -1,6 +1,6 @@
 struct Stack<T> { items: arr<T> }
 impl<T> Stack<T> {
-  const EMPTY: Self = Stack { items: [] } //! so it cannot be a `Stack<T>`
+  const EMPTY: self = Stack { items: [] } //! so it cannot be a `Stack<T>`
 }
 fn main() {}
 

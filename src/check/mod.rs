@@ -68,7 +68,7 @@ enum AdtKind {
 struct Const<'a> {
     file: usize,
     decl: &'a ast::Const,
-    /// What `Self` and the type parameters of its `impl` mean.
+    /// What `self` and the type parameters of its `impl` mean.
     types: Scope,
     state: ConstState,
 }
@@ -243,7 +243,7 @@ fn call_of(span: Span) -> ir::Call {
 }
 
 const BUILTIN_TYPES: &[&str] = &[
-    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "arr", "map", "Self",
+    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "arr", "map", "self",
 ];
 
 fn is_builtin_type(n: &str) -> bool {
@@ -282,7 +282,7 @@ impl<'a> Checker<'a> {
                     let self_param = self.params.len() as u32;
                     let bounds = vec![Bound::Trait(self.traits.len() as u32)];
                     self.params.push(ParamInfo {
-                        name: "Self".into(),
+                        name: "self".into(),
                         bounds,
                     });
                     self.traits.push(Trait {
@@ -403,7 +403,7 @@ impl<'a> Checker<'a> {
         let taken = self.look(&self.adt_names, n).is_some()
             || self.look(&self.trait_names, n).is_some()
             || is_builtin_type(n)
-            || ["Eq", "Ord", "Hash"].contains(&n.as_str());
+            || ["Eq", "Ord", "Hash", "Self"].contains(&n.as_str());
         if taken {
             err(name.span, format!("type `{n}` already exists"))
         } else {
@@ -550,7 +550,7 @@ impl<'a> Checker<'a> {
         params.extend(self.generics(&f.generics, &mut scope)?);
         let mut inputs = Vec::new();
         if let Some((mode, _)) = f.self_mode {
-            inputs.push((mode, scope["Self"].clone()));
+            inputs.push((mode, scope["self"].clone()));
         }
         for p in &f.params {
             inputs.push((p.mode, self.lower(&p.ty, &scope)?));
@@ -591,7 +591,7 @@ impl<'a> Checker<'a> {
     fn declare_trait(&mut self, name: &ast::Ident, fns: &'a [ast::Fn]) -> R<()> {
         let id = self.trait_names[&self.own(&name.name)] as usize;
         let self_param = self.traits[id].self_param;
-        let scope = Scope::from([("Self".to_string(), Ty::Param(self_param))]);
+        let scope = Scope::from([("self".to_string(), Ty::Param(self_param))]);
         for f in fns {
             if f.self_mode.is_none() {
                 return err(f.name.span, "a trait function must take `self`");
@@ -635,7 +635,7 @@ impl<'a> Checker<'a> {
         if arg_params.len() != params.len() {
             return err(target.span, "a type parameter of this `impl` is not used in its type");
         }
-        scope.insert("Self".into(), ty.clone());
+        scope.insert("self".into(), ty.clone());
 
         let Some(trait_) = trait_ else {
             if !matches!(head, Head::Adt(_)) && target.span.start >= self.user_start {

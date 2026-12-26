@@ -1,0 +1,6 @@
+struct P { x: i64 }
+impl P {
+  fn a($self) -> i64 { self.b() } //! `b` is a method
+  fn b($self) -> i64 { 1 } //! call it on a value: `$self.b(..)`
+}
+fn main() {}

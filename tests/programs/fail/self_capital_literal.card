@@ -1,0 +1,3 @@
+struct P { x: i64 }
+impl P { fn new() -> P { Self { x: 1 } } } //! write `self`
+fn main() {}

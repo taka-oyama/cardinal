@@ -8,15 +8,18 @@ pub(super) fn is_function(name: &str) -> bool {
     matches!(name, "print" | "panic" | "assert" | "panics?" | "read_line")
 }
 
-/// Built-in functions, `nothing`, and the variants of `option` and `result`, which are used without their type.
+/// Built-in functions, `nothing`, `self`, and the variants of `option` and `result`, which are used without
+/// their type.
 pub(super) fn is_reserved(name: &str) -> bool {
-    is_function(name) || matches!(name, "some" | "none" | "ok" | "err" | "nothing")
+    is_function(name) || matches!(name, "some" | "none" | "ok" | "err" | "nothing" | "self")
 }
 
 /// Points out the lowercase form of a built-in name written as in Rust.
 pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
     match name {
-        "Some" | "None" | "Ok" | "Err" | "Option" | "Result" => d.help(format!("write `{}`", name.to_lowercase())),
+        "Some" | "None" | "Ok" | "Err" | "Option" | "Result" | "Self" => {
+            d.help(format!("write `{}`", name.to_lowercase()))
+        }
         _ => d,
     }
 }

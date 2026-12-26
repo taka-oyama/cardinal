@@ -1,0 +1,3 @@
+struct P { xs: arr<i64> }
+impl P { fn a!(&@self) { self.xs.push!(1) } } //! write `@self.xs`
+fn main() {}

@@ -1241,9 +1241,10 @@ impl<'a> Checker<'a> {
                 let adt = &self.adts[*id as usize];
                 if let Some(n) = enum_ {
                     let named = self.look(&self.adt_names, &n.name);
-                    let is_self = n.name == "Self" && self.cx.types.get("Self").and_then(Ty::head) == t.head();
+                    let is_self = n.name == "self" && self.cx.types.get("self").and_then(Ty::head) == t.head();
                     if named != Some(*id) && !is_self {
-                        return err(n.span, format!("expected a variant of `{shown}`, found `{}`", n.name));
+                        let d = Diag::new(n.span, format!("expected a variant of `{shown}`, found `{}`", n.name));
+                        return Err(builtins::rust_name(d, &n.name));
                     }
                 }
                 let AdtKind::Enum(variants) = &adt.kind else {
@@ -1520,6 +1521,12 @@ impl<'a> Checker<'a> {
             return Err(Diag::new(span, format!("`{full}` is a function"))
                 .help("call it, or put the call in a closure to pass it on"));
         }
+        if path.name == "self"
+            && let Some(value) = self.variable("self")
+        {
+            return Err(Diag::new(path.span, "`self` alone is the type, not the value")
+                .help(format!("write `{value}.{}`", name.name)));
+        }
         let what = match &self.adts[id as usize].kind {
             AdtKind::Struct(_) => "constant",
             AdtKind::Enum(_) => "variant or constant",
@@ -1554,6 +1561,15 @@ impl<'a> Checker<'a> {
             return Err(Diag::new(span, format!("`{n}` is a module, not a value"))
                 .help(format!("name something in it, as in `{n}.name`")));
         }
+        if n == "self" {
+            return Err(if let Some(value) = self.variable("self") {
+                Diag::new(span, "`self` alone is the type, not the value").help(format!("write `{value}`"))
+            } else if self.cx.types.contains_key("self") {
+                Diag::new(span, "`self` is a type, not a value")
+            } else {
+                Diag::new(span, "`self` only means something in an `impl` or a `trait`")
+            });
+        }
         let d = self.no_such("name", n, span);
         Err(if builtins::is_function(n) {
             d.help(format!(
@@ -1570,9 +1586,9 @@ impl<'a> Checker<'a> {
 
     /// A type that has a constant with this name, preferably the one whose `impl` this is in.
     fn type_with_const(&self, name: &str) -> Option<&str> {
-        let own = self.find_adt("Self").and_then(|id| self.type_const(id, name));
+        let own = self.find_adt("self").and_then(|id| self.type_const(id, name));
         if own.is_some() {
-            return Some("Self");
+            return Some("self");
         }
         let types = self.type_consts.keys().filter(|(_, n)| n == name).map(|(id, _)| *id);
         types.min().map(|id| self.adts[id as usize].name.as_str())
@@ -1871,8 +1887,8 @@ impl<'a> Checker<'a> {
     // ---- structs, variants and calls ----
 
     fn find_adt(&self, name: &str) -> Option<u32> {
-        if name == "Self"
-            && let Some(Ty::Adt(id, _)) = self.cx.types.get("Self")
+        if name == "self"
+            && let Some(Ty::Adt(id, _)) = self.cx.types.get("self")
         {
             return Some(*id);
         }
@@ -1893,15 +1909,22 @@ impl<'a> Checker<'a> {
         if is_builtin_type(n) || self.cx.types.contains_key(n) {
             return err(t.span, format!("the type `{n}` has no functions of its own"));
         }
-        let mut frames = self.cx.outer.iter().chain([&self.cx.f]).rev();
-        let variable = frames.find_map(|f| Some(&f.locals[*f.scopes.iter().rev().find_map(|s| s.get(n))? as usize]));
-        if let Some(v) = variable {
-            let sigil = if v.mutable { '@' } else { '$' };
+        if let Some(variable) = self.variable(n) {
             return Err(
-                Diag::new(t.span, format!("unknown name `{n}`")).help(format!("the variable is written `{sigil}{n}`"))
+                Diag::new(t.span, format!("unknown name `{n}`")).help(format!("the variable is written `{variable}`"))
             );
         }
         Err(self.no_such_path(t))
+    }
+
+    /// A variable as it is written, found by its name without the `$` or `@`.
+    fn variable(&self, name: &str) -> Option<String> {
+        let mut frames = self.cx.outer.iter().chain([&self.cx.f]).rev();
+        let mutable = frames.find_map(|f| {
+            let slot = f.scopes.iter().rev().find_map(|s| s.get(name))?;
+            Some(f.locals[*slot as usize].mutable)
+        })?;
+        Some(format!("{}{name}", if mutable { '@' } else { '$' }))
     }
 
     pub(super) fn variant_named(&self, id: u32, name: &str) -> Option<u32> {
@@ -2051,8 +2074,10 @@ impl<'a> Checker<'a> {
                 return err(name.span, format!("`{}` has no function `{}`", t.name, name.name));
             };
             if self.fns[fid as usize].has_self {
+                let own = self.variable("self").filter(|_| t.name == "self");
+                let value = own.as_deref().unwrap_or("$value");
                 return Err(Diag::new(name.span, format!("`{}` is a method", name.name))
-                    .help(format!("call it on a value: `$value.{}(..)`", name.name)));
+                    .help(format!("call it on a value: `{value}.{}(..)`", name.name)));
             }
             return self.call_fn(fid, name, targs, args, span);
         }

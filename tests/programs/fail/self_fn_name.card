@@ -1,0 +1,2 @@
+fn self() {} //! function `self` already exists
+fn main() {}

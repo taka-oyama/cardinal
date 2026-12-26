@@ -1,6 +1,6 @@
 struct P {}
 impl P {
-  const A: i64 = Self.f() //! a constant cannot call functions
+  const A: i64 = self.f() //! a constant cannot call functions
   fn f() -> i64 { 1 }
 }
 fn main() {}

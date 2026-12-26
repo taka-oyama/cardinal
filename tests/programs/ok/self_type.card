@@ -1,0 +1,43 @@
+// `self` alone is the type of the `impl`, and `$self` or `@self` is the value.
+trait Same {
+  fn copy($self) -> self
+  fn both($self, $other: self) -> (self, self) { ($self, $other) }
+}
+
+struct Point { x: i64, y: i64 }
+impl Point {
+  const ZERO: self = self { x: 0, y: 0 }
+  fn new($x: i64, $y: i64) -> self { self { x: $x, y: $y } }
+  fn all($self) -> arr<self> { [self.ZERO, $self, self.new($self.y, $self.x)] }
+  fn reset!(&@self) { @self = self.ZERO }
+}
+impl Same for Point { fn copy($self) -> self { $self } }
+impl Same for i64 { fn copy($self) -> self { $self } }
+
+enum Turn { left, right }
+impl Turn {
+  fn other($self) -> self { match $self { self.left => self.right, right => self.left } }
+  fn left?($self) -> bool { $self is self.left }
+}
+
+struct Stack<T> { items: arr<T> }
+impl<T> Stack<T> {
+  fn new() -> self { self { items: [] } }
+  fn with($self, $x: T) -> self {
+    @s := $self
+    @s.items.push!($x)
+    @s
+  }
+}
+
+fn main() {
+  @p := Point.new(1, 2)
+  print(@p.all().map(|$q| $q.x))      //> [0, 1, 2]
+  print(@p.copy() == @p)              //> true
+  @p.reset!()
+  print(@p)                           //> Point { x: 0, y: 0 }
+  print(3.both(4))                    //> (3, 4)
+  print(Turn.left.other())            //> right
+  print(Turn.left.left?())            //> true
+  print(Stack.new().with(1).with(2).items)   //> [1, 2]
+}

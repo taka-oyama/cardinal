@@ -7,9 +7,9 @@ const ORIGIN: Point = Point { x: 1, y: (2, "two") }
 const BEST: Color = Color.mix(1, 2)
 
 impl Point {
-  fn new($x: i64) -> Self { Self { x: $x, y: (0, "") } }
+  fn new($x: i64) -> self { self { x: $x, y: (0, "") } }
   fn twice($self) -> i64 { $self.x * 2 }
-  fn pair() -> (Self, Self) { (Self.new(1), Point.new(2)) }
+  fn pair() -> (self, self) { (self.new(1), Point.new(2)) }
 }
 
 impl Color {
@@ -19,7 +19,7 @@ impl Color {
       Color.mix(_, _) => "mix"
     }
   }
-  fn first() -> str { Self.red.name() }
+  fn first() -> str { self.red.name() }
   fn big?($self) -> bool { $self is Color.mix(9..., _) or $self is mix(_, 9) }
 }
 

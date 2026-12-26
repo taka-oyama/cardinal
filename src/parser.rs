@@ -521,6 +521,8 @@ impl Parser {
                 };
                 Ok((mode, Ident { name, span }))
             }
+            Tok::Ident(n) if n == "self" => Err(Diag::new(self.span(), "`self` alone is the type, not the value")
+                .help("write `$self` or `@self`, with `&` in front to take it by reference")),
             _ => Err(self.unexpected("a variable such as `$name` or `@name`")),
         }
     }

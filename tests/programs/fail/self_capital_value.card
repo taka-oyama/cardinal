@@ -1,0 +1,6 @@
+struct P { x: i64 }
+impl P {
+  const X: i64 = 1
+  fn a($self) -> i64 { Self.X } //! write `self`
+}
+fn main() {}

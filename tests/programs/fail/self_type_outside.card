@@ -1,0 +1,2 @@
+fn f() -> self { 1 } //! unknown type `self`
+fn main() {}
