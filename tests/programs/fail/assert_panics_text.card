@@ -1,0 +1,2 @@
+test("text") { assert_panics([1][5], 5) } //! expected `str`, found `integer`
+fn main() {}

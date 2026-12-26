@@ -1,6 +1,32 @@
 tests/suites/more/only.card
   ✓ runs without `main`
 
+tests/suites/panics.card
+  ✓ built-in errors
+  ✓ variables are as they were
+  ✓ in the middle of loops
+  ✗ does not stop
+    error: assertion failed: this did not stop with an error
+      --> tests/suites/panics.card:80:3
+       |
+    80 |   assert_panics([1, 2, 3][1])
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       = it gave: 2
+  ✗ does not stop and gives nothing
+    error: assertion failed: this did not stop with an error
+      --> tests/suites/panics.card:84:3
+       |
+    84 |   assert_panics({ _ = 5 }, "five")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  ✗ stops with another error
+    error: assertion failed: this stopped with another error
+      --> tests/suites/panics.card:88:3
+       |
+    88 |   assert_panics([1][5], "key")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       = expected: "key"
+       = found:    "index 5 is out of range for length 1"
+
 tests/suites/total.card
   ✓ adds up a list
   ✗ shows what differs
@@ -28,4 +54,4 @@ half is 0.5
        |          ^^^^^^^^^^^^^^^^^^^^^^^
   ✓ leaves early
 
-3 passed, 3 failed
+6 passed, 6 failed

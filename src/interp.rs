@@ -462,6 +462,39 @@ impl<'p> Interp<'p> {
         Err(Flow::Panic(Box::new(Panic { span, msg, notes })))
     }
 
+    /// Runs `code`, which must stop with an error that contains `text`. The test then goes on as if it never ran.
+    fn assert_panics(&mut self, code: &'p Expr, text: Option<&'p Expr>, span: Span) -> R<Value> {
+        let text = match text {
+            Some(t) => Some(self.eval(t)?),
+            None => None,
+        };
+        // Code that stops half way leaves gaps where it had taken values out of variables.
+        let (stack, base, sink) = (self.stack.clone(), self.base, self.sink.clone());
+        let (msg, notes) = match self.eval(code) {
+            Err(Flow::Panic(p)) => {
+                (self.stack, self.base, self.sink) = (stack, base, sink);
+                match text {
+                    Some(t) if !p.msg.contains(builtins::text(&t)) => (
+                        "assertion failed: this stopped with another error",
+                        vec![
+                            format!("expected: {}", self.show_quoted(&t)),
+                            format!("found:    {}", self.show_quoted(&Value::str(p.msg))),
+                        ],
+                    ),
+                    _ => return Ok(Value::Unit),
+                }
+            }
+            Err(flow) => return Err(flow),
+            Ok(Value::Unit) => ("assertion failed: this did not stop with an error", vec![]),
+            Ok(v) => (
+                "assertion failed: this did not stop with an error",
+                vec![format!("it gave: {}", self.show_quoted(&v))],
+            ),
+        };
+        let msg = msg.into();
+        Err(Flow::Panic(Box::new(Panic { span, msg, notes })))
+    }
+
     fn list(&mut self, es: &'p [Expr]) -> R<Vec<Value>> {
         es.iter().map(|e| self.eval(e)).collect()
     }
@@ -625,6 +658,7 @@ impl<'p> Interp<'p> {
                 Value::Seq(Rc::new(Seq::Range(self.range(lo, hi.as_deref(), *inclusive)?)))
             }
             Expr::Assert(cond, msg, span) => self.assert(cond, msg.as_deref(), *span)?,
+            Expr::AssertPanics(code, text, span) => self.assert_panics(code, text.as_deref(), *span)?,
             Expr::Unpack(pat, e) => {
                 let v = self.eval(e)?;
                 self.matches(pat, &v);

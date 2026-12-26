@@ -1,0 +1,2 @@
+test("types") { assert_panics(1 + "a") } //! expected `integer`, found `str`
+fn main() {}

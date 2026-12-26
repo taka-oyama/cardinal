@@ -1,0 +1,89 @@
+struct Stack { items: arr<i64>, most: i64 }
+
+impl Stack {
+  fn push!(&@self, $x: i64) {
+    @self.items.push!($x)
+    if @self.items.len() as i64 > @self.most { panic($"more than {@self.most} items") }
+  }
+}
+
+fn count_down($n: i64) -> seq<i64> {
+  @n := $n
+  loop {
+    yield 10 / @n
+    @n -= 1
+  }
+}
+
+fn each_part(&@parts: arr<i64>, $f: fn(i64) -> i64) {
+  for &@p in &@parts { @p = $f(@p) }
+}
+
+fn forever($n: i64) -> i64 { 1 + forever($n + 1) }
+
+test("built-in errors") {
+  $xs := [1, 2, 3]
+  $zero := $xs.len() as i64 - 3
+  assert_panics($xs[9])
+  assert_panics($xs[9], "index 9 is out of range")
+  assert_panics(1 / $zero, "zero")
+  assert_panics(255u8 + $xs.len() as u8)
+  assert_panics(["a": 1]["b"], $"no key {"\"b\""}")
+  assert_panics(try! "me".parse<uuid>(), "not a valid uuid")
+  assert_panics(panic("stop"), "stop")
+  assert_panics(assert($zero == 1), "assertion failed")
+  assert_panics(forever(0), "stack overflow")
+}
+
+test("variables are as they were") {
+  @stack := Stack { items: [], most: 2 }
+  @stack.push!(1)
+  @stack.push!(2)
+  assert_panics(@stack.push!(3), "more than 2 items")
+  assert(@stack.items == [1, 2])
+  @stack.items = []
+  @stack.push!(7)
+  assert(@stack.items == [7])
+
+  // The error comes from inside a loop, a closure and a call that all have a part of the array.
+  @parts := [4, 2, 0, 1]
+  @seen := 0
+  assert_panics(each_part(&@parts, |$x| { @seen += 1
+    8 / $x }))
+  assert(@parts == [4, 2, 0, 1] and @seen == 0)
+  each_part(&@parts, |$x| { @seen += 1
+    $x + 1 })
+  assert(@parts == [5, 3, 1, 2] and @seen == 4)
+}
+
+test("in the middle of loops") {
+  @sums: arr<i64> = []
+  for $n in 1...3 {
+    @sum := 0
+    assert_panics({ for $x in count_down($n) { @sum += $x } }, "zero")
+    for $x in count_down($n) {
+      @sum += $x
+      if $x == 10 { break }
+    }
+    @sums.push!(@sum)
+  }
+  assert(@sums == [10, 15, 18])
+  [0, 0].map(|$x| { assert_panics(1 / $x)
+    $x })
+  for $x in 1...2 {
+    assert_panics({ if $x == 1 { continue }
+      panic("two") })
+  }
+}
+
+test("does not stop") {
+  assert_panics([1, 2, 3][1])
+}
+
+test("does not stop and gives nothing") {
+  assert_panics({ _ = 5 }, "five")
+}
+
+test("stops with another error") {
+  assert_panics([1][5], "key")
+}

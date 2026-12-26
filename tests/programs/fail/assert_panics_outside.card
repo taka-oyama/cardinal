@@ -1,0 +1,3 @@
+fn main() {
+  assert_panics([1][5]) //! `assert_panics` only works in a test
+}

@@ -14,6 +14,7 @@ pub(super) struct FnCx {
     pub needs: Vec<(Ty, Need, Span)>,
     lits: Vec<(u32, Ty, Lit, Span)>,
     types: Scope,
+    in_test: bool,
     /// The innermost function or closure.
     f: Frame,
     /// The ones around it, innermost last.
@@ -220,6 +221,7 @@ impl<'a> Checker<'a> {
         let sig = self.fns[job.fid as usize].clone();
         self.cx = FnCx {
             types: job.scope.clone(),
+            in_test: self.tests.iter().any(|t| t.func == job.fid),
             ..FnCx::default()
         };
         self.cx.f.ret = sig.ret.clone();
@@ -1844,27 +1846,16 @@ impl<'a> Checker<'a> {
         }
         self.not_in_const(span)?;
         if name.name == "assert" {
-            let [cond, msg @ ..] = args else {
-                return err(span, "`assert` takes a condition");
-            };
-            if msg.len() > 1 {
-                return err(
-                    span,
-                    format!(
-                        "`assert` takes a condition and a message, found {} arguments",
-                        args.len()
-                    ),
-                );
+            let (cond, msg) = self.assertion(name, args, "a condition and a message", &Want::Ty(Ty::Bool), span)?;
+            return Ok((E::Assert(cond, msg, span), Ty::Unit));
+        }
+        if name.name == "assert_panics" {
+            if !self.cx.in_test {
+                return Err(Diag::new(name.span, "`assert_panics` only works in a test")
+                    .help("a program cannot go on after it stops"));
             }
-            if let Some(a) = args.iter().find(|a| a.by_ref) {
-                return err(a.expr.span, "`assert` takes its argument by value");
-            }
-            let cond = self.expr(&cond.expr, &Want::Ty(Ty::Bool))?.0;
-            let msg = match msg {
-                [m] => Some(Box::new(self.expr(&m.expr, &Want::Ty(Ty::Str))?.0)),
-                _ => None,
-            };
-            return Ok((E::Assert(Box::new(cond), msg, span), Ty::Unit));
+            let (code, text) = self.assertion(name, args, "code and a part of its error", &Want::Any, span)?;
+            return Ok((E::AssertPanics(code, text, span), Ty::Unit));
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
             self.arg_count(&name.name, inputs.len(), args.len(), span)?;
@@ -1887,6 +1878,34 @@ impl<'a> Checker<'a> {
                 Err(builtins::rust_name(d, &name.name))
             }
         }
+    }
+
+    /// The arguments of an assertion. The second is a `str` and can be left out.
+    fn assertion(
+        &mut self,
+        name: &ast::Ident,
+        args: &'a [ast::Arg],
+        takes: &str,
+        want: &Want,
+        span: Span,
+    ) -> R<(Box<E>, Option<Box<E>>)> {
+        let (first, text) = match args {
+            [a] => (a, None),
+            [a, b] => (a, Some(b)),
+            _ => {
+                let n = args.len();
+                return err(span, format!("`{}` takes {takes}, found {n} arguments", name.name));
+            }
+        };
+        if let Some(a) = args.iter().find(|a| a.by_ref) {
+            return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
+        }
+        let first = Box::new(self.expr(&first.expr, want)?.0);
+        let text = match text {
+            Some(t) => Some(Box::new(self.expr(&t.expr, &Want::Ty(Ty::Str))?.0)),
+            None => None,
+        };
+        Ok((first, text))
     }
 
     fn load_fn(&self, slot: u32) -> (E, Ty) {

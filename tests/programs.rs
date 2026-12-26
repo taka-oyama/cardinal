@@ -93,7 +93,7 @@ fn test_command() {
         out.starts_with("examples/tests.card\n  ✓ adds up the prices\n"),
         "{out}"
     );
-    assert!(out.ends_with("\n\n3 passed\n"), "{out}");
+    assert!(out.ends_with("\n\n4 passed\n"), "{out}");
 
     // A file with errors does not stop the others.
     let (out, errors, ok) = run_tests(&[
@@ -102,7 +102,7 @@ fn test_command() {
         "examples/tests.card",
     ]);
     assert!(!ok);
-    assert!(out.ends_with("\n\n2 passed, 2 could not be tested\n"), "{out}");
+    assert!(out.ends_with("\n\n3 passed, 2 could not be tested\n"), "{out}");
     assert!(
         errors.contains("expected `integer`") && errors.contains("cannot read nowhere"),
         "{errors}"

@@ -58,7 +58,8 @@ target/release/cardinal test examples                 # run the tests in a file 
   `match`. `0...` goes on without an end, and `match` also takes `..<0`
 - `for ($i, $x) in $xs.enumerate()` to loop with the position of each item
 - `$` and `@` variables, pass by value, and `&` references that last for one call or loop
-- Tests: `test("name") { .. }` at the top level of a file, and `assert($a == $b)`, which shows both sides when it fails
+- Tests: `test("name") { .. }` at the top level of a file, and `assert($a == $b)`, which shows both sides when it fails.
+  `assert_panics($xs[9])` checks that code stops with an error
 - Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
 
 ## What is missing

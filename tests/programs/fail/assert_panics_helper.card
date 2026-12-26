@@ -1,0 +1,3 @@
+fn check($xs: arr<i64>) { assert_panics($xs[5]) } //! only works in a test
+test("checks") { check([1]) }
+fn main() {}
