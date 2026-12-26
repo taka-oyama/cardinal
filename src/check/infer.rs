@@ -278,13 +278,14 @@ impl Checker<'_> {
                 let name = &self.adts[*id as usize].shown;
                 if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
                     return Some(format!(
-                        "write `impl Sortable for {name}` with a `fn before?($self, $other: self) -> bool`"
+                        "write `impl Sortable for {name}` with a `fn order($self) -> i64`"
                     ));
                 }
-                match args.iter().find(|t| !ordered(t)) {
-                    Some(t) => self.order_help(t),
-                    None => Some(format!("`Sortable` needs `==` too, which `{name}` does not have")),
+                if !self.satisfies(t, Bound::Eq, &mut vec![]) {
+                    let t = self.show(t);
+                    return Some(format!("`Sortable` needs `==` too, which `{t}` does not have"));
                 }
+                self.order_help(args.iter().find(|t| !ordered(t))?)
             }
             _ => None,
         }

@@ -1,5 +1,5 @@
 struct P { n: i64 }
-impl Sortable for P { fn before?($self, $other: self) -> bool { 10 / $self.n < 10 / $other.n } } //! division by zero
+impl Sortable for P { fn order($self) -> i64 { 10 / $self.n } } //! division by zero
 fn main() {
   @ps := [P { n: 1 }, P { n: 0 }]
   @ps.sort!()

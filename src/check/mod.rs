@@ -724,7 +724,10 @@ impl<'a> Checker<'a> {
             let want = want.clone();
             let (sig, scope) = self.sig(f, &params, &scope)?;
             if !self.sig_matches(&want, &sig, self.traits[tid as usize].self_param, &ty) {
-                let help = format!("the trait declares {}", self.show_sig(&want));
+                let mut help = format!("the trait declares {}", self.show_sig(&want));
+                if tid == SORTABLE {
+                    help += ", and `sort_by!` can sort by other types";
+                }
                 return Err(Diag::new(f.name.span, format!("`{}` does not match its trait", f.name.name)).help(help));
             }
             let fid = self.add_fn(sig, f, scope);

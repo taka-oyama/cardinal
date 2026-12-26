@@ -1,0 +1,2 @@
+fn first?<T: Sortable>($a: T, $b: T) -> bool { $a.order() < $b.order() } //! `T` may be a built-in type, which has no `order`
+fn main() { print(first?(1, 2)) } //! compare the values themselves, with `<`

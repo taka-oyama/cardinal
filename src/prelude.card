@@ -7,9 +7,9 @@ enum result<T, E> { ok(T), err(E) }
 // Only a function that uses `yield`, or `to_seq`, makes one.
 enum seq<T> {}
 
-// What `<`, `sort!` and the like go by. It must stay the first trait. Numbers, text and other
-// built-in types have an order of their own, and do not need an `impl`.
-trait Sortable { fn before?($self, $other: self) -> bool }
+// What `<`, `sort!` and the like go by, with the lowest number first. It must stay the first trait.
+// Numbers, text and other built-in types are ordered without it, and have no `order` to call.
+trait Sortable { fn order($self) -> i64 }
 
 impl<T> option<T> {
   fn some?($self) -> bool { match $self { some(_) => true, none => false } }

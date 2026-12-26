@@ -59,10 +59,7 @@ test("variables are as they were") {
 
 struct Seat { row: i64 }
 impl Sortable for Seat {
-  fn before?($self, $other: self) -> bool {
-    if $self.row == 13 { panic("there is no row 13") }
-    $self.row < $other.row
-  }
+  fn order($self) -> i64 { if $self.row == 13 { panic("there is no row 13") } else { $self.row } }
 }
 
 test("a sort that stops leaves the `arr` as it was") {

@@ -20,14 +20,13 @@ use crate::types::*;
 use crate::uuid;
 use crate::value::{FnVal, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
-use std::cmp::Ordering;
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// The size of the thread's stack, and how much of it a program may use. Deeply nested code and
-/// values need it, and calls of `before?` inside others. Other calls do not.
+/// values need it, and calls of `order` inside others. Other calls do not.
 pub const STACK_SIZE: usize = 256 << 20;
 const STACK_LIMIT: usize = STACK_SIZE - (32 << 20);
 /// How many registers and calls there can be at once.
@@ -1268,17 +1267,8 @@ impl<'m> Vm<'m> {
 
     // ---- the order of values that implement `Sortable` ----
 
-    /// Calls `before?` of the value's type, if it has one.
-    fn before(&mut self, a: &Value, b: &Value, span: Span) -> Option<R<bool>> {
-        let (Value::Struct(..) | Value::Enum(..) | Value::Map(_) | Value::Seq(_)) = a else {
-            return None;
-        };
-        let func = self.implementation(SORTABLE, 0, a);
-        Some(self.call_with(func, a, b, span).map(|v| v == Value::Bool(true)))
-    }
-
-    /// Calls a function with two values, above the registers of the running one.
-    fn call_with(&mut self, func: u32, a: &Value, b: &Value, span: Span) -> R<Value> {
+    /// Calls a function with one value, above the registers of the running one.
+    fn call_with(&mut self, func: u32, v: &Value, span: Span) -> R<Value> {
         if self.native_base.abs_diff(native_sp()) > STACK_LIMIT {
             return panic(span, "stack overflow: calls are nested too deeply");
         }
@@ -1286,9 +1276,31 @@ impl<'m> Vm<'m> {
         let new = f.base + f.code.regs;
         let code = &self.module.fns[func as usize];
         self.reserve(new + code.regs, span)?;
-        self.stack[new] = a.clone();
-        self.stack[new + 1] = b.clone();
+        self.stack[new] = v.clone();
         self.run_at(code, new)
+    }
+
+    /// The value with its `order` in place of everything that has one. What is left has a built-in
+    /// order.
+    fn key(&mut self, v: &Value, span: Span) -> R<Value> {
+        Ok(match v {
+            v if !v.has_own_order() => v.clone(),
+            Value::Arr(items) => Value::arr(self.keys(items, span)?),
+            Value::Tuple(parts) => Value::Tuple(Rc::new(self.keys(parts, span)?)),
+            _ => {
+                let order = self.implementation(SORTABLE, 0, v);
+                self.call_with(order, v, span)?
+            }
+        })
+    }
+
+    fn keys(&mut self, vs: &[Value], span: Span) -> R<Vec<Value>> {
+        vs.iter().map(|v| self.key(v, span)).collect()
+    }
+
+    fn compare(&mut self, op: BinOp, a: &Value, b: &Value, span: Span) -> R<bool> {
+        let (a, b) = (self.key(a, span)?, self.key(b, span)?);
+        Ok(builtins::binary(op, &a, &b) == Ok(Value::Bool(true)))
     }
 
     /// Sorts an arr if the program decides the order, or else says that it does not. An error
@@ -1298,93 +1310,17 @@ impl<'m> Vm<'m> {
             unreachable!("checked: only an arr is sorted")
         };
         let items = Rc::clone(items);
-        let keys = match self.stack.get(base + c.args as usize) {
+        let by = match self.stack.get(base + c.args as usize) {
             Some(Value::Arr(keys)) if c.count > 0 => Rc::clone(keys),
-            _ => Rc::clone(&items),
+            _ => items,
         };
-        if !keys.iter().any(Value::has_own_order) {
+        if !by.iter().any(Value::has_own_order) {
             return Ok(false);
         }
-        let order = self.sorted(&keys, span)?;
-        let sorted = order.iter().map(|i| items[*i].clone()).collect();
-        *self.place(base, &c.path)? = Value::arr(sorted);
+        let keys = Value::arr(self.keys(&by, span)?);
+        drop(by);
+        builtins::change(Builtin::SortByKeys, self.place(base, &c.path)?, &mut [keys], span)?;
         Ok(true)
-    }
-
-    fn compare(&mut self, op: BinOp, a: &Value, b: &Value, span: Span) -> R<bool> {
-        let (first, second, wanted) = match op {
-            BinOp::Lt => (a, b, true),
-            BinOp::Ge => (a, b, false),
-            BinOp::Gt => (b, a, true),
-            _ => (b, a, false),
-        };
-        if let Some(before) = self.before(first, second, span) {
-            return Ok(before? == wanted);
-        }
-        let order = self.order(a, b, false, span)?;
-        Ok(order.is_some_and(|o| match op {
-            BinOp::Lt => o.is_lt(),
-            BinOp::Le => o.is_le(),
-            BinOp::Gt => o.is_gt(),
-            _ => o.is_ge(),
-        }))
-    }
-
-    /// Like `Value::compare`, or like `Value::sort_order` if `total`, but asks the program about
-    /// values with an order of their own.
-    fn order(&mut self, a: &Value, b: &Value, total: bool, span: Span) -> R<Option<Ordering>> {
-        if let Some(before) = self.before(a, b, span) {
-            if before? {
-                return Ok(Some(Ordering::Less));
-            }
-            let after = self.before(b, a, span).expect("both have one type")?;
-            return Ok(Some(if after { Ordering::Greater } else { Ordering::Equal }));
-        }
-        match (a, b) {
-            (Value::Arr(x), Value::Arr(y)) | (Value::Tuple(x), Value::Tuple(y)) => {
-                for (x, y) in x.iter().zip(y.iter()) {
-                    match self.order(x, y, total, span)? {
-                        Some(Ordering::Equal) => {}
-                        o => return Ok(o),
-                    }
-                }
-                Ok(Some(x.len().cmp(&y.len())))
-            }
-            _ if total => Ok(Some(a.sort_order(b))),
-            _ => Ok(a.compare(b)),
-        }
-    }
-
-    /// The places of the values in their order. Equal ones stay as they are. Unlike Rust's own way
-    /// to sort, this one accepts answers from the program that contradict each other.
-    fn sorted(&mut self, keys: &[Value], span: Span) -> R<Vec<usize>> {
-        let mut places: Vec<usize> = (0..keys.len()).collect();
-        let mut width = 1;
-        while width < keys.len() {
-            let mut merged = Vec::with_capacity(keys.len());
-            for run in places.chunks(2 * width) {
-                let (mut left, mut right) = run.split_at(width.min(run.len()));
-                while let ([l, rest_l @ ..], [r, rest_r @ ..]) = (left, right) {
-                    let (l, r) = (*l, *r);
-                    let first = match self.before(&keys[r], &keys[l], span) {
-                        Some(before) => before?,
-                        None => self.order(&keys[r], &keys[l], true, span)? == Some(Ordering::Less),
-                    };
-                    if first {
-                        merged.push(r);
-                        right = rest_r;
-                    } else {
-                        merged.push(l);
-                        left = rest_l;
-                    }
-                }
-                merged.extend(left);
-                merged.extend(right);
-            }
-            places = merged;
-            width *= 2;
-        }
-        Ok(places)
     }
 }
 

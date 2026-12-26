@@ -1,2 +1,2 @@
-impl Sortable for i64 { fn before?($self, $other: self) -> bool { $self > $other } } //! `i64` has an order already
+impl Sortable for i64 { fn order($self) -> i64 { -$self } } //! `i64` has an order already
 fn main() {}

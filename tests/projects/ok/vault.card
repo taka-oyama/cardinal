@@ -10,7 +10,7 @@ impl Safe {
 }
 
 // Works outside too, where `count` is private.
-impl Sortable for Safe { fn before?($self, $other: self) -> bool { $self.count < $other.count } }
+impl Sortable for Safe { fn order($self) -> i64 { $self.count } }
 
 pub fn both($a: Safe, $b: Safe) -> i64 { $a.count + $b.count }
 

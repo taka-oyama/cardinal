@@ -1,36 +1,28 @@
-// `Sortable` gives a struct or an enum an order, with one method.
+// `Sortable` gives a struct or an enum an order, with one method. The lowest number comes first.
 struct Player { name: str, score: i64 }
 
 impl Sortable for Player {
-  // The best score comes first.
-  fn before?($self, $other: self) -> bool { $self.score > $other.score }
+  fn order($self) -> i64 { -$self.score }   // the best score comes first
 }
 
-struct Version { major: u64, minor: u64 }
+struct Version { major: i64, minor: i64 }
 
 impl Sortable for Version {
-  fn before?($self, $other: self) -> bool {
-    if $self.major != $other.major { return $self.major < $other.major }
-    $self.minor < $other.minor
+  fn order($self) -> i64 {
+    if $self.major == 0 { return $self.minor }
+    $self.major * 1000 + $self.minor
   }
 }
 
 enum Size { small, medium, large, custom(i64) }
 
-impl Size {
-  fn rank($self) -> i64 { match $self { small => 1, medium => 2, large => 3, custom($n) => $n } }
+impl Sortable for Size {
+  fn order($self) -> i64 { match $self { small => 1, medium => 2, large => 3, custom($n) => $n } }
 }
-impl Sortable for Size { fn before?($self, $other: self) -> bool { $self.rank() < $other.rank() } }
 
-// Sortable if what it holds is.
-struct Box<T> { it: T }
-impl<T: Sortable> Sortable for Box<T> { fn before?($self, $other: self) -> bool { $self.it.before?($other.it) } }
-
-impl<T: Sortable> Sortable for option<T> {
-  fn before?($self, $other: self) -> bool {
-    match ($self, $other) { (some($a), some($b)) => $a < $b, (none, some(_)) => true, _ => false }
-  }
-}
+// A generic type cannot go by what it holds, but by how much of it.
+struct Pile<T> { items: arr<T> }
+impl<T> Sortable for Pile<T> { fn order($self) -> i64 { $self.items.len() as i64 } }
 
 fn largest<T: Sortable>($xs: arr<T>) -> option<T> {
   @best: option<T> = none
@@ -42,14 +34,13 @@ fn sorted<T: Sortable>($xs: arr<T>) -> arr<T> {
   @xs.sort!()
   @xs
 }
-fn first?<T: Sortable>($a: T, $b: T) -> bool { $a.before?($b) and $a != $b }
+fn less?<T: Sortable>($a: T, $b: T) -> bool { $a < $b and $a != $b }
 
-// Another trait may have a `before?` too.
-trait Hour { fn before?($self, $time: str) -> bool }
-impl Hour for i64 { fn before?($self, $time: str) -> bool { $time == "noon" and $self < 12 } }
-
-struct Muddle { n: i64 }
-impl Sortable for Muddle { fn before?($self, $other: self) -> bool { ($self.n * 7 + $other.n * 5) % 3 != 0 } }
+// Other traits and types may have an `order` too.
+trait Shop { fn order($self, $what: str) -> str }
+impl Shop for i64 { fn order($self, $what: str) -> str { $"{$self} {$what}" } }
+struct Cart { order: str }
+impl Cart { fn order($self) -> str { $self.order } }
 
 struct Team { players: arr<Player> }
 
@@ -64,7 +55,7 @@ fn main() {
   print(($ann < $bob, $ann <= $bob, $ann > $bob, $ann >= $bob))    //> (false, false, true, true)
   print(($ann < $cy, $ann <= $cy, $ann > $cy, $ann >= $cy))        //> (false, true, false, true)
   print($ann == $cy)                                 //> false
-  print($bob.before?($ann))                          //> true
+  print($bob.order())                                //> -9
 
   @team := Team { players: [$cy, $bob] }
   @team.players.sort!()
@@ -74,31 +65,29 @@ fn main() {
   print(sorted($versions).map(|$v| $"{$v.major}.{$v.minor}"))      //> ["0.99", "1.9", "1.10"]
   print(largest($versions))                          //> some(Version { major: 1, minor: 10 })
   print(largest([3, 9, 2]))                          //> some(9)
-  print(first?(1, 2))                                //> true
-  print(first?("b", "a"))                            //> false
+  print(less?(1, 2))                                 //> true
+  print(less?("b", "a"))                             //> false
+  print(less?($bob, $ann))                           //> true
 
   // As the key of `sort_by!`, and inside an `arr` or a tuple.
   @named := [("b", Size.large), ("c", Size.small), ("a", Size.custom(2)), ("d", Size.small)]
   @named.sort_by!(|($_, $size)| $size)
   print(@named.map(|($n, $_)| $n).join(""))          //> cdab
-  @named.sort_by!(|($n, $size)| ($size, $n.before?("d")))
+  @named.sort_by!(|($n, $size)| ($size, $n != "d"))
   print(@named.map(|($n, $_)| $n).join(""))          //> dcab
+  @named.sort_by!(|($n, $_)| $n)
+  print(@named.map(|($n, $_)| $n).join(""))          //> abcd
   print([Size.small] < [Size.small, Size.large])     //> true
   print([Size.large, Size.small] <= [Size.medium])   //> false
   print((Size.small, 0.0 / 0.0) >= (Size.small, 1.0))    //> false
-  print((1, Size.large).before?((1, Size.small)))    //> false
+  print((1, Size.large) < (1, Size.small))           //> false
+  print((1, Size.custom(3)) >= (1, Size.large))      //> true
 
-  print(sorted([Box { it: 3.5 }, Box { it: 1.0 }]))  //> [Box { it: 1.0 }, Box { it: 3.5 }]
-  print(sorted([some(2), none, some(1)]))            //> [none, some(1), some(2)]
-  print(sorted([[some('b')], [], [none, none]]))     //> [[], [none, none], [some('b')]]
+  print(sorted([Pile { items: ["a", "b"] }, Pile { items: ["c"] }]))    //> [Pile { items: ["c"] }, Pile { items: ["a", "b"] }]
+  print(sorted([[Size.large], [], [Size.small, Size.large]]))      //> [[], [small, large], [large]]
   $none: arr<Size> = []
   print(sorted($none))                               //> []
 
-  print(5.before?("noon"))                           //> true
-  print('a'.before?('b'))                            //> true
-
-  // An order that contradicts itself gives some order, and loses nothing.
-  @muddle := (0..<200).map(|$n| Muddle { n: $n }).to_arr()
-  @muddle.sort!()
-  print(@muddle.fold(0, |$sum, $m| $sum + $m.n))     //> 19900
+  print(5.order("pears"))                            //> 5 pears
+  print(Cart { order: "tea" }.order())               //> tea
 }

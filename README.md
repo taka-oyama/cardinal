@@ -47,7 +47,8 @@ target/release/cardinal test examples                 # run the tests in a file 
   from another module. A module can have several files
 - Names, fields and methods are private to their module unless marked `pub`, as in `pub struct Cart { pub name: str, cents: i64 }`
 - Structs, enums, traits, generics and type inference inside functions
-- `impl Sortable for Player` with one method, `before?`, lets `sort!`, `sort_by!`, `<` and functions with `<T: Sortable>` take players
+- `impl Sortable for Player` with its one method, `fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions with
+  `<T: Sortable>` take players
 - Constants of any type, always named in capitals: `const PORTS: map<str, u16> = ["http": 80]`, also in an `impl`, as `Player.MAX_HP`
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
   `for` and parameters. `(@a, @b) = (@b, @a)` swaps
