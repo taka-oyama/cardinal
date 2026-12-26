@@ -35,7 +35,7 @@ target/release/cardinal check examples/players.card   # only check it
 
 - `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `str`, `arr` and an insertion-ordered `map`
 - Structs, enums, traits, generics, constants and type inference inside functions
-- `match` that must cover every case, `option` and `result`
+- `match` that must cover every case, `option` and `result`, and `nothing` for functions that give no value
 - `try` to pass an error on, `try?` to turn it into an `option` and `try!` to stop the program
 - Names such as `rename!` for functions that change a value, and `empty?` for functions that return `bool`
 - Closures, `|$x| $x * 2` or `fn($x: i64) -> i64 { .. }`, and `map`, `filter`, `fold` and similar methods

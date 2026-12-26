@@ -1,0 +1,1 @@
+fn main() { $x: option<i64> = nothing }     //! expected `option<i64>`, found `nothing`

@@ -355,8 +355,7 @@ impl Parser {
         }
         if self.is("(") && matches!(self.peek_at(1), Tok::Punct(")")) {
             let span = self.bump().span.to(self.bump().span);
-            let name = "()".into();
-            return self.ty_after(Ident { name, span });
+            return Err(Diag::new(span, "`()` is not a type").help("write `nothing`"));
         }
         let name = self.ident("a type")?;
         self.ty_after(name)
@@ -787,10 +786,8 @@ impl Parser {
             }
             Tok::Punct("(") => {
                 if self.eat(")") {
-                    // The value of a function that returns nothing.
                     let span = start.to(self.prev_span());
-                    let kind = ExprKind::Block(Block { stmts: vec![], span });
-                    return Ok(Expr { kind, span });
+                    return Err(Diag::new(span, "`()` is not a value").help("write `nothing`"));
                 }
                 let inner = self.context(true, false, Self::expr)?;
                 self.expect(")")?;

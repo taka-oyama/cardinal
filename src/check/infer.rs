@@ -283,7 +283,7 @@ impl Checker<'_> {
             Ty::F64 => "f64".into(),
             Ty::Bool => "bool".into(),
             Ty::Str => "str".into(),
-            Ty::Unit => "()".into(),
+            Ty::Unit => "nothing".into(),
             Ty::Never => "never".into(),
             Ty::Arr(e) => format!("arr<{}>", self.show(e)),
             Ty::Map(k, v) => format!("map<{}, {}>", self.show(k), self.show(v)),
@@ -303,7 +303,7 @@ impl Checker<'_> {
                     })
                     .collect();
                 let ret = self.show(ret);
-                let ret = if ret == "()" {
+                let ret = if ret == "nothing" {
                     String::new()
                 } else {
                     format!(" -> {ret}")

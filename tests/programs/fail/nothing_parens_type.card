@@ -1,0 +1,2 @@
+fn f() -> result<(), str> { ok(nothing) }     //! `()` is not a type
+fn main() {}

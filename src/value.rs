@@ -118,7 +118,7 @@ impl Value {
             }
         };
         match self {
-            Value::Unit => out.push_str("()"),
+            Value::Unit => out.push_str("nothing"),
             Value::Bool(b) => write!(out, "{b}").unwrap(),
             Value::Int(IntTy::U128, v) => write!(out, "{}", *v as u128).unwrap(),
             Value::Int(_, v) => write!(out, "{v}").unwrap(),

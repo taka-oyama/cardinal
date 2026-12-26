@@ -8,9 +8,9 @@ pub(super) fn is_function(name: &str) -> bool {
     matches!(name, "print" | "panic" | "assert" | "read_line")
 }
 
-/// Built-in functions and the variants of `option` and `result`, which are used without their type.
+/// Built-in functions, `nothing`, and the variants of `option` and `result`, which are used without their type.
 pub(super) fn is_reserved(name: &str) -> bool {
-    is_function(name) || matches!(name, "some" | "none" | "ok" | "err")
+    is_function(name) || matches!(name, "some" | "none" | "ok" | "err" | "nothing")
 }
 
 /// Points out the lowercase form of a built-in name written as in Rust.

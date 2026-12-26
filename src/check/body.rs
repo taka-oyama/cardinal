@@ -938,6 +938,14 @@ impl<'a> Checker<'a> {
                 let (pats, covers) = parts.into_iter().unzip();
                 (ir::Pat::Or(pats), Cover::Or(covers))
             }
+            PatKind::Variant {
+                enum_: None,
+                name,
+                args,
+            } if name.name == "nothing" && args.is_empty() => {
+                self.coerce(&Ty::Unit, ty, p.span)?;
+                (ir::Pat::Wild, Cover::Any)
+            }
             PatKind::Variant { enum_, name, args } => {
                 let t = self.known(ty, p.span)?;
                 let shown = self.show(&self.apply(&t));
@@ -1037,6 +1045,9 @@ impl<'a> Checker<'a> {
             ExprKind::Name(n) => {
                 if let Some((i, t)) = self.consts.get(n) {
                     return Ok((E::Const(*i), t.clone()));
+                }
+                if n == "nothing" {
+                    return Ok((E::Unit, Ty::Unit));
                 }
                 if n == "none" {
                     return self.variant(OPTION, NONE, &[], span);

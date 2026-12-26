@@ -1,5 +1,5 @@
 fn half($n: i64) -> result<i64, str> { if $n % 2 == 0 { ok($n / 2) } else { err("{$n} is odd") } }
-fn check($n: i64) -> result<(), str> { if $n < 0 { err("negative") } else { ok(()) } }
+fn check($n: i64) -> result<nothing, str> { if $n < 0 { err("negative") } else { ok(nothing) } }
 
 // It leaves the function, and binds tighter than an operator.
 fn quarter($n: i64) -> result<i64, str> { ok(try half(try half($n)) + 0) }
@@ -18,10 +18,10 @@ fn total() -> result<i64, str> {
   ok(@seen)
 }
 
-fn steps($n: i64) -> result<(), str> {
+fn steps($n: i64) -> result<nothing, str> {
   try check($n)
   print("checked {$n}")
-  ok(())
+  ok(nothing)
 }
 
 fn main() {
@@ -44,6 +44,6 @@ fn main() {
   //> err("1 is odd")
   print(steps(1))
   //> checked 1
-  //> ok(())
+  //> ok(nothing)
   print(steps(-1))     //> err("negative")
 }
