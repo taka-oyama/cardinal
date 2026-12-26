@@ -1,0 +1,6 @@
+struct Job { run: fn() -> i64 }
+impl Sortable for Job { fn before?($self, $other: self) -> bool { false } }
+fn main() {
+  @jobs := [Job { run: fn() -> i64 { 1 } }]
+  @jobs.sort!() //! `Sortable` needs `==` too, which `Job` does not have
+}

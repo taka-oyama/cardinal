@@ -1,0 +1,5 @@
+struct P { n: i64 }
+struct Box<T> { it: T }
+impl<T: Sortable> Sortable for Box<T> { fn before?($self, $other: self) -> bool { $self.it < $other.it } }
+fn main() { print(Box { it: P { n: 1 } } < Box { it: P { n: 2 } }) } //! `Box<P>` cannot be ordered
+//! write `impl Sortable for P`

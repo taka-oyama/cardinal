@@ -7,6 +7,10 @@ enum result<T, E> { ok(T), err(E) }
 // Only a function that uses `yield`, or `to_seq`, makes one.
 enum seq<T> {}
 
+// What `<`, `sort!` and the like go by. It must stay the first trait. Numbers, text and other
+// built-in types have an order of their own, and do not need an `impl`.
+trait Sortable { fn before?($self, $other: self) -> bool }
+
 impl<T> option<T> {
   fn some?($self) -> bool { match $self { some(_) => true, none => false } }
   fn none?($self) -> bool { not $self.some?() }
@@ -128,7 +132,7 @@ impl<T> arr<T> {
     for $x in $self { if not $f($x) { return false } }
     true
   }
-  fn sort_by!<K: Ord>(&@self, $key: fn(T) -> K) {
+  fn sort_by!<K: Sortable>(&@self, $key: fn(T) -> K) {
     $keys := @self.map($key)
     @self.__sort_by_keys!($keys)
   }

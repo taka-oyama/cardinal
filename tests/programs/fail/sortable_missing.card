@@ -1,0 +1,5 @@
+struct P { n: i64 }
+fn main() {
+  @ps := [P { n: 1 }]
+  @ps.sort!() //! `P` cannot be ordered
+} //! write `impl Sortable for P` with a `fn before?($self, $other: self) -> bool`

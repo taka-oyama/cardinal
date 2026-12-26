@@ -4,30 +4,39 @@ tests/suites/more/only.card
 tests/suites/panics.card
   ✓ built-in errors
   ✓ variables are as they were
+  ✓ a sort that stops leaves the `arr` as it was
   ✓ is a `bool` like any other
   ✓ in the middle of loops
   ✗ does not stop
     error: assertion failed
-      --> tests/suites/panics.card:88:3
-       |
-    88 |   assert(panics?([1, 2, 3][1]))
-       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-       = it did not stop with an error, and gave 2
+       --> tests/suites/panics.card:102:3
+        |
+    102 |   assert(panics?([1, 2, 3][1]))
+        |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        = it did not stop with an error, and gave 2
   ✗ does not stop and gives nothing
     error: assertion failed
-      --> tests/suites/panics.card:92:3
-       |
-    92 |   assert(panics?({ _ = 5 }, "five"))
-       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-       = it did not stop with an error
+       --> tests/suites/panics.card:106:3
+        |
+    106 |   assert(panics?({ _ = 5 }, "five"))
+        |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        = it did not stop with an error
   ✗ stops with another error
     error: assertion failed
-      --> tests/suites/panics.card:96:3
-       |
-    96 |   assert(panics?([1][5], "index 5 is out of range"))
-       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-       = expected message: "index 5 is out of range"
-       = found message:    "index 5 is out of range for length 1"
+       --> tests/suites/panics.card:110:3
+        |
+    110 |   assert(panics?([1][5], "index 5 is out of range"))
+        |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        = expected message: "index 5 is out of range"
+        = found message:    "index 5 is out of range for length 1"
+  ✗ shows values with an order of their own
+    error: assertion failed
+       --> tests/suites/panics.card:114:3
+        |
+    114 |   assert(Seat { row: 3 } < Seat { row: 1 })
+        |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        = left:  Seat { row: 3 }
+        = right: Seat { row: 1 }
 
 tests/suites/parts/mean.card
   ✓ adds
@@ -62,4 +71,4 @@ half is 0.5
        |          ^^^^^^^^^^^^^^^^^^^^^^^
   ✓ leaves early
 
-9 passed, 6 failed
+10 passed, 7 failed

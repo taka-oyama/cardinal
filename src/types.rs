@@ -172,3 +172,5 @@ pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;
 pub const OK: u32 = 0;
 pub const ERR: u32 = 1;
+/// The trait `Sortable`, which comes first too, and its only method.
+pub const SORTABLE: u32 = 0;

@@ -16,6 +16,7 @@ fn main() {
   print(@s.size())                       //> 3
   print(@s == vault.Safe.new("b"))       //> false
   print(vault.both(@s, Safe.new("")))    //> 4
+  print(@s > Safe.new(""))               //> true
   print(@s.start())                      //> b?
   print(start())                         //> 7
   $ticket := vault.ticket()

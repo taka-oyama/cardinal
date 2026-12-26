@@ -136,6 +136,15 @@ impl Value {
         }
     }
 
+    /// Whether an `impl` of `Sortable` decides the order of this value, or of something in it.
+    pub fn has_own_order(&self) -> bool {
+        match self {
+            Value::Struct(..) | Value::Enum(..) | Value::Map(_) | Value::Seq(_) => true,
+            Value::Arr(a) | Value::Tuple(a) => a.iter().any(Value::has_own_order),
+            _ => false,
+        }
+    }
+
     /// A total order for sorting. NaN sorts last.
     pub fn sort_order(&self, other: &Value) -> Ordering {
         match (self, other) {

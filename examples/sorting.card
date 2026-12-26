@@ -1,0 +1,41 @@
+// `Sortable` says which of two values comes first. Numbers and text have it already.
+
+struct Player { name: str, score: i64 }
+
+impl Sortable for Player {
+  fn before?($self, $other: self) -> bool { $self.score > $other.score }
+}
+
+struct Version { major: u64, minor: u64 }
+
+impl Sortable for Version {
+  // Tuples compare their first parts, and the second ones if those are equal.
+  fn before?($self, $other: self) -> bool { ($self.major, $self.minor) < ($other.major, $other.minor) }
+}
+
+// Takes everything with an order.
+fn first<T: Sortable>($xs: arr<T>) -> option<T> {
+  @xs := $xs
+  @xs.sort!()
+  @xs.get(0)
+}
+
+fn main() {
+  @players := [
+    Player { name: "Ann", score: 70 },
+    Player { name: "Bob", score: 90 },
+    Player { name: "Cy", score: 80 },
+  ]
+  @players.sort!()
+  print(@players.map(|$p| $p.name).join(", "))      //> Bob, Cy, Ann
+
+  // One other order, for this call only.
+  @players.sort_by!(|$p| $p.name)
+  print(@players[0].name)                           //> Ann
+
+  $old := Version { major: 1, minor: 9 }
+  $new := Version { major: 1, minor: 10 }
+  print($old < $new)                                //> true
+  print(first([$new, $old]))                        //> some(Version { major: 1, minor: 9 })
+  print(first([3, 1, 2]))                           //> some(1)
+}

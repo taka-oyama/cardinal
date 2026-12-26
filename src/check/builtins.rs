@@ -20,6 +20,7 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         "Some" | "None" | "Ok" | "Err" | "Option" | "Result" | "Self" => {
             d.help(format!("write `{}`", name.to_lowercase()))
         }
+        "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
         _ => d,
     }
 }
@@ -167,14 +168,14 @@ impl Checker<'_> {
                     // Only for `sort_by!` in the prelude.
                     "__sort_by_keys!" => {
                         let k = self.fresh(VarKind::Any, span);
-                        let needs = Some((k.clone(), Need::Bound(Bound::Ord)));
+                        let needs = Some((k.clone(), Need::Bound(ORDERED)));
                         Method {
                             needs,
                             ..change(B::SortByKeys, vec![Ty::Arr(k.into())], Ty::Unit)
                         }
                     }
                     "sort!" => {
-                        let needs = Some((elem, Need::Bound(Bound::Ord)));
+                        let needs = Some((elem, Need::Bound(ORDERED)));
                         Method {
                             needs,
                             ..change(B::Sort, vec![], Ty::Unit)

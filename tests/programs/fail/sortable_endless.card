@@ -1,0 +1,3 @@
+struct P { n: i64 }
+impl Sortable for P { fn before?($self, $other: self) -> bool { $self < $other } } //! stack overflow
+fn main() { print(P { n: 1 } < P { n: 2 }) }

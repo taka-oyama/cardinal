@@ -137,6 +137,8 @@ pub enum Expr {
     /// A built-in method that changes its receiver.
     BuiltinMut(Builtin, Place, Vec<Expr>, Span),
     Binary(BinOp, Box<Expr>, Box<Expr>, Span),
+    /// `<`, `<=`, `>` or `>=` on values that may have an order of their own, from `Sortable`.
+    Compare(BinOp, Box<Expr>, Box<Expr>, Span),
     Range(Box<Expr>, Option<Box<Expr>>, bool),
     And(Box<Expr>, Box<Expr>),
     Or(Box<Expr>, Box<Expr>),

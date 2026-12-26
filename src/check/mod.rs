@@ -33,10 +33,12 @@ fn err<T>(span: Span, msg: impl Into<String>) -> R<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Bound {
     Eq,
-    Ord,
     Hash,
     Trait(u32),
 }
+
+/// Has an order: a built-in type, or one that implements `Sortable`.
+const ORDERED: Bound = Bound::Trait(SORTABLE);
 
 /// Something a type must turn out to support once inference is done.
 #[derive(Clone, Copy, Debug)]
@@ -301,7 +303,7 @@ impl<'a> Checker<'a> {
                     });
                     self.traits.push(Trait {
                         name: name.name.clone(),
-                        module: (!public).then(|| self.prefix()),
+                        module: (!public && file != PRELUDE).then(|| self.prefix()),
                         self_param,
                         methods: vec![],
                     });
@@ -421,7 +423,7 @@ impl<'a> Checker<'a> {
         let taken = self.look(&self.adt_names, n).is_some()
             || self.look(&self.trait_names, n).is_some()
             || is_builtin_type(n)
-            || ["Eq", "Ord", "Hash", "Self"].contains(&n.as_str());
+            || ["Eq", "Hash", "Self"].contains(&n.as_str());
         if taken {
             err(name.span, format!("type `{n}` already exists"))
         } else {
@@ -479,7 +481,6 @@ impl<'a> Checker<'a> {
     fn bound(&self, b: &ast::Ident) -> R<Bound> {
         Ok(match b.name.as_str() {
             "Eq" => Bound::Eq,
-            "Ord" => Bound::Ord,
             "Hash" => Bound::Hash,
             n => match self.look(&self.trait_names, n) {
                 Some(t) => Bound::Trait(t),
@@ -698,6 +699,9 @@ impl<'a> Checker<'a> {
         let Some(tid) = self.look(&self.trait_names, &trait_.name) else {
             return Err(self.no_such("trait", &trait_.name, trait_.span));
         };
+        if tid == SORTABLE && !matches!(head, Head::Adt(_) | Head::Map) {
+            return err(target.span, format!("`{}` has an order already", target.name));
+        }
         if self.impls.contains_key(&(tid, head)) {
             return err(
                 target.span,

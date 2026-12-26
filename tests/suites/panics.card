@@ -57,6 +57,20 @@ test("variables are as they were") {
   assert(@parts == [5, 3, 1, 2] and @seen == 4)
 }
 
+struct Seat { row: i64 }
+impl Sortable for Seat {
+  fn before?($self, $other: self) -> bool {
+    if $self.row == 13 { panic("there is no row 13") }
+    $self.row < $other.row
+  }
+}
+
+test("a sort that stops leaves the `arr` as it was") {
+  @seats := [Seat { row: 3 }, Seat { row: 1 }, Seat { row: 13 }, Seat { row: 2 }]
+  assert(panics?(@seats.sort!(), "there is no row 13"))
+  assert(@seats.map(|$s| $s.row) == [3, 1, 13, 2])
+}
+
 test("is a `bool` like any other") {
   $xs := [1, 2]
   $bad := panics?($xs[2])
@@ -94,4 +108,8 @@ test("does not stop and gives nothing") {
 
 test("stops with another error") {
   assert(panics?([1][5], "index 5 is out of range"))
+}
+
+test("shows values with an order of their own") {
+  assert(Seat { row: 3 } < Seat { row: 1 })
 }

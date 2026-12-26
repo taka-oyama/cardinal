@@ -218,8 +218,8 @@ impl Checker<'_> {
             Need::Bound(b) => {
                 let name = match b {
                     Bound::Eq => "be compared with `==`",
-                    Bound::Ord => "be ordered",
                     Bound::Hash => "be a map key",
+                    ORDERED => "be ordered",
                     Bound::Trait(id) => {
                         if self.satisfies(t, b, &mut vec![]) {
                             return Ok(());
@@ -252,12 +252,53 @@ impl Checker<'_> {
         }
         let d = Diag::new(span, format!("`{}` cannot {what}", self.show(t)));
         Err(match (need, t) {
+            (Need::Bound(ORDERED), _) => match self.order_help(t) {
+                Some(help) => d.help(help),
+                None => d,
+            },
             (Need::Bound(b), Ty::Param(p)) => {
                 let name = &self.params[*p as usize].name;
                 d.help(format!("add a bound: `<{name}: {b:?}>`"))
             }
             _ => d,
         })
+    }
+
+    /// What to write so that a type, or the part of it that has no order, gets one.
+    fn order_help(&self, t: &Ty) -> Option<String> {
+        let ordered = |t: &Ty| self.satisfies(t, ORDERED, &mut vec![]);
+        match t {
+            Ty::Arr(e) => self.order_help(e),
+            Ty::Tuple(parts) => self.order_help(parts.iter().find(|t| !ordered(t))?),
+            Ty::Param(p) => {
+                let name = &self.params[*p as usize].name;
+                Some(format!("add a bound: `<{name}: Sortable>`"))
+            }
+            Ty::Adt(id, args) if *id > SEQ => {
+                let name = &self.adts[*id as usize].shown;
+                if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
+                    return Some(format!(
+                        "write `impl Sortable for {name}` with a `fn before?($self, $other: self) -> bool`"
+                    ));
+                }
+                match args.iter().find(|t| !ordered(t)) {
+                    Some(t) => self.order_help(t),
+                    None => Some(format!("`Sortable` needs `==` too, which `{name}` does not have")),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether comparing two values of this type by order may run an `impl` of `Sortable`.
+    pub(super) fn has_own_order(&self, t: &Ty) -> bool {
+        match self.shallow(t) {
+            Ty::Adt(..) | Ty::Map(..) | Ty::Param(_) => true,
+            Ty::Arr(e) => self.has_own_order(&e),
+            Ty::Tuple(parts) => parts.iter().any(|t| self.has_own_order(t)),
+            Ty::Var(v) => self.cx.vars[v as usize].kind == VarKind::Any,
+            _ => false,
+        }
     }
 
     fn satisfies(&self, t: &Ty, b: Bound, seen: &mut Vec<(Ty, Bound)>) -> bool {
@@ -271,19 +312,24 @@ impl Checker<'_> {
         seen.push((t.clone(), b));
         if let Ty::Param(p) = t {
             let bounds = &self.params[*p as usize].bounds;
-            return bounds.contains(&b)
-                || b == Bound::Eq && bounds.iter().any(|b| matches!(b, Bound::Ord | Bound::Hash));
+            return bounds.contains(&b) || b == Bound::Eq && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash));
         }
-        if let Bound::Trait(id) = b {
+        let built_in_order = b == ORDERED && !matches!(t, Ty::Adt(..) | Ty::Map(..));
+        if let Bound::Trait(id) = b
+            && !built_in_order
+        {
             let Some(imp) = t.head().and_then(|h| self.impls.get(&(id, h))) else {
                 return false;
             };
-            return imp.arg_params.iter().zip(type_args(t)).all(|(p, arg)| {
-                self.params[*p as usize]
-                    .bounds
-                    .iter()
-                    .all(|b| self.satisfies(&arg, *b, seen))
-            });
+            // `T: Sortable` allows `==` as well.
+            let equal = b != ORDERED || self.satisfies(t, Bound::Eq, seen);
+            return equal
+                && imp.arg_params.iter().zip(type_args(t)).all(|(p, arg)| {
+                    self.params[*p as usize]
+                        .bounds
+                        .iter()
+                        .all(|b| self.satisfies(&arg, *b, seen))
+                });
         }
         match t {
             Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Never => true,
@@ -304,11 +350,10 @@ impl Checker<'_> {
                     }
                     true
                 };
-                b != Bound::Ord
-                    && match &adt.kind {
-                        AdtKind::Struct(f) => all(&mut f.iter().map(|(_, t)| t)),
-                        AdtKind::Enum(v) => all(&mut v.iter().flat_map(|(_, t)| t)),
-                    }
+                match &adt.kind {
+                    AdtKind::Struct(f) => all(&mut f.iter().map(|(_, t)| t)),
+                    AdtKind::Enum(v) => all(&mut v.iter().flat_map(|(_, t)| t)),
+                }
             }
             Ty::Param(_) | Ty::Var(_) => false,
         }

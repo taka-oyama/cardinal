@@ -9,6 +9,9 @@ impl Safe {
   const STEP: i64 = 2
 }
 
+// Works outside too, where `count` is private.
+impl Sortable for Safe { fn before?($self, $other: self) -> bool { $self.count < $other.count } }
+
 pub fn both($a: Safe, $b: Safe) -> i64 { $a.count + $b.count }
 
 // Outside, a value of a private type can be used but not named.

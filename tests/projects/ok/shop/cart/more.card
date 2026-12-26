@@ -13,7 +13,7 @@ impl Cart {
   pub fn add!(&@self, $item: Item) { @self.items.push!($item) }
 }
 
-pub fn largest<T: Ord>($xs: arr<T>) -> option<T> {
+pub fn largest<T: Sortable>($xs: arr<T>) -> option<T> {
   @best: option<T> = none
   for $x in $xs {
     if not (@best is some($b) and $b > $x) { @best = some($x) }

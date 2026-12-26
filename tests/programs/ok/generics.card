@@ -20,7 +20,7 @@ impl<T: Hash> Set<T> {
   fn len($self) -> u64 { $self.items.len() }
 }
 
-fn largest<T: Ord>(&$items: arr<T>) -> option<T> {
+fn largest<T: Sortable>(&$items: arr<T>) -> option<T> {
   @best: option<T> = none
   for $item in $items {
     match @best {
@@ -60,7 +60,7 @@ fn click<T: Counter>(&@c: T) { @c.twice() }
 
 enum Tree<T> { Leaf, Node(Tree<T>, T, Tree<T>) }
 
-impl<T: Ord> Tree<T> {
+impl<T: Sortable> Tree<T> {
   fn insert($self, $x: T) -> Tree<T> {
     match $self {
       Leaf => Tree.Node(Tree.Leaf, $x, Tree.Leaf),

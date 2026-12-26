@@ -11,6 +11,7 @@ use crate::source::{Diag, Span};
 use crate::types::*;
 use crate::uuid;
 use crate::value::{FnVal, OrdMap, Range, Seq, Value};
+use std::cmp::Ordering;
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
@@ -451,6 +452,15 @@ impl<'p> Interp<'p> {
                 }
                 holds
             }
+            Expr::Compare(op, l, r, at) => {
+                let (l, r) = (self.eval(l)?, self.eval(r)?);
+                let holds = self.compare(*op, &l, &r, *at)?;
+                if !holds {
+                    notes.push(format!("left:  {}", self.show_quoted(&l)));
+                    notes.push(format!("right: {}", self.show_quoted(&r)));
+                }
+                holds
+            }
             Expr::Is(value, pat) => {
                 let v = self.eval(value)?;
                 let holds = self.matches(pat, &v);
@@ -539,6 +549,11 @@ impl<'p> Interp<'p> {
                     }
                 };
                 result.or_else(|m| panic(*span, m))
+            }
+            Expr::Compare(op, l, r, span) => {
+                let l = self.eval(l)?;
+                let r = self.eval(r)?;
+                Ok(Value::Bool(self.compare(*op, &l, &r, *span)?))
             }
             Expr::And(l, r) => Ok(Value::Bool(self.boolean(l)? && self.boolean(r)?)),
             Expr::Or(l, r) => Ok(Value::Bool(self.boolean(l)? || self.boolean(r)?)),
@@ -991,7 +1006,127 @@ impl<'p> Interp<'p> {
     fn builtin_mut(&mut self, b: Builtin, place: &'p Place, args: &'p [Expr], span: Span) -> R<Value> {
         let t = self.target(place)?;
         let args = self.list(args)?;
+        if let (Builtin::Sort | Builtin::SortByKeys, Value::Arr(items)) = (b, &*self.get_mut(&t)?) {
+            let items = items.clone();
+            let keys = match args.first() {
+                Some(Value::Arr(keys)) => keys,
+                _ => &items,
+            };
+            if keys.iter().any(Value::has_own_order) {
+                let order = self.sorted(keys, span)?;
+                let sorted = order.iter().map(|i| items[*i].clone()).collect();
+                *self.get_mut(&t)? = Value::arr(sorted);
+                return Ok(Value::Unit);
+            }
+        }
         builtins::change(b, self.get_mut(&t)?, args, span)
+    }
+
+    // ---- the order of values that implement `Sortable` ----
+
+    /// Calls `before?` of the value's type, if it has one.
+    fn before(&mut self, a: &Value, b: &Value, span: Span) -> Option<R<bool>> {
+        let (Value::Struct(..) | Value::Enum(..) | Value::Map(_) | Value::Seq(_)) = a else {
+            return None;
+        };
+        let func = self.prog.impls[&(SORTABLE, a.head()?)][0];
+        Some(
+            self.call_with(func, [a.clone(), b.clone()], span)
+                .map(|v| v == Value::Bool(true)),
+        )
+    }
+
+    /// Calls a function with values that are not in the code of the program.
+    fn call_with(&mut self, func: u32, args: [Value; 2], span: Span) -> R<Value> {
+        self.check_stack(span)?;
+        let f = &self.prog.fns[func as usize];
+        let frame = self.stack.len();
+        self.stack.extend(args);
+        self.stack.resize(frame + f.slots as usize, Value::Unit);
+        let base = std::mem::replace(&mut self.base, frame);
+        let r = self.eval(&f.body);
+        self.base = base;
+        self.stack.truncate(frame);
+        match r {
+            Ok(v) | Err(Flow::Return(v)) => Ok(v),
+            Err(f) => Err(f),
+        }
+    }
+
+    fn compare(&mut self, op: BinOp, a: &Value, b: &Value, span: Span) -> R<bool> {
+        let (first, second, wanted) = match op {
+            BinOp::Lt => (a, b, true),
+            BinOp::Ge => (a, b, false),
+            BinOp::Gt => (b, a, true),
+            _ => (b, a, false),
+        };
+        if let Some(before) = self.before(first, second, span) {
+            return Ok(before? == wanted);
+        }
+        let order = self.order(a, b, false, span)?;
+        Ok(order.is_some_and(|o| match op {
+            BinOp::Lt => o.is_lt(),
+            BinOp::Le => o.is_le(),
+            BinOp::Gt => o.is_gt(),
+            _ => o.is_ge(),
+        }))
+    }
+
+    /// Like `Value::compare`, or like `Value::sort_order` if `total`, but asks the program about
+    /// values with an order of their own.
+    fn order(&mut self, a: &Value, b: &Value, total: bool, span: Span) -> R<Option<Ordering>> {
+        if let Some(before) = self.before(a, b, span) {
+            if before? {
+                return Ok(Some(Ordering::Less));
+            }
+            let after = self.before(b, a, span).expect("both have one type")?;
+            return Ok(Some(if after { Ordering::Greater } else { Ordering::Equal }));
+        }
+        match (a, b) {
+            (Value::Arr(x), Value::Arr(y)) | (Value::Tuple(x), Value::Tuple(y)) => {
+                for (x, y) in x.iter().zip(y.iter()) {
+                    match self.order(x, y, total, span)? {
+                        Some(Ordering::Equal) => {}
+                        o => return Ok(o),
+                    }
+                }
+                Ok(Some(x.len().cmp(&y.len())))
+            }
+            _ if total => Ok(Some(a.sort_order(b))),
+            _ => Ok(a.compare(b)),
+        }
+    }
+
+    /// The places of the values in their order. Equal ones stay as they are. Unlike Rust's own way
+    /// to sort, this one accepts answers from the program that contradict each other.
+    fn sorted(&mut self, keys: &[Value], span: Span) -> R<Vec<usize>> {
+        let mut places: Vec<usize> = (0..keys.len()).collect();
+        let mut width = 1;
+        while width < keys.len() {
+            let mut merged = Vec::with_capacity(keys.len());
+            for run in places.chunks(2 * width) {
+                let (mut left, mut right) = run.split_at(width.min(run.len()));
+                while let ([l, rest_l @ ..], [r, rest_r @ ..]) = (left, right) {
+                    let (l, r) = (*l, *r);
+                    let first = match self.before(&keys[r], &keys[l], span) {
+                        Some(before) => before?,
+                        None => self.order(&keys[r], &keys[l], true, span)? == Some(Ordering::Less),
+                    };
+                    if first {
+                        merged.push(r);
+                        right = rest_r;
+                    } else {
+                        merged.push(l);
+                        left = rest_l;
+                    }
+                }
+                merged.extend(left);
+                merged.extend(right);
+            }
+            places = merged;
+            width *= 2;
+        }
+        Ok(places)
     }
 }
 

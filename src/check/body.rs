@@ -1672,7 +1672,14 @@ impl<'a> Checker<'a> {
         let t = if self.shallow(&lt) == Ty::Never { rt } else { lt };
         let (need, ty) = match op {
             BinOp::Eq | BinOp::Ne => (Need::Bound(Bound::Eq), Ty::Bool),
-            BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => (Need::Bound(Bound::Ord), Ty::Bool),
+            BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                self.need(&t, Need::Bound(ORDERED), span);
+                if self.has_own_order(&t) {
+                    self.not_in_const(span)?;
+                    return Ok((E::Compare(op, Box::new(li), Box::new(ri), span), Ty::Bool));
+                }
+                return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Bool));
+            }
             _ => (Need::Arith(op), t.clone()),
         };
         self.need(&t, need, span);
@@ -2521,7 +2528,7 @@ impl<'a> Checker<'a> {
             return Ok((E::Call(fid, Box::new(call)), subst(&sig.ret, &s)));
         }
 
-        let candidates: Vec<u32> = match &ty {
+        let mut candidates: Vec<u32> = match &ty {
             Ty::Param(p) => {
                 let bounds = self.params[*p as usize].bounds.iter();
                 bounds
@@ -2535,6 +2542,15 @@ impl<'a> Checker<'a> {
                 None => vec![],
             },
         };
+        // The built-in types with an order have a `before?` too, unless another trait gives them one.
+        let gives = |t: &u32| {
+            let methods = &self.traits[*t as usize].methods;
+            methods.iter().any(|(m, _)| m.name == name.name)
+        };
+        let built_in = !matches!(ty, Ty::Adt(..) | Ty::Map(..) | Ty::Param(_) | Ty::Fn(..) | Ty::Unit);
+        if built_in && !candidates.iter().any(gives) {
+            candidates.push(SORTABLE);
+        }
         let mut found = Vec::new();
         for t in candidates {
             if let Some(m) = self.traits[t as usize]
@@ -2593,6 +2609,15 @@ impl<'a> Checker<'a> {
         self.apply_targs(&sig, &s, targs, name.span)?;
         let call = Box::new(self.args(&sig, &s, Some((recv, recv_span)), args, span)?);
         let ret = subst(&sig.ret, &s);
+        // The built-in types have no `impl` to call, and a type parameter may stand for one.
+        if tid == SORTABLE && !matches!(ty, Ty::Adt(..) | Ty::Map(..)) {
+            let args = call.args.into_iter().map(|a| match a {
+                ir::Arg::Value(e) => Box::new(e),
+                ir::Arg::Ref { .. } => unreachable!("checked: `before?` takes values"),
+            });
+            let [a, b] = args.collect::<Vec<_>>().try_into().expect("checked: two arguments");
+            return Ok((E::Compare(BinOp::Lt, a, b, span), ret));
+        }
         Ok((E::TraitCall(tid, m as u32, call), ret))
     }
 
