@@ -1,0 +1,4 @@
+fn main() {
+  $t := (1, "a")
+  print($t.2)  //! its parts are `.0` to `.1`
+}

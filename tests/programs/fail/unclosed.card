@@ -1,3 +1,3 @@
 fn main() {
-  print("abc)      //! this string is never closed
+  print("abc)      //! this string is not closed on its line
 }

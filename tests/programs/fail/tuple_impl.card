@@ -1,0 +1,2 @@
+impl (i64, i64) { fn sum($self) -> i64 { $self.0 + $self.1 } }  //! an `impl` needs a struct
+fn main() {}

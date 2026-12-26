@@ -102,6 +102,8 @@ pub enum Ty {
     Never,
     Arr(Rc<Ty>),
     Map(Rc<Ty>, Rc<Ty>),
+    /// Two or more types.
+    Tuple(Rc<[Ty]>),
     /// A struct or enum with its type arguments.
     Adt(u32, Rc<[Ty]>),
     /// A function. Whether a parameter passed by value is mutable does not matter to callers.
@@ -136,7 +138,7 @@ impl Ty {
             Ty::Arr(_) => Head::Arr,
             Ty::Map(..) => Head::Map,
             Ty::Adt(id, _) => Head::Adt(*id),
-            Ty::Unit | Ty::Never | Ty::Fn(..) | Ty::Param(_) | Ty::Var(_) => return None,
+            Ty::Unit | Ty::Never | Ty::Tuple(_) | Ty::Fn(..) | Ty::Param(_) | Ty::Var(_) => return None,
         })
     }
 }

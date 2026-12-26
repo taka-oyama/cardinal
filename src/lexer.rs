@@ -127,21 +127,28 @@ impl Lexer<'_> {
                 return Ok(out);
             };
             let tok = if c.is_ascii_digit() {
-                self.number()?
+                match out.last().map(|t| &t.tok) {
+                    Some(Tok::Punct(".")) => self.part()?,
+                    _ => self.number()?,
+                }
             } else if let Some(text) = self.text()? {
                 Tok::Str(text)
             } else if c == '$' || c == '@' {
                 self.pos += 1;
                 let name = self.ident();
-                if name.is_empty() {
+                if !name.is_empty() {
+                    Tok::Var {
+                        name,
+                        mutable: c == '@',
+                    }
+                } else if self.peek() == Some('(') {
+                    // `fn(&@(i64, str))` takes a tuple by reference.
+                    Tok::Punct(if c == '@' { "@" } else { "$" })
+                } else {
                     return Err(Diag::new(
                         self.span(start),
                         format!("expected a variable name after `{c}`"),
                     ));
-                }
-                Tok::Var {
-                    name,
-                    mutable: c == '@',
                 }
             } else if c == '\'' {
                 self.pos += 1;
@@ -241,6 +248,18 @@ impl Lexer<'_> {
             s.parse().ok().map(Tok::Int)
         };
         tok.ok_or_else(|| Diag::new(self.span(start), "invalid number"))
+    }
+
+    /// The number of a tuple's part. In `$t.0.1` the `0.1` is not a decimal number.
+    fn part(&mut self) -> Result<Tok, Diag> {
+        let start = self.pos;
+        let digits = self.take_while(|c| c.is_ascii_digit());
+        digits
+            .parse()
+            .ok()
+            .filter(|n: &u128| n.to_string() == digits)
+            .map(Tok::Int)
+            .ok_or_else(|| Diag::new(self.span(start), "invalid number"))
     }
 
     /// A string, if one starts here. Each `$` in front is one brace needed around code in it.

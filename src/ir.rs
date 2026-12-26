@@ -58,7 +58,16 @@ pub enum Pat {
     Bind(u32),
     Lit(u32),
     Variant(u32, Vec<Pat>),
+    Tuple(Vec<Pat>),
     Or(Vec<Pat>),
+}
+
+/// Where the parts of a tuple go in `(@a, @b) = ..`.
+#[derive(Debug)]
+pub enum Dest {
+    Place(Place),
+    Parts(Vec<Dest>),
+    Skip,
 }
 
 #[derive(Debug)]
@@ -89,7 +98,7 @@ pub struct For {
     /// What is looped over.
     pub span: Span,
     pub key: Option<u32>,
-    pub var: Option<u32>,
+    pub var: u32,
     pub body: Expr,
 }
 
@@ -101,6 +110,7 @@ pub enum Expr {
     Load(Place),
     Interp(Vec<Piece>),
     Arr(Vec<Expr>),
+    Tuple(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
     Struct(u32, Vec<(u32, Expr)>),
     Variant(u32, u32, Vec<Expr>),
@@ -131,6 +141,8 @@ pub enum Expr {
     /// Runs the expression and drops its value.
     Drop(Box<Expr>),
     Let(u32, Box<Expr>),
+    /// Declares the variables of a pattern that fits every value.
+    Unpack(Pat, Box<Expr>),
     Loop(Box<Expr>),
     While(Box<Expr>, Box<Expr>),
     For(Box<Expr>, Box<For>),
@@ -148,6 +160,7 @@ pub enum Expr {
     Break(u32, Option<Box<Expr>>),
     Continue(u32),
     Assign(Place, Box<Expr>),
+    AssignParts(Dest, Box<Expr>),
     AssignOp(Place, BinOp, Box<Expr>, Span),
 }
 

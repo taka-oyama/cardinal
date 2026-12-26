@@ -1,0 +1,5 @@
+fn main() {
+  @a := 1
+  @b := "x"
+  (@a, @b) = (@b, @a)  //! expected `integer`, found `str`
+}

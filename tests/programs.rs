@@ -34,9 +34,12 @@ fn run_dir(dir: &str) {
             String::from_utf8(out.stdout).unwrap(),
             String::from_utf8(out.stderr).unwrap(),
         );
+        // An error repeats the source line, whose own `//!` mark must not count as a match.
+        let shown: Vec<&str> = stderr.lines().map(|l| l.split("//! ").next().unwrap_or(l)).collect();
+        let shown = shown.join("\n");
         count += 1;
         let ok = stdout.lines().eq(want.iter().map(String::as_str))
-            && errors.iter().all(|e| stderr.contains(e.as_str()))
+            && errors.iter().all(|e| shown.contains(e.as_str()))
             && out.status.code() == Some(!errors.is_empty() as i32);
         if !ok {
             failures.push(format!("== {}\n-- stdout\n{stdout}-- stderr\n{stderr}", path.display()));

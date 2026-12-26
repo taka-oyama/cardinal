@@ -22,6 +22,7 @@ pub enum Value {
     F64(f64),
     Str(Rc<String>),
     Arr(Rc<Vec<Value>>),
+    Tuple(Rc<Vec<Value>>),
     Map(Rc<OrdMap>),
     Struct(u32, Rc<Vec<Value>>),
     Enum(u32, u32, Option<Rc<Vec<Value>>>),
@@ -58,7 +59,7 @@ impl Value {
 
     pub fn head(&self) -> Option<Head> {
         Some(match self {
-            Value::Unit | Value::Fn(_) => return None,
+            Value::Unit | Value::Tuple(_) | Value::Fn(_) => return None,
             Value::Bool(_) => Head::Bool,
             Value::Int(t, _) => Head::Int(*t),
             Value::F32(_) => Head::F32,
@@ -79,7 +80,7 @@ impl Value {
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
             (Value::Str(a), Value::Str(b)) => Some(a.cmp(b)),
             (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
-            (Value::Arr(a), Value::Arr(b)) => {
+            (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => {
                 for (x, y) in a.iter().zip(b.iter()) {
                     match x.compare(y)? {
                         Ordering::Equal => {}
@@ -97,7 +98,7 @@ impl Value {
         match (self, other) {
             (Value::F32(a), Value::F32(b)) => a.partial_cmp(b).unwrap_or_else(|| a.is_nan().cmp(&b.is_nan())),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b).unwrap_or_else(|| a.is_nan().cmp(&b.is_nan())),
-            (Value::Arr(a), Value::Arr(b)) => a
+            (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => a
                 .iter()
                 .zip(b.iter())
                 .map(|(x, y)| x.sort_order(y))
@@ -130,6 +131,11 @@ impl Value {
                 out.push('[');
                 list(items, out);
                 out.push(']');
+            }
+            Value::Tuple(parts) => {
+                out.push('(');
+                list(parts, out);
+                out.push(')');
             }
             Value::Map(m) if m.len() == 0 => out.push_str("[:]"),
             Value::Map(m) => {
@@ -177,7 +183,7 @@ impl PartialEq for Value {
             (Value::F32(a), Value::F32(b)) => a == b,
             (Value::F64(a), Value::F64(b)) => a == b,
             (Value::Str(a), Value::Str(b)) => a == b,
-            (Value::Arr(a), Value::Arr(b)) => a == b,
+            (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => a == b,
             (Value::Map(a), Value::Map(b)) => a.len() == b.len() && a.iter().all(|(k, v)| b.get(k) == Some(v)),
             (Value::Struct(_, a), Value::Struct(_, b)) => a == b,
             (Value::Enum(_, i, a), Value::Enum(_, j, b)) => i == j && a == b,
@@ -196,7 +202,7 @@ impl Hash for Value {
             Value::Bool(b) => b.hash(h),
             Value::Int(_, v) => v.hash(h),
             Value::Str(s) => s.hash(h),
-            Value::Arr(v) | Value::Struct(_, v) => v.hash(h),
+            Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v.hash(h),
             Value::Enum(_, i, v) => {
                 i.hash(h);
                 v.hash(h);

@@ -37,6 +37,8 @@ target/release/cardinal check examples/players.card   # only check it
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
 - Structs, enums, traits, generics, constants and type inference inside functions
+- Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
+  `for` and parameters. `(@a, @b) = (@b, @a)` swaps
 - `match` that must cover every case, `option` and `result`, and `nothing` for functions that give no value
 - `try` to pass an error on, `try?` to turn it into an `option` and `try!` to stop the program
 - `and`, `or` and `not` for conditions, and `if` and `match` that give a value

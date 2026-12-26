@@ -1,0 +1,4 @@
+fn main() {
+  @f := |$x| $x
+  @f = |$x| ($x, $x)  //! expected
+}

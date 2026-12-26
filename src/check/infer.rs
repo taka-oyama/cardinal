@@ -23,7 +23,7 @@ pub(super) fn type_args(t: &Ty) -> Vec<Ty> {
     match t {
         Ty::Arr(e) => vec![(**e).clone()],
         Ty::Map(k, v) => vec![(**k).clone(), (**v).clone()],
-        Ty::Adt(_, args) => args.to_vec(),
+        Ty::Adt(_, args) | Ty::Tuple(args) => args.to_vec(),
         Ty::Fn(params, ret) => params.iter().map(|(_, t)| t).chain([&**ret]).cloned().collect(),
         _ => vec![],
     }
@@ -33,6 +33,7 @@ fn map_args(t: &Ty, f: &mut dyn FnMut(&Ty) -> Ty) -> Ty {
     match t {
         Ty::Arr(e) => Ty::Arr(Rc::new(f(e))),
         Ty::Map(k, v) => Ty::Map(Rc::new(f(k)), Rc::new(f(v))),
+        Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(f).collect()),
         Ty::Adt(id, args) => Ty::Adt(*id, args.iter().map(f).collect()),
         Ty::Fn(params, ret) => {
             let params = params.iter().map(|(m, t)| (*m, f(t))).collect();
@@ -74,6 +75,11 @@ impl Checker<'_> {
     /// The type with every variable resolved as far as known.
     pub(super) fn apply(&self, t: &Ty) -> Ty {
         map_args(&self.shallow(t), &mut |a| self.apply(a))
+    }
+
+    /// Whether nothing at all is known about the type yet.
+    pub(super) fn unknown(&self, t: &Ty) -> bool {
+        matches!(self.shallow(t), Ty::Var(v) if self.cx.vars[v as usize].kind == VarKind::Any)
     }
 
     /// The type, which must be known here because a method, field or pattern depends on it.
@@ -135,6 +141,7 @@ impl Checker<'_> {
             }
             (Ty::Arr(_), Ty::Arr(_)) | (Ty::Map(..), Ty::Map(..)) => self.unify_args(&a, &b),
             (Ty::Fn(x, _), Ty::Fn(y, _)) if x.iter().map(|p| p.0).eq(y.iter().map(|p| p.0)) => self.unify_args(&a, &b),
+            (Ty::Tuple(x), Ty::Tuple(y)) if x.len() == y.len() => self.unify_args(&a, &b),
             (Ty::Adt(x, _), Ty::Adt(y, _)) if x == y => self.unify_args(&a, &b),
             _ => false,
         }
@@ -253,6 +260,7 @@ impl Checker<'_> {
             Ty::Unit => b == Bound::Eq,
             Ty::Arr(e) => self.satisfies(e, b, seen),
             Ty::Map(_, v) => b == Bound::Eq && self.satisfies(v, b, seen),
+            Ty::Tuple(parts) => parts.iter().all(|t| self.satisfies(t, b, seen)),
             Ty::Adt(SEQ, _) | Ty::Fn(..) => false,
             Ty::Adt(id, args) => {
                 let adt = &self.adts[*id as usize];
@@ -287,6 +295,7 @@ impl Checker<'_> {
             Ty::Never => "never".into(),
             Ty::Arr(e) => format!("arr<{}>", self.show(e)),
             Ty::Map(k, v) => format!("map<{}, {}>", self.show(k), self.show(v)),
+            Ty::Tuple(parts) => format!("({})", args(parts)),
             Ty::Adt(id, a) if a.is_empty() => self.adts[*id as usize].name.clone(),
             Ty::Adt(id, a) => format!("{}<{}>", self.adts[*id as usize].name, args(a)),
             Ty::Fn(params, ret) => {

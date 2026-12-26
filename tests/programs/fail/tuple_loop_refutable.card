@@ -1,0 +1,3 @@
+fn main() {
+  for some($x) in [some(1)] { print($x) }  //! expected a variable
+}

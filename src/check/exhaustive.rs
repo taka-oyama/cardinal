@@ -7,6 +7,7 @@ use super::*;
 pub(super) enum Cover {
     Any,
     Variant(u32, Vec<Cover>),
+    Tuple(Vec<Cover>),
     Bool(bool),
     /// One value of a type with too many values to list.
     Literal,
@@ -52,7 +53,9 @@ impl Checker<'_> {
                 .collect()
         };
         let ty = self.apply(ty);
-        let listed = flat.iter().any(|r| matches!(r[0], Cover::Variant(..) | Cover::Bool(_)));
+        let listed = flat
+            .iter()
+            .any(|r| matches!(r[0], Cover::Variant(..) | Cover::Tuple(_) | Cover::Bool(_)));
         match &ty {
             Ty::Adt(id, args) if listed => {
                 let adt = &self.adts[*id as usize];
@@ -82,6 +85,15 @@ impl Checker<'_> {
                     }
                 }
                 None
+            }
+            Ty::Tuple(parts) if listed => {
+                let sub = narrow(parts.len(), &|c| match c {
+                    Cover::Tuple(parts) => Some(parts.clone()),
+                    _ => None,
+                });
+                let mut w = self.missing(sub, &[parts, rest].concat())?;
+                let tail = w.split_off(parts.len());
+                Some([vec![format!("({})", w.join(", "))], tail].concat())
             }
             Ty::Bool if listed => [true, false].into_iter().find_map(|b| {
                 let sub = narrow(0, &|c| matches!(c, Cover::Bool(x) if *x == b).then(Vec::new));

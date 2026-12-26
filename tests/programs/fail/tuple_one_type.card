@@ -1,0 +1,2 @@
+fn main() {}
+fn f($t: (i64,)) {}  //! a tuple has at least two parts

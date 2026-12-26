@@ -167,7 +167,7 @@ impl<'p> Interp<'p> {
 
     fn step_ref<'v>(&self, v: &'v Value, at: &At) -> R<&'v Value> {
         match (v, at) {
-            (Value::Struct(_, f), At::Field(i)) => Ok(&f[*i as usize]),
+            (Value::Struct(_, f) | Value::Tuple(f), At::Field(i)) => Ok(&f[*i as usize]),
             (Value::Arr(a), At::Index(i, span)) => Ok(&a[index(i, a.len(), *span)?]),
             (Value::Map(m), At::Index(k, span)) => match m.get(k) {
                 Some(v) => Ok(v),
@@ -186,7 +186,7 @@ impl<'p> Interp<'p> {
         let mut v = &mut self.stack[slot];
         for at in steps {
             v = match (v, at) {
-                (Value::Struct(_, f), At::Field(i)) => &mut Rc::make_mut(f)[*i as usize],
+                (Value::Struct(_, f) | Value::Tuple(f), At::Field(i)) => &mut Rc::make_mut(f)[*i as usize],
                 (Value::Arr(a), At::Index(i, span)) => {
                     let i = index(i, a.len(), *span)?;
                     &mut Rc::make_mut(a)[i]
@@ -216,7 +216,7 @@ impl<'p> Interp<'p> {
             steps if steps.iter().all(|s| matches!(s, Step::Field(_))) => {
                 let mut v = &self.stack[slot];
                 for s in steps {
-                    if let (Value::Struct(_, f), Step::Field(i)) = (v, s) {
+                    if let (Value::Struct(_, f) | Value::Tuple(f), Step::Field(i)) = (v, s) {
                         v = &f[*i as usize];
                     }
                 }
@@ -257,6 +257,18 @@ impl<'p> Interp<'p> {
         }
         *self.get_mut(&t)? = v;
         Ok(())
+    }
+
+    fn assign_parts(&mut self, to: &'p Dest, v: Value) -> R<()> {
+        match (to, v) {
+            (Dest::Skip, _) => Ok(()),
+            (Dest::Place(p), v) => self.assign(p, v),
+            (Dest::Parts(to), Value::Tuple(vals)) => {
+                let vals = Rc::unwrap_or_clone(vals);
+                to.iter().zip(vals).try_for_each(|(t, v)| self.assign_parts(t, v))
+            }
+            _ => unreachable!("checked: this is a tuple"),
+        }
     }
 
     fn assign_op(&mut self, p: &'p Place, op: BinOp, rhs: Value, span: Span) -> R<()> {
@@ -556,6 +568,17 @@ impl<'p> Interp<'p> {
                 Value::str(s)
             }
             Expr::Arr(es) => Value::arr(self.list(es)?),
+            Expr::Tuple(es) => Value::Tuple(Rc::new(self.list(es)?)),
+            Expr::Unpack(pat, e) => {
+                let v = self.eval(e)?;
+                self.matches(pat, &v);
+                Value::Unit
+            }
+            Expr::AssignParts(to, e) => {
+                let v = self.eval(e)?;
+                self.assign_parts(to, v)?;
+                Value::Unit
+            }
             Expr::Map(pairs) => {
                 let mut m = OrdMap::default();
                 for (k, v) in pairs {
@@ -632,6 +655,10 @@ impl<'p> Interp<'p> {
                 },
                 _ => false,
             },
+            Pat::Tuple(parts) => match v {
+                Value::Tuple(vals) => parts.iter().zip(vals.iter()).all(|(p, v)| self.matches(p, v)),
+                _ => unreachable!("checked: this is a tuple"),
+            },
         }
     }
 
@@ -687,7 +714,7 @@ impl<'p> Interp<'p> {
         match over {
             Value::Arr(a) => {
                 for v in a.iter() {
-                    self.set(f.var, v.clone());
+                    self.set(Some(f.var), v.clone());
                     if self.stops(&f.body)? {
                         break;
                     }
@@ -696,7 +723,7 @@ impl<'p> Interp<'p> {
             Value::Map(m) => {
                 for (k, v) in m.iter() {
                     self.set(f.key, k.clone());
-                    self.set(f.var, v.clone());
+                    self.set(Some(f.var), v.clone());
                     if self.stops(&f.body)? {
                         break;
                     }
@@ -704,7 +731,7 @@ impl<'p> Interp<'p> {
             }
             Value::Str(s) => {
                 for c in s.chars() {
-                    self.set(f.var, Value::str(c));
+                    self.set(Some(f.var), Value::str(c));
                     if self.stops(&f.body)? {
                         break;
                     }
@@ -762,7 +789,7 @@ impl<'p> Interp<'p> {
         let sink = self.sink.clone().expect("checked: only a running seq yields");
         let inner = std::mem::replace(&mut self.sink, sink.outer.clone());
         let base = std::mem::replace(&mut self.base, sink.base);
-        self.set(sink.body.var, v);
+        self.set(Some(sink.body.var), v);
         let r = self.eval(&sink.body.body);
         self.base = base;
         self.sink = inner;
@@ -778,7 +805,7 @@ impl<'p> Interp<'p> {
     fn for_ref(&mut self, place: &'p Place, f: &'p For) -> R<Value> {
         let t = self.target(place)?;
         let mut over = take(self.get_mut(&t)?);
-        let var = self.base + f.var.expect("a loop has a variable") as usize;
+        let var = self.base + f.var as usize;
         let mut result = Ok(false);
         let mut i = 0;
         while let Ok(false) = result {

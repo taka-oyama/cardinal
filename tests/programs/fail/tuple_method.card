@@ -1,0 +1,4 @@
+fn main() {
+  $t := (1, 2)
+  print($t.len())  //! has no method `len`
+}

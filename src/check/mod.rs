@@ -365,6 +365,9 @@ impl<'a> Checker<'a> {
             return Ok(Ty::Fn(params.into(), ret.into()));
         }
         let args = t.args.iter().map(|a| self.lower(a, scope)).collect::<R<Vec<_>>>()?;
+        if t.name.is_empty() {
+            return Ok(Ty::Tuple(args.into()));
+        }
         let count = |n: usize| {
             if args.len() == n {
                 return Ok(());

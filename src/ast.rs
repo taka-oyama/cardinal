@@ -10,6 +10,7 @@ pub struct Ident {
 
 #[derive(Clone, Debug)]
 pub struct TypeExpr {
+    /// Empty for a tuple, whose parts are in `args`.
     pub name: String,
     pub args: Vec<TypeExpr>,
     /// The parameters and return type of `fn(..) -> ..`.
@@ -43,10 +44,11 @@ pub struct Closure {
     pub yields: bool,
 }
 
-/// The name is empty for `_`.
+/// See `Param` for `name` and `pat`.
 #[derive(Clone, Debug)]
 pub struct ClosureParam {
     pub name: Ident,
+    pub pat: Option<Pat>,
     pub mode: Mode,
     pub ty: Option<TypeExpr>,
 }
@@ -66,9 +68,11 @@ pub struct Mode {
     pub immediate: bool,
 }
 
+/// The name is empty for `_` and for a tuple that `pat` takes apart.
 #[derive(Clone, Debug)]
 pub struct Param {
     pub name: Ident,
+    pub pat: Option<Pat>,
     pub mode: Mode,
     pub ty: TypeExpr,
 }
@@ -123,9 +127,9 @@ pub struct Block {
 
 #[derive(Clone, Debug)]
 pub enum Stmt {
+    /// `pat` is a variable or a tuple of patterns.
     Let {
-        name: Ident,
-        mutable: bool,
+        pat: Pat,
         ty: Option<TypeExpr>,
         value: Expr,
     },
@@ -186,6 +190,11 @@ pub enum PatKind {
         name: String,
         mutable: bool,
     },
+    /// `&$x` or `&@x`, which only a loop can have.
+    Ref {
+        name: String,
+        mutable: bool,
+    },
     Int {
         value: u128,
         neg: bool,
@@ -197,21 +206,15 @@ pub enum PatKind {
         name: Ident,
         args: Vec<Pat>,
     },
+    Tuple(Vec<Pat>),
     Or(Vec<Pat>),
-}
-
-/// A loop variable: `$x`, `@x`, `&$x` or `&@x`.
-#[derive(Clone, Debug)]
-pub struct LoopVar {
-    pub name: Ident,
-    pub mode: Mode,
 }
 
 #[derive(Clone, Debug)]
 pub enum Iter {
     Value(Expr),
     Ref(Expr),
-    Range { lo: Expr, hi: Expr, inclusive: bool },
+    Range { lo: Expr, hi: Box<Expr>, inclusive: bool },
 }
 
 #[derive(Clone, Debug)]
@@ -235,6 +238,7 @@ pub enum ExprKind {
     /// `Type::name`.
     Path(Ident, Ident),
     Arr(Vec<Expr>),
+    Tuple(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
     Struct(Ident, Vec<(Ident, Expr)>),
     /// `name(..)` or `Type::name(..)`.
@@ -267,8 +271,8 @@ pub enum ExprKind {
     While(Option<Ident>, Box<Expr>, Block),
     For {
         label: Option<Ident>,
-        key: Option<LoopVar>,
-        var: LoopVar,
+        /// For a `map`, a pair of patterns for the key and the value.
+        pat: Pat,
         iter: Box<Iter>,
         body: Block,
     },

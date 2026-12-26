@@ -150,6 +150,20 @@ impl Parser {
         Ok(out)
     }
 
+    /// The rest of `(a, b)` after its `(`. One item alone is only in parentheses, not a tuple.
+    fn parts<T>(&mut self, what: &str, item: impl FnMut(&mut Self) -> R<T>) -> R<Vec<T>> {
+        let start = self.prev_span();
+        let parts = self.list(")", item)?;
+        let span = start.to(self.prev_span());
+        if parts.is_empty() {
+            return Err(Diag::new(span, format!("`()` is not {what}")).help("write `nothing`"));
+        }
+        if parts.len() == 1 && matches!(self.toks[self.pos - 2].tok, Tok::Punct(",")) {
+            return Err(Diag::new(span, "a tuple has at least two parts").help("remove the comma"));
+        }
+        Ok(parts)
+    }
+
     /// Runs `f` with the newline and struct-literal rules set for a new context.
     fn context<T>(&mut self, in_parens: bool, in_head: bool, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
         let saved = (self.in_parens, self.in_head);
@@ -291,6 +305,26 @@ impl Parser {
         }
     }
 
+    /// A parameter without its type. A tuple or `_` in its place leaves the name empty.
+    fn param(&mut self) -> R<(Mode, Ident, Option<Pat>)> {
+        if !self.is("(") && !matches!(self.peek(), Tok::Ident(n) if n == "_") {
+            let (mode, name) = self.mode_and_name()?;
+            return Ok((mode, name, None));
+        }
+        let pat = self.simple_pattern()?;
+        let mode = Mode {
+            by_ref: false,
+            mutable: false,
+            immediate: false,
+        };
+        let name = Ident {
+            name: String::new(),
+            span: pat.span,
+        };
+        let pat = Some(pat).filter(|p| !matches!(p.kind, PatKind::Wild));
+        Ok((mode, name, pat))
+    }
+
     /// A parameter's type, which says whether a function passed to it is `deferred`.
     fn param_ty(&mut self, mode: &mut Mode) -> R<TypeExpr> {
         let deferred = !mode.by_ref && self.deferred_fn();
@@ -317,7 +351,7 @@ impl Parser {
         let mut first = true;
         let params = self
             .list(")", |p| {
-                let (mut mode, name) = p.mode_and_name()?;
+                let (mut mode, name, pat) = p.param()?;
                 let is_first = std::mem::take(&mut first);
                 if name.name == "self" {
                     if !is_first {
@@ -328,11 +362,11 @@ impl Parser {
                 }
                 p.expect(":")?;
                 let ty = p.param_ty(&mut mode)?;
-                Ok(Some(Param { name, mode, ty }))
+                Ok(Some(Param { name, pat, mode, ty }))
             })?
             .into_iter()
             .flatten()
-            .collect();
+            .collect::<Vec<_>>();
         let ret = if self.eat("->") { Some(self.ty()?) } else { None };
         self.yields = false;
         let body = if body_optional && !self.is("{") {
@@ -340,6 +374,11 @@ impl Parser {
         } else {
             Some(self.block()?)
         };
+        if body.is_none()
+            && let Some(p) = params.iter().find_map(|p| p.pat.as_ref())
+        {
+            return Err(Diag::new(p.span, "nothing here uses the parts of this tuple").help("give it one name"));
+        }
         Ok(Fn {
             name,
             generics,
@@ -373,9 +412,19 @@ impl Parser {
                 span: start.to(self.prev_span()),
             });
         }
-        if self.is("(") && matches!(self.peek_at(1), Tok::Punct(")")) {
-            let span = self.bump().span.to(self.bump().span);
-            return Err(Diag::new(span, "`()` is not a type").help("write `nothing`"));
+        if self.eat("(") {
+            let start = self.prev_span();
+            let mut args = self.parts("a type", Self::ty)?;
+            self.depth -= 1;
+            if args.len() == 1 {
+                return Ok(args.remove(0));
+            }
+            return Ok(TypeExpr {
+                name: String::new(),
+                args,
+                func: None,
+                span: start.to(self.prev_span()),
+            });
         }
         let name = self.ident("a type")?;
         self.ty_after(name)
@@ -398,6 +447,11 @@ impl Parser {
                 self.depth += 1;
                 let span = self.bump().span;
                 Ok((mode, self.ty_after(Ident { name, span })?))
+            }
+            Tok::Punct(p @ ("$" | "@")) => {
+                mode.mutable = p == "@";
+                self.bump();
+                Ok((mode, self.ty()?))
             }
             _ => Err(self.unexpected("`$` or `@` and a type, as in `&@Player`")),
         }
@@ -443,28 +497,46 @@ impl Parser {
     }
 
     fn stmt(&mut self) -> R<Stmt> {
-        if let Tok::Var { name, mutable } = self.peek().clone() {
-            let typed = matches!(self.peek_at(1), Tok::Punct(":"));
-            if typed || matches!(self.peek_at(1), Tok::Punct(":=")) {
-                let name = Ident {
-                    name,
-                    span: self.bump().span,
-                };
-                self.bump();
-                let mut ty = None;
-                if typed {
-                    ty = Some(self.ty()?);
-                    self.expect("=")?;
-                }
-                return Ok(Stmt::Let {
-                    name,
-                    mutable,
-                    ty,
-                    value: self.expr()?,
-                });
+        if !matches!(self.peek_at(self.target_len()), Tok::Punct(":" | ":=")) {
+            return Ok(Stmt::Expr(self.stmt_expr()?));
+        }
+        let pat = self.simple_pattern()?;
+        let mut ty = None;
+        if self.eat(":") {
+            ty = Some(self.ty()?);
+            self.expect("=")?;
+        } else {
+            self.expect(":=")?;
+        }
+        Ok(Stmt::Let {
+            pat,
+            ty,
+            value: self.expr()?,
+        })
+    }
+
+    /// How many tokens the variable or the `(..)` at the cursor takes. Any other token counts as none.
+    fn target_len(&self) -> usize {
+        if matches!(self.peek(), Tok::Var { .. }) {
+            return 1;
+        }
+        if !self.is("(") {
+            return 0;
+        }
+        let mut open = 0;
+        for (i, t) in self.toks[self.pos..].iter().enumerate() {
+            match t.tok {
+                Tok::Punct("(") => open += 1,
+                Tok::Punct(")") => open -= 1,
+                // Patterns have no blocks.
+                Tok::Punct("{" | "}") => return 0,
+                _ => {}
+            }
+            if open == 0 {
+                return i + 1;
             }
         }
-        Ok(Stmt::Expr(self.stmt_expr()?))
+        0
     }
 
     /// An expression or an assignment.
@@ -673,6 +745,19 @@ impl Parser {
         let mut e = self.primary()?;
         loop {
             let kind = if self.eat(".") {
+                if let Tok::Int(n) = *self.peek() {
+                    let name = n.to_string();
+                    let span = e.span.to(self.span());
+                    let part = Ident {
+                        name,
+                        span: self.bump().span,
+                    };
+                    e = Expr {
+                        kind: ExprKind::Field(Box::new(e), part),
+                        span,
+                    };
+                    continue;
+                }
                 let mut name = self.member("a field or method name")?;
                 let targs = self.marked_type_args(&mut name);
                 if self.continues("(") {
@@ -857,16 +942,12 @@ impl Parser {
                 }
             }
             Tok::Punct("(") => {
-                if self.eat(")") {
-                    let span = start.to(self.prev_span());
-                    return Err(Diag::new(span, "`()` is not a value").help("write `nothing`"));
+                let mut parts = self.context(true, false, |p| p.parts("a value", Self::expr))?;
+                if parts.len() == 1 {
+                    parts.remove(0).kind
+                } else {
+                    ExprKind::Tuple(parts)
                 }
-                let inner = self.context(true, false, Self::expr)?;
-                self.expect(")")?;
-                return Ok(Expr {
-                    kind: inner.kind,
-                    span: start.to(self.prev_span()),
-                });
             }
             Tok::Punct("[") => self.context(true, false, Self::arr_or_map)?,
             Tok::Punct("{") => {
@@ -937,30 +1018,14 @@ impl Parser {
         let mut params = Vec::new();
         if !close.is_empty() {
             params = self.list(close, |p| {
-                let (mut mode, name) = if matches!(p.peek(), Tok::Ident(n) if n == "_") {
-                    let span = p.bump().span;
-                    let mode = Mode {
-                        by_ref: false,
-                        mutable: false,
-                        immediate: false,
-                    };
-                    (
-                        mode,
-                        Ident {
-                            name: String::new(),
-                            span,
-                        },
-                    )
-                } else {
-                    p.mode_and_name()?
-                };
+                let (mut mode, name, pat) = p.param()?;
                 let typed = if short {
                     p.eat(":")
                 } else {
                     p.expect(":").map(|_| true)?
                 };
                 let ty = if typed { Some(p.param_ty(&mut mode)?) } else { None };
-                Ok(ClosureParam { name, mode, ty })
+                Ok(ClosureParam { name, pat, mode, ty })
             })?;
         }
         let ret = if self.eat("->") { Some(self.ty()?) } else { None };
@@ -1051,16 +1116,15 @@ impl Parser {
     }
 
     fn for_loop(&mut self, label: Option<Ident>) -> R<ExprKind> {
-        let var = |p: &mut Self| p.mode_and_name().map(|(mode, name)| LoopVar { name, mode });
-        let (key, var) = if self.eat("(") {
-            let k = var(self)?;
-            self.expect(",")?;
-            let v = var(self)?;
-            self.expect(")")?;
-            (Some(k), v)
-        } else {
-            (None, var(self)?)
+        let starts = match self.peek() {
+            Tok::Var { .. } | Tok::Punct("&" | "(") => true,
+            Tok::Ident(n) => n == "_",
+            _ => false,
         };
+        if !starts {
+            return Err(self.unexpected("a variable such as `$name` or `@name`"));
+        }
+        let pat = self.simple_pattern()?;
         self.expect("in")?;
         let iter = self.context(false, true, |p| {
             if p.eat("&") {
@@ -1074,15 +1138,14 @@ impl Parser {
             p.bump();
             Ok(Iter::Range {
                 lo,
-                hi: p.expr()?,
+                hi: Box::new(p.expr()?),
                 inclusive,
             })
         })?;
         let body = self.block()?;
         Ok(ExprKind::For {
             label,
-            key,
-            var,
+            pat,
             iter: Box::new(iter),
             body,
         })
@@ -1130,6 +1193,18 @@ impl Parser {
         let kind = match t.tok {
             Tok::Ident(n) if n == "_" => PatKind::Wild,
             Tok::Var { name, mutable } => PatKind::Var { name, mutable },
+            Tok::Punct("&") => match self.bump().tok {
+                Tok::Var { name, mutable } => PatKind::Ref { name, mutable },
+                _ => return Err(Diag::new(self.prev_span(), "expected a variable after `&`")),
+            },
+            Tok::Punct("(") => {
+                let mut parts = self.parts("a pattern", Self::pattern)?;
+                if parts.len() == 1 {
+                    parts.remove(0).kind
+                } else {
+                    PatKind::Tuple(parts)
+                }
+            }
             Tok::Int(value) => PatKind::Int { value, neg: false },
             Tok::Punct("-") => match self.bump().tok {
                 Tok::Int(value) => PatKind::Int { value, neg: true },

@@ -1,0 +1,3 @@
+fn main() {
+  print((1, |$x: i64| $x) == (1, |$x: i64| $x))  //! cannot be compared
+}
