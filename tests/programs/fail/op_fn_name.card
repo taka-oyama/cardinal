@@ -1,0 +1,2 @@
+fn or() {}     //! `or` is an operator
+fn main() {}

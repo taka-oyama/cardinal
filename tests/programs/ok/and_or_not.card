@@ -1,0 +1,50 @@
+fn even?($n: i64) -> bool { $n % 2 == 0 }
+
+fn say($b: bool) -> bool { print("said {$b}"); $b }
+
+fn main() {
+  $a := 3
+  $on := false
+  if not $on { print("off") }     //> off
+  if not $a > 5 { print("small") } else { print("large") }     //> small
+  if not even?($a) { print("odd") }     //> odd
+  if not [1, 2].contains?($a) { print("missing") }     //> missing
+
+  // It covers a comparison, but stops at `and` and `or`.
+  print(not $a == 3 and false)     //> false
+  print(not $a == 4 or false)     //> true
+  print(not $on and $on)     //> false
+  print(not ($on and $on))     //> true
+  print($a == 3 and not $on)     //> true
+  print(not not $on)     //> false
+  print((not $on) == true)     //> true
+
+  @n := 0
+  while not @n == 3 { @n += 1 }
+  print(@n)     //> 3
+  $kind := match $a { $x if not even?($x) => "odd", _ => "even" }
+  print($kind)     //> odd
+  print([1, 2, 3].filter(|$x| not even?($x)))     //> [1, 3]
+
+  // `and` binds tighter than `or`, and the right side runs only when needed.
+  print(true or false and false)     //> true
+  print((true or false) and false)     //> false
+  print($on and say(true))     //> false
+  print($a == 3 or say(true))     //> true
+  print(say(false) or say(true))
+  //> said false
+  //> said true
+  //> true
+
+  // A long condition can go over several lines.
+  $long := $a > 1
+    and $a < 5
+    and not $on
+    or $a == 100
+  print($long)     //> true
+
+  // They can still be the names of methods.
+  $none: option<i64> = none
+  print($none.or(some(2)))     //> some(2)
+  print($none.or(some(2)).some?() and true)     //> true
+}

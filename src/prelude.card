@@ -9,7 +9,7 @@ enum seq<T> {}
 
 impl<T> option<T> {
   fn some?($self) -> bool { match $self { some(_) => true, none => false } }
-  fn none?($self) -> bool { !$self.some?() }
+  fn none?($self) -> bool { not $self.some?() }
   fn unwrap($self) -> T { match $self { some($v) => $v, none => panic("unwrap on none") } }
   fn expect($self, $msg: str) -> T { match $self { some($v) => $v, none => panic($msg) } }
   fn unwrap_or($self, $default: T) -> T { match $self { some($v) => $v, none => $default } }
@@ -22,7 +22,7 @@ impl<T> option<T> {
 
 impl<T, E> result<T, E> {
   fn ok?($self) -> bool { match $self { ok(_) => true, err(_) => false } }
-  fn err?($self) -> bool { !$self.ok?() }
+  fn err?($self) -> bool { not $self.ok?() }
   fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic("unwrap on err({$e})") } }
   fn expect($self, $msg: str) -> T { match $self { ok($v) => $v, err($e) => panic("{$msg}: {$e}") } }
   fn unwrap_or($self, $default: T) -> T { match $self { ok($v) => $v, err(_) => $default } }
@@ -75,7 +75,7 @@ impl<T> seq<T> {
   }
   fn take_while($self, $f: deferred fn(T) -> bool) -> seq<T> {
     for $x in $self {
-      if !$f($x) { return }
+      if not $f($x) { return }
       yield $x
     }
   }
@@ -90,7 +90,7 @@ impl<T> seq<T> {
   }
   fn any?($self, $f: fn(T) -> bool) -> bool { $self.find($f).some?() }
   fn all?($self, $f: fn(T) -> bool) -> bool {
-    for $x in $self { if !$f($x) { return false } }
+    for $x in $self { if not $f($x) { return false } }
     true
   }
 }
@@ -117,7 +117,7 @@ impl<T> arr<T> {
   }
   fn any?($self, $f: fn(T) -> bool) -> bool { $self.find($f).some?() }
   fn all?($self, $f: fn(T) -> bool) -> bool {
-    for $x in $self { if !$f($x) { return false } }
+    for $x in $self { if not $f($x) { return false } }
     true
   }
   fn sort_by!<K: Ord>(&@self, $key: fn(T) -> K) {

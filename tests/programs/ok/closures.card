@@ -81,7 +81,7 @@ fn main() {
   print(count().map(|$x| $x * $x).filter(|$x| $x % 2 == 1).take(3).to_arr())   //> [1, 9, 25]
   print(count().take_while(|$x| $x < 4).fold(0, |$a, $b| $a + $b))   //> 6
   print($xs.to_seq().flat_map(|$x| count().take($x as u64)).to_arr())   //> [0, 1, 2, 0, 0, 1]
-  print(["a": 1, "b": 2].filter(|$k, $v| $v > 1 || $k == "z"))   //> ["b": 2]
+  print(["a": 1, "b": 2].filter(|$k, $v| $v > 1 or $k == "z"))   //> ["b": 2]
   print(["a": 1].map_values(|$v| [$v]))             //> ["a": [1]]
   print(some(2).map(|$x| $x + 1))                   //> some(3)
   print(some(2).and_then(|$x| if $x > 2 { some("y") } else { none }))   //> none
@@ -93,5 +93,5 @@ fn main() {
   print(@ps.map(|$p| $p.name))                      //> ["c", "b", "a"]
   print($show)                                      //> fn(..)
   $flag := true
-  print($flag || run(|| false))                     //> true
+  print($flag or run(|| false))                     //> true
 }

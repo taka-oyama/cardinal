@@ -126,6 +126,17 @@ impl Parser {
         }
     }
 
+    /// A name after `.` or of a method, which may also be `and`, `or` or `not`, as in `$a.or($b)`.
+    fn member(&mut self, what: &str) -> R<Ident> {
+        match *self.peek() {
+            Tok::Kw(k @ ("and" | "or" | "not")) => Ok(Ident {
+                name: k.into(),
+                span: self.bump().span,
+            }),
+            _ => self.ident(what),
+        }
+    }
+
     /// Parses `item, item, ..` up to `close`, which it consumes.
     fn list<T>(&mut self, close: &str, mut item: impl FnMut(&mut Self) -> R<T>) -> R<Vec<T>> {
         let mut out = Vec::new();
@@ -155,7 +166,13 @@ impl Parser {
             return Err(self.unexpected("`fn`, `struct`, `enum`, `trait`, `impl` or `const`"));
         };
         match kw {
-            "fn" => Ok(Item::Fn(self.func(false)?)),
+            "fn" => {
+                if let Tok::Kw(k @ ("and" | "or" | "not")) = *self.peek_at(1) {
+                    return Err(Diag::new(self.toks[self.pos + 1].span, format!("`{k}` is an operator"))
+                        .help("only a method can have this name"));
+                }
+                Ok(Item::Fn(self.func(false)?))
+            }
             "struct" => {
                 self.bump();
                 let name = self.ident("a struct name")?;
@@ -292,7 +309,7 @@ impl Parser {
 
     fn func(&mut self, body_optional: bool) -> R<Fn> {
         self.expect("fn")?;
-        let mut name = self.ident("a function name")?;
+        let mut name = self.member("a function name")?;
         self.mark(&mut name);
         let generics = self.generics()?;
         self.expect("(")?;
@@ -497,6 +514,12 @@ impl Parser {
 
     /// The operator at the cursor, its precedence and how many tokens it takes.
     fn binary_op(&self) -> Option<(BinOp, u8, usize)> {
+        // These cannot start a statement, so they may also begin the next line.
+        match self.peek() {
+            Tok::Kw("or") => return Some((BinOp::Or, 1, 1)),
+            Tok::Kw("and") => return Some((BinOp::And, 2, 1)),
+            _ => {}
+        }
         if !self.in_parens && self.toks[self.pos].nl {
             return None;
         }
@@ -508,8 +531,6 @@ impl Parser {
             }
         }
         let (op, prec) = match p {
-            "||" => (BinOp::Or, 1),
-            "&&" => (BinOp::And, 2),
             "==" => (BinOp::Eq, COMPARE),
             "!=" => (BinOp::Ne, COMPARE),
             "<" => (BinOp::Lt, COMPARE),
@@ -536,7 +557,7 @@ impl Parser {
             return Err(Diag::new(self.span(), "this expression is nested too deeply"));
         }
         let mut lhs = if self.is("not") {
-            // It covers a whole comparison, so `not $a == $b` is `!($a == $b)`.
+            // It covers a whole comparison, so `not $a == $b` is `not ($a == $b)`.
             let start = self.bump().span;
             if min > COMPARE {
                 return Err(Diag::new(start, "`not` cannot follow an operator like this")
@@ -559,7 +580,7 @@ impl Parser {
             }
             let rhs = self.binary(prec + 1)?;
             if prec == COMPARE && self.binary_op().is_some_and(|(_, p, _)| p == COMPARE) {
-                return Err(Diag::new(self.span(), "comparisons cannot be chained").help("join them with `&&`"));
+                return Err(Diag::new(self.span(), "comparisons cannot be chained").help("join them with `and`"));
             }
             let span = lhs.span.to(rhs.span);
             lhs = Expr {
@@ -567,14 +588,23 @@ impl Parser {
                 span,
             };
         }
+        for (symbol, word) in [("&&", "and"), ("||", "or")] {
+            if self.continues(symbol) {
+                return Err(
+                    Diag::new(self.span(), format!("`{symbol}` is not an operator")).help(format!("write `{word}`"))
+                );
+            }
+        }
         self.depth -= 1;
         Ok(lhs)
     }
 
     fn unary(&mut self) -> R<Expr> {
         let start = self.span();
-        let neg = self.is("-");
-        if neg || self.is("!") {
+        if self.is("!") {
+            return Err(Diag::new(start, "`!` is not an operator").help("write `not`"));
+        }
+        if self.is("-") {
             self.depth += 1;
             if self.depth > MAX_DEPTH {
                 return Err(Diag::new(start, "this expression is nested too deeply"));
@@ -584,7 +614,7 @@ impl Parser {
             self.depth -= 1;
             let span = start.to(e.span);
             return Ok(Expr {
-                kind: if neg { ExprKind::Neg(e) } else { ExprKind::Not(e) },
+                kind: ExprKind::Neg(e),
                 span,
             });
         }
@@ -643,7 +673,7 @@ impl Parser {
         let mut e = self.primary()?;
         loop {
             let kind = if self.eat(".") {
-                let mut name = self.ident("a field or method name")?;
+                let mut name = self.member("a field or method name")?;
                 let targs = self.marked_type_args(&mut name);
                 if self.continues("(") {
                     self.bump();

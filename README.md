@@ -37,6 +37,7 @@ target/release/cardinal check examples/players.card   # only check it
 - Structs, enums, traits, generics, constants and type inference inside functions
 - `match` that must cover every case, `option` and `result`, and `nothing` for functions that give no value
 - `try` to pass an error on, `try?` to turn it into an `option` and `try!` to stop the program
+- `and`, `or` and `not` for conditions, and `if` and `match` that give a value
 - `for`, `while` and `loop`, with labels such as `'outer:` for `break 'outer`, and `break 5` to give a `loop` a value
 - Names such as `rename!` for functions that change a value, and `empty?` for functions that return `bool`
 - Closures, `|$x| $x * 2` or `fn($x: i64) -> i64 { .. }`, and `map`, `filter`, `fold` and similar methods

@@ -10,7 +10,7 @@ impl User {
   fn rename($self, $name: str) -> User { User { name: $name, email: $self.email, tags: $self.tags } }
   fn tagged?($self, $tag: str) -> bool { $self.tags.contains?($tag) }
   fn domain($self) -> option<str> { (try $self.email).split("@").get(1) }
-  fn both($self) -> option<bool> { some($self.tagged?("a") && (try $self.email).len() > 3) }
+  fn both($self) -> option<bool> { some($self.tagged?("a") and (try $self.email).len() > 3) }
   fn first_tag($self) -> option<str> {
     $tag := try $self.tags.get(0)
     some($tag)
@@ -33,7 +33,7 @@ fn main() {
   print("{$copy.name} {@u.name}")            //> Bo Cy
   print(@u.tagged?("a"))                     //> true
   print(if @u.tagged?("z") { 1 } else { 2 }) //> 2
-  print(!@u.tagged?("a"))                    //> false
+  print(not @u.tagged?("a"))                    //> false
   print("{@u.tagged?("a")} {@u.domain()}")   //> true some("b.c")
   print(@u.both())                           //> some(true)
   print(@u.first_tag())                      //> some("a")

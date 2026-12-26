@@ -1,0 +1,1 @@
+fn main() { print(!true) }     //! `!` is not an operator
