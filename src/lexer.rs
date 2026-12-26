@@ -49,8 +49,13 @@ const PUNCTS: &[&str] = &[
 ];
 
 pub fn lex(text: &str, base: u32) -> Result<Vec<Token>, Diag> {
-    let mut lx = Lexer { text, pos: 0, base };
-    let toks = lx.tokens(false)?;
+    let mut lx = Lexer {
+        text,
+        pos: 0,
+        base,
+        code: None,
+    };
+    let toks = lx.tokens(0)?;
     Ok(toks)
 }
 
@@ -58,6 +63,8 @@ struct Lexer<'a> {
     text: &'a str,
     pos: usize,
     base: u32,
+    /// Where the innermost code in a string starts, and how many braces close it.
+    code: Option<(Span, usize)>,
 }
 
 impl Lexer<'_> {
@@ -84,11 +91,15 @@ impl Lexer<'_> {
         s
     }
 
-    /// Lexes to the end of the text, or to the `}` that closes an interpolation.
-    fn tokens(&mut self, nested: bool) -> Result<Vec<Token>, Diag> {
+    /// Lexes to the end of the text, or in a string to the `close` braces that end the code.
+    fn tokens(&mut self, close: usize) -> Result<Vec<Token>, Diag> {
         let mut out = Vec::new();
         let mut depth = 0;
-        let open = self.pos;
+        let nested = close > 0;
+        let outer = self.code;
+        if nested {
+            self.code = Some((self.span(self.pos - close), close));
+        }
         loop {
             let mut nl = false;
             loop {
@@ -106,8 +117,7 @@ impl Lexer<'_> {
             let start = self.pos;
             let Some(c) = self.peek() else {
                 if nested {
-                    self.pos = open + 1;
-                    return Err(Diag::new(self.span(open), "this interpolation is never closed"));
+                    return Err(self.unclosed(self.span(start)));
                 }
                 out.push(Token {
                     tok: Tok::Eof,
@@ -118,10 +128,8 @@ impl Lexer<'_> {
             };
             let tok = if c.is_ascii_digit() {
                 self.number()?
-            } else if let Some(q) = ["\"\"\"", "```"].iter().find(|q| self.rest().starts_with(**q)) {
-                self.lines(q)?
-            } else if c == '"' || c == '`' {
-                self.string(c)?
+            } else if let Some(text) = self.text()? {
+                Tok::Str(text)
             } else if c == '$' || c == '@' {
                 self.pos += 1;
                 let name = self.ident();
@@ -159,7 +167,16 @@ impl Lexer<'_> {
                         span: self.span(start),
                         nl: true,
                     });
-                    self.pos += 1;
+                    let braces = "}".repeat(close);
+                    if !self.rest().starts_with(&braces) {
+                        self.pos += 1;
+                        return Err(
+                            Diag::new(self.span(start), format!("the code must end with `{braces}`"))
+                                .help("a string's code has as many braces as the string has `$` in front"),
+                        );
+                    }
+                    self.pos += close;
+                    self.code = outer;
                     return Ok(out);
                 }
                 depth += (*p == "{") as i32 - (*p == "}") as i32;
@@ -226,40 +243,63 @@ impl Lexer<'_> {
         tok.ok_or_else(|| Diag::new(self.span(start), "invalid number"))
     }
 
-    /// A string on one line. Between backticks, everything stands for itself.
-    fn string(&mut self, quote: char) -> Result<Tok, Diag> {
+    /// A string, if one starts here. Each `$` in front is one brace needed around code in it.
+    fn text(&mut self) -> Result<Option<Vec<StrPart>>, Diag> {
         let start = self.pos;
-        self.pos += 1;
+        let code = self.take_while(|c| c == '$').len();
+        for quote in ["\"\"\"", "```", "\"", "`"] {
+            if self.rest().starts_with(quote) {
+                self.pos += quote.len();
+                let kind = Kind {
+                    quote,
+                    literal: quote.starts_with('`'),
+                    code,
+                };
+                let open = self.span(start);
+                return Ok(Some(if quote.len() == 1 {
+                    self.line(kind, open)?
+                } else {
+                    self.lines(kind, open)?
+                }));
+            }
+        }
+        self.pos = start;
+        Ok(None)
+    }
+
+    /// The rest of a string on one line.
+    fn line(&mut self, kind: Kind, open: Span) -> Result<Vec<StrPart>, Diag> {
         let mut text = Text::default();
         loop {
             match self.peek() {
-                Some(c) if c == quote => break,
+                Some(c) if kind.quote.starts_with(c) => break,
                 None | Some('\n') => {
-                    self.pos = start + 1;
-                    let lines = if quote == '"' { "`\"\"\"`" } else { "```" };
-                    return Err(Diag::new(self.span(start), "this string is not closed on its line")
+                    let lines = if kind.literal { "```" } else { "`\"\"\"`" };
+                    if self.code.is_some() {
+                        // This is more likely the end of the string around the code.
+                        return Err(self.unclosed(open));
+                    }
+                    return Err(Diag::new(open, "this string is not closed on its line")
                         .help(format!("text over several lines goes between {lines}")));
                 }
-                Some(_) => self.piece(&mut text, quote == '`')?,
+                Some(_) => self.piece(&mut text, kind)?,
             }
         }
         self.pos += 1;
-        Ok(Tok::Str(text.finish()))
+        Ok(text.finish())
     }
 
-    /// A string over several lines. The whitespace before the closing quotes is removed from each line.
-    fn lines(&mut self, quote: &str) -> Result<Tok, Diag> {
+    /// The rest of a string over several lines. The whitespace before the closing quotes is removed from each line.
+    fn lines(&mut self, kind: Kind, open: Span) -> Result<Vec<StrPart>, Diag> {
+        let quote = kind.quote;
         // Backticks around backticks would be hard to read in a message.
-        let (shown, one) = if quote == "```" {
+        let (shown, one) = if kind.literal {
             ("```", "backtick")
         } else {
             ("`\"\"\"`", "`\"`")
         };
-        let start = self.pos;
-        self.pos += quote.len();
-        let open = self.span(start);
         self.take_while(|c| matches!(c, ' ' | '\t' | '\r'));
-        let unclosed = Diag::new(open, "this string is never closed");
+        let unclosed = self.unclosed(open);
         match self.peek() {
             Some('\n') => self.pos += 1,
             None => return Err(unclosed),
@@ -298,7 +338,7 @@ impl Lexer<'_> {
                                 .help("its indentation is removed from every line of the text"),
                         );
                     }
-                    Some(_) => self.piece(&mut text, quote == "```")?,
+                    Some(_) => self.piece(&mut text, kind)?,
                 }
             }
             self.pos += 1;
@@ -328,7 +368,18 @@ impl Lexer<'_> {
             }
             all.lit += &line.lit;
         }
-        Ok(Tok::Str(all.finish()))
+        Ok(all.finish())
+    }
+
+    /// The error for a string that never closes, or for the code around it.
+    fn unclosed(&self, string: Span) -> Diag {
+        match self.code {
+            Some((open, close)) => {
+                let braces = "}".repeat(close);
+                Diag::new(open, format!("the code in this string is never closed with `{braces}`"))
+            }
+            None => Diag::new(string, "this string is never closed"),
+        }
     }
 
     /// The span of the next character.
@@ -338,22 +389,34 @@ impl Lexer<'_> {
         s
     }
 
-    /// Reads a character, an escape or an interpolation into `text`.
-    fn piece(&mut self, text: &mut Text, literal: bool) -> Result<(), Diag> {
+    /// Reads a character, an escape or a piece of code into `text`.
+    fn piece(&mut self, text: &mut Text, kind: Kind) -> Result<(), Diag> {
         let at = self.pos;
         let Some(c) = self.peek() else { return Ok(()) };
-        self.pos += c.len_utf8();
-        match c {
-            '{' if !literal && matches!(self.peek(), Some('$' | '@')) => {
-                let toks = self.tokens(true)?;
+        if c == '{' && kind.code > 0 {
+            let braces = self.take_while(|c| c == '{').len();
+            if braces >= 2 * kind.code {
+                return Err(
+                    Diag::new(self.span(at), "there are too many braces here to tell text from code")
+                        .help("put another `$` in front of the string, and one more brace around the code"),
+                );
+            }
+            // The innermost braces open the code, and any others are text.
+            if braces < kind.code {
+                text.lit += &"{".repeat(braces);
+            } else {
+                text.lit += &"{".repeat(braces - kind.code);
+                let toks = self.tokens(kind.code)?;
                 text.expr(toks);
             }
-            '\\' if !literal => {
-                let c = self.escape(at)?;
-                text.lit.push(c);
-            }
-            c => text.lit.push(c),
+            return Ok(());
         }
+        self.pos += c.len_utf8();
+        text.lit.push(if c == '\\' && !kind.literal {
+            self.escape(at)?
+        } else {
+            c
+        });
         Ok(())
     }
 
@@ -383,6 +446,16 @@ impl Lexer<'_> {
             _ => return Err(Diag::new(self.span(at), "unknown escape")),
         })
     }
+}
+
+/// How a string is written.
+#[derive(Clone, Copy)]
+struct Kind {
+    quote: &'static str,
+    /// It has no escapes.
+    literal: bool,
+    /// How many braces open and close code in it. With none, it has no code.
+    code: usize,
 }
 
 /// A string being read.

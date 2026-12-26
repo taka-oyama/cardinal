@@ -11,13 +11,13 @@ trait Steps {
   }
 }
 impl Steps for i64 {
-  fn steps($self) -> seq<str> { for $i in 0..$self { yield "step {$i}" } }
+  fn steps($self) -> seq<str> { for $i in 0..$self { yield $"step {$i}" } }
 }
 
 fn noisy($n: i64) -> seq<i64> {
   print("start")
   for $i in 0..$n {
-    print("make {$i}")
+    print($"make {$i}")
     yield $i
   }
   print("end")
@@ -62,9 +62,9 @@ fn pick($first: bool) -> seq<i64> { if $first { noisy(1) } else { [7, 8].to_seq(
 
 fn first_two($xs: seq<i64>) -> result<i64, str> {
   for $x in $xs {
-    $s := "{$x}"
+    $s := $"{$x}"
     $n := try (if $x == 1 { "bad" } else { $s }).parse<i64>()
-    print("parsed {$n}")
+    print($"parsed {$n}")
   }
   ok(0)
 }
@@ -72,7 +72,7 @@ fn first_two($xs: seq<i64>) -> result<i64, str> {
 fn main() {
   $s := noisy(2)
   print("nothing has run yet")        //> nothing has run yet
-  for $x in $s { print("got {$x}") }
+  for $x in $s { print($"got {$x}") }
   //> start
   //> make 0
   //> got 0
@@ -102,7 +102,7 @@ fn main() {
     for $x in $c.to_seq() {
       if $x == 2 { break }
       if $x == 3 { continue }
-      print("{$c}: {$x}")
+      print($"{$c}: {$x}")
     }
     if $c.contains?(3) { break }
   }
@@ -131,7 +131,7 @@ fn main() {
   @n = 100
   print($kept.count())                //> 2
   $jobs := ["x": $kept, "y": 1.steps()]
-  for ($k, $v) in $jobs { print("{$k} {$v.count()}") }
+  for ($k, $v) in $jobs { print($"{$k} {$v.count()}") }
   //> x 2
   //> y 1
 }

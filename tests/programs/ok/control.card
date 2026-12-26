@@ -4,7 +4,7 @@ fn run($c: Cmd) -> str {
   match $c {
     Go(0, _) => "nowhere"
     Go($n, true) if $n > 10 => "far"
-    Go($n, $back) => "go {$n} {$back}"
+    Go($n, $back) => $"go {$n} {$back}"
     Cmd::Say("hi" | "hello") => "greeting"
     Say($s) => $s
     Stop => "stop"

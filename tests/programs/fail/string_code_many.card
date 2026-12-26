@@ -1,0 +1,2 @@
+//! too many braces here
+fn main() { print($"a {{1}}") }

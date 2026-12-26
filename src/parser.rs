@@ -1139,7 +1139,7 @@ impl Parser {
             Tok::Kw("false") => PatKind::Bool(false),
             Tok::Str(parts) => match parts.as_slice() {
                 [StrPart::Lit(s)] => PatKind::Str(s.clone()),
-                _ => return Err(Diag::new(t.span, "a pattern cannot interpolate")),
+                _ => return Err(Diag::new(t.span, "a pattern cannot have code in it")),
             },
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: t.span };

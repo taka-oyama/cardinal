@@ -1,0 +1,2 @@
+//! the code must end with `}}`
+fn main() { print($$"a {{1}") }

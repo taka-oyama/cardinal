@@ -8,7 +8,7 @@ fn main() {
   print(@fee)     //> 3.0
   $label := if $score > 50 {
     $extra := $score - 50
-    "over by {$extra}"
+    $"over by {$extra}"
   } else {
     "under"
   }

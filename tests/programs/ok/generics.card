@@ -36,8 +36,8 @@ trait Loud {
   fn shout($self) -> str
 }
 
-impl Named for i64 { fn name($self) -> str { "i64 {$self}" } }
-impl Named for str { fn name($self) -> str { "str {$self}" } }
+impl Named for i64 { fn name($self) -> str { $"i64 {$self}" } }
+impl Named for str { fn name($self) -> str { $"str {$self}" } }
 impl<T: Named> Named for arr<T> {
   fn name($self) -> str {
     @parts: arr<str> = []

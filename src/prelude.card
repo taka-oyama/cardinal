@@ -23,8 +23,8 @@ impl<T> option<T> {
 impl<T, E> result<T, E> {
   fn ok?($self) -> bool { match $self { ok(_) => true, err(_) => false } }
   fn err?($self) -> bool { not $self.ok?() }
-  fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic("unwrap on err({$e})") } }
-  fn expect($self, $msg: str) -> T { match $self { ok($v) => $v, err($e) => panic("{$msg}: {$e}") } }
+  fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic($"unwrap on err({$e})") } }
+  fn expect($self, $msg: str) -> T { match $self { ok($v) => $v, err($e) => panic($"{$msg}: {$e}") } }
   fn unwrap_or($self, $default: T) -> T { match $self { ok($v) => $v, err(_) => $default } }
   fn unwrap_or_else($self, $f: fn(E) -> T) -> T { match $self { ok($v) => $v, err($e) => $f($e) } }
   fn map<U>($self, $f: fn(T) -> U) -> result<U, E> { match $self { ok($v) => ok($f($v)), err($e) => err($e) } }

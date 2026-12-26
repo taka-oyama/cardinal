@@ -1,7 +1,7 @@
 struct Route { path: str, handler: fn(str) -> str }
 struct Player { hp: i64, name: str }
 
-fn hello($who: str) -> str { "hello {$who}" }
+fn hello($who: str) -> str { $"hello {$who}" }
 fn same<T>($x: T) -> T { $x }
 fn hurt(&@p: Player) { @p.hp -= 1 }
 fn change(&@p: Player, $f: fn(&@Player)) { $f(&@p) }
@@ -38,7 +38,7 @@ fn main() {
   $id: fn(i64) -> i64 = same
   print($id(4))                                     //> 4
   print(TRIPLE(2))                                  //> 6
-  print(compose(|$x: i64| $x + 1, |$x| "<{$x}>")(1))   //> <2>
+  print(compose(|$x: i64| $x + 1, |$x| $"<{$x}>")(1))   //> <2>
 
   // References work as in any call.
   @p := Player { hp: 10, name: "ana" }
@@ -74,7 +74,7 @@ fn main() {
   // Methods that take functions.
   $xs := [3, 1, 2]
   print($xs.fold(0, |$a, $x| $a + $x))              //> 6
-  print($xs.fold("", |$a, $x| "{$a}{$x}"))          //> 312
+  print($xs.fold("", |$a, $x| $"{$a}{$x}"))          //> 312
   print($xs.find(|$x| $x < 3))                      //> some(1)
   print([$xs.any?(|$x| $x > 2), $xs.all?(|$x| $x > 2)])   //> [true, false]
   print($xs.map(|_| 0))                             //> [0, 0, 0]

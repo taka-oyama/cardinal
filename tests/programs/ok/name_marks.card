@@ -30,11 +30,11 @@ fn main() {
   @u := User { name: "Ana", email: some("a@b.c"), tags: ["a"] }
   $copy := @u.rename("Bo")
   @u.rename!("Cy")
-  print("{$copy.name} {@u.name}")            //> Bo Cy
+  print($"{$copy.name} {@u.name}")            //> Bo Cy
   print(@u.tagged?("a"))                     //> true
   print(if @u.tagged?("z") { 1 } else { 2 }) //> 2
   print(not @u.tagged?("a"))                    //> false
-  print("{@u.tagged?("a")} {@u.domain()}")   //> true some("b.c")
+  print($"{@u.tagged?("a")} {@u.domain()}")   //> true some("b.c")
   print(@u.both())                           //> some(true)
   print(@u.first_tag())                      //> some("a")
   print(User::admin?())                      //> false

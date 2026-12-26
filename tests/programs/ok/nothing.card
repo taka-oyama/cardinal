@@ -1,5 +1,5 @@
 // A function without a return type gives `nothing`.
-fn greet($name: str) { print("hi {$name}") }
+fn greet($name: str) { print($"hi {$name}") }
 fn greet_all($names: arr<str>) -> nothing { for $n in $names { greet($n) } }
 fn save($ok: bool) -> result<nothing, str> { if $ok { ok(nothing) } else { err("disk full") } }
 fn run<T>($f: fn() -> T) -> T { $f() }
@@ -27,6 +27,6 @@ fn main() {
 
   // Not the same as `none`, which is an `option` without a value.
   $found: option<nothing> = some(nothing)
-  print("{$found} {$found == none}")     //> some(nothing) false
+  print($"{$found} {$found == none}")     //> some(nothing) false
   print(Reply { status: 204, body: nothing })     //> Reply { status: 204, body: nothing }
 }

@@ -27,8 +27,8 @@ fn main() {
   @ana := Player { name: "Ana", hp: 100, scores: [3, 9] }
 
   $copy := weakened(@ana)
-  print("{@ana.hp} {$copy.hp}")       //> 100 90
+  print($"{@ana.hp} {$copy.hp}")       //> 100 90
 
   weaken(&@ana)
-  print("{@ana.hp} {@ana.total()}")   //> 90 12
+  print($"{@ana.hp} {@ana.total()}")   //> 90 12
 }

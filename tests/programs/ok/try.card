@@ -1,4 +1,4 @@
-fn half($n: i64) -> result<i64, str> { if $n % 2 == 0 { ok($n / 2) } else { err("{$n} is odd") } }
+fn half($n: i64) -> result<i64, str> { if $n % 2 == 0 { ok($n / 2) } else { err($"{$n} is odd") } }
 fn check($n: i64) -> result<nothing, str> { if $n < 0 { err("negative") } else { ok(nothing) } }
 
 // It leaves the function, and binds tighter than an operator.
@@ -9,18 +9,18 @@ fn chain($n: i64) -> option<str> { (try (try? half($n))).to_seq_text().split("-"
 fn numbers() -> seq<i64> { yield 2; yield 4 }
 
 trait ToText { fn to_seq_text($self) -> str }
-impl ToText for i64 { fn to_seq_text($self) -> str { "n-{$self}" } }
+impl ToText for i64 { fn to_seq_text($self) -> str { $"n-{$self}" } }
 
 // Leaving loops over a `seq`.
 fn total() -> result<i64, str> {
   @seen := 0
-  for $n in numbers() { print("at {$n}"); @seen += try half($n - 1) }
+  for $n in numbers() { print($"at {$n}"); @seen += try half($n - 1) }
   ok(@seen)
 }
 
 fn steps($n: i64) -> result<nothing, str> {
   try check($n)
-  print("checked {$n}")
+  print($"checked {$n}")
   ok(nothing)
 }
 
@@ -35,7 +35,7 @@ fn main() {
   print((try? half(6)).unwrap_or(0) + (try? half(7)).unwrap_or(0))     //> 3
   $x := try? half(6)
   $y := try? half(7)
-  print("{$x} {$y}")     //> some(3) none
+  print($"{$x} {$y}")     //> some(3) none
   print(try! half(8))     //> 4
   print(try! [5].get(0))     //> 5
 

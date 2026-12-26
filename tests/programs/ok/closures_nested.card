@@ -6,14 +6,14 @@ fn shifted($xs: arr<i64>, $by: i64) -> seq<i64> {
 }
 
 fn pairs<A, B>($as: arr<A>, $bs: arr<B>) -> arr<str> {
-  $as.to_seq().flat_map(|$a| $bs.map(|$b| "{$a}{$b}").to_seq()).to_arr()
+  $as.to_seq().flat_map(|$a| $bs.map(|$b| $"{$a}{$b}").to_seq()).to_arr()
 }
 
 struct Counter { n: i64, log: arr<str> }
 impl Counter {
   fn add_all!(&@self, $xs: arr<i64>) {
     $scaled := $xs.map(|$x| $x * @self.n)
-    for $s in $scaled { @self.n += $s; @self.log.push!("{$s}") }
+    for $s in $scaled { @self.n += $s; @self.log.push!($"{$s}") }
   }
 }
 

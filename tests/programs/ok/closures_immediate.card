@@ -7,7 +7,7 @@ fn each<T>($xs: arr<T>, $f: fn(T)) { for $x in $xs { $f($x) } }
 fn pass_on($f: fn(i64)) { $f(1); each([2, 3], $f); each([4], |$x| $f($x * 10)) }
 fn with(&@n: i64, $f: fn(&@i64)) { $f(&@n); $f(&@n) }
 fn nest($n: i64, $f: fn(i64)) { if $n > 0 { $f($n); nest($n - 1, $f) } }
-fn hand($f: fn(fn(i64))) { @seen := 0; $f(|$x| @seen += $x); print("seen {@seen}") }
+fn hand($f: fn(fn(i64))) { @seen := 0; $f(|$x| @seen += $x); print($"seen {@seen}") }
 fn numbers() -> seq<i64> { yield 1; yield 2; yield 3 }
 fn keep($f: deferred fn() -> i64) -> fn() -> i64 { $f }
 fn maybe($f: fn() -> i64) -> i64 { $f() }
@@ -59,14 +59,14 @@ fn main() {
 
   @tries := 0
   $hit := numbers().find(|$x| { @tries += 1; $x == 2 })
-  print("{$hit} {@tries}")     //> some(2) 2
+  print($"{$hit} {@tries}")     //> some(2) 2
 
   @w := World { pos: Pos { x: 5, y: 0 }, enemies: [1, 9, 6], log: [] }
   @w.tick!()
-  print("{@w.enemies} {@w.pos.y} {@w.log}")     //> [6, 1, 9] 16 ["a", "b"]
+  print($"{@w.enemies} {@w.pos.y} {@w.log}")     //> [6, 1, 9] 16 ["a", "b"]
   // Different fields of the same variable.
   with(&@w.pos.x, |&@n| { @n += 1; @w.pos.y += 1 })
-  print("{@w.pos.x} {@w.pos.y}")     //> 7 18
+  print($"{@w.pos.x} {@w.pos.y}")     //> 7 18
 
   for &@e in &@w.enemies { each([1, 2], |$x| @e += $x) }
   print(@w.enemies)     //> [9, 4, 12]
@@ -78,10 +78,7 @@ fn main() {
   @i := 0
   each([1, 2], |$x| { @i += $x; @fs.push!(keep(|| @i)) })
   @i = 100
-  print("{(@fs[0])()} {(@fs[1])()}")     //> {(@fs[0])()} {(@fs[1])()}
-  $a := (@fs[0])()
-  $b := (@fs[1])()
-  print("{$a} {$b}")     //> 1 3
+  print($"{(@fs[0])()} {(@fs[1])()}")     //> 1 3
 
   // Stored functions may be passed to either kind of parameter.
   print(maybe(@fs[1]))     //> 3

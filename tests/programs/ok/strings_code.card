@@ -1,0 +1,50 @@
+struct Player { name: str, hp: i64 }
+fn double($n: i64) -> i64 { $n * 2 }
+
+fn main() {
+  $name := "Ana"
+  $n := 3
+
+  // Without a `$`, braces are text.
+  print("{$name}")     //> {$name}
+  print("{\"a\": {}}")     //> {"a": {}}
+
+  // With one, they hold any code.
+  print($"{$name} has {double($n) + 1}")     //> Ana has 7
+  print($"{if $n > 2 { "many" } else { "few" }} {["a": 1]["a"]}")     //> many 1
+  print($"{Player { name: $name, hp: $n }}")     //> Player { name: "Ana", hp: 3 }
+  print($"\{$name} is {$name}")     //> {$name} is Ana
+  print($"no code, $5 } ok")     //> no code, $5 } ok
+
+  // Each `$` is one more brace.
+  print($$"{\"name\": \"{{$name}}\"}")     //> {"name": "Ana"}
+  print($$"{{{$name}}}")     //> {Ana}
+  print($$$"{a} {{b}} {{{$n}}} {{{{$n}}}} {{{{{$n}}}}}")     //> {a} {{b}} 3 {3} {{3}}
+  print($$"{{if $n > 2 { 1 } else { 2 }}}")     //> 1
+
+  // Literal strings too.
+  print(`\d {$n}`)     //> \d {$n}
+  print($`\d{$n}\n`)     //> \d3\n
+  print($$`\d{3} {{$n}}`)     //> \d{3} 3
+
+  $json := $$```
+    {
+      "name": "{{$name}}",
+      "path": "C:\new",
+      "tags": {"count": {{$n}}}
+    }
+    ```
+  print($json)
+  //> {
+  //>   "name": "Ana",
+  //>   "path": "C:\new",
+  //>   "tags": {"count": 3}
+  //> }
+  print($$"""
+    {"text": "{{$name}}\t{{
+      $n
+    }}"}
+    """)     //> {"text": "Ana	3"}
+
+  match "a" { $"a" => print("same"), _ => print("other") }     //> same
+}

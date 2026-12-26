@@ -2,13 +2,13 @@
 
 fn parse_port($text: str) -> result<u16, str> {
   $port := try $text.parse<u16>()
-  if $port < 1024 { return err("port {$port} is reserved") }
+  if $port < 1024 { return err($"port {$port} is reserved") }
   ok($port)
 }
 
 fn start($port: u16) -> result<nothing, str> {
   if $port == 8080 { return err("port 8080 is in use") }
-  print("listening on {$port}")
+  print($"listening on {$port}")
   ok(nothing)
 }
 
@@ -22,7 +22,7 @@ fn main() {
   for $text in ["3000", "8080", "80"] {
     match run($text) {
       ok(_) => {},
-      err($e) => print("failed: {$e}"),
+      err($e) => print($"failed: {$e}"),
     }
   }
   //> listening on 3000

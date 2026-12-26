@@ -1,0 +1,2 @@
+//! the code in this string is never closed with `}`
+fn main() { print($"a {1 + 2") }

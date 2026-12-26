@@ -15,7 +15,7 @@ fn main() {
   @app := App { count: 0 }
   for $clicked in [0, 0, 1, 0] {
     ($buttons[$clicked].on_click)(&@app)
-    print("{$buttons[$clicked].label}: {@app.count}")
+    print($"{$buttons[$clicked].label}: {@app.count}")
   }
 }
 //> +: 1

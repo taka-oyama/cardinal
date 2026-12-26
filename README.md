@@ -13,7 +13,7 @@ fn main() {
   @ana := Player { name: "Ana", hp: 100 }   // `@` is mutable
   $before := @ana                           // `$` is immutable, and this is a copy
   weaken(&@ana)
-  print("{$before.hp} {@ana.hp}")           // 100 90
+  print($"{$before.hp} {@ana.hp}")          // 100 90
 }
 ```
 
@@ -34,7 +34,8 @@ target/release/cardinal check examples/players.card   # only check it
 ## What works
 
 - `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `str`, `arr` and an insertion-ordered `map`
-- Strings with `{$name}` in them, literal strings in backticks, and both over several lines with `"""` or three backticks
+- Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
+  code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
 - Structs, enums, traits, generics, constants and type inference inside functions
 - `match` that must cover every case, `option` and `result`, and `nothing` for functions that give no value
 - `try` to pass an error on, `try?` to turn it into an `option` and `try!` to stop the program

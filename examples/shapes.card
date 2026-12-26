@@ -2,7 +2,7 @@
 
 trait Shape {
   fn area($self) -> f64
-  fn describe($self) -> str { "a shape of area {$self.area()}" }
+  fn describe($self) -> str { $"a shape of area {$self.area()}" }
 }
 
 struct Square { side: f64 }
@@ -14,7 +14,7 @@ impl Shape for Square {
 
 impl Shape for Rect {
   fn area($self) -> f64 { $self.w * $self.h }
-  fn describe($self) -> str { "a {$self.w} by {$self.h} rectangle" }
+  fn describe($self) -> str { $"a {$self.w} by {$self.h} rectangle" }
 }
 
 fn total_area<T: Shape>(&$shapes: arr<T>) -> f64 {
