@@ -413,6 +413,21 @@ impl<'a> Checker<'a> {
             Some(t) => self.lower(t, &scope)?,
             None => Ty::Unit,
         };
+        let changes = inputs.iter().any(|(m, _)| m.by_ref && m.mutable);
+        if f.name.name.ends_with('!') && !changes {
+            return Err(Diag::new(
+                f.name.span,
+                format!("`{}` changes nothing, so it cannot end in `!`", f.name.name),
+            )
+            .help("take `&@self` or another `&@` parameter, or drop the `!`"));
+        }
+        if f.name.name.ends_with('?') && ret != Ty::Bool {
+            return Err(Diag::new(
+                f.name.span,
+                format!("`{}` must return `bool`, because it ends in `?`", f.name.name),
+            )
+            .help("write `-> bool`, or drop the `?`"));
+        }
         let has_self = f.self_mode.is_some();
         Ok((
             Sig {

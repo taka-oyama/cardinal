@@ -265,7 +265,8 @@ impl Parser {
 
     fn func(&mut self, body_optional: bool) -> R<Fn> {
         self.expect("fn")?;
-        let name = self.ident("a function name")?;
+        let mut name = self.ident("a function name")?;
+        self.mark(&mut name);
         let generics = self.generics()?;
         self.expect("(")?;
         let mut self_mode = None;
@@ -521,8 +522,8 @@ impl Parser {
         let mut e = self.primary()?;
         loop {
             let kind = if self.eat(".") {
-                let name = self.ident("a field or method name")?;
-                let targs = self.call_type_args();
+                let mut name = self.ident("a field or method name")?;
+                let targs = self.marked_type_args(&mut name);
                 if self.continues("(") {
                     self.bump();
                     ExprKind::Method {
@@ -556,6 +557,32 @@ impl Parser {
                 span: start.to(self.prev_span()),
             };
         }
+    }
+
+    /// Takes a `!` or `?` that directly follows a function's name into the name.
+    fn mark(&mut self, name: &mut Ident) -> bool {
+        let Tok::Punct(p @ ("!" | "?")) = *self.peek() else {
+            return false;
+        };
+        if self.span().start != name.span.end {
+            return false;
+        }
+        name.name.push_str(p);
+        name.span = name.span.to(self.bump().span);
+        true
+    }
+
+    /// Reads the `!` or `?` of a called function's name, then its type arguments.
+    /// Without a call after it the mark is an operator, as in `$user.email?`.
+    fn marked_type_args(&mut self, name: &mut Ident) -> Vec<TypeExpr> {
+        let (pos, plain) = (self.pos, name.clone());
+        let marked = self.mark(name);
+        let targs = self.call_type_args();
+        if marked && !self.continues("(") {
+            self.pos = pos;
+            *name = plain;
+        }
+        targs
     }
 
     /// Type arguments of a call, if a `<..>` followed by `(` is next.
@@ -623,7 +650,7 @@ impl Parser {
                     self.bump();
                     type_ = Some(std::mem::replace(&mut name, self.ident("a variant or function name")?));
                 }
-                let targs = self.call_type_args();
+                let targs = self.marked_type_args(&mut name);
                 if self.continues("(") {
                     self.bump();
                     ExprKind::Call {
