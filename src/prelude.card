@@ -66,6 +66,13 @@ impl<T> seq<T> {
     for $x in $self { @n += 1 }
     @n
   }
+  fn enumerate($self) -> seq<(u64, T)> {
+    @i: u64 = 0
+    for $x in $self {
+      yield (@i, $x)
+      @i += 1
+    }
+  }
   fn map<U>($self, $f: deferred fn(T) -> U) -> seq<U> { for $x in $self { yield $f($x) } }
   fn filter($self, $f: deferred fn(T) -> bool) -> seq<T> {
     for $x in $self { if $f($x) { yield $x } }
@@ -96,6 +103,7 @@ impl<T> seq<T> {
 }
 
 impl<T> arr<T> {
+  fn enumerate($self) -> seq<(u64, T)> { $self.to_seq().enumerate() }
   fn map<U>($self, $f: fn(T) -> U) -> arr<U> {
     @out: arr<U> = []
     for $x in $self { @out.push!($f($x)) }

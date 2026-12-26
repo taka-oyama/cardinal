@@ -1,0 +1,3 @@
+fn main() {
+  for $x in ["a"].enumerate() { print($x + "!") }  //! expected `(u64, str)`, found `str`
+}

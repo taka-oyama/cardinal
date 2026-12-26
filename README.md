@@ -48,6 +48,7 @@ target/release/cardinal check examples/players.card   # only check it
 - Closures passed to a call can change the variables around them; `$f: deferred fn(..)` marks one that is kept, which
   gets copies instead
 - Lazy sequences: a function that uses `yield` returns a `seq<T>`
+- `for ($i, $x) in $xs.enumerate()` to loop with the position of each item
 - `$` and `@` variables, pass by value, and `&` references that last for one call or loop
 - Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
 
