@@ -44,7 +44,8 @@ target/release/cardinal test examples                 # run the tests in a file 
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
 - Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop.Cart` brings in a name
   from another module. A module can have several files
-- Structs, enums, traits, generics, constants and type inference inside functions
+- Structs, enums, traits, generics and type inference inside functions
+- Constants, always named in capitals: `const MAX_SIZE: i64 = 5`
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
   `for` and parameters. `(@a, @b) = (@b, @a)` swaps
 - `$x is some($n)` to test one pattern, whose variables can be used after `and` and in the block of an `if` or `while`

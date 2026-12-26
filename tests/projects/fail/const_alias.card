@@ -1,0 +1,3 @@
+use shop.LIMIT as maxItems //! the constant `maxItems` must be in capitals, with `_` between words
+//! write `MAX_ITEMS`
+fn main() { print(maxItems) }

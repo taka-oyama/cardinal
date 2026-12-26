@@ -29,17 +29,60 @@ fn item_name(item: &Item) -> Option<&ast::Ident> {
     }
 }
 
+/// The name a constant should have: capitals, with one `_` between words. `HttpPort2` gives `HTTP_PORT2`.
+fn in_capitals(name: &str) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        let next_is_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
+        let starts_word = i > 0 && c.is_uppercase() && (chars[i - 1].is_lowercase() || next_is_lower);
+        if (starts_word || c == '_') && !out.is_empty() && !out.ends_with('_') {
+            out.push('_');
+        }
+        if c != '_' {
+            out.extend(c.to_uppercase());
+        }
+    }
+    out.trim_end_matches('_').into()
+}
+
+/// The error for a constant whose name is written in another way.
+pub(super) fn not_in_capitals(name: &ast::Ident) -> Option<Diag> {
+    let right = in_capitals(&name.name);
+    if right == name.name {
+        return None;
+    }
+    let d = Diag::new(
+        name.span,
+        format!(
+            "the constant `{}` must be in capitals, with `_` between words",
+            name.name
+        ),
+    );
+    Some(d.help(if right.starts_with(char::is_alphabetic) {
+        format!("write `{right}`")
+    } else {
+        "name it as in `MAX_SIZE`".into()
+    }))
+}
+
 impl Checker<'_> {
     /// Finds out what each `use` brings in. The files it names are loaded already.
     pub(super) fn resolve_uses(&mut self, files: &[ast::File]) -> R<()> {
+        let mut consts = HashSet::new();
         for (i, f) in files.iter().enumerate() {
             let prefix = match &f.module {
                 Some(n) => format!("{}.", n.name),
                 None if i == PRELUDE => String::new(),
                 None => ".".into(),
             };
-            for name in f.items.iter().filter_map(item_name) {
-                self.all_names.insert(format!("{prefix}{}", name.name));
+            for item in &f.items {
+                let Some(name) = item_name(item) else { continue };
+                let full = format!("{prefix}{}", name.name);
+                if let Item::Const { .. } = item {
+                    consts.insert(full.clone());
+                }
+                self.all_names.insert(full);
             }
             self.modules.extend(f.module.iter().map(|n| n.name.clone()));
             let used = HashMap::new();
@@ -49,6 +92,10 @@ impl Checker<'_> {
             self.file = i;
             for u in &f.uses {
                 let target = self.use_target(u)?;
+                let renamed = u.name.span != u.path.span;
+                if renamed && matches!(&target, Used::Item(full) if consts.contains(full)) {
+                    self.diags.extend(not_in_capitals(&u.name));
+                }
                 self.names[i].used.insert(u.name.name.clone(), target);
             }
         }

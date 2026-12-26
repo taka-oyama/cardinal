@@ -1,0 +1,10 @@
+const X: i64 = 1
+const MAX_SIZE: i64 = 2
+const SHA256_LEN: i64 = 3
+const V2X: i64 = 4
+const A_1_B: i64 = 5
+const 税率: i64 = 6
+
+fn main() {
+  print([X, MAX_SIZE, SHA256_LEN, V2X, A_1_B, 税率])   //> [1, 2, 3, 4, 5, 6]
+}

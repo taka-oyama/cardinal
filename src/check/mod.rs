@@ -171,6 +171,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
     };
     if let Err(d) = c.resolve_uses(files).and_then(|()| c.declare(files)) {
         c.diags.push(d);
+        c.diags.sort_by_key(|d| d.span.start);
         return Err(c.diags);
     }
     c.check_consts(files);
@@ -354,10 +355,11 @@ impl<'a> Checker<'a> {
                 Item::Const { name, .. } => {
                     let full = self.own(&name.name);
                     // In `Size.small`, the name must be either a type or a value.
-                    if is_builtin_type(&name.name) || self.look(&self.adt_names, &name.name).is_some() {
+                    if self.look(&self.adt_names, &name.name).is_some() {
                         return err(name.span, format!("type `{}` already exists", name.name));
                     }
-                    if builtins::is_reserved(&name.name) || self.const_items.insert(full, (self.file, item)).is_some() {
+                    self.diags.extend(names::not_in_capitals(name));
+                    if self.const_items.insert(full, (self.file, item)).is_some() {
                         return err(name.span, format!("constant `{}` already exists", name.name));
                     }
                 }

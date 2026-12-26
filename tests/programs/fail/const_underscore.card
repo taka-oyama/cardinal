@@ -1,0 +1,2 @@
+const _: i64 = 5 //! name it as in `MAX_SIZE`
+fn main() {}
