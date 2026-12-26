@@ -394,7 +394,8 @@ impl<'a> Checker<'a> {
             return err(t.span, format!("`{}` is a trait, not a type", t.name))
                 .map_err(|d| d.help(format!("take a type parameter: `<T: {}>`", t.name)));
         }
-        err(t.span, format!("unknown type `{}`", t.name))
+        let d = Diag::new(t.span, format!("unknown type `{}`", t.name));
+        Err(builtins::rust_name(d, &t.name))
     }
 
     /// Lowers a function's signature. `scope` holds the enclosing type parameters.
@@ -616,7 +617,7 @@ impl<'a> Checker<'a> {
         if !sig.inputs.is_empty() || !sig.params.is_empty() || !ret_ok {
             self.diags.push(Diag::new(
                 span,
-                "`main` takes no parameters and returns nothing or a `Result`",
+                "`main` takes no parameters and returns nothing or a `result`",
             ));
         }
         Some((fid, span))

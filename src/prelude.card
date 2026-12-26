@@ -1,25 +1,25 @@
-// Loaded before every program. `Option` and `Result` must stay first and in this order.
+// Loaded before every program. `option` and `result` must stay first and in this order.
 
-enum Option<T> { some(T), none }
+enum option<T> { some(T), none }
 
-enum Result<T, E> { ok(T), err(E) }
+enum result<T, E> { ok(T), err(E) }
 
-impl<T> Option<T> {
+impl<T> option<T> {
   fn some?($self) -> bool { match $self { some(_) => true, none => false } }
   fn none?($self) -> bool { !$self.some?() }
   fn unwrap($self) -> T { match $self { some($v) => $v, none => panic("unwrap on none") } }
   fn expect($self, $msg: str) -> T { match $self { some($v) => $v, none => panic($msg) } }
   fn unwrap_or($self, $default: T) -> T { match $self { some($v) => $v, none => $default } }
-  fn or($self, $other: Option<T>) -> Option<T> { match $self { some(_) => $self, none => $other } }
-  fn ok_or<E>($self, $err: E) -> Result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
+  fn or($self, $other: option<T>) -> option<T> { match $self { some(_) => $self, none => $other } }
+  fn ok_or<E>($self, $err: E) -> result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
 }
 
-impl<T, E> Result<T, E> {
+impl<T, E> result<T, E> {
   fn ok?($self) -> bool { match $self { ok(_) => true, err(_) => false } }
   fn err?($self) -> bool { !$self.ok?() }
   fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic("unwrap on err({$e})") } }
   fn expect($self, $msg: str) -> T { match $self { ok($v) => $v, err($e) => panic("{$msg}: {$e}") } }
   fn unwrap_or($self, $default: T) -> T { match $self { ok($v) => $v, err(_) => $default } }
-  fn ok($self) -> Option<T> { match $self { ok($v) => some($v), err(_) => none } }
-  fn err($self) -> Option<E> { match $self { ok(_) => none, err($e) => some($e) } }
+  fn ok($self) -> option<T> { match $self { ok($v) => some($v), err(_) => none } }
+  fn err($self) -> option<E> { match $self { ok(_) => none, err($e) => some($e) } }
 }

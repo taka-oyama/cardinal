@@ -3,7 +3,7 @@ struct Stack<T> { items: arr<T> }
 impl<T> Stack<T> {
   fn new() -> Stack<T> { Stack { items: [] } }
   fn push!(&@self, $x: T) { @self.items.push!($x) }
-  fn pop!(&@self) -> Option<T> { @self.items.pop!() }
+  fn pop!(&@self) -> option<T> { @self.items.pop!() }
   fn swap_with<U>($self, $other: Stack<U>) -> Pair<Stack<U>, Stack<T>> { Pair { a: $other, b: $self } }
 }
 
@@ -20,8 +20,8 @@ impl<T: Hash> Set<T> {
   fn len($self) -> u64 { $self.items.len() }
 }
 
-fn largest<T: Ord>(&$items: arr<T>) -> Option<T> {
-  @best: Option<T> = none
+fn largest<T: Ord>(&$items: arr<T>) -> option<T> {
+  @best: option<T> = none
   for $item in $items {
     match @best {
       some($b) if $b >= $item => {}

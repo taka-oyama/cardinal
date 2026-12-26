@@ -1,0 +1,2 @@
+fn f() -> Option<i64> { none }   //! write `option`
+fn main() {}

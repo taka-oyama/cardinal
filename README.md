@@ -35,7 +35,7 @@ target/release/cardinal check examples/players.card   # only check it
 
 - `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `str`, `arr` and an insertion-ordered `map`
 - Structs, enums, traits, generics, constants and type inference inside functions
-- `match` that must cover every case, `Option`, `Result` and `?`
+- `match` that must cover every case, `option`, `result` and `?`
 - Names such as `rename!` for functions that change a value, and `empty?` for functions that return `bool`
 - `$` and `@` variables, pass by value, and `&` references that last for one call or loop
 - Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
@@ -54,7 +54,7 @@ target/release/cardinal check examples/players.card   # only check it
 | `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
 | `src/check/` | Checks types, generics and references, and resolves names |
 | `src/interp.rs`, `src/builtins.rs` | Run the checked program |
-| `src/prelude.card` | `Option` and `Result`, written in Cardinal |
+| `src/prelude.card` | `option` and `result`, written in Cardinal |
 
 ## License
 

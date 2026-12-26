@@ -20,7 +20,7 @@ fn main() {
   print("abc" < "abd")                              //> true
   print("12".parse<i32>())                          //> ok(12)
   print("300".parse<u8>())                          //> err("\"300\" is not a valid u8")
-  $x: Result<f64, str> = "2.5".parse()
+  $x: result<f64, str> = "2.5".parse()
   print($x.unwrap())                                //> 2.5
   print("true".parse<bool>().unwrap_or(false))      //> true
   print("line one"

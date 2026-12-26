@@ -5,7 +5,7 @@ enum ConfigError {
   BadPort(str),
 }
 
-fn port(&$config: map<str, str>) -> Result<u16, ConfigError> {
+fn port(&$config: map<str, str>) -> result<u16, ConfigError> {
   $raw := $config.get("port").ok_or(ConfigError::Missing("port"))?
   match $raw.parse<u16>() {
     ok($n) => ok($n),

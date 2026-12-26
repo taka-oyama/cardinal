@@ -460,7 +460,7 @@ impl<'a> Checker<'a> {
             }
             Want::Nothing => match self.shallow(&ty) {
                 t @ (Ty::Never | Ty::Unit) => Ok((ir, t)),
-                Ty::Adt(RESULT, _) => Err(Diag::new(e.span, "this `Result` is ignored, and it may hold an error")
+                Ty::Adt(RESULT, _) => Err(Diag::new(e.span, "this `result` is ignored, and it may hold an error")
                     .help("handle it with `match` or `?`, or write `_ = ..` to ignore it")),
                 _ => Ok((E::Drop(Box::new(ir)), Ty::Unit)),
             },
@@ -593,7 +593,7 @@ impl<'a> Checker<'a> {
                 };
                 let Some(i) = variants.iter().position(|(n, _)| *n == name.name) else {
                     let d = Diag::new(name.span, format!("`{shown}` has no variant `{}`", name.name));
-                    return Err(builtins::rust_variant(d, &name.name));
+                    return Err(builtins::rust_name(d, &name.name));
                 };
                 let s: Subst = adt.params.iter().copied().zip(targs.iter().cloned()).collect();
                 let payload: Vec<Ty> = variants[i].1.iter().map(|t| subst(t, &s)).collect();
@@ -682,7 +682,7 @@ impl<'a> Checker<'a> {
                 return Err(if known {
                     d.help("functions are not values; call it with `(..)`")
                 } else {
-                    builtins::rust_variant(d.help(format!("variables are written `${n}` or `@{n}`")), n)
+                    builtins::rust_name(d.help(format!("variables are written `${n}` or `@{n}`")), n)
                 });
             }
             ExprKind::Path(t, n) => {
@@ -756,11 +756,11 @@ impl<'a> Checker<'a> {
                     (Ty::Adt(id @ (OPTION | RESULT), _), _) => {
                         let name = &self.adts[*id as usize].name;
                         let msg = format!("`?` on an `{name}` needs a function that returns an `{name}`");
-                        return err(span, msg.replace("an `Result`", "a `Result`"));
+                        return err(span, msg.replace("an `result`", "a `result`"));
                     }
                     _ => {
                         let t = self.show(&self.apply(&t));
-                        return err(inner.span, format!("`?` needs an `Option` or `Result`, found `{t}`"));
+                        return err(inner.span, format!("`?` needs an `option` or `result`, found `{t}`"));
                     }
                 };
                 (E::Try(Box::new(i)), value)
@@ -976,7 +976,10 @@ impl<'a> Checker<'a> {
         }
         match self.adt_names.get(&t.name) {
             Some(id) => Ok(*id),
-            None => err(t.span, format!("unknown struct or enum `{}`", t.name)),
+            None => {
+                let d = Diag::new(t.span, format!("unknown struct or enum `{}`", t.name));
+                Err(builtins::rust_name(d, &t.name))
+            }
         }
     }
 
@@ -1096,7 +1099,7 @@ impl<'a> Checker<'a> {
             Some(&fid) => self.call_fn(fid, name, targs, args, span),
             None => {
                 let d = Diag::new(name.span, format!("unknown function `{}`", name.name));
-                Err(builtins::rust_variant(d, &name.name))
+                Err(builtins::rust_name(d, &name.name))
             }
         }
     }
