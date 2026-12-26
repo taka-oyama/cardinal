@@ -193,6 +193,7 @@ impl<'p> Compiler<'p> {
             | Expr::And(..)
             | Expr::Or(..)
             | Expr::Is(..)
+            | Expr::Compare(..)
             | Expr::Neg(..)
             | Expr::Cast(..) => true,
             Expr::Lit(i) => self.prog.pool[*i as usize].is_plain(),
@@ -1008,7 +1009,7 @@ impl<'p> Compiler<'p> {
         // The values that a message shows are kept until it is made.
         let mut used = vec![];
         let (why, a, b) = match cond {
-            Expr::Binary(op @ (Eq | Ne | Lt | Le | Gt | Ge), l, r, at) => {
+            Expr::Binary(op @ (Eq | Ne | Lt | Le | Gt | Ge), l, r, at) | Expr::Compare(op, l, r, at) => {
                 let later: Vec<&Expr> = [&**r].into_iter().chain(msg).collect();
                 let a = self.operand(l, &later);
                 let b = self.operand(r, &later[1..]);
@@ -1016,7 +1017,15 @@ impl<'p> Compiler<'p> {
                 // A comparison uses up temporaries, so it gets copies.
                 self.op(Op::Copy { dst: x, src: a });
                 self.op(Op::Copy { dst: y, src: b });
-                self.emit(compare(*op, true, x, y, holds.0 as u32), *at);
+                let to = holds.0 as u32;
+                if let Expr::Compare(..) = cond {
+                    let (op, dst, a, b) = (*op, x, x, y);
+                    self.emit(Op::Compare { op, dst, a, b }, *at);
+                    let (reg, when) = (x, true);
+                    self.op(Op::JumpIf { reg, when, to });
+                } else {
+                    self.emit(compare(*op, true, x, y, to), *at);
+                }
                 used.extend([(a, &**l), (b, &**r)]);
                 (Why::Compare, a, b)
             }
@@ -1120,6 +1129,11 @@ impl<'p> Compiler<'p> {
             Expr::Binary(op, l, r, span) => {
                 let a = self.operand(l, &[r]);
                 self.operator(*op, dst, a, r, *span);
+            }
+            Expr::Compare(op, l, r, span) => {
+                let a = self.operand(l, &[r]);
+                let b = self.operand(r, &[]);
+                self.emit(Op::Compare { op: *op, dst, a, b }, *span);
             }
             Expr::And(..) | Expr::Or(..) | Expr::Not(_) | Expr::Is(..) => {
                 let (no, end) = (self.label(), self.label());
@@ -1434,9 +1448,11 @@ fn changes_nothing(e: &Expr, left: &mut u32) -> bool {
     match e {
         Expr::Unit | Expr::Lit(_) | Expr::Const(_) => true,
         Expr::Load(p) => p.steps.iter().filter_map(index_of).all(|e| changes_nothing(e, left)),
-        Expr::Binary(_, a, b, _) | Expr::And(a, b) | Expr::Or(a, b) | Expr::Index(a, b, _) => {
-            changes_nothing(a, left) && changes_nothing(b, left)
-        }
+        Expr::Binary(_, a, b, _)
+        | Expr::Compare(_, a, b, _)
+        | Expr::And(a, b)
+        | Expr::Or(a, b)
+        | Expr::Index(a, b, _) => changes_nothing(a, left) && changes_nothing(b, left),
         Expr::Not(a) | Expr::Neg(a, _) | Expr::Cast(a, ..) | Expr::Field(a, _) => changes_nothing(a, left),
         Expr::Builtin(_, es, _) | Expr::Arr(es) | Expr::Tuple(es) => es.iter().all(|e| changes_nothing(e, left)),
         _ => false,
@@ -1504,7 +1520,12 @@ impl Changed<'_> {
                 self.place(p, true);
                 es.iter().for_each(|e| self.expr(e));
             }
-            Expr::Binary(_, a, b, _) | Expr::And(a, b) | Expr::Or(a, b) | Expr::Index(a, b, _) | Expr::While(a, b) => {
+            Expr::Binary(_, a, b, _)
+            | Expr::Compare(_, a, b, _)
+            | Expr::And(a, b)
+            | Expr::Or(a, b)
+            | Expr::Index(a, b, _)
+            | Expr::While(a, b) => {
                 self.expr(a);
                 self.expr(b);
             }

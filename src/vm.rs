@@ -14,19 +14,22 @@
 use crate::ast::BinOp;
 use crate::builtins;
 use crate::bytecode::*;
-use crate::ir::{Pat, Program};
+use crate::ir::{Builtin, Pat, Program};
 use crate::source::{Diag, Span};
 use crate::types::*;
 use crate::uuid;
 use crate::value::{FnVal, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// The size of the thread's stack. Deeply nested code and values need it, not calls.
+/// The size of the thread's stack, and how much of it a program may use. Deeply nested code and
+/// values need it, and calls of `before?` inside others. Other calls do not.
 pub const STACK_SIZE: usize = 256 << 20;
+const STACK_LIMIT: usize = STACK_SIZE - (32 << 20);
 /// How many registers and calls there can be at once.
 const MAX_REGISTERS: usize = 16 << 20;
 const MAX_CALLS: usize = 1 << 20;
@@ -90,6 +93,7 @@ fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
         consts: vec![],
         handlers: vec![],
         impls: [None; IMPLS],
+        native_base: native_sp(),
         uuids: uuid::V7::default(),
     };
     for c in &module.consts {
@@ -114,6 +118,8 @@ struct Frame<'m> {
 
 enum Link {
     None,
+    /// A call that the virtual machine makes itself.
+    Own,
     /// A closure that has variables of others, which it must give back.
     Closure(Rc<FnVal>),
     /// A function that uses `yield`. The loop it feeds is the caller.
@@ -143,7 +149,14 @@ pub struct Vm<'m> {
     handlers: Vec<Handler>,
     /// The implementations of traits that were used last.
     impls: [Option<(u32, Head, &'m [u32])>; IMPLS],
+    /// Where the thread's stack was at the start.
+    native_base: usize,
     pub uuids: uuid::V7,
+}
+
+fn native_sp() -> usize {
+    let x = 0u8;
+    &x as *const u8 as usize
 }
 
 // ---- registers ----
@@ -196,18 +209,24 @@ impl<'m> Vm<'m> {
     /// Runs code that nothing has called.
     fn run(&mut self, code: &'m Code<'m>) -> R<Value> {
         self.reserve(code.regs, Span::default())?;
+        self.run_at(code, 0)
+    }
+
+    /// Runs code whose registers start at `base` and are ready.
+    fn run_at(&mut self, code: &'m Code<'m>, base: usize) -> R<Value> {
+        let outer = self.frames.len();
         self.frames.push(Frame {
             code,
             pc: 0,
-            base: 0,
+            base,
             dst: 0,
             keep: 0,
-            link: Link::None,
+            link: Link::Own,
         });
         loop {
             match self.exec() {
                 Ok(v) => return Ok(v),
-                Err(p) => self.unwind(p)?,
+                Err(p) => self.unwind(p, outer)?,
             }
         }
     }
@@ -231,9 +250,9 @@ impl<'m> Vm<'m> {
         Ok(())
     }
 
-    /// Leaves functions until one can handle the error.
+    /// Leaves functions until one can handle the error, or only `outer` ones are left.
     #[cold]
-    fn unwind(&mut self, mut p: Fail) -> R<()> {
+    fn unwind(&mut self, mut p: Fail, outer: usize) -> R<()> {
         loop {
             if self.handlers.last().is_some_and(|h| h.frames == self.frames.len()) {
                 let h = self.handlers.pop().expect("looked at just above");
@@ -255,9 +274,10 @@ impl<'m> Vm<'m> {
                 return Ok(());
             }
             self.frames.pop();
-            let Some(caller) = self.frames.last() else {
+            if self.frames.len() == outer {
                 return Err(p);
-            };
+            }
+            let caller = self.frames.last().expect("there are more than the outer ones");
             // Blame the caller, not the prelude's own source.
             if p.span.start < self.prog.user_start {
                 p.span = caller.code.spans[caller.pc - 1];
@@ -265,7 +285,7 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// Runs until the outermost function returns.
+    /// Runs until the function returns that `run_at` started.
     fn exec(&mut self) -> R<Value> {
         let module = self.module;
         let mut code: &'m Code<'m>;
@@ -319,6 +339,13 @@ impl<'m> Vm<'m> {
                     link: $link,
                 });
             }};
+        }
+        /// Finds the registers again after code of the program ran, which may have moved them.
+        macro_rules! refresh {
+            () => {
+                // SAFETY: there still are as many registers as `reserve` made.
+                regs = unsafe { self.stack.as_mut_ptr().add(base) }
+            };
         }
         /// Remembers where to go on after a call.
         macro_rules! wait {
@@ -486,6 +513,14 @@ impl<'m> Vm<'m> {
                     done!(a);
                     done!(b);
                     set!(dst, v);
+                }
+                Op::Compare { op, dst, a, b } => {
+                    let (x, y) = (get!(a).clone(), get!(b).clone());
+                    done!(a);
+                    done!(b);
+                    let holds = self.compare(op, &x, &y, span!())?;
+                    refresh!();
+                    set!(dst, Value::Bool(holds));
                 }
                 Op::Neg { dst, a } => {
                     let v = builtins::negate(get!(a)).or_else(|m| panic(span!(), m))?;
@@ -684,7 +719,7 @@ impl<'m> Vm<'m> {
                     method,
                 } => {
                     let method = &code.traits[method as usize];
-                    let func = self.implementation(method, get!(args));
+                    let func = self.implementation(method.trait_, method.method, get!(args));
                     let f = &module.fns[func as usize];
                     let new = base + args as usize;
                     self.reserve(new + f.regs, span!())?;
@@ -757,6 +792,17 @@ impl<'m> Vm<'m> {
                 }
                 Op::Change { dst, change } => {
                     let c = &code.changes[change as usize];
+                    if let Builtin::Sort | Builtin::SortByKeys = c.builtin {
+                        let sorted = self.sort_own(base, c, span!())?;
+                        refresh!();
+                        if sorted {
+                            for r in c.args..c.args + c.count {
+                                set!(r, Value::Unit);
+                            }
+                            set!(dst, Value::Unit);
+                            continue;
+                        }
+                    }
                     let args = window!(c.args, c.count);
                     let recv = self.place(base, &c.path)?;
                     let v = builtins::change(c.builtin, recv, args, span!())?;
@@ -787,7 +833,7 @@ impl<'m> Vm<'m> {
                     for r in f.keep as Reg..top {
                         set!(r, Value::Unit);
                     }
-                    if self.frames.is_empty() {
+                    if let Link::Own = f.link {
                         return Ok(v);
                     }
                     resume!();
@@ -804,7 +850,7 @@ impl<'m> Vm<'m> {
                     for r in f.keep as Reg..top {
                         set!(r, Value::Unit);
                     }
-                    if self.frames.is_empty() {
+                    if let Link::Own = f.link {
                         return Ok(Value::Unit);
                     }
                     resume!();
@@ -1129,30 +1175,30 @@ impl<'m> Vm<'m> {
 
     /// The function that implements a method of a trait for this value.
     #[inline(always)]
-    fn implementation(&mut self, m: &TraitMethod, v: &Value) -> u32 {
+    fn implementation(&mut self, trait_: u32, method: u32, v: &Value) -> u32 {
         let head = v.head().expect("checked: the type implements the trait");
         let n = match head {
             Head::Adt(id) => id as usize + 16,
             Head::Int(t) => t as usize,
             _ => 10,
         };
-        let place = (n + 31 * m.trait_ as usize) % IMPLS;
+        let place = (n + 31 * trait_ as usize) % IMPLS;
         let fns = match self.impls[place] {
-            Some((t, h, fns)) if t == m.trait_ && h == head => fns,
+            Some((t, h, fns)) if t == trait_ && h == head => fns,
             _ => {
-                let fns = self.prog.impls[&(m.trait_, head)].as_slice();
-                self.impls[place] = Some((m.trait_, head, fns));
+                let fns = self.prog.impls[&(trait_, head)].as_slice();
+                self.impls[place] = Some((trait_, head, fns));
                 fns
             }
         };
-        fns[m.method as usize]
+        fns[method as usize]
     }
 
     /// What some functions do when they return.
     #[inline(never)]
     fn unlink(&mut self, f: &Frame) {
         match &f.link {
-            Link::None => {}
+            Link::None | Link::Own => {}
             Link::Closure(c) => {
                 for (r, home) in &c.refs {
                     self.stack[*home] = take(&mut self.stack[f.base + *r as usize]);
@@ -1219,6 +1265,127 @@ impl<'m> Vm<'m> {
             },
             Iter::Call { .. } => unreachable!("`Next` runs the function"),
         })
+    }
+
+    // ---- the order of values that implement `Sortable` ----
+
+    /// Calls `before?` of the value's type, if it has one.
+    fn before(&mut self, a: &Value, b: &Value, span: Span) -> Option<R<bool>> {
+        let (Value::Struct(..) | Value::Enum(..) | Value::Map(_) | Value::Seq(_)) = a else {
+            return None;
+        };
+        let func = self.implementation(SORTABLE, 0, a);
+        Some(self.call_with(func, a, b, span).map(|v| v == Value::Bool(true)))
+    }
+
+    /// Calls a function with two values, above the registers of the running one.
+    fn call_with(&mut self, func: u32, a: &Value, b: &Value, span: Span) -> R<Value> {
+        if self.native_base.abs_diff(native_sp()) > STACK_LIMIT {
+            return panic(span, "stack overflow: calls are nested too deeply");
+        }
+        let f = self.frames.last().expect("a function runs");
+        let new = f.base + f.code.regs;
+        let code = &self.module.fns[func as usize];
+        self.reserve(new + code.regs, span)?;
+        self.stack[new] = a.clone();
+        self.stack[new + 1] = b.clone();
+        self.run_at(code, new)
+    }
+
+    /// Sorts an arr if the program decides the order, or else says that it does not. An error
+    /// leaves the arr as it was.
+    fn sort_own(&mut self, base: usize, c: &Change, span: Span) -> R<bool> {
+        let Value::Arr(items) = self.place(base, &c.path)? else {
+            unreachable!("checked: only an arr is sorted")
+        };
+        let items = Rc::clone(items);
+        let keys = match self.stack.get(base + c.args as usize) {
+            Some(Value::Arr(keys)) if c.count > 0 => Rc::clone(keys),
+            _ => Rc::clone(&items),
+        };
+        if !keys.iter().any(Value::has_own_order) {
+            return Ok(false);
+        }
+        let order = self.sorted(&keys, span)?;
+        let sorted = order.iter().map(|i| items[*i].clone()).collect();
+        *self.place(base, &c.path)? = Value::arr(sorted);
+        Ok(true)
+    }
+
+    fn compare(&mut self, op: BinOp, a: &Value, b: &Value, span: Span) -> R<bool> {
+        let (first, second, wanted) = match op {
+            BinOp::Lt => (a, b, true),
+            BinOp::Ge => (a, b, false),
+            BinOp::Gt => (b, a, true),
+            _ => (b, a, false),
+        };
+        if let Some(before) = self.before(first, second, span) {
+            return Ok(before? == wanted);
+        }
+        let order = self.order(a, b, false, span)?;
+        Ok(order.is_some_and(|o| match op {
+            BinOp::Lt => o.is_lt(),
+            BinOp::Le => o.is_le(),
+            BinOp::Gt => o.is_gt(),
+            _ => o.is_ge(),
+        }))
+    }
+
+    /// Like `Value::compare`, or like `Value::sort_order` if `total`, but asks the program about
+    /// values with an order of their own.
+    fn order(&mut self, a: &Value, b: &Value, total: bool, span: Span) -> R<Option<Ordering>> {
+        if let Some(before) = self.before(a, b, span) {
+            if before? {
+                return Ok(Some(Ordering::Less));
+            }
+            let after = self.before(b, a, span).expect("both have one type")?;
+            return Ok(Some(if after { Ordering::Greater } else { Ordering::Equal }));
+        }
+        match (a, b) {
+            (Value::Arr(x), Value::Arr(y)) | (Value::Tuple(x), Value::Tuple(y)) => {
+                for (x, y) in x.iter().zip(y.iter()) {
+                    match self.order(x, y, total, span)? {
+                        Some(Ordering::Equal) => {}
+                        o => return Ok(o),
+                    }
+                }
+                Ok(Some(x.len().cmp(&y.len())))
+            }
+            _ if total => Ok(Some(a.sort_order(b))),
+            _ => Ok(a.compare(b)),
+        }
+    }
+
+    /// The places of the values in their order. Equal ones stay as they are. Unlike Rust's own way
+    /// to sort, this one accepts answers from the program that contradict each other.
+    fn sorted(&mut self, keys: &[Value], span: Span) -> R<Vec<usize>> {
+        let mut places: Vec<usize> = (0..keys.len()).collect();
+        let mut width = 1;
+        while width < keys.len() {
+            let mut merged = Vec::with_capacity(keys.len());
+            for run in places.chunks(2 * width) {
+                let (mut left, mut right) = run.split_at(width.min(run.len()));
+                while let ([l, rest_l @ ..], [r, rest_r @ ..]) = (left, right) {
+                    let (l, r) = (*l, *r);
+                    let first = match self.before(&keys[r], &keys[l], span) {
+                        Some(before) => before?,
+                        None => self.order(&keys[r], &keys[l], true, span)? == Some(Ordering::Less),
+                    };
+                    if first {
+                        merged.push(r);
+                        right = rest_r;
+                    } else {
+                        merged.push(l);
+                        left = rest_l;
+                    }
+                }
+                merged.extend(left);
+                merged.extend(right);
+            }
+            places = merged;
+            width *= 2;
+        }
+        Ok(places)
     }
 }
 

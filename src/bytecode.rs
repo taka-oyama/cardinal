@@ -179,6 +179,13 @@ pub enum Op {
         a: Reg,
         b: Reg,
     },
+    /// `<`, `<=`, `>` or `>=` on values that may have an order of their own.
+    Compare {
+        op: BinOp,
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
     Neg {
         dst: Reg,
         a: Reg,
