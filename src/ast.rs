@@ -210,6 +210,7 @@ pub enum PatKind {
         inclusive: bool,
     },
     Bool(bool),
+    Char(char),
     Str(String),
     Variant {
         enum_: Option<Ident>,
@@ -238,6 +239,7 @@ pub enum ExprKind {
     Int(u128, Option<Ty>),
     Float(f64, Option<Ty>),
     Bool(bool),
+    Char(char),
     Str(Vec<Piece>),
     Var {
         name: String,

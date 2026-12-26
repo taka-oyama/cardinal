@@ -104,6 +104,7 @@ pub enum Ty {
     F32,
     F64,
     Bool,
+    Char,
     Str,
     #[default]
     Unit,
@@ -130,6 +131,7 @@ pub enum Head {
     F32,
     F64,
     Bool,
+    Char,
     Str,
     Arr,
     Map,
@@ -143,6 +145,7 @@ impl Ty {
             Ty::F32 => Head::F32,
             Ty::F64 => Head::F64,
             Ty::Bool => Head::Bool,
+            Ty::Char => Head::Char,
             Ty::Str => Head::Str,
             Ty::Arr(_) => Head::Arr,
             Ty::Map(..) => Head::Map,

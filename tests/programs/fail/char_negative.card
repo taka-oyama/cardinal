@@ -1,0 +1,3 @@
+fn main() {
+  match 'a' { -'a' => 1, _ => 2 }  //! expected a number, found a `char`
+}

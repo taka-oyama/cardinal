@@ -35,7 +35,7 @@ fn main() {
   $long := $names.to_seq().filter(|$n| $n.len() == 2)
   print($long.enumerate().to_arr())               //> [(0, "Bo"), (1, "Cy")]
   print($names.enumerate().filter(|($i, _)| $i % 2 == 0).map(|(_, $n)| $n).to_arr())   //> ["Ana", "Cy"]
-  print("hé".to_seq().enumerate().to_arr())       //> [(0, "h"), (1, "é")]
+  print("hé".to_seq().enumerate().to_arr())       //> [(0, 'h'), (1, 'é')]
   $empty: arr<str> = []
   print($empty.enumerate().to_arr())              //> []
   for ($i, ($a, $b)) in [(1, 2), (3, 4)].enumerate() { print($i as i64 + $a * $b) }

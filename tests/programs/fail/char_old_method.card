@@ -1,0 +1,3 @@
+fn main() {
+  print('a'.is_alphabetic())  //! the method is called `alphabetic?`
+}

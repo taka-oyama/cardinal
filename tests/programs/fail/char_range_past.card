@@ -1,0 +1,3 @@
+fn main() {
+  for $c in '\u{10fffe}'... {}  //! this range has no end, but `char` stops at '\u{10ffff}'
+}

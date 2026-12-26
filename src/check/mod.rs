@@ -39,6 +39,10 @@ enum Need {
     /// Works with this operator.
     Arith(ast::BinOp),
     Int,
+    /// Has a next value, so a range can go through it.
+    Count,
+    /// Converts to an integer.
+    Code,
     Number,
     Negate,
     Parse,
@@ -185,7 +189,7 @@ pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, 
     })
 }
 
-const BUILTIN_TYPES: &[&str] = &["nothing", "bool", "f32", "f64", "str", "arr", "map", "Self"];
+const BUILTIN_TYPES: &[&str] = &["nothing", "bool", "char", "f32", "f64", "str", "arr", "map", "Self"];
 
 fn is_builtin_type(n: &str) -> bool {
     BUILTIN_TYPES.contains(&n) || IntTy::ALL.iter().any(|t| t.name() == n)
@@ -389,6 +393,7 @@ impl<'a> Checker<'a> {
         let simple = match t.name.as_str() {
             "nothing" => Some(Ty::Unit),
             "bool" => Some(Ty::Bool),
+            "char" => Some(Ty::Char),
             "f32" => Some(Ty::F32),
             "f64" => Some(Ty::F64),
             "str" => Some(Ty::Str),

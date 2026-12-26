@@ -43,6 +43,7 @@ struct Parser {
 fn describe(t: &Tok) -> String {
     match t {
         Tok::Int(..) | Tok::Float(..) => "a number".into(),
+        Tok::Char(_) => "a `char`".into(),
         Tok::Str(_) => "a string".into(),
         Tok::Ident(n) | Tok::Label(n) => format!("`{n}`"),
         Tok::Var { name, mutable } => format!("`{}{name}`", if *mutable { '@' } else { '$' }),
@@ -745,7 +746,7 @@ impl Parser {
         };
         while self.continues("as") {
             self.bump();
-            let name = self.ident("a number type")?;
+            let name = self.ident("a number type or `char`")?;
             let ty = TypeExpr {
                 name: name.name,
                 args: vec![],
@@ -922,6 +923,7 @@ impl Parser {
         let kind = match t.tok {
             Tok::Int(n, ty) => ExprKind::Int(n, ty),
             Tok::Float(f, ty) => ExprKind::Float(f, ty),
+            Tok::Char(c) => ExprKind::Char(c),
             Tok::Str(parts) => {
                 let mut pieces = Vec::new();
                 for part in parts {
@@ -1243,9 +1245,9 @@ impl Parser {
                     PatKind::Tuple(parts)
                 }
             }
-            Tok::Int(..) | Tok::Float(..) | Tok::Punct("-" | "..." | "..<") => {
+            Tok::Int(..) | Tok::Float(..) | Tok::Char(_) | Tok::Punct("-" | "..." | "..<") => {
                 self.pos -= 1;
-                self.number_pattern()?
+                self.range_pattern()?
             }
             Tok::Kw("true") => PatKind::Bool(true),
             Tok::Kw("false") => PatKind::Bool(false),
@@ -1280,17 +1282,17 @@ impl Parser {
         })
     }
 
-    /// A number, or a range with one or both ends.
-    fn number_pattern(&mut self) -> R<PatKind> {
+    /// A number or a `char`, or a range of them with one or both ends.
+    fn range_pattern(&mut self) -> R<PatKind> {
         let first = !self.is("...") && !self.is("..<");
-        let lo = if first { Some(self.pattern_number()?) } else { None };
+        let lo = if first { Some(self.pattern_end()?) } else { None };
         self.not_foreign()?;
         let inclusive = self.is("...");
         if inclusive || self.is("..<") {
             let op = self.bump().span;
             let more = !matches!(self.peek(), Tok::Punct("=>" | "|" | "," | ")") | Tok::Kw("if"));
             let hi = if more || lo.is_none() {
-                Some(self.pattern_number()?)
+                Some(self.pattern_end()?)
             } else if inclusive {
                 None
             } else {
@@ -1312,12 +1314,13 @@ impl Parser {
         }
     }
 
-    fn pattern_number(&mut self) -> R<Pat> {
+    fn pattern_end(&mut self) -> R<Pat> {
         let start = self.span();
         let neg = self.eat("-");
         let kind = match self.bump().tok {
             Tok::Int(value, ty) => PatKind::Int { value, neg, ty },
             Tok::Float(f, ty) => PatKind::Float(if neg { -f } else { f }, ty),
+            Tok::Char(c) if !neg => PatKind::Char(c),
             tok => {
                 let found = describe(&tok);
                 return Err(Diag::new(self.prev_span(), format!("expected a number, found {found}")));

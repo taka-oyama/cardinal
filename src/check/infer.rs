@@ -170,6 +170,10 @@ impl Checker<'_> {
             d = d.help("a decimal literal needs a point, as in `1.0`");
         } else if is_num(&want) && is_num(&got) {
             d = d.help(format!("convert it with `as {}`", self.show(&want)));
+        } else if (&want, &got) == (&Ty::Str, &Ty::Char) {
+            d = d.help("put it in a string, as in `$\"{$c}\"`");
+        } else if (&want, &got) == (&Ty::Char, &Ty::Str) {
+            d = d.help("a `char` is written in single quotes, as in `'a'`");
         }
         Err(d)
     }
@@ -215,10 +219,16 @@ impl Checker<'_> {
             Need::Arith(BinOp::Add) => (is_num || *t == Ty::Str, "be added"),
             Need::Arith(BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) => (is_num, "be used in arithmetic"),
             Need::Arith(_) => (is_int, "be used with bit operators"),
+            Need::Count if !is_int && *t != Ty::Char => {
+                return Err(Diag::new(span, format!("a range cannot go through `{}`", self.show(t)))
+                    .help("it takes integers or `char`; only `match` also takes decimals"));
+            }
+            Need::Count => return Ok(()),
+            Need::Code => (is_num || *t == Ty::Char, "be converted to an integer"),
             Need::Int => (is_int, "be used where an integer is needed"),
             Need::Number => (is_num, "be converted to a number"),
             Need::Negate => (is_num && !matches!(t, Ty::Int(i) if !i.signed()), "be negated"),
-            Need::Parse => (is_num || *t == Ty::Bool, "be parsed from a `str`"),
+            Need::Parse => (is_num || matches!(t, Ty::Bool | Ty::Char), "be parsed from a `str`"),
         };
         if ok {
             return Ok(());
@@ -259,7 +269,7 @@ impl Checker<'_> {
             });
         }
         match t {
-            Ty::Int(_) | Ty::Bool | Ty::Str | Ty::Never => true,
+            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Never => true,
             Ty::F32 | Ty::F64 => b != Bound::Hash,
             Ty::Unit => b == Bound::Eq,
             Ty::Arr(e) => self.satisfies(e, b, seen),
@@ -294,6 +304,7 @@ impl Checker<'_> {
             Ty::F32 => "f32".into(),
             Ty::F64 => "f64".into(),
             Ty::Bool => "bool".into(),
+            Ty::Char => "char".into(),
             Ty::Str => "str".into(),
             Ty::Unit => "nothing".into(),
             Ty::Never => "never".into(),

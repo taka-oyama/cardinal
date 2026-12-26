@@ -688,20 +688,20 @@ impl<'p> Interp<'p> {
     }
 
     fn range(&mut self, lo: &'p Expr, hi: Option<&'p Expr>, inclusive: bool) -> R<Range> {
-        let Value::Int(ty, lo) = self.eval(lo)? else {
-            unreachable!("checked: a range has integer ends")
+        let end = |v| match v {
+            Value::Int(ty, n) => (Some(ty), n),
+            Value::Char(c) => (None, c as i128),
+            _ => unreachable!("checked: a range has integers or chars"),
         };
+        let (ty, lo) = end(self.eval(lo)?);
         let hi = match hi {
-            Some(hi) => match self.eval(hi)? {
-                Value::Int(_, hi) => Some(hi),
-                _ => unreachable!("checked: a range has integer ends"),
-            },
+            Some(hi) => Some(end(self.eval(hi)?).1),
             None => None,
         };
         Ok(Range {
             ty,
             lo,
-            hi: hi.unwrap_or(ty.max()),
+            hi: hi.unwrap_or(ty.map_or(char::MAX as i128, IntTy::max)),
             inclusive,
             open: hi.is_none(),
         })
@@ -710,7 +710,7 @@ impl<'p> Interp<'p> {
     /// Runs a loop's body for every number in a range, and says whether it was stopped.
     fn count(&mut self, slot: u32, r: Range, body: &'p Expr) -> R<bool> {
         let less = |a: i128, b: i128| {
-            if r.ty == IntTy::U128 {
+            if r.ty == Some(IntTy::U128) {
                 (a as u128) < b as u128
             } else {
                 a < b
@@ -719,14 +719,14 @@ impl<'p> Interp<'p> {
         let slot = self.base + slot as usize;
         let mut i = r.lo;
         while less(i, r.hi) || r.inclusive && i == r.hi {
-            self.stack[slot] = Value::Int(r.ty, i);
+            self.stack[slot] = r.item(i);
             if self.stops(body)? {
                 return Ok(true);
             }
             if i == r.hi {
                 break;
             }
-            i = i.wrapping_add(1);
+            i = r.next(i);
         }
         Ok(false)
     }
@@ -765,7 +765,7 @@ impl<'p> Interp<'p> {
             }
             Value::Str(s) => {
                 for c in s.chars() {
-                    self.set(Some(f.var), Value::str(c));
+                    self.set(Some(f.var), Value::Char(c));
                     if self.stops(&f.body)? {
                         break;
                     }
@@ -775,7 +775,8 @@ impl<'p> Interp<'p> {
                 Seq::Items(v) => return self.each(v, f),
                 Seq::Range(r) => {
                     if !self.count(f.var, *r, &f.body)? && r.open {
-                        let (name, last) = (r.ty.name(), self.show(&Value::Int(r.ty, r.hi)));
+                        let name = r.ty.map_or("char", IntTy::name);
+                        let last = self.show_quoted(&r.item(r.hi));
                         return panic(f.span, format!("this range has no end, but `{name}` stops at {last}"));
                     }
                 }

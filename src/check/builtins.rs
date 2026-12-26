@@ -1,7 +1,7 @@
 //! Types of the built-in functions and methods.
 
 use super::*;
-use crate::ir::Builtin as B;
+use crate::ir::{Builtin as B, CharKind};
 use infer::VarKind;
 
 pub(super) fn is_function(name: &str) -> bool {
@@ -83,12 +83,13 @@ impl Checker<'_> {
             (Ty::Str | Ty::Arr(_) | Ty::Map(..), "len") => get(B::Len, vec![], u64_),
             (Ty::Str | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
 
+            (Ty::Str, "push!") => change(B::Push, vec![Ty::Char], Ty::Unit),
             (Ty::Str, "contains?") => get(B::StrContains, vec![Ty::Str], Ty::Bool),
             (Ty::Str, "starts_with?") => get(B::StartsWith, vec![Ty::Str], Ty::Bool),
             (Ty::Str, "ends_with?") => get(B::EndsWith, vec![Ty::Str], Ty::Bool),
             (Ty::Str, "to_upper") => get(B::ToUpper, vec![], Ty::Str),
             (Ty::Str, "to_lower") => get(B::ToLower, vec![], Ty::Str),
-            (Ty::Str, "to_seq") => get(B::ToSeq, vec![], seq(Ty::Str)),
+            (Ty::Str, "to_seq") => get(B::ToSeq, vec![], seq(Ty::Char)),
             (Ty::Str, "trim") => get(B::Trim, vec![], Ty::Str),
             (Ty::Str, "split") => get(B::Split, vec![Ty::Str], Ty::Arr(Ty::Str.into())),
             (Ty::Str, "replace") => get(B::Replace, vec![Ty::Str, Ty::Str], Ty::Str),
@@ -102,6 +103,21 @@ impl Checker<'_> {
                 self.need(&t, Need::Parse, span);
                 let zero = self.zero(&t, span);
                 get(B::Parse(zero), vec![], result(t, Ty::Str))
+            }
+
+            (Ty::Char, "to_upper") => get(B::ToUpper, vec![], Ty::Char),
+            (Ty::Char, "to_lower") => get(B::ToLower, vec![], Ty::Char),
+            (Ty::Char, _) => {
+                let kind = match name {
+                    "alphabetic?" => CharKind::Alphabetic,
+                    "alphanumeric?" => CharKind::Alphanumeric,
+                    "digit?" => CharKind::Digit,
+                    "whitespace?" => CharKind::Whitespace,
+                    "uppercase?" => CharKind::Uppercase,
+                    "lowercase?" => CharKind::Lowercase,
+                    _ => return Ok(None),
+                };
+                get(B::CharIs(kind), vec![], Ty::Bool)
             }
 
             (Ty::Arr(e), _) => {
@@ -118,8 +134,12 @@ impl Checker<'_> {
                     "to_seq" => get(B::ToSeq, vec![], seq(elem)),
                     "slice" => get(B::ArrSlice, vec![int(self), int(self)], recv.clone()),
                     "join" => {
-                        if !self.unify(&elem, &Ty::Str) {
-                            return err(span, format!("`join` needs an `arr<str>`, found `{}`", self.show(recv)));
+                        if self.shallow(&elem) != Ty::Char && !self.unify(&elem, &Ty::Str) {
+                            let found = self.show(recv);
+                            return err(
+                                span,
+                                format!("`join` needs an `arr` of `str` or `char`, found `{found}`"),
+                            );
                         }
                         get(B::Join, vec![Ty::Str], Ty::Str)
                     }

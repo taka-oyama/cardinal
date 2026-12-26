@@ -20,6 +20,7 @@ pub enum Value {
     Int(IntTy, i128),
     F32(f32),
     F64(f64),
+    Char(char),
     Str(Rc<String>),
     Arr(Rc<Vec<Value>>),
     Tuple(Rc<Vec<Value>>),
@@ -54,13 +55,32 @@ pub enum Seq {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Range {
-    pub ty: IntTy,
+    /// `None` for a range of `char`.
+    pub ty: Option<IntTy>,
     pub lo: i128,
     /// The largest number of the type if the range is `open`.
     pub hi: i128,
     pub inclusive: bool,
     /// Written without an end, as in `0...`.
     pub open: bool,
+}
+
+impl Range {
+    pub fn item(&self, i: i128) -> Value {
+        match self.ty {
+            Some(t) => Value::Int(t, i),
+            None => Value::Char(char::from_u32(i as u32).expect("the range has only valid characters")),
+        }
+    }
+
+    pub fn next(&self, i: i128) -> i128 {
+        // The numbers between these two are not characters.
+        if self.ty.is_none() && i == 0xd7ff {
+            0xe000
+        } else {
+            i.wrapping_add(1)
+        }
+    }
 }
 
 impl Value {
@@ -76,6 +96,7 @@ impl Value {
         Some(match self {
             Value::Unit | Value::Tuple(_) | Value::Fn(_) => return None,
             Value::Bool(_) => Head::Bool,
+            Value::Char(_) => Head::Char,
             Value::Int(t, _) => Head::Int(*t),
             Value::F32(_) => Head::F32,
             Value::F64(_) => Head::F64,
@@ -95,6 +116,7 @@ impl Value {
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
             (Value::Str(a), Value::Str(b)) => Some(a.cmp(b)),
             (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
+            (Value::Char(a), Value::Char(b)) => Some(a.cmp(b)),
             (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => {
                 for (x, y) in a.iter().zip(b.iter()) {
                     match x.compare(y)? {
@@ -140,6 +162,8 @@ impl Value {
             Value::Int(_, v) => write!(out, "{v}").unwrap(),
             Value::F32(f) => write!(out, "{f:?}").unwrap(),
             Value::F64(f) => write!(out, "{f:?}").unwrap(),
+            Value::Char(c) if top => out.push(*c),
+            Value::Char(c) => write!(out, "{c:?}").unwrap(),
             Value::Str(s) if top => out.push_str(s),
             Value::Str(s) => write!(out, "{s:?}").unwrap(),
             Value::Arr(items) => {
@@ -176,10 +200,10 @@ impl Value {
             }
             Value::Seq(s) => match &**s {
                 Seq::Range(r) => {
-                    Value::Int(r.ty, r.lo).show(prog, false, out);
+                    r.item(r.lo).show(prog, false, out);
                     out.push_str(if r.inclusive { "..." } else { "..<" });
                     if !r.open {
-                        Value::Int(r.ty, r.hi).show(prog, false, out);
+                        r.item(r.hi).show(prog, false, out);
                     }
                 }
                 // The items may be endless, so they are not shown.
@@ -203,6 +227,7 @@ impl PartialEq for Value {
         match (self, other) {
             (Value::Unit, Value::Unit) => true,
             (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Char(a), Value::Char(b)) => a == b,
             (Value::Int(_, a), Value::Int(_, b)) => a == b,
             (Value::F32(a), Value::F32(b)) => a == b,
             (Value::F64(a), Value::F64(b)) => a == b,
@@ -224,6 +249,7 @@ impl Hash for Value {
         match self {
             Value::Unit => {}
             Value::Bool(b) => b.hash(h),
+            Value::Char(c) => c.hash(h),
             Value::Int(_, v) => v.hash(h),
             Value::Str(s) => s.hash(h),
             Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v.hash(h),

@@ -117,7 +117,7 @@ fn main() {
   add_all(&@total, doubled($xs))
   print(@total)                       //> 19
   print(pick(false).count())          //> 2
-  print("añ".to_seq().to_arr())       //> ["a", "ñ"]
+  print("añ".to_seq().to_arr())       //> ['a', 'ñ']
   print([1, 2, 3].to_seq().skip(5).first())   //> none
   print([1, 2, 3].to_seq().take(0).count())   //> 0
   print(first_two([0, 1, 2].to_seq()))

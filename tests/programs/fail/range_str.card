@@ -1,4 +1,4 @@
 fn main() {
   $r := "a"..."z"
-  print($r)  //! `str` cannot be used where an integer is needed
+  print($r)  //! a range cannot go through `str`
 }

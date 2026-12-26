@@ -2,7 +2,7 @@
 
 use crate::ast::BinOp;
 use crate::interp::{Flow, Interp, index, panic};
-use crate::ir::Builtin;
+use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
 use crate::types::*;
 use crate::value::{Seq, Value};
@@ -142,6 +142,21 @@ pub fn cast(v: &Value, to: &Value) -> Result<Value, String> {
                 None => Err(format!("{sign}{mag} does not fit in `{}`", to.name())),
             }
         }
+        (Value::Int(from, v), Value::Char(_)) => {
+            let (neg, mag) = from.parts(*v);
+            let c = u32::try_from(mag).ok().and_then(char::from_u32).filter(|_| !neg);
+            let sign = if neg { "-" } else { "" };
+            c.map(Value::Char)
+                .ok_or_else(|| format!("{sign}{mag} is not the number of a `char`"))
+        }
+        (Value::Char(c), Value::Int(to, _)) => match to.join_parts(false, *c as u128) {
+            Some(v) => Ok(Value::Int(*to, v)),
+            None => Err(format!(
+                "{c:?} has the number {}, which does not fit in `{}`",
+                *c as u32,
+                to.name()
+            )),
+        },
         (Value::Int(IntTy::U128, v), Value::F64(_)) => Ok(Value::F64(*v as u128 as f64)),
         (Value::Int(IntTy::U128, v), Value::F32(_)) => Ok(Value::F32(*v as u128 as f32)),
         (Value::Int(_, v), Value::F64(_)) => Ok(Value::F64(*v as f64)),
@@ -200,12 +215,14 @@ fn parse(s: &str, to: &Value) -> Value {
             .map(|v| Value::Int(*t, v)),
         Value::F32(_) => s.parse().ok().map(Value::F32),
         Value::F64(_) => s.parse().ok().map(Value::F64),
+        Value::Char(_) => s.parse().ok().map(Value::Char),
         _ => s.parse().ok().map(Value::Bool),
     };
     let name = match to {
         Value::Int(t, _) => t.name(),
         Value::F32(_) => "f32",
         Value::F64(_) => "f64",
+        Value::Char(_) => "char",
         _ => "bool",
     };
     match v {
@@ -215,6 +232,11 @@ fn parse(s: &str, to: &Value) -> Value {
             Value::Enum(RESULT, ERR, Some(Rc::new(vec![e])))
         }
     }
+}
+
+/// The only item, if there is one alone. `ß` has two capital letters, for example.
+fn one(mut chars: impl Iterator<Item = char>) -> Option<char> {
+    chars.next().filter(|_| chars.next().is_none())
 }
 
 /// Checks the ends of a slice.
@@ -289,6 +311,16 @@ impl Interp<'_> {
             (StrContains, [s, t]) => Value::Bool(text(s).contains(text(t))),
             (StartsWith, [s, t]) => Value::Bool(text(s).starts_with(text(t))),
             (EndsWith, [s, t]) => Value::Bool(text(s).ends_with(text(t))),
+            (CharIs(kind), [Value::Char(c)]) => Value::Bool(match kind {
+                CharKind::Alphabetic => c.is_alphabetic(),
+                CharKind::Alphanumeric => c.is_alphanumeric(),
+                CharKind::Digit => c.is_ascii_digit(),
+                CharKind::Whitespace => c.is_whitespace(),
+                CharKind::Uppercase => c.is_uppercase(),
+                CharKind::Lowercase => c.is_lowercase(),
+            }),
+            (ToUpper, [Value::Char(c)]) => Value::Char(one(c.to_uppercase()).unwrap_or(*c)),
+            (ToLower, [Value::Char(c)]) => Value::Char(one(c.to_lowercase()).unwrap_or(*c)),
             (ToUpper, [s]) => Value::str(text(s).to_uppercase()),
             (ToLower, [s]) => Value::str(text(s).to_lowercase()),
             (Trim, [s]) => Value::str(text(s).trim()),
@@ -312,7 +344,19 @@ impl Interp<'_> {
                 Value::arr(v[a..b].to_vec())
             }
             (ToSeq, [v]) => Value::Seq(Rc::new(Seq::Items(v.clone()))),
-            (Join, [Value::Arr(a), sep]) => Value::str(a.iter().map(text).collect::<Vec<_>>().join(text(sep))),
+            (Join, [Value::Arr(a), sep]) => {
+                let mut s = String::new();
+                for (i, v) in a.iter().enumerate() {
+                    if i > 0 {
+                        s.push_str(text(sep));
+                    }
+                    match v {
+                        Value::Char(c) => s.push(*c),
+                        v => s.push_str(text(v)),
+                    }
+                }
+                Value::str(s)
+            }
 
             (MapGet, [Value::Map(m), k]) => option(m.get(k).cloned()),
             (ContainsKey, [Value::Map(m), k]) => Value::Bool(m.get(k).is_some()),
@@ -379,6 +423,10 @@ impl Interp<'_> {
 pub fn change(b: Builtin, recv: &mut Value, mut args: Vec<Value>, span: Span) -> Result<Value, Flow> {
     use Builtin::*;
     match recv {
+        Value::Str(s) => match args.first() {
+            Some(Value::Char(c)) => Rc::make_mut(s).push(*c),
+            _ => unreachable!("checked: only `push!` changes a str"),
+        },
         Value::Arr(a) => {
             let a = Rc::make_mut(a);
             match b {

@@ -1,0 +1,3 @@
+fn main() {
+  print('a' as f64)  //! `char` cannot be converted to a number
+}

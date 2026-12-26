@@ -1,1 +1,1 @@
-fn main() { print('a') }     //! starts a loop's label
+fn main() { print('ab') }     //! a `char` holds one character

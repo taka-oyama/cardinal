@@ -168,6 +168,17 @@ pub enum Expr {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CharKind {
+    Alphabetic,
+    Alphanumeric,
+    /// `0` to `9`.
+    Digit,
+    Whitespace,
+    Uppercase,
+    Lowercase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {
     // functions
     Print,
@@ -189,6 +200,8 @@ pub enum Builtin {
     StrSlice,
     /// The literal is a zero of the target type.
     Parse(u32),
+    // char
+    CharIs(CharKind),
     // arr
     ArrGet,
     ArrContains,

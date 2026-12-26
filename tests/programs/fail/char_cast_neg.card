@@ -1,0 +1,4 @@
+fn main() {
+  $n := -1
+  print($n as char)  //! -1 is not the number of a `char`
+}

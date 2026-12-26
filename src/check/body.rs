@@ -150,10 +150,15 @@ fn after(mut first: Vec<E>, body: E) -> E {
     E::Block(first)
 }
 
-/// What a range of number patterns covers, or `None` if no number is in it.
+/// What a range of patterns covers, or `None` if nothing is in it.
 fn range_cover(lo: Option<&Pat>, hi: Option<&Pat>, inclusive: bool) -> Option<Cover> {
-    if let (Some(PatKind::Float(a, _)), Some(PatKind::Float(b, _))) = (lo.map(|p| &p.kind), hi.map(|p| &p.kind)) {
-        return (a < b || inclusive && a == b).then_some(Cover::Literal);
+    let order = match (lo.map(|p| &p.kind), hi.map(|p| &p.kind)) {
+        (Some(PatKind::Float(a, _)), Some(PatKind::Float(b, _))) => a.partial_cmp(b),
+        (Some(PatKind::Char(a)), Some(PatKind::Char(b))) => Some(a.cmp(b)),
+        _ => None,
+    };
+    if let Some(o) = order {
+        return (o.is_lt() || inclusive && o.is_eq()).then_some(Cover::Literal);
     }
     let cut = |p: Option<&Pat>, none| match p.map(|p| &p.kind) {
         Some(PatKind::Int { value, neg, .. }) => Some(Cut::before(*neg, *value)),
@@ -319,6 +324,7 @@ impl<'a> Checker<'a> {
                 (_, Ty::F32) => Value::F32(0.0),
                 (_, Ty::F64) => Value::F64(0.0),
                 (_, Ty::Bool) => Value::Bool(false),
+                (_, Ty::Char) => Value::Char('\0'),
                 _ => unreachable!("literal of type {t:?}"),
             };
         }
@@ -1046,13 +1052,13 @@ impl<'a> Checker<'a> {
                 let mut end = |p: &'a Option<Box<Pat>>| match p {
                     Some(p) => match self.pattern(p, ty, in_or)?.0 {
                         ir::Pat::Lit(i) => Ok(Some(i)),
-                        _ => unreachable!("the ends are numbers"),
+                        _ => unreachable!("the ends are literals"),
                     },
                     None => Ok(None),
                 };
                 let (first, last) = (end(lo)?, end(hi)?);
                 let Some(cover) = range_cover(lo.as_deref(), hi.as_deref(), *inclusive) else {
-                    return Err(Diag::new(p.span, "no number is in this range").help("write the lower number first"));
+                    return Err(Diag::new(p.span, "nothing is in this range").help("write the lower end first"));
                 };
                 (ir::Pat::Range(first, last, *inclusive), cover)
             }
@@ -1060,6 +1066,11 @@ impl<'a> Checker<'a> {
                 self.coerce(&Ty::Bool, ty, p.span)?;
                 self.pool.push(Value::Bool(*b));
                 (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Bool(*b))
+            }
+            PatKind::Char(c) => {
+                self.coerce(&Ty::Char, ty, p.span)?;
+                self.pool.push(Value::Char(*c));
+                (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
             }
             PatKind::Str(s) => {
                 self.coerce(&Ty::Str, ty, p.span)?;
@@ -1178,6 +1189,7 @@ impl<'a> Checker<'a> {
                 (E::Lit(self.lit(t.clone(), Lit::Float(*f), span)), t)
             }
             ExprKind::Bool(b) => (self.pooled(Value::Bool(*b)), Ty::Bool),
+            ExprKind::Char(c) => (self.pooled(Value::Char(*c)), Ty::Char),
             ExprKind::Str(pieces) => {
                 if let [ast::Piece::Lit(s)] = pieces.as_slice() {
                     return Ok((self.pooled(Value::str(s.as_str())), Ty::Str));
@@ -1307,11 +1319,14 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Cast(inner, to) => {
                 let (i, t) = self.expr(inner, &Want::Any)?;
-                self.need(&t, Need::Number, inner.span);
                 let to_ty = self.lower_here(to)?;
-                if !matches!(to_ty, Ty::Int(_) | Ty::F32 | Ty::F64) {
-                    return err(to.span, "`as` only converts to number types");
-                }
+                let need = match to_ty {
+                    Ty::Int(_) => Need::Code,
+                    Ty::F32 | Ty::F64 => Need::Number,
+                    Ty::Char => Need::Int,
+                    _ => return err(to.span, "`as` only converts to number types and `char`"),
+                };
+                self.need(&t, need, inner.span);
                 (E::Cast(Box::new(i), self.zero(&to_ty, span), span), to_ty)
             }
             ExprKind::Try(kind, inner) => self.try_expr(*kind, inner, span)?,
@@ -1370,7 +1385,7 @@ impl<'a> Checker<'a> {
     /// The first number of a range, and the type of all its numbers.
     fn range_start(&mut self, lo: &'a Expr) -> R<(Box<E>, Ty)> {
         let (first, t) = self.expr(lo, &Want::Any)?;
-        self.need(&t, Need::Int, lo.span);
+        self.need(&t, Need::Count, lo.span);
         Ok((Box::new(first), t))
     }
 
@@ -1566,7 +1581,7 @@ impl<'a> Checker<'a> {
                     .help("write `for ($key, $value) in ..`"));
             }
             (Ty::Arr(t), _) => (None, (pat, (**t).clone())),
-            (Ty::Str, _) if source.is_ok() => (None, (pat, Ty::Str)),
+            (Ty::Str, _) if source.is_ok() => (None, (pat, Ty::Char)),
             (Ty::Adt(SEQ, t), _) if source.is_ok() => (None, (pat, t[0].clone())),
             _ => {
                 return err(

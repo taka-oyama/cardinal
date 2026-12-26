@@ -8,6 +8,7 @@ pub enum Tok {
     /// A number, and the type it ends in, as in `5u8`.
     Int(u128, Option<Ty>),
     Float(f64, Option<Ty>),
+    Char(char),
     Str(Vec<StrPart>),
     Ident(String),
     /// `$name` or `@name`.
@@ -154,16 +155,7 @@ impl Lexer<'_> {
                     ));
                 }
             } else if c == '\'' {
-                self.pos += 1;
-                let name = self.ident();
-                if name.is_empty() || self.peek() == Some('\'') {
-                    return Err(Diag::new(
-                        self.span(start),
-                        "`'` starts a loop's label, as in `'outer: loop { .. }`",
-                    )
-                    .help("a string is written in double quotes"));
-                }
-                Tok::Label(format!("'{name}"))
+                self.char_or_label()?
             } else if c.is_alphabetic() || c == '_' {
                 let name = self.ident();
                 match KEYWORDS.iter().find(|k| **k == name) {
@@ -270,6 +262,44 @@ impl Lexer<'_> {
             _ => Err(Diag::new(self.span(start), format!("`{name}` is not a number type"))
                 .help("a number can end in its type, as in `5u8` or `2.5f32`")),
         }
+    }
+
+    /// A `char` such as `'a'`, or a loop's label such as `'outer`.
+    fn char_or_label(&mut self) -> Result<Tok, Diag> {
+        let start = self.pos;
+        self.pos += 1;
+        let mut ahead = self.rest().chars();
+        match (ahead.next(), ahead.next()) {
+            (Some('\\'), _) => {
+                let at = self.pos;
+                self.pos += 1;
+                let c = self.escape(at)?;
+                if self.peek() == Some('\'') {
+                    self.pos += 1;
+                    return Ok(Tok::Char(c));
+                }
+            }
+            (Some('\''), Some('\'')) => {
+                self.pos += 2;
+                return Err(Diag::new(self.span(start), "this `'` needs a `\\` in front").help("write `'\\''`"));
+            }
+            (Some(c), Some('\'')) if c != '\n' => {
+                self.pos += c.len_utf8() + 1;
+                return Ok(Tok::Char(c));
+            }
+            _ => {
+                let name = self.ident();
+                let end = self.pos;
+                // Some characters, such as an `e` with a separate accent, take several `char`s.
+                self.take_while(|c| c.is_alphanumeric() || !c.is_ascii());
+                if !name.is_empty() && self.peek() != Some('\'') {
+                    self.pos = end;
+                    return Ok(Tok::Label(format!("'{name}")));
+                }
+            }
+        }
+        Err(Diag::new(self.span(start), "a `char` holds one character")
+            .help("a string is written in double quotes, and a loop's label as `'outer: loop { .. }`"))
     }
 
     /// The number of a tuple's part. In `$t.0.1` the `0.1` is not a decimal number.
@@ -470,7 +500,7 @@ impl Lexer<'_> {
             Some('t') => '\t',
             Some('r') => '\r',
             Some('0') => '\0',
-            Some(c @ ('\\' | '"' | '{' | '}')) => c,
+            Some(c @ ('\\' | '"' | '\'' | '{' | '}')) => c,
             Some('u') if self.peek() == Some('{') => {
                 self.pos += 1;
                 let hex = self.take_while(|c| c.is_ascii_hexdigit());
