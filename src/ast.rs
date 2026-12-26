@@ -1,6 +1,7 @@
 //! The syntax tree the parser produces.
 
 use crate::source::Span;
+use crate::types::Ty;
 
 #[derive(Clone, Debug)]
 pub struct Ident {
@@ -198,9 +199,10 @@ pub enum PatKind {
     Int {
         value: u128,
         neg: bool,
+        ty: Option<Ty>,
     },
     /// Only as an end of a range.
-    Float(f64),
+    Float(f64, Option<Ty>),
     /// At least one end is given.
     Range {
         lo: Option<Box<Pat>>,
@@ -232,8 +234,9 @@ pub struct Expr {
 
 #[derive(Clone, Debug)]
 pub enum ExprKind {
-    Int(u128),
-    Float(f64),
+    /// A number, and the type it ends in, as in `5u8`.
+    Int(u128, Option<Ty>),
+    Float(f64, Option<Ty>),
     Bool(bool),
     Str(Vec<Piece>),
     Var {

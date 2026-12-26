@@ -1,0 +1,4 @@
+fn main() {
+  $x: i64 = 5u8
+  print($x)  //! expected `i64`, found `u8`
+}

@@ -42,7 +42,7 @@ struct Parser {
 
 fn describe(t: &Tok) -> String {
     match t {
-        Tok::Int(_) | Tok::Float(_) => "a number".into(),
+        Tok::Int(..) | Tok::Float(..) => "a number".into(),
         Tok::Str(_) => "a string".into(),
         Tok::Ident(n) | Tok::Label(n) => format!("`{n}`"),
         Tok::Var { name, mutable } => format!("`{}{name}`", if *mutable { '@' } else { '$' }),
@@ -793,7 +793,7 @@ impl Parser {
         let mut e = self.primary()?;
         loop {
             let kind = if self.eat(".") {
-                if let Tok::Int(n) = *self.peek() {
+                if let Tok::Int(n, None) = *self.peek() {
                     let name = n.to_string();
                     let span = e.span.to(self.span());
                     let part = Ident {
@@ -920,8 +920,8 @@ impl Parser {
         let t = self.bump();
         let start = t.span;
         let kind = match t.tok {
-            Tok::Int(n) => ExprKind::Int(n),
-            Tok::Float(f) => ExprKind::Float(f),
+            Tok::Int(n, ty) => ExprKind::Int(n, ty),
+            Tok::Float(f, ty) => ExprKind::Float(f, ty),
             Tok::Str(parts) => {
                 let mut pieces = Vec::new();
                 for part in parts {
@@ -1243,7 +1243,7 @@ impl Parser {
                     PatKind::Tuple(parts)
                 }
             }
-            Tok::Int(_) | Tok::Float(_) | Tok::Punct("-" | "..." | "..<") => {
+            Tok::Int(..) | Tok::Float(..) | Tok::Punct("-" | "..." | "..<") => {
                 self.pos -= 1;
                 self.number_pattern()?
             }
@@ -1304,7 +1304,7 @@ impl Parser {
         }
         match lo.expect("without a first number there is a range") {
             Pat {
-                kind: PatKind::Float(_),
+                kind: PatKind::Float(..),
                 span,
             } => Err(Diag::new(span, "a decimal number cannot be a pattern")
                 .help("use a range, as in `0.0..<1.0`, or a guard, as in `$x if $x == 1.5`")),
@@ -1316,8 +1316,8 @@ impl Parser {
         let start = self.span();
         let neg = self.eat("-");
         let kind = match self.bump().tok {
-            Tok::Int(value) => PatKind::Int { value, neg },
-            Tok::Float(f) => PatKind::Float(if neg { -f } else { f }),
+            Tok::Int(value, ty) => PatKind::Int { value, neg, ty },
+            Tok::Float(f, ty) => PatKind::Float(if neg { -f } else { f }, ty),
             tok => {
                 let found = describe(&tok);
                 return Err(Diag::new(self.prev_span(), format!("expected a number, found {found}")));

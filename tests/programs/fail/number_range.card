@@ -1,0 +1,3 @@
+fn main() {
+  for $x in 0u8..<300 { print($x) }  //! this number does not fit in `u8`
+}

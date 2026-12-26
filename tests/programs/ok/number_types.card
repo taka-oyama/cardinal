@@ -1,0 +1,60 @@
+const LIMIT: u16 = 500u16
+
+fn name($n: u8) -> str {
+  match $n {
+    0u8 => "none",
+    1u8...9u8 => "few",
+    10...255u8 => "many",
+  }
+}
+
+fn main() {
+  // Each type fits only itself, so these also check the type of the number.
+  $a: i8 = 1i8
+  $b: i16 = 1i16
+  $c: i32 = 1i32
+  $d: i64 = 1i64
+  $e: i128 = 1i128
+  $f: u8 = 1u8
+  $g: u16 = 1u16
+  $h: u32 = 1u32
+  $i: u64 = 1u64
+  $j: u128 = 340282366920938463463374607431768211455u128
+  $k: f32 = 2.5f32
+  $l: f64 = 2.5f64
+  print($"{$a}{$b}{$c}{$d}{$e}{$f}{$g}{$h}{$i} {$j} {$k} {$l}")
+  //> 111111111 340282366920938463463374607431768211455 2.5 2.5
+
+  $m := 200u8
+  print($m.wrapping_add(100))           //> 44
+  print(-128i8)                         //> -128
+  print(-(5i32))                        //> -5
+  // `_` groups digits and changes nothing.
+  print(1_000_000)                      //> 1000000
+  print(1_234.567_8)                    //> 1234.5678
+  print([0xff_ffu16, 0b1010_1010])      //> [65535, 170]
+  print(match 1_500 { 1_000..<2_000 => "in", _ => "out" })   //> in
+  print(1_000_000u32)                   //> 1000000
+  print(1_000_u32 + 1)                  //> 1001
+  print([0xffu8, 0b1010u8, 0o17u8])     //> [255, 10, 15]
+  print(0x1f32)                         //> 7986
+  print(0xABCi64)                       //> 2748
+
+  // A whole number that ends in a decimal type is a decimal number.
+  print(5f32)                           //> 5.0
+  print([1f64, 2.5, 1e3f64])            //> [1.0, 2.5, 1000.0]
+  print(9f64.sqrt())                    //> 3.0
+  print(7u8.max(9))                     //> 9
+
+  for $x in 254u8...255 { print($x.wrapping_add(1)) }
+  //> 255
+  //> 0
+  print((250u8...).take(2).to_arr())    //> [250, 251]
+  $pair := (1u8, 2.0f32)
+  $same: (u8, f32) = $pair
+  print($same.0)                        //> 1
+  print($"{3u8 + 1}")                   //> 4
+  print([0u8, 5, 10].map(name))         //> ["none", "few", "many"]
+  print(match 0.5f32 { 0.0f32..<1.0f32 => "in", _ => "out" })   //> in
+  print(LIMIT)                          //> 500
+}

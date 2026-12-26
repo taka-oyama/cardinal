@@ -34,6 +34,7 @@ target/release/cardinal check examples/players.card   # only check it
 ## What works
 
 - `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `str`, `arr` and an insertion-ordered `map`
+- Numbers can end in their type, as in `5u8` or `2.5f32`, and `_` groups digits, as in `1_000_000`
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
 - Structs, enums, traits, generics, constants and type inference inside functions

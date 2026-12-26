@@ -152,11 +152,11 @@ fn after(mut first: Vec<E>, body: E) -> E {
 
 /// What a range of number patterns covers, or `None` if no number is in it.
 fn range_cover(lo: Option<&Pat>, hi: Option<&Pat>, inclusive: bool) -> Option<Cover> {
-    if let (Some(PatKind::Float(a)), Some(PatKind::Float(b))) = (lo.map(|p| &p.kind), hi.map(|p| &p.kind)) {
+    if let (Some(PatKind::Float(a, _)), Some(PatKind::Float(b, _))) = (lo.map(|p| &p.kind), hi.map(|p| &p.kind)) {
         return (a < b || inclusive && a == b).then_some(Cover::Literal);
     }
     let cut = |p: Option<&Pat>, none| match p.map(|p| &p.kind) {
-        Some(PatKind::Int { value, neg }) => Some(Cut::before(*neg, *value)),
+        Some(PatKind::Int { value, neg, .. }) => Some(Cut::before(*neg, *value)),
         Some(_) => None,
         None => Some(none),
     };
@@ -312,8 +312,9 @@ impl<'a> Checker<'a> {
                     Some(v) => Value::Int(*it, v),
                     None => return err(span, format!("this number does not fit in `{}`", it.name())),
                 },
-                (Lit::Float(f), Ty::F32) => Value::F32(f as f32),
-                (Lit::Float(f), _) => Value::F64(f),
+                (Lit::Float(f), Ty::F32) if (f as f32).is_finite() => Value::F32(f as f32),
+                (Lit::Float(f), Ty::F64) if f.is_finite() => Value::F64(f),
+                (Lit::Float(_), t) => return err(span, format!("this number does not fit in `{}`", self.show(t))),
                 (_, Ty::Int(it)) => Value::Int(*it, 0),
                 (_, Ty::F32) => Value::F32(0.0),
                 (_, Ty::F64) => Value::F64(0.0),
@@ -1023,9 +1024,8 @@ impl<'a> Checker<'a> {
                 let slot = self.declare_local(name, *mutable, ty.clone(), p.span)?;
                 (ir::Pat::Bind(slot), Cover::Any)
             }
-            PatKind::Int { value, neg } => {
-                let t = self.fresh(VarKind::Int, p.span);
-                self.coerce(&t, ty, p.span)?;
+            PatKind::Int { value, neg, ty: own } => {
+                let t = self.number_pat(own.as_ref(), VarKind::Int, ty, p.span)?;
                 (
                     ir::Pat::Lit(self.lit(
                         t,
@@ -1038,9 +1038,8 @@ impl<'a> Checker<'a> {
                     Cover::Ints(Cut::before(*neg, *value), Cut::before(*neg, *value).next()),
                 )
             }
-            PatKind::Float(f) => {
-                let t = self.fresh(VarKind::Float, p.span);
-                self.coerce(&t, ty, p.span)?;
+            PatKind::Float(f, own) => {
+                let t = self.number_pat(own.as_ref(), VarKind::Float, ty, p.span)?;
                 (ir::Pat::Lit(self.lit(t, Lit::Float(*f), p.span)), Cover::Literal)
             }
             PatKind::Range { lo, hi, inclusive } => {
@@ -1140,6 +1139,21 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// The type of a number in a pattern for a value of type `ty`. `own` is the type it ends in.
+    fn number_pat(&mut self, own: Option<&Ty>, kind: VarKind, ty: &Ty, span: Span) -> R<Ty> {
+        let Some(own) = own else {
+            let t = self.fresh(kind, span);
+            self.coerce(&t, ty, span)?;
+            return Ok(t);
+        };
+        if !self.unify(own, ty) {
+            let (want, got) = (self.show(&self.apply(ty)), self.show(own));
+            return Err(Diag::new(span, format!("expected `{want}`, found `{got}`"))
+                .help("change the type at the end of the number, or leave it out"));
+        }
+        Ok(own.clone())
+    }
+
     fn not_in_const(&self, span: Span) -> R<()> {
         if self.cx.f.in_const {
             err(span, "a constant cannot call functions or return")
@@ -1152,15 +1166,15 @@ impl<'a> Checker<'a> {
     fn infer(&mut self, e: &'a Expr) -> R<(E, Ty)> {
         let span = e.span;
         Ok(match &e.kind {
-            ExprKind::Int(value) => self.int_lit(false, *value, span),
-            ExprKind::Neg(inner) if matches!(inner.kind, ExprKind::Int(_)) => {
-                let ExprKind::Int(value) = inner.kind else {
+            ExprKind::Int(value, own) => self.int_lit(false, *value, own.as_ref(), span),
+            ExprKind::Neg(inner) if matches!(inner.kind, ExprKind::Int(..)) => {
+                let ExprKind::Int(value, own) = &inner.kind else {
                     unreachable!()
                 };
-                self.int_lit(true, value, span)
+                self.int_lit(true, *value, own.as_ref(), span)
             }
-            ExprKind::Float(f) => {
-                let t = self.fresh(VarKind::Float, span);
+            ExprKind::Float(f, own) => {
+                let t = own.clone().unwrap_or_else(|| self.fresh(VarKind::Float, span));
                 (E::Lit(self.lit(t.clone(), Lit::Float(*f), span)), t)
             }
             ExprKind::Bool(b) => (self.pooled(Value::Bool(*b)), Ty::Bool),
@@ -1348,8 +1362,8 @@ impl<'a> Checker<'a> {
         })
     }
 
-    fn int_lit(&mut self, neg: bool, value: u128, span: Span) -> (E, Ty) {
-        let t = self.fresh(VarKind::Int, span);
+    fn int_lit(&mut self, neg: bool, value: u128, own: Option<&Ty>, span: Span) -> (E, Ty) {
+        let t = own.cloned().unwrap_or_else(|| self.fresh(VarKind::Int, span));
         (E::Lit(self.lit(t.clone(), Lit::Int { neg, value }, span)), t)
     }
 

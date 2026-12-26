@@ -1,0 +1,4 @@
+fn main() {
+  $x: i64 = 5
+  match $x { 5u8 => 1, _ => 2 }  //! change the type at the end of the number, or leave it out
+}

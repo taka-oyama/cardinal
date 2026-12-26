@@ -1,11 +1,13 @@
 //! Turns source text into tokens.
 
 use crate::source::{Diag, Span};
+use crate::types::{IntTy, Ty};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
-    Int(u128),
-    Float(f64),
+    /// A number, and the type it ends in, as in `5u8`.
+    Int(u128, Option<Ty>),
+    Float(f64, Option<Ty>),
     Str(Vec<StrPart>),
     Ident(String),
     /// `$name` or `@name`.
@@ -214,10 +216,11 @@ impl Lexer<'_> {
         for (prefix, radix) in [("0x", 16), ("0b", 2), ("0o", 8)] {
             if self.rest().starts_with(prefix) {
                 self.pos += 2;
-                let digits = self.take_while(|c| c.is_alphanumeric() || c == '_').replace('_', "");
-                return u128::from_str_radix(&digits, radix)
-                    .map(Tok::Int)
-                    .map_err(|_| Diag::new(self.span(start), "invalid number"));
+                // No digit is an `i` or a `u`, so a type starts there.
+                let digits = self.take_while(|c| (c.is_alphanumeric() || c == '_') && c != 'i' && c != 'u');
+                let n = u128::from_str_radix(&digits.replace('_', ""), radix)
+                    .map_err(|_| Diag::new(self.span(start), "invalid number"))?;
+                return Ok(Tok::Int(n, self.suffix(false)?));
             }
         }
         let mut s = self.take_while(|c| c.is_ascii_digit() || c == '_');
@@ -239,16 +242,34 @@ impl Lexer<'_> {
             }
             s += &self.take_while(|c| c.is_ascii_digit());
         }
-        let junk = self.take_while(|c| c.is_alphanumeric() || c == '_');
+        let digits = self.span(start);
+        let ty = self.suffix(float)?;
         let s = s.replace('_', "");
-        let tok = if !junk.is_empty() {
-            None
-        } else if float {
-            s.parse().ok().map(Tok::Float)
+        let tok = if float || matches!(ty, Some(Ty::F32 | Ty::F64)) {
+            s.parse().ok().map(|f| Tok::Float(f, ty))
         } else {
-            s.parse().ok().map(Tok::Int)
+            s.parse().ok().map(|n| Tok::Int(n, ty))
         };
-        tok.ok_or_else(|| Diag::new(self.span(start), "invalid number"))
+        tok.ok_or_else(|| Diag::new(digits, "invalid number"))
+    }
+
+    /// The type at the end of a number, as in `5u8`.
+    fn suffix(&mut self, float: bool) -> Result<Option<Ty>, Diag> {
+        let start = self.pos;
+        let name = self.take_while(|c| c.is_alphanumeric() || c == '_');
+        let int = IntTy::ALL.into_iter().find(|t| t.name() == name);
+        match (name.as_str(), int) {
+            ("", _) => Ok(None),
+            ("f32", _) => Ok(Some(Ty::F32)),
+            ("f64", _) => Ok(Some(Ty::F64)),
+            (_, Some(_)) if float => Err(Diag::new(
+                self.span(start),
+                format!("a decimal number cannot be `{name}`"),
+            )),
+            (_, Some(t)) => Ok(Some(Ty::Int(t))),
+            _ => Err(Diag::new(self.span(start), format!("`{name}` is not a number type"))
+                .help("a number can end in its type, as in `5u8` or `2.5f32`")),
+        }
     }
 
     /// The number of a tuple's part. In `$t.0.1` the `0.1` is not a decimal number.
@@ -259,7 +280,7 @@ impl Lexer<'_> {
             .parse()
             .ok()
             .filter(|n: &u128| n.to_string() == digits)
-            .map(Tok::Int)
+            .map(|n| Tok::Int(n, None))
             .ok_or_else(|| Diag::new(self.span(start), "invalid number"))
     }
 
