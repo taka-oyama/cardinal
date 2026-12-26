@@ -32,6 +32,8 @@ struct Parser {
     in_head: bool,
     /// Whether the function being parsed has used `yield`.
     yields: bool,
+    /// The labels of the loops around the cursor, innermost last.
+    labels: Vec<String>,
     depth: u32,
 }
 
@@ -54,6 +56,7 @@ impl Parser {
             in_parens: false,
             in_head: false,
             yields: false,
+            labels: vec![],
             depth: 0,
         }
     }
@@ -780,6 +783,19 @@ impl Parser {
                 ExprKind::Str(pieces)
             }
             Tok::Var { name, mutable } => ExprKind::Var { name, mutable },
+            Tok::Ident(name) if self.is(":") && matches!(self.peek_at(1), Tok::Kw("loop" | "while" | "for")) => {
+                if self.labels.contains(&name) {
+                    return Err(Diag::new(
+                        start,
+                        format!("a loop around this is already called `{name}`"),
+                    ));
+                }
+                self.bump();
+                let Tok::Kw(k) = self.bump().tok else {
+                    unreachable!("just seen")
+                };
+                self.any_loop(k, Some(Ident { name, span: start }))?
+            }
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: start };
                 let mut type_ = None;
@@ -854,14 +870,8 @@ impl Parser {
                 self.expect("{")?;
                 ExprKind::Match(value, self.context(false, false, Self::arms)?)
             }
-            Tok::Kw("loop") => ExprKind::Loop(self.block()?),
-            Tok::Kw("while") => ExprKind::While(self.head()?, self.block()?),
-            Tok::Kw("for") => self.for_loop()?,
-            Tok::Kw("return") => {
-                let ends = !self.in_parens && self.toks[self.pos].nl
-                    || matches!(self.peek(), Tok::Punct("}" | "," | ";" | ")" | "]") | Tok::Eof);
-                ExprKind::Return(if ends { None } else { Some(Box::new(self.expr()?)) })
-            }
+            Tok::Kw(k @ ("loop" | "while" | "for")) => self.any_loop(k, None)?,
+            Tok::Kw("return") => ExprKind::Return(self.value_after()?),
             Tok::Kw("fn") => {
                 self.expect("(")?;
                 self.closure(")")?
@@ -872,8 +882,12 @@ impl Parser {
                 self.yields = true;
                 ExprKind::Yield(Box::new(self.expr()?))
             }
-            Tok::Kw("break") => ExprKind::Break,
-            Tok::Kw("continue") => ExprKind::Continue,
+            Tok::Kw("break") => {
+                let labeled = matches!(self.peek(), Tok::Ident(n) if self.labels.contains(n));
+                let label = if labeled { self.label_after()? } else { None };
+                ExprKind::Break(label, self.value_after()?)
+            }
+            Tok::Kw("continue") => ExprKind::Continue(self.label_after()?),
             Tok::Punct("&") => {
                 return Err(Diag::new(
                     start,
@@ -927,6 +941,8 @@ impl Parser {
         }
         let ret = if self.eat("->") { Some(self.ty()?) } else { None };
         let outer = std::mem::take(&mut self.yields);
+        // A closure cannot leave a loop around it.
+        let labels = std::mem::take(&mut self.labels);
         let body = if short && ret.is_none() {
             self.stmt_expr()?
         } else {
@@ -937,6 +953,7 @@ impl Parser {
                 span,
             }
         };
+        self.labels = labels;
         let yields = std::mem::replace(&mut self.yields, outer);
         Ok(ExprKind::Closure(Box::new(Closure {
             params,
@@ -977,7 +994,47 @@ impl Parser {
         Ok(ExprKind::Arr(items))
     }
 
-    fn for_loop(&mut self) -> R<ExprKind> {
+    /// The value after `return` or `break`, if there is one.
+    fn value_after(&mut self) -> R<Option<Box<Expr>>> {
+        let ends = !self.in_parens && self.toks[self.pos].nl
+            || matches!(self.peek(), Tok::Punct("}" | "," | ";" | ")" | "]") | Tok::Eof);
+        Ok(if ends { None } else { Some(Box::new(self.expr()?)) })
+    }
+
+    /// The label after `break` or `continue`, if there is one.
+    fn label_after(&mut self) -> R<Option<Ident>> {
+        if !matches!(self.peek(), Tok::Ident(_)) || !self.in_parens && self.toks[self.pos].nl {
+            return Ok(None);
+        }
+        self.ident("a label").map(Some)
+    }
+
+    /// The rest of a loop after its first word.
+    fn any_loop(&mut self, word: &str, label: Option<Ident>) -> R<ExprKind> {
+        match word {
+            "loop" => {
+                let body = self.loop_block(&label)?;
+                Ok(ExprKind::Loop(label, body))
+            }
+            "while" => {
+                let cond = self.head()?;
+                let body = self.loop_block(&label)?;
+                Ok(ExprKind::While(label, cond, body))
+            }
+            _ => self.for_loop(label),
+        }
+    }
+
+    fn loop_block(&mut self, label: &Option<Ident>) -> R<Block> {
+        self.labels.extend(label.iter().map(|l| l.name.clone()));
+        let body = self.block()?;
+        if label.is_some() {
+            self.labels.pop();
+        }
+        Ok(body)
+    }
+
+    fn for_loop(&mut self, label: Option<Ident>) -> R<ExprKind> {
         let var = |p: &mut Self| p.mode_and_name().map(|(mode, name)| LoopVar { name, mode });
         let (key, var) = if self.eat("(") {
             let k = var(self)?;
@@ -1005,11 +1062,13 @@ impl Parser {
                 inclusive,
             })
         })?;
+        let body = self.loop_block(&label)?;
         Ok(ExprKind::For {
+            label,
             key,
             var,
             iter: Box::new(iter),
-            body: self.block()?,
+            body,
         })
     }
 

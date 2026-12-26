@@ -144,8 +144,9 @@ pub enum Expr {
     },
     Return(Box<Expr>),
     Yield(Box<Expr>),
-    Break,
-    Continue,
+    /// How many loops inside the one it leaves, and the value that loop gives.
+    Break(u32, Option<Box<Expr>>),
+    Continue(u32),
     Assign(Place, Box<Expr>),
     AssignOp(Place, BinOp, Box<Expr>, Span),
 }

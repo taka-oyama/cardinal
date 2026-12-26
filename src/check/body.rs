@@ -32,8 +32,7 @@ struct Frame {
     /// The parts of variables it uses.
     uses: Vec<Use>,
     ret: Ty,
-    /// For each enclosing loop, whether it has a `break`.
-    loops: Vec<bool>,
+    loops: Vec<Loop>,
     /// Places a `for &@x in &@place` loop is changing.
     borrowed: Vec<(u32, Path)>,
     in_const: bool,
@@ -53,6 +52,16 @@ struct Local {
 
 /// A place a call uses while it runs, and whether it changes it.
 type Use = (u32, Path, bool);
+
+#[derive(Default)]
+struct Loop {
+    label: Option<String>,
+    /// It is a `loop`, so a `break` may give a value.
+    gives: bool,
+    breaks: bool,
+    /// The type of the value, once known.
+    ty: Option<Ty>,
+}
 
 enum Lit {
     Int { neg: bool, value: u128 },
@@ -634,6 +643,7 @@ impl<'a> Checker<'a> {
         let (ir, ty) = match &e.kind {
             ExprKind::Closure(c) => self.closure(c, want, e.span)?,
             ExprKind::Struct(name, fields) => self.struct_lit(name, fields, want, e.span)?,
+            ExprKind::Loop(label, body) => self.loop_expr(label.as_ref(), body, want)?,
             ExprKind::Arr(items) => self.arr_lit(items, want, e.span)?,
             _ => self.infer(e)?,
         };
@@ -1143,20 +1153,20 @@ impl<'a> Checker<'a> {
                 (E::Cast(Box::new(i), self.zero(&to_ty, span), span), to_ty)
             }
             ExprKind::Try(kind, inner) => self.try_expr(*kind, inner, span)?,
-            ExprKind::Loop(body) => {
-                self.cx.f.loops.push(false);
-                let (b, _) = self.block(body, &Want::Nothing)?;
-                let breaks = self.cx.f.loops.pop().expect("pushed above");
-                (E::Loop(Box::new(b)), if breaks { Ty::Unit } else { Ty::Never })
-            }
-            ExprKind::While(cond, body) => {
+            ExprKind::While(label, cond, body) => {
                 let (c, _) = self.expr(cond, &Want::Ty(Ty::Bool))?;
-                self.cx.f.loops.push(false);
+                self.push_loop(label.as_ref());
                 let (b, _) = self.block(body, &Want::Nothing)?;
                 self.cx.f.loops.pop();
                 (E::While(Box::new(c), Box::new(b)), Ty::Unit)
             }
-            ExprKind::For { key, var, iter, body } => (self.for_loop(key.as_ref(), var, iter, body)?, Ty::Unit),
+            ExprKind::For {
+                label,
+                key,
+                var,
+                iter,
+                body,
+            } => (self.for_loop(label.as_ref(), key.as_ref(), var, iter, body)?, Ty::Unit),
             ExprKind::Return(value) => {
                 self.not_in_const(span)?;
                 let ret = self.cx.f.ret.clone();
@@ -1179,14 +1189,8 @@ impl<'a> Checker<'a> {
                 };
                 (E::Yield(Box::new(self.expr(value, &Want::Ty(t))?.0)), Ty::Unit)
             }
-            ExprKind::Break | ExprKind::Continue => {
-                let is_break = matches!(e.kind, ExprKind::Break);
-                let Some(l) = self.cx.f.loops.last_mut() else {
-                    return err(span, "this is not inside a loop");
-                };
-                *l |= is_break;
-                (if is_break { E::Break } else { E::Continue }, Ty::Never)
-            }
+            ExprKind::Break(label, value) => (self.break_expr(label.as_ref(), value.as_deref(), span)?, Ty::Never),
+            ExprKind::Continue(label) => (E::Continue(self.find_loop(label.as_ref(), span)?.1), Ty::Never),
             ExprKind::Assign { target, op, value } => self.assign(target, *op, value, span)?,
             ExprKind::Ignore(value) => (E::Drop(Box::new(self.expr(value, &Want::Any)?.0)), Ty::Unit),
             ExprKind::Block(_)
@@ -1194,6 +1198,7 @@ impl<'a> Checker<'a> {
             | ExprKind::Match(..)
             | ExprKind::Closure(_)
             | ExprKind::Struct(..)
+            | ExprKind::Loop(..)
             | ExprKind::Arr(_) => {
                 unreachable!("handled in `expr`")
             }
@@ -1243,7 +1248,82 @@ impl<'a> Checker<'a> {
         })
     }
 
-    fn for_loop(&mut self, key: Option<&'a LoopVar>, var: &'a LoopVar, iter: &'a Iter, body: &'a Block) -> R<E> {
+    fn push_loop(&mut self, label: Option<&ast::Ident>) {
+        self.cx.f.loops.push(Loop {
+            label: label.map(|l| l.name.clone()),
+            ..Loop::default()
+        });
+    }
+
+    /// The place of a loop among the enclosing ones, and how many are inside it.
+    fn find_loop(&self, label: Option<&ast::Ident>, span: Span) -> R<(usize, u32)> {
+        let loops = &self.cx.f.loops;
+        let i = match label {
+            Some(l) => match loops.iter().position(|x| x.label.as_ref() == Some(&l.name)) {
+                Some(i) => i,
+                None => return err(l.span, format!("no loop around this is called `{}`", l.name)),
+            },
+            None if loops.is_empty() => return err(span, "this is not inside a loop"),
+            None => loops.len() - 1,
+        };
+        Ok((i, (loops.len() - 1 - i) as u32))
+    }
+
+    fn loop_expr(&mut self, label: Option<&ast::Ident>, body: &'a Block, want: &Want) -> R<(E, Ty)> {
+        self.push_loop(label);
+        let this = self.cx.f.loops.last_mut().expect("just pushed");
+        this.gives = true;
+        if let Want::Ty(t) = want {
+            this.ty = Some(t.clone());
+        }
+        let (b, _) = self.block(body, &Want::Nothing)?;
+        let this = self.cx.f.loops.pop().expect("pushed above");
+        let ty = this.ty.filter(|_| this.breaks).unwrap_or(Ty::Never);
+        Ok((E::Loop(Box::new(b)), ty))
+    }
+
+    fn break_expr(&mut self, label: Option<&ast::Ident>, value: Option<&'a Expr>, span: Span) -> R<E> {
+        if let Some(Expr {
+            kind: ExprKind::Name(n),
+            span,
+        }) = value
+            && !self.consts.contains_key(n)
+            && !self.fn_names.contains_key(n)
+            && !builtins::is_reserved(n)
+        {
+            return err(*span, format!("no loop around this is called `{n}`"));
+        }
+        let (i, inside) = self.find_loop(label, span)?;
+        self.cx.f.loops[i].breaks = true;
+        let known = self.cx.f.loops[i].ty.clone();
+        let Some(value) = value else {
+            if self.cx.f.loops[i].gives {
+                match known {
+                    Some(t) => self.coerce(&Ty::Unit, &t, span)?,
+                    None => self.cx.f.loops[i].ty = Some(Ty::Unit),
+                }
+            }
+            return Ok(E::Break(inside, None));
+        };
+        if !self.cx.f.loops[i].gives {
+            return Err(Diag::new(value.span, "only `loop` can give a value")
+                .help("`while` and `for` may end without reaching a `break`, so store the value in a variable"));
+        }
+        let (e, t) = self.expr(value, &known.clone().map_or(Want::Any, Want::Ty))?;
+        if known.is_none() && self.shallow(&t) != Ty::Never {
+            self.cx.f.loops[i].ty = Some(t);
+        }
+        Ok(E::Break(inside, Some(Box::new(e))))
+    }
+
+    fn for_loop(
+        &mut self,
+        label: Option<&ast::Ident>,
+        key: Option<&'a LoopVar>,
+        var: &'a LoopVar,
+        iter: &'a Iter,
+        body: &'a Block,
+    ) -> R<E> {
         if let Some(k) = key
             && k.mode.by_ref
         {
@@ -1265,7 +1345,7 @@ impl<'a> Checker<'a> {
                 let (lo_ir, t) = self.expr(lo, &Want::Any)?;
                 let (hi_ir, _) = self.expr(hi, &Want::Ty(t.clone()))?;
                 self.need(&t, Need::Int, lo.span);
-                let (_, slot, body) = self.loop_body(None, var, Ty::Unit, t, body)?;
+                let (_, slot, body) = self.loop_body(label, None, var, Ty::Unit, t, body)?;
                 let (lo, hi) = (Box::new(lo_ir), Box::new(hi_ir));
                 return Ok(E::ForRange {
                     slot,
@@ -1315,7 +1395,7 @@ impl<'a> Checker<'a> {
         };
         match source {
             Ok(ir) => {
-                let (key, var, body) = self.loop_body(key, var, kt, vt, body)?;
+                let (key, var, body) = self.loop_body(label, key, var, kt, vt, body)?;
                 Ok(E::For(
                     Box::new(ir),
                     Box::new(ir::For {
@@ -1328,7 +1408,7 @@ impl<'a> Checker<'a> {
             }
             Err((place, path)) => {
                 self.cx.f.borrowed.push((place.slot, path));
-                let (key, var, body) = self.loop_body(key, var, kt, vt, body)?;
+                let (key, var, body) = self.loop_body(label, key, var, kt, vt, body)?;
                 self.cx.f.borrowed.pop();
                 Ok(E::ForRef(
                     place,
@@ -1345,6 +1425,7 @@ impl<'a> Checker<'a> {
 
     fn loop_body(
         &mut self,
+        label: Option<&ast::Ident>,
         key: Option<&LoopVar>,
         var: &LoopVar,
         kt: Ty,
@@ -1357,7 +1438,7 @@ impl<'a> Checker<'a> {
                 None => None,
             };
             let v = c.declare_local(&var.name.name, var.mode.mutable, vt, var.name.span)?;
-            c.cx.f.loops.push(false);
+            c.push_loop(label);
             let (b, _) = c.block(body, &Want::Nothing)?;
             c.cx.f.loops.pop();
             Ok((k, v, b))

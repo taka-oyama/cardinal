@@ -27,13 +27,25 @@ pub struct Panic {
 
 /// Why an expression did not produce a value.
 pub enum Flow {
-    Break,
-    Continue,
+    /// How many loops to pass before the one that ends, and the value it gives.
+    Break(u32, Value),
+    Continue(u32),
     Return(Value),
     /// The body of the loop with this number ended early, in the given way,
     /// so the `seq` it loops over stops too.
     Stop(usize, Box<Flow>),
     Panic(Box<Panic>),
+}
+
+impl Flow {
+    /// What a loop that this passes through hands to the code around it.
+    fn past_loop(self) -> Flow {
+        match self {
+            Flow::Break(n, v) => Flow::Break(n - 1, v),
+            Flow::Continue(n) => Flow::Continue(n - 1),
+            f => f,
+        }
+    }
 }
 
 type R<T> = Result<T, Flow>;
@@ -485,11 +497,19 @@ impl<'p> Interp<'p> {
                 let v = self.eval(e)?;
                 self.give(v)
             }
-            Expr::Break => Err(Flow::Break),
-            Expr::Continue => Err(Flow::Continue),
+            Expr::Break(n, value) => {
+                let v = match value {
+                    Some(e) => self.eval(e)?,
+                    None => Value::Unit,
+                };
+                Err(Flow::Break(*n, v))
+            }
+            Expr::Continue(n) => Err(Flow::Continue(*n)),
             Expr::Loop(body) => loop {
-                if self.stops(body)? {
-                    return Ok(Value::Unit);
+                match self.eval(body) {
+                    Ok(_) | Err(Flow::Continue(0)) => {}
+                    Err(Flow::Break(0, v)) => return Ok(v),
+                    Err(f) => return Err(f.past_loop()),
                 }
             },
             Expr::While(c, body) => {
@@ -620,9 +640,9 @@ impl<'p> Interp<'p> {
     /// Runs a loop body once and says whether the loop should stop.
     fn stops(&mut self, body: &'p Expr) -> R<bool> {
         match self.eval(body) {
-            Ok(_) | Err(Flow::Continue) => Ok(false),
-            Err(Flow::Break) => Ok(true),
-            Err(f) => Err(f),
+            Ok(_) | Err(Flow::Continue(0)) => Ok(false),
+            Err(Flow::Break(0, _)) => Ok(true),
+            Err(f) => Err(f.past_loop()),
         }
     }
 
@@ -725,8 +745,8 @@ impl<'p> Interp<'p> {
         match r {
             Ok(_) | Err(Flow::Return(_)) => Ok(Value::Unit),
             Err(Flow::Stop(i, how)) if i == id => match *how {
-                Flow::Break => Ok(Value::Unit),
-                how => Err(how),
+                Flow::Break(0, _) => Ok(Value::Unit),
+                how => Err(how.past_loop()),
             },
             Err(Flow::Panic(mut p)) if p.span.start < self.prog.user_start => {
                 p.span = f.span;
@@ -747,7 +767,7 @@ impl<'p> Interp<'p> {
         self.base = base;
         self.sink = inner;
         match r {
-            Ok(_) | Err(Flow::Continue) => Ok(Value::Unit),
+            Ok(_) | Err(Flow::Continue(0)) => Ok(Value::Unit),
             Err(Flow::Panic(p)) => Err(Flow::Panic(p)),
             Err(how) => Err(Flow::Stop(sink.id, Box::new(how))),
         }

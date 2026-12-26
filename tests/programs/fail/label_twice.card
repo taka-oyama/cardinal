@@ -1,0 +1,3 @@
+fn main() {
+  a: loop { a: loop { break a } }     //! already called `a`
+}

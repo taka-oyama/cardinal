@@ -263,9 +263,10 @@ pub enum ExprKind {
     If(Box<Expr>, Block, Option<Box<Expr>>),
     Match(Box<Expr>, Vec<Arm>),
     Block(Block),
-    Loop(Block),
-    While(Box<Expr>, Block),
+    Loop(Option<Ident>, Block),
+    While(Option<Ident>, Box<Expr>, Block),
     For {
+        label: Option<Ident>,
         key: Option<LoopVar>,
         var: LoopVar,
         iter: Box<Iter>,
@@ -273,8 +274,9 @@ pub enum ExprKind {
     },
     Return(Option<Box<Expr>>),
     Yield(Box<Expr>),
-    Break,
-    Continue,
+    /// The label of the loop to leave, and the value a `loop` gives.
+    Break(Option<Ident>, Option<Box<Expr>>),
+    Continue(Option<Ident>),
     Assign {
         target: Box<Expr>,
         op: Option<BinOp>,

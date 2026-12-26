@@ -1,0 +1,3 @@
+fn main() {
+  outer: loop { continue inner }     //! no loop around this is called `inner`
+}
