@@ -1,8 +1,8 @@
-mod util::text
+mod util.text
 
 // Modules can use each other.
-use shop::Item
-use shop::cart::Cart
+use shop.Item
+use shop.cart.Cart
 
 fn shout($s: str) -> str { $"{$s.to_upper()}!" }
 fn label($item: Item) -> str { $"{$item.name}!" }

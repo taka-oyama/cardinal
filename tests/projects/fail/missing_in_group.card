@@ -1,2 +1,2 @@
-use shop::{Item, Itme} //! the module `shop` has no `Itme`
+use shop.{Item, Itme} //! the module `shop` has no `Itme`
 fn main() {}

@@ -1,15 +1,15 @@
-// A program in several files. `use` looks for modules next to this file: `shop::cart` is in
+// A program in several files. `use` looks for modules next to this file: `shop.cart` is in
 // `shop/cart.card`, and `shop` is the files in the folder `shop` that start with `mod shop`.
 
-use shop::{Item, discount}
-use shop::cart
+use shop.{Item, discount}
+use shop.cart
 
 fn main() {
-  @cart := cart::Cart { items: [] }
+  @cart := cart.Cart { items: [] }
   @cart.add!(Item { name: "pear", cents: 40 })
   @cart.add!(Item { name: "fig", cents: 60 })
 
-  $total := cart::total(@cart)
+  $total := cart.total(@cart)
   print($total)                      //> 100
   print(discount($total, 20))        //> 80
 }

@@ -63,17 +63,6 @@ fn describe(t: &Tok) -> String {
     }
 }
 
-/// A path with one more name at its end.
-fn joined(path: Option<Ident>, name: Ident) -> Ident {
-    match path {
-        Some(p) => Ident {
-            name: p.name + "::" + &name.name,
-            span: p.span.to(name.span),
-        },
-        None => name,
-    }
-}
-
 fn no_last(op: Span) -> Diag {
     Diag::new(op, "`..<` needs a last number").help("write `...` for a range without an end")
 }
@@ -210,16 +199,16 @@ impl Parser {
         matches!(self.peek(), Tok::Ident(n) if n == word)
     }
 
-    /// A name with any modules and types in front, as in `cart::Cart`.
+    /// A name with any modules and types in front, as in `cart.Cart`.
     fn path(&mut self, what: &str) -> R<Ident> {
         let name = self.ident(what)?;
         self.rest_of_path(name)
     }
 
     fn rest_of_path(&mut self, mut name: Ident) -> R<Ident> {
-        while self.continues("::") {
+        while self.continues(".") {
             self.bump();
-            name = joined(Some(name), self.ident("a name")?);
+            name = name.join(&self.ident("a name")?);
         }
         Ok(name)
     }
@@ -232,7 +221,7 @@ impl Parser {
         }
         self.bump();
         let name = self.path("a module")?;
-        self.only_colons()?;
+        self.not_slash()?;
         if self.is("{") {
             return Err(
                 Diag::new(self.span(), "a module covers its whole file, so it has no braces")
@@ -243,24 +232,24 @@ impl Parser {
         Ok(Some(name))
     }
 
-    fn only_colons(&self) -> R<()> {
-        if self.is(".") || self.is("/") {
+    fn not_slash(&self) -> R<()> {
+        if self.is("/") {
             return Err(self
-                .unexpected("`::`")
-                .help("the parts of a path are joined with `::`, as in `shop::cart`"));
+                .unexpected("`.`")
+                .help("the parts of a path are joined with `.`, as in `shop.cart`"));
         }
         Ok(())
     }
 
-    /// `use a::b`, `use a::b as c` or `use a::{b, c as d}`.
+    /// `use a.b`, `use a.b as c` or `use a.{b, c as d}`.
     fn uses(&mut self, out: &mut Vec<Use>) -> R<()> {
         self.bump();
         let mut path = self.ident("a module")?;
-        while self.continues("::") {
+        while self.continues(".") {
             self.bump();
             if self.is("*") {
                 return Err(Diag::new(self.span(), "`use` takes names, not `*`").help(format!(
-                    "name them, as in `use {0}::{{a, b}}`, or write `use {0}`",
+                    "name them, as in `use {0}.{{a, b}}`, or write `use {0}`",
                     path.name
                 )));
             }
@@ -269,7 +258,7 @@ impl Parser {
                 let names = self.list("}", |p| {
                     let name = p.ident("a name")?;
                     let full = Ident {
-                        name: format!("{}::{}", path.name, name.name),
+                        name: format!("{}.{}", path.name, name.name),
                         span: name.span,
                     };
                     p.used(full)
@@ -280,10 +269,10 @@ impl Parser {
                 out.extend(names);
                 return self.end_of_stmt();
             }
-            path = joined(Some(path), self.ident("a name")?);
+            path = path.join(&self.ident("a name")?);
         }
         out.push(self.used(path)?);
-        self.only_colons()?;
+        self.not_slash()?;
         self.end_of_stmt()
     }
 
@@ -292,7 +281,7 @@ impl Parser {
             self.ident("a new name")?
         } else {
             Ident {
-                name: path.name.rsplit("::").next().unwrap_or_default().into(),
+                name: path.name.rsplit('.').next().unwrap_or_default().into(),
                 span: path.span,
             }
         };
@@ -305,10 +294,10 @@ impl Parser {
         let (msg, help) = match word.as_str() {
             "mod" => ("the `mod` line goes first in the file", "move this line up"),
             "use" => ("`use` goes at the top of the file, after `mod`", "move this line up"),
-            "import" => ("there is no `import`", "write `use`, as in `use shop::Cart`"),
+            "import" => ("there is no `import`", "write `use`, as in `use shop.Cart`"),
             "namespace" => (
                 "there is no `namespace`",
-                "write `mod shop` at the top of a file, and `use shop::Cart` in others",
+                "write `mod shop` at the top of a file, and `use shop.Cart` in others",
             ),
             "pub" => (
                 "there is no `pub`",
@@ -1138,6 +1127,19 @@ impl Parser {
         Ok(Box::new(self.context(false, true, Self::expr)?))
     }
 
+    /// Whether the path that has just started ends in a `{`, as in `cart.Cart { .. }`.
+    fn names_struct(&self) -> bool {
+        let here = |t: &Token, p| t.tok == Tok::Punct(p) && (self.in_parens || !t.nl);
+        let mut rest = &self.toks[self.pos..];
+        while let [dot, name, after @ ..] = rest
+            && here(dot, ".")
+            && matches!(name.tok, Tok::Ident(_))
+        {
+            rest = after;
+        }
+        !self.in_head && rest.first().is_some_and(|t| here(t, "{"))
+    }
+
     fn primary(&mut self) -> R<Expr> {
         let t = self.bump();
         let start = t.span;
@@ -1182,24 +1184,8 @@ impl Parser {
             }
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: start };
-                let mut type_: Option<Ident> = None;
-                while self.continues("::") {
-                    self.bump();
-                    let next = self.ident("a variant or function name")?;
-                    let last = std::mem::replace(&mut name, next);
-                    type_ = Some(joined(type_, last));
-                }
-                let targs = self.marked_type_args(&mut name);
-                if self.continues("(") {
-                    self.bump();
-                    ExprKind::Call {
-                        type_,
-                        name,
-                        targs,
-                        args: self.args()?,
-                    }
-                } else if self.continues("{") && !self.in_head {
-                    let name = joined(type_, name);
+                if self.names_struct() {
+                    let name = self.rest_of_path(name)?;
                     self.bump();
                     let fields = self.context(true, false, |p| {
                         p.list("}", |p| {
@@ -1208,9 +1194,19 @@ impl Parser {
                             Ok((field, p.expr()?))
                         })
                     })?;
-                    ExprKind::Struct(name, fields)
-                } else if let Some(t) = type_ {
-                    ExprKind::Path(t, name)
+                    return Ok(Expr {
+                        kind: ExprKind::Struct(name, fields),
+                        span: start.to(self.prev_span()),
+                    });
+                }
+                let targs = self.marked_type_args(&mut name);
+                if self.continues("(") {
+                    self.bump();
+                    ExprKind::Call {
+                        name,
+                        targs,
+                        args: self.args()?,
+                    }
                 } else {
                     ExprKind::Name(name.name)
                 }
@@ -1501,10 +1497,10 @@ impl Parser {
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: t.span };
                 let mut enum_: Option<Ident> = None;
-                while self.eat("::") {
+                while self.eat(".") {
                     let next = self.ident("a variant name")?;
                     let last = std::mem::replace(&mut name, next);
-                    enum_ = Some(joined(enum_, last));
+                    enum_ = Some(enum_.map_or(last.clone(), |path| path.join(&last)));
                 }
                 let args = if self.eat("(") {
                     self.list(")", Self::pattern)?

@@ -1,6 +1,6 @@
-mod shop::cart
+mod shop.cart
 
-use shop::Item
+use shop.Item
 
 struct Cart { items: arr<Item> }
 

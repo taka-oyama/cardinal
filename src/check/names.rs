@@ -2,7 +2,7 @@
 //!
 //! The tables of the checker hold every item under its full name. A name from the
 //! prelude stands alone, as in `option`. One from a file without a module starts
-//! with `::`, so that no other file can reach it.
+//! with `.`, so that no other file can reach it.
 
 use super::*;
 
@@ -34,9 +34,9 @@ impl Checker<'_> {
     pub(super) fn resolve_uses(&mut self, files: &[ast::File]) -> R<()> {
         for (i, f) in files.iter().enumerate() {
             let prefix = match &f.module {
-                Some(n) => format!("{}::", n.name),
+                Some(n) => format!("{}.", n.name),
                 None if i == PRELUDE => String::new(),
-                None => "::".into(),
+                None => ".".into(),
             };
             for name in f.items.iter().filter_map(item_name) {
                 self.all_names.insert(format!("{prefix}{}", name.name));
@@ -81,7 +81,7 @@ impl Checker<'_> {
         if self.all_names.contains(path) {
             return Ok(Used::Item(path.clone()));
         }
-        let (space, item) = path.rsplit_once("::").expect("checked: a module of one part exists");
+        let (space, item) = path.rsplit_once('.').expect("checked: a module of one part exists");
         err(u.path.span, format!("the module `{space}` has no `{item}`"))
     }
 
@@ -93,9 +93,9 @@ impl Checker<'_> {
     /// Finds what a name in this file means in one of the tables.
     pub(super) fn look<T: Clone>(&self, table: &HashMap<String, T>, name: &str) -> Option<T> {
         let used = &self.names[self.file].used;
-        if let Some((space, item)) = name.rsplit_once("::") {
+        if let Some((space, item)) = name.rsplit_once('.') {
             return match used.get(space) {
-                Some(Used::Module(full)) => table.get(&format!("{full}::{item}")).cloned(),
+                Some(Used::Module(full)) => table.get(&format!("{full}.{item}")).cloned(),
                 _ => None,
             };
         }
@@ -113,14 +113,14 @@ impl Checker<'_> {
     /// The error for a name that means nothing here. `what` tells what it should be.
     pub(super) fn no_such(&self, what: &str, name: &str, span: Span) -> Diag {
         let used = &self.names[self.file].used;
-        if let Some((space, item)) = name.rsplit_once("::") {
+        if let Some((space, item)) = name.rsplit_once('.') {
             return match used.get(space) {
                 Some(Used::Module(full)) => Diag::new(span, format!("the module `{full}` has no {what} `{item}`")),
                 _ => self.not_used(Diag::new(span, format!("unknown module `{space}`")), space),
             };
         }
         let d = Diag::new(span, format!("unknown {what} `{name}`"));
-        let end = format!("::{name}");
+        let end = format!(".{name}");
         let mut others: Vec<_> = self
             .all_names
             .iter()
@@ -133,27 +133,59 @@ impl Checker<'_> {
         }
     }
 
+    /// The error for a path that names no struct, enum or module, though something in it is used.
+    pub(super) fn no_such_path(&self, path: &ast::Ident) -> Diag {
+        let d = self.no_such("struct or enum", &path.name, path.span);
+        if self.modules.contains(&path.name) {
+            let d = Diag::new(path.span, format!("unknown path `{}`", path.name));
+            return self.not_used(d, &path.name);
+        }
+        if let Some((space, item)) = path.name.rsplit_once('.') {
+            return match self.names[self.file].used.get(space) {
+                Some(Used::Module(full)) => {
+                    d.help(format!("a module in it needs a line of its own: `use {full}.{item}`"))
+                }
+                _ => d,
+            };
+        }
+        let name = &path.name;
+        if d.help.is_some() {
+            d
+        } else if let Some(help) = self.use_line(name) {
+            Diag::new(path.span, format!("unknown struct, enum or module `{name}`")).help(help)
+        } else if name.starts_with(char::is_uppercase) {
+            d
+        } else {
+            Diag::new(path.span, format!("unknown name `{name}`")).help(format!(
+                "variables are written `${name}` or `@{name}`, and a module needs `use {name}` at the top of the file"
+            ))
+        }
+    }
+
     /// Says how to use the module that a path starts with.
     pub(super) fn not_used(&self, d: Diag, space: &str) -> Diag {
+        d.help(self.use_line(space).unwrap_or_else(|| {
+            format!("a file starts with a `use` line for each module it needs, as in `use {space}`")
+        }))
+    }
+
+    /// How to reach a module that is loaded, but not under this name.
+    fn use_line(&self, space: &str) -> Option<String> {
         let used = self.names[self.file].used.iter();
         if let Some((short, _)) = used
             .into_iter()
             .find(|(_, u)| matches!(u, Used::Module(m) if m == space))
         {
-            return d.help(format!("this file calls it `{short}`"));
+            return Some(format!("this file calls it `{short}`"));
         }
-        let end = format!("::{space}");
+        let end = format!(".{space}");
         let mut full: Vec<_> = self
             .modules
             .iter()
             .filter(|n| *n == space || n.ends_with(&end))
             .collect();
         full.sort();
-        match full.first() {
-            Some(full) => d.help(format!("write `use {full}` at the top of the file")),
-            None => d.help(format!(
-                "a file starts with a `use` line for each module it needs, as in `use {space}`"
-            )),
-        }
+        full.first()
+            .map(|full| format!("write `use {full}` at the top of the file"))
     }
 }

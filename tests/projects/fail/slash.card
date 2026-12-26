@@ -1,0 +1,2 @@
+use shop/cart //! the parts of a path are joined with `.`, as in `shop.cart`
+fn main() {}

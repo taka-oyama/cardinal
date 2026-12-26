@@ -1,2 +1,2 @@
-use shop::* //! `use` takes names, not `*`
+use shop.* //! `use` takes names, not `*`
 fn main() {}

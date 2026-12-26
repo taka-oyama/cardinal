@@ -6,10 +6,10 @@ enum ConfigError {
 }
 
 fn port(&$config: map<str, str>) -> result<u16, ConfigError> {
-  $raw := try $config.get("port").ok_or(ConfigError::Missing("port"))
+  $raw := try $config.get("port").ok_or(ConfigError.Missing("port"))
   match $raw.parse<u16>() {
     ok($n) => ok($n),
-    err(_) => err(ConfigError::BadPort($raw)),
+    err(_) => err(ConfigError.BadPort($raw)),
   }
 }
 

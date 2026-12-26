@@ -1,3 +1,3 @@
-use wrong::f //! a file here cannot be in the module `other::place`
+use wrong.f //! a file here cannot be in the module `other.place`
 //! move it to `other/place.card` or into the folder `other/place`
 fn main() {}

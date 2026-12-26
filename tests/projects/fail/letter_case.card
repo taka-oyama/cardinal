@@ -1,2 +1,2 @@
-use Shop::Item //! there is no module `Shop`
+use Shop.Item //! there is no module `Shop`
 fn main() {}

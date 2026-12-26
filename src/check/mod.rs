@@ -353,6 +353,10 @@ impl<'a> Checker<'a> {
                 }
                 Item::Const { name, .. } => {
                     let full = self.own(&name.name);
+                    // In `Size.small`, the name must be either a type or a value.
+                    if is_builtin_type(&name.name) || self.look(&self.adt_names, &name.name).is_some() {
+                        return err(name.span, format!("type `{}` already exists", name.name));
+                    }
                     if builtins::is_reserved(&name.name) || self.const_items.insert(full, (self.file, item)).is_some() {
                         return err(name.span, format!("constant `{}` already exists", name.name));
                     }

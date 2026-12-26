@@ -37,7 +37,7 @@ fn main() {
   print($"{@u.tagged?("a")} {@u.domain()}")   //> true some("b.c")
   print(@u.both())                           //> some(true)
   print(@u.first_tag())                      //> some("a")
-  print(User::admin?())                      //> false
+  print(User.admin?())                      //> false
   @u.reset!()
   print(@u.fresh?())                         //> true
   print(@u.first_tag())                      //> none

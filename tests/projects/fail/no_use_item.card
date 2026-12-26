@@ -1,2 +1,2 @@
-use shop::Item
-fn main() { print(total([])) } //! write `use shop::
+use shop.Item
+fn main() { print(total([])) } //! write `use shop.

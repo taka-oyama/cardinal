@@ -1,7 +1,7 @@
 //! Finds and parses the files of a program.
 //!
-//! The module `shop::cart` is in the file `shop/cart.card` and in the files of the folder
-//! `shop/cart`, whichever of them start with `mod shop::cart`.
+//! The module `shop.cart` is in the file `shop/cart.card` and in the files of the folder
+//! `shop/cart`, whichever of them start with `mod shop.cart`.
 
 use crate::ast::{File, Ident, Use};
 use crate::parser;
@@ -35,7 +35,7 @@ pub enum Error {
 }
 
 fn parts(module: &str) -> PathBuf {
-    module.split("::").collect()
+    module.split('.').collect()
 }
 
 /// How a path is shown: from the current folder, if it is inside that.
@@ -99,7 +99,7 @@ impl Program {
     /// Loads what a `use` names: a module, or the one that an item is in.
     fn find(&mut self, u: &Use, diags: &mut Vec<Diag>) {
         let path = &u.path;
-        let (space, _) = path.name.rsplit_once("::").unwrap_or((&path.name, ""));
+        let (space, _) = path.name.rsplit_once('.').unwrap_or((&path.name, ""));
         let errors = diags.len();
         if self.module(path, &path.name, diags) || space != path.name && self.module(path, space, diags) {
             return;

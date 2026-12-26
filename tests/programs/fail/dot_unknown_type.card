@@ -1,0 +1,3 @@
+fn main() {
+  print(Shap.circle(2.0)) //! unknown struct or enum `Shap`
+}

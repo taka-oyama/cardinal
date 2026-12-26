@@ -1,2 +1,2 @@
-use twice::f //! function `f` already exists
+use twice.f //! function `f` already exists
 fn main() {}

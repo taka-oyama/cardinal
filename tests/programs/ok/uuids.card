@@ -16,14 +16,14 @@ fn find($users: map<uuid, str>, $id: str) -> result<str, str> {
 
 fn main() {
   // Every new one is different.
-  $a := uuid::v4()
-  $b := uuid::v4()
+  $a := uuid.v4()
+  $b := uuid.v4()
   print($a == $a and $a != $b)                  //> true
   print(($"{$a}".len(), $"{$a}".slice(14, 15)))   //> (36, "4")
 
   // Version 7 starts with the time, so later ones are greater.
   @made: arr<uuid> = []
-  for _ in 0..<1000 { @made.push!(uuid::v7()) }
+  for _ in 0..<1000 { @made.push!(uuid.v7()) }
   @sorted := @made
   @sorted.sort!()
   print(@made == @sorted and @made[0] < @made[999])   //> true
@@ -42,6 +42,6 @@ fn main() {
   print(find($users, "00000000-0000-0000-0000-000000000000"))   //> err("no user 00000000-0000-0000-0000-000000000000")
   print(find($users, "me").err?())              //> true
   print(User { id: $id, name: "Ann" })          //> User { id: f81d4fae-7dec-11d0-a765-00a0c91e6bf6, name: "Ann" }
-  $make := || uuid::v4()
+  $make := || uuid.v4()
   print($make() == $make())                     //> false
 }

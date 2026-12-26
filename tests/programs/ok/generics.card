@@ -63,11 +63,11 @@ enum Tree<T> { Leaf, Node(Tree<T>, T, Tree<T>) }
 impl<T: Ord> Tree<T> {
   fn insert($self, $x: T) -> Tree<T> {
     match $self {
-      Leaf => Tree::Node(Tree::Leaf, $x, Tree::Leaf),
+      Leaf => Tree.Node(Tree.Leaf, $x, Tree.Leaf),
       Node($l, $v, $r) => if $x < $v {
-        Tree::Node($l.insert($x), $v, $r)
+        Tree.Node($l.insert($x), $v, $r)
       } else {
-        Tree::Node($l, $v, $r.insert($x))
+        Tree.Node($l, $v, $r.insert($x))
       }
     }
   }
@@ -89,13 +89,13 @@ impl<T: Ord> Tree<T> {
 }
 
 fn main() {
-  @s := Stack::new()
+  @s := Stack.new()
   @s.push!(1)
   @s.push!(2)
   print(@s.pop!())                             //> some(2)
   print(intro(@s))                            //> I am stack of [i64 1]
   print(@s.swap_with(Stack { items: ["q"] }).a.items)  //> ["q"]
-  print(Set::of([1, 2, 2, 3]).len())          //> 3
+  print(Set.of([1, 2, 2, 3]).len())          //> 3
   $nums := [3, 9, 4]
   print(largest(&$nums))                      //> some(9)
   $none: arr<str> = []
@@ -106,7 +106,7 @@ fn main() {
   click(&@c)
   @c.twice()
   print(@c.n)                                 //> 4
-  @t: Tree<i64> = Tree::Leaf
+  @t: Tree<i64> = Tree.Leaf
   for $x in [5, 2, 8, 1] { @t = @t.insert($x) }
   print(@t.list())                            //> [1, 2, 5, 8]
 }

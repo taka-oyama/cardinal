@@ -1,0 +1,4 @@
+enum Color { red, blue }
+fn main() {
+  print(Color::red) //! there is no `::`
+} //! write `.`, as in `Shape.circle(2.0)`

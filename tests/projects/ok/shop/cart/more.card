@@ -1,6 +1,6 @@
-mod shop::cart
+mod shop.cart
 
-use shop::Item
+use shop.Item
 
 enum Size { small, big(i64) }
 

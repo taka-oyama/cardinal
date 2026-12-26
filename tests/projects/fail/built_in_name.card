@@ -1,2 +1,2 @@
-use shop::Item as option //! `option` is a built-in name
+use shop.Item as option //! `option` is a built-in name
 fn main() {}

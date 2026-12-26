@@ -9,16 +9,26 @@ pub struct Ident {
     pub span: Span,
 }
 
+impl Ident {
+    /// This path with one more name at its end.
+    pub fn join(&self, next: &Ident) -> Ident {
+        Ident {
+            name: format!("{}.{}", self.name, next.name),
+            span: self.span.to(next.span),
+        }
+    }
+}
+
 /// A parsed file.
 #[derive(Clone, Debug, Default)]
 pub struct File {
-    /// Its parts are joined, as in `shop::cart`. So are those of every other path.
+    /// Its parts are joined, as in `shop.cart`. So are those of every other path.
     pub module: Option<Ident>,
     pub uses: Vec<Use>,
     pub items: Vec<Item>,
 }
 
-/// `use path`, one for each name in `use path::{..}`.
+/// `use path`, one for each name in `use path.{..}`.
 #[derive(Clone, Debug)]
 pub struct Use {
     pub path: Ident,
@@ -264,17 +274,15 @@ pub enum ExprKind {
         name: String,
         mutable: bool,
     },
-    /// A bare name: a constant or a variant such as `None`.
+    /// A bare name: a constant, a function or a variant such as `none`. In front of a
+    /// `.`, it can also be a type or a module, which only the checker can tell.
     Name(String),
-    /// `Type::name`.
-    Path(Ident, Ident),
     Arr(Vec<Expr>),
     Tuple(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
     Struct(Ident, Vec<(Ident, Expr)>),
-    /// `name(..)` or `Type::name(..)`.
+    /// `name(..)`
     Call {
-        type_: Option<Ident>,
         name: Ident,
         targs: Vec<TypeExpr>,
         args: Vec<Arg>,

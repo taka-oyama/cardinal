@@ -138,7 +138,7 @@ impl Checker<'_> {
                         let mut head = if *id <= RESULT {
                             name.clone()
                         } else {
-                            format!("{}::{name}", adt.name)
+                            format!("{}.{name}", adt.name)
                         };
                         if n > 0 {
                             head += &format!("({})", w.join(", "));

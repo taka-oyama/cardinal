@@ -1,5 +1,5 @@
 // A module or a file of tests needs no `main`.
-mod more::only
+mod more.only
 
 fn helper() -> i64 { 2 }
 

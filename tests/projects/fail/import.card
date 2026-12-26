@@ -1,2 +1,2 @@
-import shop::Item //! write `use`
+import shop.Item //! write `use`
 fn main() {}

@@ -1,2 +1,2 @@
-mod other::place
+mod other.place
 fn f() {}

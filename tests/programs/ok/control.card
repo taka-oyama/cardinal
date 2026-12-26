@@ -5,7 +5,7 @@ fn run($c: Cmd) -> str {
     Go(0, _) => "nowhere"
     Go($n, true) if $n > 10 => "far"
     Go($n, $back) => $"go {$n} {$back}"
-    Cmd::Say("hi" | "hello") => "greeting"
+    Cmd.Say("hi" | "hello") => "greeting"
     Say($s) => $s
     Stop => "stop"
   }
@@ -33,7 +33,7 @@ fn fail_first() -> result<i64, str> {
 }
 
 fn main() -> result<bool, str> {
-  for $c in [Cmd::Go(0, true), Cmd::Go(11, true), Cmd::Go(3, false), Cmd::Say("hi"), Cmd::Say("yo"), Cmd::Stop] {
+  for $c in [Cmd.Go(0, true), Cmd.Go(11, true), Cmd.Go(3, false), Cmd.Say("hi"), Cmd.Say("yo"), Cmd.Stop] {
     print(run($c))
   }
   //> nowhere

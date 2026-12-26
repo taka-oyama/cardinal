@@ -1,4 +1,4 @@
 enum E { A, B(option<bool>) }
 fn main() {
-  match E::A { A => {}, B(none | some(true)) => {} }   //! does not cover `E::B(some(false))`
+  match E.A { A => {}, B(none | some(true)) => {} }   //! does not cover `E.B(some(false))`
 }

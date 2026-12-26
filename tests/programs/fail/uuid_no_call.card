@@ -1,3 +1,3 @@
 fn main() {
-  $id := uuid::v4 //! `uuid::v4` is a function
+  $id := uuid.v4 //! `uuid.v4` is a function
 }

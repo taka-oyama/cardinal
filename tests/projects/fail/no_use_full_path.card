@@ -1,2 +1,2 @@
-use shop::cart as basket
-fn main() { print(shop::cart::total(1)) } //! this file calls it `basket`
+use shop.cart as basket
+fn main() { print(shop.cart.total(1)) } //! this file calls it `basket`

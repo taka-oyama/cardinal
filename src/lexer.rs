@@ -47,9 +47,9 @@ const KEYWORDS: &[&str] = &[
 // `>>` is left out so that `arr<arr<i64>>` closes both lists;
 // the parser joins two adjacent `>` into a shift.
 const PUNCTS: &[&str] = &[
-    "...", "..<", "..=", "::", ":=", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "<<", "+=", "-=", "*=", "/=",
-    "%=", "&=", "|=", "^=", "..", "+", "-", "*", "/", "%", "&", "|", "^", "!", "=", "<", ">", "(", ")", "[", "]", "{",
-    "}", ",", ":", ".", "?", ";",
+    "...", "..<", "..=", ":=", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "<<", "+=", "-=", "*=", "/=", "%=",
+    "&=", "|=", "^=", "..", "+", "-", "*", "/", "%", "&", "|", "^", "!", "=", "<", ">", "(", ")", "[", "]", "{", "}",
+    ",", ":", ".", "?", ";",
 ];
 
 pub fn lex(text: &str, base: u32) -> Result<Vec<Token>, Diag> {
@@ -167,6 +167,10 @@ impl Lexer<'_> {
                 self.pos += 2;
                 return Err(Diag::new(self.span(start), "this `*/` closes no comment")
                     .help("a comment ends at the `*/` that matches its `/*`"));
+            } else if self.rest().starts_with("::") {
+                self.pos += 2;
+                return Err(Diag::new(self.span(start), "there is no `::`")
+                    .help("write `.`, as in `Shape.circle(2.0)` and `use shop.cart`"));
             } else if let Some(p) = PUNCTS.iter().find(|p| self.rest().starts_with(**p)) {
                 if nested && *p == "}" && depth == 0 {
                     out.push(Token {

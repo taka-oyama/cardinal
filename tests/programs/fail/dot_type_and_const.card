@@ -1,0 +1,3 @@
+struct Limit { n: i64 }
+const Limit: i64 = 5 //! type `Limit` already exists
+fn main() {}

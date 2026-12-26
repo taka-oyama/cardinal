@@ -39,10 +39,10 @@ target/release/cardinal test examples                 # run the tests in a file 
 - Numbers can end in their type, as in `5u8` or `2.5f32`, and `_` groups digits, as in `1_000_000`
 - Numbers in hex and binary, `0xff` and `0b1010`, and `to_hex` and `to_binary` to show one that way
 - `'a'` is a `char`, and looping over a `str` gives them
-- `uuid`, made with `uuid::v4()`, or with `uuid::v7()` for ids that sort by time, and read with `"..".parse<uuid>()`
+- `uuid`, made with `uuid.v4()`, or with `uuid.v7()` for ids that sort by time, and read with `"..".parse<uuid>()`
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
-- Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop::Cart` brings in a name
+- Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop.Cart` brings in a name
   from another module. A module can have several files
 - Structs, enums, traits, generics, constants and type inference inside functions
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,

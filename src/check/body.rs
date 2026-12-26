@@ -1287,6 +1287,9 @@ impl<'a> Checker<'a> {
                 (E::Load(p.ir), p.ty)
             }
             ExprKind::Field(b, f) => {
+                if let Some(path) = self.path_in_front(b) {
+                    return self.named_in(&path, f, span);
+                }
                 if Self::is_place(e) {
                     let p = self.free_place(e)?;
                     return Ok((E::Load(p.ir), p.ty));
@@ -1305,20 +1308,6 @@ impl<'a> Checker<'a> {
                 (E::Index(Box::new(b_ir), Box::new(i), span), t)
             }
             ExprKind::Name(n) => return self.name(n, span),
-            ExprKind::Path(t, n) => {
-                if self.is_module(&t.name) {
-                    return self.name(&format!("{}::{}", t.name, n.name), span);
-                }
-                if self.type_fn(t, n)?.is_some() {
-                    let f = format!("{}::{}", t.name, n.name);
-                    return Err(Diag::new(span, format!("`{f}` is a function")).help(format!("call it, as in `{f}()`")));
-                }
-                let id = self.adt_in_path(t)?;
-                let Some(v) = self.variant_named(id, &n.name) else {
-                    return err(n.span, format!("`{}` has no variant `{}`", t.name, n.name));
-                };
-                self.variant(id, v, &[], span)?
-            }
             ExprKind::Map(pairs) => {
                 let (kt, vt) = (self.fresh(VarKind::Any, span), self.fresh(VarKind::Any, span));
                 self.need(&kt, Need::Bound(Bound::Hash), span);
@@ -1329,12 +1318,7 @@ impl<'a> Checker<'a> {
                 }
                 (E::Map(out), Ty::Map(kt.into(), vt.into()))
             }
-            ExprKind::Call {
-                type_,
-                name,
-                targs,
-                args,
-            } => self.call(type_.as_ref(), name, targs, args, span)?,
+            ExprKind::Call { name, targs, args } => self.call(None, name, targs, args, span)?,
             ExprKind::CallValue(callee, args) => {
                 self.not_in_const(span)?;
                 let held = self.immediate_fn(callee)?;
@@ -1353,7 +1337,10 @@ impl<'a> Checker<'a> {
                 name,
                 targs,
                 args,
-            } => self.method(recv, name, targs, args, span)?,
+            } => match self.path_in_front(recv) {
+                Some(path) => self.call(Some(&path), name, targs, args, span)?,
+                None => self.method(recv, name, targs, args, span)?,
+            },
             ExprKind::Neg(inner) => {
                 let (i, t) = self.expr(inner, &Want::Any)?;
                 self.need(&t, Need::Negate, span);
@@ -1440,6 +1427,62 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// The type or module that stands in front of a `.`, as in `Shape.circle(2.0)`. There is
+    /// none if a value does, as in `LIMITS.len()`. A path that means nothing is taken for one.
+    fn path_in_front(&self, e: &Expr) -> Option<ast::Ident> {
+        let mut names = Vec::new();
+        let mut first = e;
+        while let ExprKind::Field(b, name) = &first.kind {
+            names.push(name);
+            first = b;
+        }
+        let ExprKind::Name(name) = &first.kind else {
+            return None;
+        };
+        let mut path = ast::Ident {
+            name: name.clone(),
+            span: first.span,
+        };
+        loop {
+            let next = names.pop();
+            if self.find_adt(&path.name).is_some() {
+                // What follows a type is a value.
+                return next.is_none().then_some(path);
+            }
+            let n = &path.name;
+            if self.look(&self.const_items, n).is_some()
+                || self.look(&self.fn_names, n).is_some()
+                || builtins::is_reserved(n)
+            {
+                return None;
+            }
+            let Some(next) = next else {
+                return Some(path);
+            };
+            path = path.join(next);
+        }
+    }
+
+    /// A value named by its type or module, as in `Color.red` or `shop.LIMIT`.
+    fn named_in(&mut self, path: &ast::Ident, name: &ast::Ident, span: Span) -> R<(E, Ty)> {
+        let full = path.join(name).name;
+        if self.is_module(&path.name) {
+            return self.name(&full, span);
+        }
+        if self.type_fn(path, name)?.is_some() {
+            return Err(Diag::new(span, format!("`{full}` is a function")).help(format!("call it, as in `{full}()`")));
+        }
+        let id = self.adt_in_path(path)?;
+        if let Some(v) = self.variant_named(id, &name.name) {
+            return self.variant(id, v, &[], span);
+        }
+        if self.methods.contains_key(&(Head::Adt(id), name.name.clone())) {
+            return Err(Diag::new(span, format!("`{full}` is a function"))
+                .help("call it, or put the call in a closure to pass it on"));
+        }
+        err(name.span, format!("`{}` has no variant `{}`", path.name, name.name))
+    }
+
     /// A constant, or a function as a value.
     fn name(&mut self, n: &str, span: Span) -> R<(E, Ty)> {
         if let Some((i, t)) = self.constant(n, span)? {
@@ -1465,14 +1508,14 @@ impl<'a> Checker<'a> {
         }
         if self.is_module(n) {
             return Err(Diag::new(span, format!("`{n}` is a module, not a value"))
-                .help(format!("name something in it, as in `{n}::..`")));
+                .help(format!("name something in it, as in `{n}.name`")));
         }
         let d = self.no_such("name", n, span);
         Err(if builtins::is_function(n) {
             d.help(format!(
                 "a built-in function is not a value; wrap it, as in `|$x| {n}($x)`"
             ))
-        } else if d.help.is_some() || n.contains("::") {
+        } else if d.help.is_some() || n.contains('.') {
             d
         } else {
             d.help(format!("variables are written `${n}` or `@{n}`"))
@@ -1767,29 +1810,38 @@ impl<'a> Checker<'a> {
 
     // ---- structs, variants and calls ----
 
-    fn adt_named(&self, t: &ast::Ident) -> R<u32> {
-        if t.name == "Self"
+    fn find_adt(&self, name: &str) -> Option<u32> {
+        if name == "Self"
             && let Some(Ty::Adt(id, _)) = self.cx.types.get("Self")
         {
-            return Ok(*id);
+            return Some(*id);
         }
-        self.look(&self.adt_names, &t.name)
+        self.look(&self.adt_names, name)
+    }
+
+    fn adt_named(&self, t: &ast::Ident) -> R<u32> {
+        self.find_adt(&t.name)
             .ok_or_else(|| self.no_such("struct or enum", &t.name, t.span))
     }
 
-    /// The type in front of the last name in a path. A module could stand there too.
+    /// The type in front of the last name in a path. A module or a variable could be meant too.
     fn adt_in_path(&self, t: &ast::Ident) -> R<u32> {
-        self.adt_named(t).map_err(|d| {
-            if self.modules.contains(&t.name) {
-                let d = Diag::new(t.span, format!("unknown path `{}`", t.name));
-                return self.not_used(d, &t.name);
-            }
-            if d.help.is_some() || t.name.contains("::") {
-                return d;
-            }
-            let msg = format!("unknown struct, enum or module `{}`", t.name);
-            self.not_used(Diag::new(t.span, msg), &t.name)
-        })
+        let n = &t.name;
+        if let Some(id) = self.find_adt(n) {
+            return Ok(id);
+        }
+        if is_builtin_type(n) || self.cx.types.contains_key(n) {
+            return err(t.span, format!("the type `{n}` has no functions of its own"));
+        }
+        let mut frames = self.cx.outer.iter().chain([&self.cx.f]).rev();
+        let variable = frames.find_map(|f| Some(&f.locals[*f.scopes.iter().rev().find_map(|s| s.get(n))? as usize]));
+        if let Some(v) = variable {
+            let sigil = if v.mutable { '@' } else { '$' };
+            return Err(
+                Diag::new(t.span, format!("unknown name `{n}`")).help(format!("the variable is written `{sigil}{n}`"))
+            );
+        }
+        Err(self.no_such_path(t))
     }
 
     pub(super) fn variant_named(&self, id: u32, name: &str) -> Option<u32> {
@@ -1918,11 +1970,7 @@ impl<'a> Checker<'a> {
     ) -> R<(E, Ty)> {
         if let Some(t) = type_ {
             if self.is_module(&t.name) {
-                let name = ast::Ident {
-                    name: format!("{}::{}", t.name, name.name),
-                    span: t.span.to(name.span),
-                };
-                return self.call(None, &name, targs, args, span);
+                return self.call(None, &t.join(name), targs, args, span);
             }
             if let Some((b, ty)) = self.type_fn(t, name)? {
                 self.not_in_const(span)?;
@@ -2291,7 +2339,7 @@ impl<'a> Checker<'a> {
                 let t = self.show(&ty);
                 let t = t.split('<').next().unwrap_or(&t);
                 return Err(Diag::new(name.span, format!("`{}` does not take `self`", name.name))
-                    .help(format!("call it as `{t}::{}(..)`", name.name)));
+                    .help(format!("call it as `{t}.{}(..)`", name.name)));
             }
             let s = self.instantiate(&sig.params, name.span);
             self.unify(&subst(&sig.inputs[0].1, &s), &ty);

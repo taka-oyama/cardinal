@@ -1,2 +1,2 @@
-use shop::{} //! this `use` names nothing
+use shop.{} //! this `use` names nothing
 fn main() {}

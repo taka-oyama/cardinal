@@ -1,9 +1,9 @@
-mod shop::cart
+mod shop.cart
 
-use shop::Item
+use shop.Item
 use util
 
-const RATE: i64 = util::HALF * 2
+const RATE: i64 = util.HALF * 2
 
 struct Cart { items: arr<Item> }
 

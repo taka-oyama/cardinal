@@ -1,2 +1,2 @@
-const ID: uuid = uuid::v4() //! a constant cannot call functions
+const ID: uuid = uuid.v4() //! a constant cannot call functions
 fn main() {}
