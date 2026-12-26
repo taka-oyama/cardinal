@@ -1,0 +1,3 @@
+fn main() {
+  $x := true == not false     //! `not` cannot follow an operator like this
+}

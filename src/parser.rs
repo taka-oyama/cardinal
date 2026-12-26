@@ -11,6 +11,9 @@ type R<T> = Result<T, Diag>;
 
 const MAX_DEPTH: u32 = 500;
 
+/// The precedence of `==`, `<` and the like.
+const COMPARE: u8 = 3;
+
 pub fn parse(text: &str, base: u32) -> R<Vec<Item>> {
     let mut p = Parser::new(lex(text, base)?);
     let mut items = Vec::new();
@@ -507,12 +510,12 @@ impl Parser {
         let (op, prec) = match p {
             "||" => (BinOp::Or, 1),
             "&&" => (BinOp::And, 2),
-            "==" => (BinOp::Eq, 3),
-            "!=" => (BinOp::Ne, 3),
-            "<" => (BinOp::Lt, 3),
-            "<=" => (BinOp::Le, 3),
-            ">" => (BinOp::Gt, 3),
-            ">=" => (BinOp::Ge, 3),
+            "==" => (BinOp::Eq, COMPARE),
+            "!=" => (BinOp::Ne, COMPARE),
+            "<" => (BinOp::Lt, COMPARE),
+            "<=" => (BinOp::Le, COMPARE),
+            ">" => (BinOp::Gt, COMPARE),
+            ">=" => (BinOp::Ge, COMPARE),
             "|" => (BinOp::BitOr, 4),
             "^" => (BinOp::BitXor, 5),
             "&" => (BinOp::BitAnd, 6),
@@ -532,7 +535,21 @@ impl Parser {
         if self.depth > MAX_DEPTH {
             return Err(Diag::new(self.span(), "this expression is nested too deeply"));
         }
-        let mut lhs = self.unary()?;
+        let mut lhs = if self.is("not") {
+            // It covers a whole comparison, so `not $a == $b` is `!($a == $b)`.
+            let start = self.bump().span;
+            if min > COMPARE {
+                return Err(Diag::new(start, "`not` cannot follow an operator like this")
+                    .help("put it in parentheses, as in `$a == (not $b)`"));
+            }
+            let e = self.binary(COMPARE)?;
+            Expr {
+                span: start.to(e.span),
+                kind: ExprKind::Not(Box::new(e)),
+            }
+        } else {
+            self.unary()?
+        };
         while let Some((op, prec, len)) = self.binary_op() {
             if prec < min {
                 break;
@@ -541,7 +558,7 @@ impl Parser {
                 self.bump();
             }
             let rhs = self.binary(prec + 1)?;
-            if prec == 3 && self.binary_op().is_some_and(|(_, p, _)| p == 3) {
+            if prec == COMPARE && self.binary_op().is_some_and(|(_, p, _)| p == COMPARE) {
                 return Err(Diag::new(self.span(), "comparisons cannot be chained").help("join them with `&&`"));
             }
             let span = lhs.span.to(rhs.span);
