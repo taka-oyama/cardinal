@@ -49,7 +49,6 @@ impl Checker<'_> {
         Some(match name {
             "print" => (B::Print, vec![None], Ty::Unit),
             "panic" => (B::Panic, vec![Some(Ty::Str)], Ty::Never),
-            "assert" => (B::Assert, vec![Some(Ty::Bool)], Ty::Unit),
             "read_line" => (B::ReadLine, vec![], option(Ty::Str)),
             _ => return None,
         })

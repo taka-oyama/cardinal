@@ -7,7 +7,7 @@
 use crate::ast::BinOp;
 use crate::builtins;
 use crate::ir::*;
-use crate::source::Span;
+use crate::source::{Diag, Span};
 use crate::types::*;
 use crate::uuid;
 use crate::value::{FnVal, OrdMap, Range, Seq, Value};
@@ -24,6 +24,16 @@ const STACK_LIMIT: usize = STACK_SIZE - (32 << 20);
 pub struct Panic {
     pub span: Span,
     pub msg: String,
+    /// More about what happened, a line each.
+    pub notes: Vec<String>,
+}
+
+impl Panic {
+    pub fn diag(self) -> Diag {
+        let mut d = Diag::new(self.span, self.msg);
+        d.notes = self.notes;
+        d
+    }
 }
 
 /// Why an expression did not produce a value.
@@ -52,7 +62,8 @@ impl Flow {
 type R<T> = Result<T, Flow>;
 
 pub fn panic<T>(span: Span, msg: impl Into<String>) -> R<T> {
-    Err(Flow::Panic(Box::new(Panic { span, msg: msg.into() })))
+    let (msg, notes) = (msg.into(), vec![]);
+    Err(Flow::Panic(Box::new(Panic { span, msg, notes })))
 }
 
 /// A `Place` whose indices have been worked out.
@@ -105,6 +116,26 @@ fn native_sp() -> usize {
 
 /// Runs `main`. An `Err` it returns is an error of the program.
 pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
+    let (main, call) = prog.main.as_ref().expect("checked: there is a `main` to run");
+    let v = start(prog, out, *main, call)?;
+    if let Value::Enum(RESULT, ERR, Some(e)) = v {
+        let mut msg = String::from("main returned err(");
+        e[0].show(prog, false, &mut msg);
+        return Err(Panic {
+            span: call.span,
+            msg: msg + ")",
+            notes: vec![],
+        });
+    }
+    Ok(())
+}
+
+/// Runs one test. It shares nothing with the others.
+pub fn run_test(prog: &Program, test: &Test, out: &mut dyn Write) -> Result<(), Panic> {
+    start(prog, out, test.func, &test.call).map(|_| ())
+}
+
+fn start(prog: &Program, out: &mut dyn Write, func: u32, call: &Call) -> Result<Value, Panic> {
     let mut it = Interp {
         prog,
         out,
@@ -126,15 +157,7 @@ pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
         it.consts.push(v);
         it.stack.clear();
     }
-    let (main, call) = &prog.main;
-    let span = call.span;
-    let v = it.call_args(call, None, |_, _| *main).map_err(stop)?;
-    if let Value::Enum(RESULT, ERR, Some(e)) = v {
-        let mut msg = String::from("main returned err(");
-        e[0].show(prog, false, &mut msg);
-        return Err(Panic { span, msg: msg + ")" });
-    }
-    Ok(())
+    it.call_args(call, None, |_, _| func).map_err(stop)
 }
 
 impl<'p> Interp<'p> {
@@ -413,6 +436,32 @@ impl<'p> Interp<'p> {
         }
     }
 
+    /// Stops the program unless `cond` holds. For a comparison it shows both sides.
+    fn assert(&mut self, cond: &'p Expr, msg: Option<&'p Expr>, span: Span) -> R<Value> {
+        use BinOp::{Eq, Ge, Gt, Le, Lt, Ne};
+        let mut notes = vec![];
+        let holds = match cond {
+            Expr::Binary(op @ (Eq | Ne | Lt | Le | Gt | Ge), l, r, at) => {
+                let (l, r) = (self.eval(l)?, self.eval(r)?);
+                let holds = builtins::binary(*op, &l, &r).or_else(|m| panic(*at, m))? == Value::Bool(true);
+                if !holds {
+                    notes.push(format!("left:  {}", self.show_quoted(&l)));
+                    notes.push(format!("right: {}", self.show_quoted(&r)));
+                }
+                holds
+            }
+            _ => self.boolean(cond)?,
+        };
+        if holds {
+            return Ok(Value::Unit);
+        }
+        let msg = match msg {
+            Some(m) => format!("assertion failed: {}", builtins::text(&self.eval(m)?)),
+            None => "assertion failed".into(),
+        };
+        Err(Flow::Panic(Box::new(Panic { span, msg, notes })))
+    }
+
     fn list(&mut self, es: &'p [Expr]) -> R<Vec<Value>> {
         es.iter().map(|e| self.eval(e)).collect()
     }
@@ -575,6 +624,7 @@ impl<'p> Interp<'p> {
             Expr::Range(lo, hi, inclusive) => {
                 Value::Seq(Rc::new(Seq::Range(self.range(lo, hi.as_deref(), *inclusive)?)))
             }
+            Expr::Assert(cond, msg, span) => self.assert(cond, msg.as_deref(), *span)?,
             Expr::Unpack(pat, e) => {
                 let v = self.eval(e)?;
                 self.matches(pat, &v);

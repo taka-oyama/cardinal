@@ -20,6 +20,8 @@ impl Span {
 pub struct Diag {
     pub span: Span,
     pub msg: String,
+    /// More about what happened, a line each.
+    pub notes: Vec<String>,
     pub help: Option<String>,
 }
 
@@ -28,6 +30,7 @@ impl Diag {
         Diag {
             span,
             msg: msg.into(),
+            notes: vec![],
             help: None,
         }
     }
@@ -88,6 +91,9 @@ impl Sources {
             file.name,
             "^".repeat(width)
         );
+        for n in &d.notes {
+            out += &format!("{gutter} = {n}\n");
+        }
         if let Some(h) = &d.help {
             out += &format!("{gutter} = help: {h}\n");
         }

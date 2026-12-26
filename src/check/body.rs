@@ -957,7 +957,10 @@ impl<'a> Checker<'a> {
             Ty::Adt(RESULT, ret) if id == RESULT => self.coerce(&args[1], &ret[1], span)?,
             _ => {
                 let what = if id == OPTION { "an `option`" } else { "a `result`" };
-                return err(span, format!("`try` on {what} needs a function that returns {what}"));
+                return Err(
+                    Diag::new(span, format!("`try` on {what} needs a function that returns {what}"))
+                        .help("`try!` works anywhere, and stops the program if there is no value"),
+                );
             }
         }
         Ok((E::Try(Box::new(e)), value))
@@ -1840,6 +1843,29 @@ impl<'a> Checker<'a> {
             return self.variant(id, v, args, span);
         }
         self.not_in_const(span)?;
+        if name.name == "assert" {
+            let [cond, msg @ ..] = args else {
+                return err(span, "`assert` takes a condition");
+            };
+            if msg.len() > 1 {
+                return err(
+                    span,
+                    format!(
+                        "`assert` takes a condition and a message, found {} arguments",
+                        args.len()
+                    ),
+                );
+            }
+            if let Some(a) = args.iter().find(|a| a.by_ref) {
+                return err(a.expr.span, "`assert` takes its argument by value");
+            }
+            let cond = self.expr(&cond.expr, &Want::Ty(Ty::Bool))?.0;
+            let msg = match msg {
+                [m] => Some(Box::new(self.expr(&m.expr, &Want::Ty(Ty::Str))?.0)),
+                _ => None,
+            };
+            return Ok((E::Assert(Box::new(cond), msg, span), Ty::Unit));
+        }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
             self.arg_count(&name.name, inputs.len(), args.len(), span)?;
             let mut out = Vec::new();

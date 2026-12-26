@@ -1,0 +1,4 @@
+// A file of tests needs no `main`.
+test("runs without `main`") {
+  assert(['a', 'b'].contains?('b'))
+}

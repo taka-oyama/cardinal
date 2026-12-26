@@ -1,0 +1,17 @@
+// `test` is a name like any other away from the top level.
+fn test($name: str) -> str { $"testing {$name}" }
+
+test("does not run here") {
+  assert(false)
+}
+
+fn main() {
+  assert(true)
+  assert(1 + 1 == 2)
+  assert([1, 2] == [1, 2], "the same")
+  assert(1 < 2 and not (2 < 1))
+  // The message is only worked out if it is needed.
+  assert(1 == 1, panic("never"))
+  $test := test("a")
+  print($test)   //> testing a
+}

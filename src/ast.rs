@@ -113,6 +113,8 @@ pub enum Item {
         fns: Vec<Fn>,
     },
     Fn(Fn),
+    /// `test("name") { .. }`, as a function whose name is the text.
+    Test(Fn),
     Const {
         name: Ident,
         ty: TypeExpr,

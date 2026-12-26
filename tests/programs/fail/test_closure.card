@@ -1,0 +1,2 @@
+test("adds", || { assert(true) }) //! write `test("name") { .. }`
+fn main() {}

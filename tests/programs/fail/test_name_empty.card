@@ -1,0 +1,2 @@
+test(" ") { assert(true) } //! a test's name is one line of text
+fn main() {}

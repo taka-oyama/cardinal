@@ -1,0 +1,3 @@
+test("adds") {}
+test("adds") {} //! another test has this name
+fn main() {}

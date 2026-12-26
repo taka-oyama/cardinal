@@ -1,0 +1,5 @@
+fn main() {
+  test("adds") { //! a test cannot stand inside a function
+    assert(true)
+  }
+}

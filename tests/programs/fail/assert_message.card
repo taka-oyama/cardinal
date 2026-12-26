@@ -1,0 +1,5 @@
+fn main() {
+  $n := -1
+  assert($n > 0, $"{$n} is not positive") //! assertion failed: -1 is not positive
+  //! left:  -1
+}

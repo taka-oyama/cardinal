@@ -194,7 +194,7 @@ fn option(v: Option<Value>) -> Value {
     v.map_or(Value::Enum(OPTION, NONE, None), some)
 }
 
-fn text(v: &Value) -> &str {
+pub fn text(v: &Value) -> &str {
     match v {
         Value::Str(s) => s,
         _ => unreachable!("checked: this is a str"),
@@ -276,12 +276,6 @@ impl Interp<'_> {
                 Value::Unit
             }
             (Panic, [m]) => return panic(span, text(m)),
-            (Assert, [Value::Bool(ok)]) => {
-                if !ok {
-                    return panic(span, "assertion failed");
-                }
-                Value::Unit
-            }
             (ReadLine, _) => {
                 // Show a prompt before waiting for the answer.
                 let _ = self.out.flush();

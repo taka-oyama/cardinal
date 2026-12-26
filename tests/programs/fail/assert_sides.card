@@ -1,0 +1,6 @@
+fn main() {
+  $xs := ["a", "b"]
+  assert($xs.len() == 3) //! assertion failed
+  //! left:  2
+  //! right: 3
+}

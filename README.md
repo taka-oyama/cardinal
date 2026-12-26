@@ -27,6 +27,7 @@ You need a recent [Rust toolchain](https://rustup.rs).
 cargo build --release
 target/release/cardinal examples/players.card
 target/release/cardinal check examples/players.card   # only check it
+target/release/cardinal test examples                 # run the tests in a file or folder
 ```
 
 [`examples`](examples) holds short programs. `cargo test` runs them, together with those in [`tests/programs`](tests/programs), and compares their output.
@@ -57,6 +58,7 @@ target/release/cardinal check examples/players.card   # only check it
   `match`. `0...` goes on without an end, and `match` also takes `..<0`
 - `for ($i, $x) in $xs.enumerate()` to loop with the position of each item
 - `$` and `@` variables, pass by value, and `&` references that last for one call or loop
+- Tests: `test("name") { .. }` at the top level of a file, and `assert($a == $b)`, which shows both sides when it fails
 - Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
 
 ## What is missing

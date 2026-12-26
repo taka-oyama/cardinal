@@ -1,0 +1,6 @@
+struct Point { x: i64, y: char }
+fn main() {
+  assert(Point { x: 1, y: 'a' } == Point { x: 1, y: 'b' })
+  //! left:  Point { x: 1, y: 'a' }
+  //! right: Point { x: 1, y: 'b' }
+}

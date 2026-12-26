@@ -1,0 +1,35 @@
+const RATE: f64 = 0.5
+
+fn total($xs: arr<i64>) -> i64 {
+  @sum := 0
+  for $x in $xs { @sum += $x }
+  @sum
+}
+
+fn main() {
+  print("main does not run")
+}
+
+test("adds up a list") {
+  assert(total([1, 2, 3]) == 6)
+  assert(total([]) == 0, "an empty list adds up to nothing")
+}
+
+test("shows what differs") {
+  assert(total([1, 2]) == 4)
+}
+
+test("prints on the way") {
+  print($"half is {RATE}")
+  $name := "a\nb"
+  assert($name != "a\nb", $"{$name.len()} letters")
+}
+
+test("goes on after an error") {
+  $id := try! "me".parse<uuid>()
+}
+
+test("leaves early") {
+  if total([1]) == 1 { return }
+  assert(false)
+}

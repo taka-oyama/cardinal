@@ -1,0 +1,4 @@
+test("reads") {
+  $id := try "a".parse<uuid>() //! `try!` works anywhere
+}
+fn main() {}

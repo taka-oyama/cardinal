@@ -15,9 +15,16 @@ pub struct Program {
     /// Literals, referred to by index.
     pub pool: Vec<Value>,
     /// The function and a call of it.
-    pub main: (u32, Call),
+    pub main: Option<(u32, Call)>,
+    pub tests: Vec<Test>,
     /// Spans below this offset are in the prelude.
     pub user_start: u32,
+}
+
+pub struct Test {
+    pub name: String,
+    pub func: u32,
+    pub call: Call,
 }
 
 pub struct AdtInfo {
@@ -132,6 +139,8 @@ pub enum Expr {
     And(Box<Expr>, Box<Expr>),
     Or(Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
+    /// A condition that must hold, and what to say if it does not.
+    Assert(Box<Expr>, Option<Box<Expr>>, Span),
     Neg(Box<Expr>, Span),
     /// The literal is a zero of the target type.
     Cast(Box<Expr>, u32, Span),
@@ -183,7 +192,6 @@ pub enum Builtin {
     // functions
     Print,
     Panic,
-    Assert,
     ReadLine,
     UuidV4,
     UuidV7,

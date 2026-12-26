@@ -1,0 +1,2 @@
+test($"adds {1}") { assert(true) } //! a test's name cannot have code in it
+fn main() {}

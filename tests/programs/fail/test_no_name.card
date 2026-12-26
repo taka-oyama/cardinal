@@ -1,0 +1,2 @@
+test { assert(true) } //! expected `(`
+fn main() {}

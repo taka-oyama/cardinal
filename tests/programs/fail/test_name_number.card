@@ -1,0 +1,2 @@
+test(5) { assert(true) } //! expected the test's name, a string
+fn main() {}

@@ -1,0 +1,2 @@
+test("yields") { yield 1 } //! a test cannot use `yield`
+fn main() {}

@@ -111,14 +111,15 @@ pub struct Checker<'a> {
     /// Bounds that written types must meet, checked once all impls are known.
     type_needs: Vec<(Ty, Bound, Span)>,
     cx: FnCx,
+    tests: Vec<ir::Test>,
     /// Bodies of closures, numbered after `fns`.
     closures: Vec<ir::Func>,
     user_start: u32,
     diags: Vec<Diag>,
 }
 
-/// Checks the prelude and the program together.
-pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, Vec<Diag>> {
+/// Checks the prelude and the program together. Only a program that will run needs a `main`.
+pub fn check(items: &[Item], user_start: u32, end: Span, needs_main: bool) -> Result<ir::Program, Vec<Diag>> {
     let mut c = Checker {
         adts: vec![],
         adt_names: HashMap::new(),
@@ -135,6 +136,7 @@ pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, 
         pool: vec![],
         type_needs: vec![],
         cx: FnCx::default(),
+        tests: vec![],
         closures: vec![],
         user_start,
         diags: vec![],
@@ -151,7 +153,7 @@ pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, 
             Err(d) => c.diags.push(d),
         }
     }
-    let main = c.find_main(items, end);
+    let main = c.find_main(items, end, needs_main);
     if !c.diags.is_empty() {
         c.diags.sort_by_key(|d| d.span.start);
         return Err(c.diags);
@@ -176,17 +178,19 @@ pub fn check(items: &[Item], user_start: u32, end: Span) -> Result<ir::Program, 
         impls: c.impl_fns,
         consts,
         pool: c.pool,
-        main: {
-            let (f, span) = main.expect("no main is an error");
-            let call = ir::Call {
-                args: vec![],
-                check_overlap: false,
-                span,
-            };
-            (f, call)
-        },
+        main: main.map(|(f, span)| (f, call_of(span))),
+        tests: c.tests,
         user_start,
     })
+}
+
+/// A call without arguments.
+fn call_of(span: Span) -> ir::Call {
+    ir::Call {
+        args: vec![],
+        check_overlap: false,
+        span,
+    }
 }
 
 const BUILTIN_TYPES: &[&str] = &[
@@ -283,6 +287,23 @@ impl<'a> Checker<'a> {
                     let (sig, scope) = self.sig(f, &[], &Scope::new())?;
                     let fid = self.add_fn(sig, f, scope);
                     self.fn_names.insert(f.name.name.clone(), fid);
+                }
+                Item::Test(f) => {
+                    let name = f.name.name.clone();
+                    if self.tests.iter().any(|t| t.name == name) {
+                        return err(f.name.span, "another test has this name");
+                    }
+                    let sig = Sig {
+                        name: name.clone(),
+                        params: vec![],
+                        outer: 0,
+                        has_self: false,
+                        inputs: vec![],
+                        ret: Ty::Unit,
+                    };
+                    let func = self.add_fn(sig, f, Scope::new());
+                    let call = call_of(f.name.span);
+                    self.tests.push(ir::Test { name, func, call });
                 }
                 Item::Impl {
                     generics,
@@ -636,14 +657,21 @@ impl<'a> Checker<'a> {
         format!("`fn {}({}){ret}`", sig.name, inputs.join(", "))
     }
 
-    fn find_main(&mut self, items: &[Item], end: Span) -> Option<(u32, Span)> {
+    fn find_main(&mut self, items: &[Item], end: Span, needed: bool) -> Option<(u32, Span)> {
         let found = items.iter().find_map(|i| match i {
             Item::Fn(f) if f.name.name == "main" => Some(f.name.span),
             _ => None,
         });
         let Some(span) = found else {
-            self.diags
-                .push(Diag::new(end, "there is no `main` function").help("add `fn main() { .. }`"));
+            if needed {
+                self.diags.push(
+                    Diag::new(end, "there is no `main` function").help(if self.tests.is_empty() {
+                        "add `fn main() { .. }`"
+                    } else {
+                        "add `fn main() { .. }`, or run the tests with `cardinal test`"
+                    }),
+                );
+            }
             return None;
         };
         let fid = self.fn_names["main"];

@@ -68,3 +68,48 @@ fn programs_that_fail() {
 fn examples() {
     run_dir("examples");
 }
+
+/// Runs `cardinal test` on these paths, and gives its output, its errors and whether it succeeded.
+fn run_tests(paths: &[&str]) -> (String, String, bool) {
+    let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .arg("test")
+        .args(paths)
+        .output()
+        .unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (text(out.stdout), text(out.stderr), out.status.success())
+}
+
+#[test]
+fn test_command() {
+    // In a folder, hidden folders and files without tests are left out.
+    let want = include_str!("suites/expected.txt").to_string();
+    assert_eq!(run_tests(&["tests/suites"]), (want, String::new(), false));
+
+    let (out, errors, ok) = run_tests(&["examples", "tests/suites/more/only.card"]);
+    assert!(ok, "{out}{errors}");
+    assert!(
+        out.starts_with("examples/tests.card\n  ✓ adds up the prices\n"),
+        "{out}"
+    );
+    assert!(out.ends_with("\n\n3 passed\n"), "{out}");
+
+    // A file with errors does not stop the others.
+    let (out, errors, ok) = run_tests(&[
+        "tests/programs/fail/test_checked.card",
+        "nowhere",
+        "examples/tests.card",
+    ]);
+    assert!(!ok);
+    assert!(out.ends_with("\n\n2 passed, 2 could not be tested\n"), "{out}");
+    assert!(
+        errors.contains("expected `integer`") && errors.contains("cannot read nowhere"),
+        "{errors}"
+    );
+
+    assert_eq!(
+        run_tests(&["tests/suites/untested.card"]),
+        ("no tests found\n".into(), String::new(), true)
+    );
+}

@@ -1,0 +1,2 @@
+const A: nothing = assert(true) //! a constant cannot call functions
+fn main() {}

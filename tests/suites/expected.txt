@@ -1,0 +1,31 @@
+tests/suites/more/only.card
+  ✓ runs without `main`
+
+tests/suites/total.card
+  ✓ adds up a list
+  ✗ shows what differs
+    error: assertion failed
+      --> tests/suites/total.card:19:3
+       |
+    19 |   assert(total([1, 2]) == 4)
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+       = left:  3
+       = right: 4
+half is 0.5
+  ✗ prints on the way
+    error: assertion failed: 3 letters
+      --> tests/suites/total.card:25:3
+       |
+    25 |   assert($name != "a\nb", $"{$name.len()} letters")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       = left:  "a\nb"
+       = right: "a\nb"
+  ✗ goes on after an error
+    error: unwrap on err("me" is not a valid uuid)
+      --> tests/suites/total.card:29:10
+       |
+    29 |   $id := try! "me".parse<uuid>()
+       |          ^^^^^^^^^^^^^^^^^^^^^^^
+  ✓ leaves early
+
+3 passed, 3 failed

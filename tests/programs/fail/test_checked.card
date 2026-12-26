@@ -1,0 +1,4 @@
+fn main() {}
+test("is checked too") {
+  assert(1 + "a" == 2) //! expected `integer`, found `str`
+}

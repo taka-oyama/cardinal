@@ -186,8 +186,12 @@ impl Parser {
     // ---- items ----
 
     fn item(&mut self) -> R<Item> {
+        const ITEMS: &str = "`fn`, `struct`, `enum`, `trait`, `impl`, `const` or `test`";
+        if matches!(self.peek(), Tok::Ident(n) if n == "test") {
+            return Ok(Item::Test(self.test()?));
+        }
         let Tok::Kw(kw) = *self.peek() else {
-            return Err(self.unexpected("`fn`, `struct`, `enum`, `trait`, `impl` or `const`"));
+            return Err(self.unexpected(ITEMS));
         };
         match kw {
             "fn" => {
@@ -268,8 +272,49 @@ impl Parser {
                 self.end_of_stmt()?;
                 Ok(Item::Const { name, ty, value })
             }
-            _ => Err(self.unexpected("`fn`, `struct`, `enum`, `trait`, `impl` or `const`")),
+            _ => Err(self.unexpected(ITEMS)),
         }
+    }
+
+    /// `test("name") { .. }`. Only its place makes `test` special, so other things can have this name.
+    fn test(&mut self) -> R<Fn> {
+        const FORM: &str = "write `test(\"name\") { .. }`";
+        self.bump();
+        self.expect("(")?;
+        let name = match self.peek().clone() {
+            Tok::Str(parts) => Ident {
+                span: self.bump().span,
+                name: match parts.as_slice() {
+                    [] => String::new(),
+                    [StrPart::Lit(s)] => s.trim().into(),
+                    _ => return Err(Diag::new(self.prev_span(), "a test's name cannot have code in it")),
+                },
+            },
+            _ => return Err(self.unexpected("the test's name, a string").help(FORM)),
+        };
+        if name.name.is_empty() || name.name.contains('\n') {
+            return Err(Diag::new(name.span, "a test's name is one line of text"));
+        }
+        if self.is(",") {
+            return Err(self
+                .unexpected("`)`")
+                .help(format!("{FORM}, with the code after the `)`")));
+        }
+        self.expect(")")?;
+        self.yields = false;
+        let body = self.block()?;
+        if self.yields {
+            return Err(Diag::new(name.span, "a test cannot use `yield`"));
+        }
+        Ok(Fn {
+            name,
+            generics: vec![],
+            self_mode: None,
+            params: vec![],
+            ret: None,
+            body: Some(body),
+            yields: false,
+        })
     }
 
     fn fns(&mut self, in_trait: bool) -> R<Vec<Fn>> {
@@ -507,6 +552,15 @@ impl Parser {
     }
 
     fn stmt(&mut self) -> R<Stmt> {
+        if matches!(self.peek(), Tok::Ident(n) if n == "test")
+            && matches!(self.peek_at(2), Tok::Str(_))
+            && matches!(self.peek_at(4), Tok::Punct("{"))
+        {
+            return Err(
+                Diag::new(self.span(), "a test cannot stand inside a function or another test")
+                    .help("move it to the top level of the file"),
+            );
+        }
         if !matches!(self.peek_at(self.target_len()), Tok::Punct(":" | ":=")) {
             return Ok(Stmt::Expr(self.stmt_expr()?));
         }
