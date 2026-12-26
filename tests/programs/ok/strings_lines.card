@@ -1,0 +1,68 @@
+fn page($title: str, $items: arr<str>) -> str {
+  """
+  <h1>{$title}</h1>
+    <p>{$items.map(|$i| "<b>{$i}</b>").join(", ")}</p>
+
+  "quoted" and ""twice"", a tab:\t.
+  """
+}
+
+fn main() {
+  print(page("Pets", ["cat", "dog"]))
+  //> <h1>Pets</h1>
+  //>   <p><b>cat</b>, <b>dog</b></p>
+  //> 
+  //> "quoted" and ""twice"", a tab:	.
+
+  // No indent is removed when the closing quotes have none.
+  $flush := """
+    a
+  b
+"""
+  print($flush == "    a\n  b")     //> true
+  print("""
+    one line
+    """)     //> one line
+
+  // The last newline is not part of the text. An empty line at the end adds one.
+  print("""
+    a
+
+    """ == "a\n")     //> true
+  print("""
+    """ == "")     //> true
+  // An escape is not indentation or a line break in the source.
+  print("""
+    \ta\nb
+    """ == "\ta\nb")     //> true
+  print("""
+    say \"""hi\"""
+    """)     //> say """hi"""
+
+  // Nothing is special between backticks.
+  $path := `C:\new\{$user} "x"`
+  print($path)     //> C:\new\{$user} "x"
+  print(`` == "")     //> true
+  print(`\d+`.len())     //> 3
+  $json := ```
+    {"name": "{$name}",
+      "path": "a\nb", `tick` ``two``}
+    ```
+  print($json)
+  //> {"name": "{$name}",
+  //>   "path": "a\nb", `tick` ``two``}
+  match "a\\b" { `a\b` => print("same"), _ => print("other") }     //> same
+
+  // A string in an interpolation in a string.
+  $n := 2
+  $all := ["many\nitems": "yes"]
+  print("""
+    total: {$n.max(1)}, {$all["""
+      many
+      items
+      """]}
+    end: {$n}
+    """)
+  //> total: 2, yes
+  //> end: 2
+}

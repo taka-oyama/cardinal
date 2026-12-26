@@ -1,0 +1,2 @@
+//! must start on the line after `"""`
+fn main() { $x := """abc""" }

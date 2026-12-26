@@ -1,0 +1,5 @@
+//! this string is never closed
+fn main() {
+  $x := ```
+    abc
+}

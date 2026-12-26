@@ -118,8 +118,10 @@ impl Lexer<'_> {
             };
             let tok = if c.is_ascii_digit() {
                 self.number()?
-            } else if c == '"' {
-                self.string()?
+            } else if let Some(q) = ["\"\"\"", "```"].iter().find(|q| self.rest().starts_with(**q)) {
+                self.lines(q)?
+            } else if c == '"' || c == '`' {
+                self.string(c)?
             } else if c == '$' || c == '@' {
                 self.pos += 1;
                 let name = self.ident();
@@ -224,57 +226,185 @@ impl Lexer<'_> {
         tok.ok_or_else(|| Diag::new(self.span(start), "invalid number"))
     }
 
-    fn string(&mut self) -> Result<Tok, Diag> {
+    /// A string on one line. Between backticks, everything stands for itself.
+    fn string(&mut self, quote: char) -> Result<Tok, Diag> {
         let start = self.pos;
         self.pos += 1;
-        let mut parts = Vec::new();
-        let mut lit = String::new();
+        let mut text = Text::default();
         loop {
-            let at = self.pos;
-            let Some(c) = self.peek() else {
-                self.pos = start + 1;
-                return Err(Diag::new(self.span(start), "this string is never closed"));
-            };
-            self.pos += c.len_utf8();
-            match c {
-                '"' => break,
-                '{' if matches!(self.peek(), Some('$' | '@')) => {
-                    if !lit.is_empty() {
-                        parts.push(StrPart::Lit(std::mem::take(&mut lit)));
-                    }
-                    parts.push(StrPart::Expr(self.tokens(true)?));
+            match self.peek() {
+                Some(c) if c == quote => break,
+                None | Some('\n') => {
+                    self.pos = start + 1;
+                    let lines = if quote == '"' { "`\"\"\"`" } else { "```" };
+                    return Err(Diag::new(self.span(start), "this string is not closed on its line")
+                        .help(format!("text over several lines goes between {lines}")));
                 }
-                '\\' => {
-                    let e = self.peek();
-                    self.pos += e.map_or(0, char::len_utf8);
-                    lit.push(match e {
-                        Some('n') => '\n',
-                        Some('t') => '\t',
-                        Some('r') => '\r',
-                        Some('0') => '\0',
-                        Some(c @ ('\\' | '"' | '{' | '}')) => c,
-                        Some('u') if self.peek() == Some('{') => {
-                            self.pos += 1;
-                            let hex = self.take_while(|c| c.is_ascii_hexdigit());
-                            let ch = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32);
-                            let closed = self.peek() == Some('}');
-                            match ch {
-                                Some(ch) if closed => {
-                                    self.pos += 1;
-                                    ch
-                                }
-                                _ => return Err(Diag::new(self.span(at), "invalid Unicode escape")),
-                            }
-                        }
-                        _ => return Err(Diag::new(self.span(at), "unknown escape")),
-                    });
-                }
-                c => lit.push(c),
+                Some(_) => self.piece(&mut text, quote == '`')?,
             }
         }
-        if !lit.is_empty() || parts.is_empty() {
-            parts.push(StrPart::Lit(lit));
+        self.pos += 1;
+        Ok(Tok::Str(text.finish()))
+    }
+
+    /// A string over several lines. The whitespace before the closing quotes is removed from each line.
+    fn lines(&mut self, quote: &str) -> Result<Tok, Diag> {
+        // Backticks around backticks would be hard to read in a message.
+        let (shown, one) = if quote == "```" {
+            ("```", "backtick")
+        } else {
+            ("`\"\"\"`", "`\"`")
+        };
+        let start = self.pos;
+        self.pos += quote.len();
+        let open = self.span(start);
+        self.take_while(|c| matches!(c, ' ' | '\t' | '\r'));
+        let unclosed = Diag::new(open, "this string is never closed");
+        match self.peek() {
+            Some('\n') => self.pos += 1,
+            None => return Err(unclosed),
+            Some(_) => {
+                return Err(Diag::new(
+                    self.next_span(),
+                    format!("the text must start on the line after {shown}"),
+                )
+                .help(format!("text on one line needs only one {one} at each end")));
+            }
         }
-        Ok(Tok::Str(parts))
+        // Each line's leading whitespace, where it is, and the rest.
+        let mut lines: Vec<(String, Span, Text)> = Vec::new();
+        let indent = loop {
+            let at = self.pos;
+            let space = self.take_while(|c| c == ' ' || c == '\t');
+            if self.rest().starts_with(quote) {
+                self.pos += quote.len();
+                break space;
+            }
+            let span = Span {
+                start: self.base + at as u32,
+                end: self.next_span().end,
+            };
+            let mut text = Text::default();
+            loop {
+                match self.peek() {
+                    None => return Err(unclosed),
+                    Some('\n') => break,
+                    Some('\r') if self.rest().starts_with("\r\n") => self.pos += 1,
+                    Some(_) if self.rest().starts_with(quote) => {
+                        let at = self.pos;
+                        self.pos += quote.len();
+                        return Err(
+                            Diag::new(self.span(at), format!("the closing {shown} must be on its own line"))
+                                .help("its indentation is removed from every line of the text"),
+                        );
+                    }
+                    Some(_) => self.piece(&mut text, quote == "```")?,
+                }
+            }
+            self.pos += 1;
+            lines.push((space, span, text));
+        };
+        let mut all = Text::default();
+        for (i, (space, span, line)) in lines.into_iter().enumerate() {
+            if i > 0 {
+                all.lit.push('\n');
+            }
+            match space.strip_prefix(&indent) {
+                Some(rest) => all.lit += rest,
+                // An empty line needs no indentation.
+                None if line.lit.is_empty() && line.parts.is_empty() => {}
+                None => {
+                    return Err(
+                        Diag::new(span, format!("this line is indented less than the closing {shown}"))
+                            .help(format!("start it with the same spaces or tabs as the closing {shown}")),
+                    );
+                }
+            }
+            for part in line.parts {
+                match part {
+                    StrPart::Lit(s) => all.lit += &s,
+                    StrPart::Expr(toks) => all.expr(toks),
+                }
+            }
+            all.lit += &line.lit;
+        }
+        Ok(Tok::Str(all.finish()))
+    }
+
+    /// The span of the next character.
+    fn next_span(&self) -> Span {
+        let mut s = self.span(self.pos);
+        s.end += self.peek().map_or(0, char::len_utf8) as u32;
+        s
+    }
+
+    /// Reads a character, an escape or an interpolation into `text`.
+    fn piece(&mut self, text: &mut Text, literal: bool) -> Result<(), Diag> {
+        let at = self.pos;
+        let Some(c) = self.peek() else { return Ok(()) };
+        self.pos += c.len_utf8();
+        match c {
+            '{' if !literal && matches!(self.peek(), Some('$' | '@')) => {
+                let toks = self.tokens(true)?;
+                text.expr(toks);
+            }
+            '\\' if !literal => {
+                let c = self.escape(at)?;
+                text.lit.push(c);
+            }
+            c => text.lit.push(c),
+        }
+        Ok(())
+    }
+
+    /// The character for the escape whose `\` is at `at`.
+    fn escape(&mut self, at: usize) -> Result<char, Diag> {
+        let e = self.peek();
+        self.pos += e.map_or(0, char::len_utf8);
+        Ok(match e {
+            Some('n') => '\n',
+            Some('t') => '\t',
+            Some('r') => '\r',
+            Some('0') => '\0',
+            Some(c @ ('\\' | '"' | '{' | '}')) => c,
+            Some('u') if self.peek() == Some('{') => {
+                self.pos += 1;
+                let hex = self.take_while(|c| c.is_ascii_hexdigit());
+                let ch = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32);
+                let closed = self.peek() == Some('}');
+                match ch {
+                    Some(ch) if closed => {
+                        self.pos += 1;
+                        ch
+                    }
+                    _ => return Err(Diag::new(self.span(at), "invalid Unicode escape")),
+                }
+            }
+            _ => return Err(Diag::new(self.span(at), "unknown escape")),
+        })
+    }
+}
+
+/// A string being read.
+#[derive(Default)]
+struct Text {
+    parts: Vec<StrPart>,
+    /// The text since the last interpolation.
+    lit: String,
+}
+
+impl Text {
+    fn expr(&mut self, toks: Vec<Token>) {
+        if !self.lit.is_empty() {
+            self.parts.push(StrPart::Lit(std::mem::take(&mut self.lit)));
+        }
+        self.parts.push(StrPart::Expr(toks));
+    }
+
+    fn finish(mut self) -> Vec<StrPart> {
+        if !self.lit.is_empty() || self.parts.is_empty() {
+            self.parts.push(StrPart::Lit(self.lit));
+        }
+        self.parts
     }
 }

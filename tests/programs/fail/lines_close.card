@@ -1,0 +1,5 @@
+//! the closing `"""` must be on its own line
+fn main() {
+  $x := """
+    abc"""
+}

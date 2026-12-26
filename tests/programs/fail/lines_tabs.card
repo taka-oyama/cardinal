@@ -1,0 +1,6 @@
+//! indented less than the closing `"""`
+fn main() {
+  $x := """
+		a
+    """
+}

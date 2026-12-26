@@ -34,6 +34,7 @@ target/release/cardinal check examples/players.card   # only check it
 ## What works
 
 - `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `str`, `arr` and an insertion-ordered `map`
+- Strings with `{$name}` in them, literal strings in backticks, and both over several lines with `"""` or three backticks
 - Structs, enums, traits, generics, constants and type inference inside functions
 - `match` that must cover every case, `option` and `result`, and `nothing` for functions that give no value
 - `try` to pass an error on, `try?` to turn it into an `option` and `try!` to stop the program
