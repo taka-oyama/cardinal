@@ -1,0 +1,2 @@
+fn panics?() {} //! function `panics?` already exists
+fn main() {}

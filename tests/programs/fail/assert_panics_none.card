@@ -1,2 +1,0 @@
-test("nothing") { assert_panics() } //! takes code and a part of its error, found 0 arguments
-fn main() {}

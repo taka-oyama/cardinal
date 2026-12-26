@@ -1,0 +1,3 @@
+fn main() {
+  panics?([1][5]) //! `panics?` only works in a test
+}

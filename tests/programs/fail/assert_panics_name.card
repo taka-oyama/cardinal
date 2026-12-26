@@ -1,2 +1,0 @@
-fn assert_panics() {} //! function `assert_panics` already exists
-fn main() {}

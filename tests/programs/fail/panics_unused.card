@@ -1,0 +1,2 @@
+test("unused") { panics?([1][5]) } //! write `assert(panics?(..))`
+fn main() {}

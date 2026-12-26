@@ -751,6 +751,9 @@ impl<'a> Checker<'a> {
                     .help("handle it with `try` or `match`, or write `_ = ..` to ignore it")),
                 Ty::Adt(SEQ, _) => Err(Diag::new(e.span, "this `seq` is not used, so none of it runs")
                     .help("loop over it with `for`, or write `_ = ..` to ignore it")),
+                _ if matches!(ir, E::Panics(..)) => {
+                    Err(Diag::new(e.span, "nothing checks the answer of `panics?`").help("write `assert(panics?(..))`"))
+                }
                 _ => Ok((E::Drop(Box::new(ir)), Ty::Unit)),
             },
         }
@@ -1898,13 +1901,13 @@ impl<'a> Checker<'a> {
             let (cond, msg) = self.assertion(name, args, "a condition and a message", &Want::Ty(Ty::Bool), span)?;
             return Ok((E::Assert(cond, msg, span), Ty::Unit));
         }
-        if name.name == "assert_panics" {
+        if name.name == "panics?" {
             if !self.cx.in_test {
-                return Err(Diag::new(name.span, "`assert_panics` only works in a test")
+                return Err(Diag::new(name.span, "`panics?` only works in a test")
                     .help("a program cannot go on after it stops"));
             }
             let (code, text) = self.assertion(name, args, "code and a part of its error", &Want::Any, span)?;
-            return Ok((E::AssertPanics(code, text, span), Ty::Unit));
+            return Ok((E::Panics(code, text), Ty::Bool));
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
             self.arg_count(&name.name, inputs.len(), args.len(), span)?;

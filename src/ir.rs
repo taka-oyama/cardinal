@@ -143,8 +143,8 @@ pub enum Expr {
     Is(Box<Expr>, Pat),
     /// A condition that must hold, and what to say if it does not.
     Assert(Box<Expr>, Option<Box<Expr>>, Span),
-    /// Code that must stop with an error, and a text the error must contain.
-    AssertPanics(Box<Expr>, Option<Box<Expr>>, Span),
+    /// Whether the code stops with an error, which must contain the text.
+    Panics(Box<Expr>, Option<Box<Expr>>),
     Neg(Box<Expr>, Span),
     /// The literal is a zero of the target type.
     Cast(Box<Expr>, u32, Span),
