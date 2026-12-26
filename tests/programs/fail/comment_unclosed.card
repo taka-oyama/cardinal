@@ -1,0 +1,4 @@
+fn main() {
+  /* never ends //! this comment is never closed
+  print(1)
+}

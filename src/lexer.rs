@@ -115,6 +115,7 @@ impl Lexer<'_> {
                     Some('/') if self.rest().starts_with("//") => {
                         self.take_while(|c| c != '\n');
                     }
+                    Some('/') if self.rest().starts_with("/*") => nl |= self.block_comment()?,
                     _ => break,
                 }
             }
@@ -162,6 +163,10 @@ impl Lexer<'_> {
                     Some(k) => Tok::Kw(k),
                     None => Tok::Ident(name),
                 }
+            } else if self.rest().starts_with("*/") && !self.rest().starts_with("*/*") {
+                self.pos += 2;
+                return Err(Diag::new(self.span(start), "this `*/` closes no comment")
+                    .help("a comment ends at the `*/` that matches its `/*`"));
             } else if let Some(p) = PUNCTS.iter().find(|p| self.rest().starts_with(**p)) {
                 if nested && *p == "}" && depth == 0 {
                     out.push(Token {
@@ -194,6 +199,35 @@ impl Lexer<'_> {
                 nl,
             });
         }
+    }
+
+    /// Skips a `/* */` comment, which can hold others. Gives whether it spans lines.
+    fn block_comment(&mut self) -> Result<bool, Diag> {
+        let start = self.pos;
+        self.pos += 2;
+        let open = self.span(start);
+        let (mut depth, mut nested) = (1, false);
+        while depth > 0 {
+            let rest = self.rest();
+            if rest.starts_with("/*") {
+                depth += 1;
+                nested = true;
+                self.pos += 2;
+            } else if rest.starts_with("*/") {
+                depth -= 1;
+                self.pos += 2;
+            } else if let Some(c) = rest.chars().next() {
+                self.pos += c.len_utf8();
+            } else {
+                let d = Diag::new(open, "this comment is never closed");
+                return Err(if nested {
+                    d.help("a comment can hold others, so each `/*` needs its own `*/`")
+                } else {
+                    d.help("close it with `*/`")
+                });
+            }
+        }
+        Ok(self.text[start..self.pos].contains('\n'))
     }
 
     fn ident(&mut self) -> String {

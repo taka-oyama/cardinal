@@ -1,0 +1,4 @@
+fn main() {
+  /* one /* two */ //! each `/*` needs its own `*/`
+  print(1)
+}

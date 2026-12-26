@@ -1,0 +1,39 @@
+/* A comment can stand before everything,
+   and go over several lines. */
+fn area($w: i64, /* in metres */ $h: i64) -> i64 {
+  /**/ $w * $h /* * 2 */
+}
+
+/*
+fn old() {
+  /* Comments can hold others, so code that has some can be commented out. */
+  print("old") // This one too.
+}
+*/
+
+fn main() {
+  print(area(3, 4))                 //> 12
+  print(1 /* one */ + /* two */ 2)  //> 3
+  print(12 /* half *// 2)           //> 6
+  print(3 */* times */2)            //> 6
+  print(7) /***/ //> 7
+  /*/ still a comment */ print(8)   //> 8
+
+  // Inside a string they are text, but code in a string can have them.
+  print("/* text */ // too")        //> /* text */ // too
+  print(`/*`)                       //> /*
+  print($"{1 /* } */ + 1}")         //> 2
+
+  // A `//` line can hold a /* without opening anything.
+  /* And a // here does not hide the end. */ print("é") /* é 日本 */   //> é
+
+  // Over several lines, a comment ends a statement as a new line does.
+  $a := 5 /*
+  */ $b := -1
+  print(($a, $b))                   //> (5, -1)
+  $c := [
+    1, /* one
+    */ 2,
+  ]
+  print($c)                         //> [1, 2]
+}
