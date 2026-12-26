@@ -192,6 +192,8 @@ impl Checker<'_> {
             (Ty::Int(_), "checked_add") => get(B::CheckedAdd, vec![recv.clone()], option(recv.clone())),
             (Ty::Int(_), "checked_sub") => get(B::CheckedSub, vec![recv.clone()], option(recv.clone())),
             (Ty::Int(_), "checked_mul") => get(B::CheckedMul, vec![recv.clone()], option(recv.clone())),
+            (Ty::Int(_), "to_hex") => get(B::ToHex, vec![], Ty::Str),
+            (Ty::Int(_), "to_binary") => get(B::ToBinary, vec![], Ty::Str),
             (Ty::F32 | Ty::F64, "abs") => get(B::Abs, vec![], recv.clone()),
             (Ty::F32 | Ty::F64, "pow") => get(B::Pow, vec![recv.clone()], recv.clone()),
             (Ty::F32 | Ty::F64, "sqrt") => get(B::Sqrt, vec![], recv.clone()),

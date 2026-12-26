@@ -75,6 +75,11 @@ impl IntTy {
         }
     }
 
+    /// The bits of a stored value, without the ones that only extend its sign.
+    pub fn bit_pattern(self, v: i128) -> u128 {
+        v as u128 & (u128::MAX >> (128 - self.bits()))
+    }
+
     /// The stored form of a number given as sign and magnitude, if it fits.
     pub fn join_parts(self, neg: bool, mag: u128) -> Option<i128> {
         if self == U128 {

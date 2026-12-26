@@ -234,6 +234,8 @@ pub enum Builtin {
     CheckedAdd,
     CheckedSub,
     CheckedMul,
+    ToHex,
+    ToBinary,
     Sqrt,
     Floor,
     Ceil,

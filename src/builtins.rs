@@ -408,6 +408,8 @@ impl Interp<'_> {
                 };
                 option(int_op(op, *t, *a, *c).map(|v| Value::Int(*t, v)))
             }
+            (ToHex, [Value::Int(t, v)]) => Value::str(format!("{:x}", t.bit_pattern(*v))),
+            (ToBinary, [Value::Int(t, v)]) => Value::str(format!("{:b}", t.bit_pattern(*v))),
             (Sqrt, [v]) => float_fn!(v, sqrt),
             (Floor, [v]) => float_fn!(v, floor),
             (Ceil, [v]) => float_fn!(v, ceil),

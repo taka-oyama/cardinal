@@ -35,6 +35,7 @@ target/release/cardinal check examples/players.card   # only check it
 
 - `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `char`, `str`, `arr` and an insertion-ordered `map`
 - Numbers can end in their type, as in `5u8` or `2.5f32`, and `_` groups digits, as in `1_000_000`
+- Numbers in hex and binary, `0xff` and `0b1010`, and `to_hex` and `to_binary` to show one that way
 - `'a'` is a `char`, and looping over a `str` gives them
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
