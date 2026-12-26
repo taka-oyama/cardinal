@@ -254,8 +254,7 @@ impl<'m> Vm<'m> {
     #[cold]
     fn unwind(&mut self, mut p: Fail, outer: usize) -> R<()> {
         loop {
-            if self.handlers.last().is_some_and(|h| h.frames == self.frames.len()) {
-                let h = self.handlers.pop().expect("looked at just above");
+            if let Some(h) = self.handlers.pop_if(|h| h.frames == self.frames.len()) {
                 let size = self.stack.len();
                 self.stack = h.stack;
                 self.stack.resize_with(size, Value::default);
