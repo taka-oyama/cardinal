@@ -14,8 +14,8 @@ fn main() {
   print($big - 1 > $big / 2)                                //> true
   print($big as f64)                                        //> 3.402823669209385e38
   print(LIMIT.wrapping_add(100))                            //> 44
-  print(LIMIT.checked_add(100))                             //> None
-  print(LIMIT.checked_add(5))                               //> Some(205)
+  print(LIMIT.checked_add(100))                             //> none
+  print(LIMIT.checked_add(5))                               //> some(205)
   print(MASK)                                               //> 17
   print(7 / 2)                                              //> 3
   print(-7 / 2)                                             //> -3

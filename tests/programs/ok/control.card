@@ -14,13 +14,13 @@ fn run($c: Cmd) -> str {
 fn find($xs: arr<i64>, $x: i64) -> Option<u64> {
   @i: u64 = 0
   loop {
-    if @i == $xs.len() { return None }
-    if $xs[@i] == $x { return Some(@i) }
+    if @i == $xs.len() { return none }
+    if $xs[@i] == $x { return some(@i) }
     @i += 1
   }
 }
 
-fn second($xs: arr<i64>) -> Option<i64> { Some(add($xs.get(0)?, $xs.get(1)?)) }
+fn second($xs: arr<i64>) -> Option<i64> { some(add($xs.get(0)?, $xs.get(1)?)) }
 fn add($a: i64, $b: i64) -> i64 { $a + $b }
 
 fn sign($n: i64) -> i64 {
@@ -29,7 +29,7 @@ fn sign($n: i64) -> i64 {
 
 fn fail_first() -> Result<i64, str> {
   $n := "x".parse<i64>()?
-  Ok($n)
+  ok($n)
 }
 
 fn main() -> Result<bool, str> {
@@ -42,11 +42,11 @@ fn main() -> Result<bool, str> {
   //> greeting
   //> yo
   //> stop
-  print(find([4, 5], 5))              //> Some(1)
-  print(find([4, 5], 6))              //> None
-  print(second([1]))                  //> None
-  print(second([1, 2]))               //> Some(3)
-  print(fail_first())                 //> Err("\"x\" is not a valid i64")
+  print(find([4, 5], 5))              //> some(1)
+  print(find([4, 5], 6))              //> none
+  print(second([1]))                  //> none
+  print(second([1, 2]))               //> some(3)
+  print(fail_first())                 //> err("\"x\" is not a valid i64")
   print([sign(-4), sign(0), sign(9)]) //> [-1, 0, 1]
 
   @total := 0
@@ -81,5 +81,5 @@ fn main() -> Result<bool, str> {
   @xs.reverse()
   print(@xs)                          //> [3, 2, 9]
   print(@xs.slice(1, 3).contains(9))  //> true
-  Ok(true)
+  ok(true)
 }

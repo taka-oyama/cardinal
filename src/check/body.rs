@@ -125,7 +125,7 @@ impl<'a> Checker<'a> {
             };
             self.cx.scopes.push(HashMap::new());
             let mut check = || -> R<(E, Ty)> {
-                if self.consts.contains_key(&name.name) {
+                if self.consts.contains_key(&name.name) || builtins::is_reserved(&name.name) {
                     return err(name.span, format!("constant `{}` already exists", name.name));
                 }
                 let ty = self.lower_here(ty)?;
@@ -592,7 +592,8 @@ impl<'a> Checker<'a> {
                     return err(p.span, format!("`{shown}` is a struct, so it has no variants"));
                 };
                 let Some(i) = variants.iter().position(|(n, _)| *n == name.name) else {
-                    return err(name.span, format!("`{shown}` has no variant `{}`", name.name));
+                    let d = Diag::new(name.span, format!("`{shown}` has no variant `{}`", name.name));
+                    return Err(builtins::rust_variant(d, &name.name));
                 };
                 let s: Subst = adt.params.iter().copied().zip(targs.iter().cloned()).collect();
                 let payload: Vec<Ty> = variants[i].1.iter().map(|t| subst(t, &s)).collect();
@@ -673,7 +674,7 @@ impl<'a> Checker<'a> {
                 if let Some((i, t)) = self.consts.get(n) {
                     return Ok((E::Const(*i), t.clone()));
                 }
-                if n == "None" {
+                if n == "none" {
                     return self.variant(OPTION, NONE, &[], span);
                 }
                 let known = self.fn_names.contains_key(n) || builtins::is_function(n);
@@ -681,7 +682,7 @@ impl<'a> Checker<'a> {
                 return Err(if known {
                     d.help("functions are not values; call it with `(..)`")
                 } else {
-                    d.help(format!("variables are written `${n}` or `@{n}`"))
+                    builtins::rust_variant(d.help(format!("variables are written `${n}` or `@{n}`")), n)
                 });
             }
             ExprKind::Path(t, n) => {
@@ -1071,9 +1072,9 @@ impl<'a> Checker<'a> {
             return self.call_fn(fid, name, targs, args, span);
         }
         let variant = match name.name.as_str() {
-            "Some" => Some((OPTION, SOME)),
-            "Ok" => Some((RESULT, OK)),
-            "Err" => Some((RESULT, ERR)),
+            "some" => Some((OPTION, SOME)),
+            "ok" => Some((RESULT, OK)),
+            "err" => Some((RESULT, ERR)),
             _ => None,
         };
         if let Some((id, v)) = variant {
@@ -1093,7 +1094,10 @@ impl<'a> Checker<'a> {
         }
         match self.fn_names.get(&name.name) {
             Some(&fid) => self.call_fn(fid, name, targs, args, span),
-            None => err(name.span, format!("unknown function `{}`", name.name)),
+            None => {
+                let d = Diag::new(name.span, format!("unknown function `{}`", name.name));
+                Err(builtins::rust_variant(d, &name.name))
+            }
         }
     }
 

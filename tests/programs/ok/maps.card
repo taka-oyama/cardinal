@@ -2,11 +2,11 @@ struct Point { x: i64, y: i64 }
 
 fn main() {
   @m := ["a": 1, "b": 2, "c": 3]
-  print(@m.remove("a"))                 //> Some(1)
+  print(@m.remove("a"))                 //> some(1)
   @m["a"] = 4
   print(@m)                             //> ["b": 2, "c": 3, "a": 4]
   print(@m.keys())                      //> ["b", "c", "a"]
-  print(@m.get("zz"))                   //> None
+  print(@m.get("zz"))                   //> none
   print(["x": 1, "y": 2] == ["y": 2, "x": 1])   //> true
   print(["x": 1] == ["x": 2])           //> false
 

@@ -254,7 +254,7 @@ impl<'a> Checker<'a> {
         for item in items {
             match item {
                 Item::Fn(f) => {
-                    if self.fn_names.contains_key(&f.name.name) || builtins::is_function(&f.name.name) {
+                    if self.fn_names.contains_key(&f.name.name) || builtins::is_reserved(&f.name.name) {
                         return err(f.name.span, format!("function `{}` already exists", f.name.name));
                     }
                     if let Some((_, span)) = f.self_mode {
@@ -501,7 +501,8 @@ impl<'a> Checker<'a> {
                 let key = (id, f.name.name.clone());
                 let is_variant = matches!(&self.adts[id as usize].kind,
                     AdtKind::Enum(v) if v.iter().any(|(n, _)| *n == key.1));
-                if self.methods.contains_key(&key) || is_variant {
+                // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
+                if self.methods.contains_key(&key) || is_variant && f.self_mode.is_none() {
                     return err(f.name.span, format!("`{}` already exists on `{}`", key.1, target.name));
                 }
                 let (sig, scope) = self.sig(f, &params, &scope)?;

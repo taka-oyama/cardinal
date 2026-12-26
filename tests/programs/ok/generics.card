@@ -21,11 +21,11 @@ impl<T: Hash> Set<T> {
 }
 
 fn largest<T: Ord>(&$items: arr<T>) -> Option<T> {
-  @best: Option<T> = None
+  @best: Option<T> = none
   for $item in $items {
     match @best {
-      Some($b) if $b >= $item => {}
-      _ => @best = Some($item)
+      some($b) if $b >= $item => {}
+      _ => @best = some($item)
     }
   }
   @best
@@ -92,16 +92,16 @@ fn main() {
   @s := Stack::new()
   @s.push(1)
   @s.push(2)
-  print(@s.pop())                             //> Some(2)
+  print(@s.pop())                             //> some(2)
   print(intro(@s))                            //> I am stack of [i64 1]
   print(@s.swap_with(Stack { items: ["q"] }).a.items)  //> ["q"]
   print(Set::of([1, 2, 2, 3]).len())          //> 3
   $nums := [3, 9, 4]
-  print(largest(&$nums))                      //> Some(9)
+  print(largest(&$nums))                      //> some(9)
   $none: arr<str> = []
-  print(largest<str>(&$none))                 //> None
+  print(largest<str>(&$none))                 //> none
   print(intro([["a"], []]))                   //> I am [[str a]; []]
-  print(same(Some([1]), Some([1])))           //> true
+  print(same(some([1]), some([1])))           //> true
   @c := Clicks { n: 0 }
   click(&@c)
   @c.twice()

@@ -103,7 +103,7 @@ pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
     };
     let v = it.call_args(&call, |_, _| main).map_err(stop)?;
     if let Value::Enum(RESULT, ERR, Some(e)) = v {
-        let mut msg = String::from("main returned Err(");
+        let mut msg = String::from("main returned err(");
         e[0].show(prog, false, &mut msg);
         return Err(Panic { span, msg: msg + ")" });
     }

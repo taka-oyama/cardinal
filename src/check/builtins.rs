@@ -8,6 +8,19 @@ pub(super) fn is_function(name: &str) -> bool {
     matches!(name, "print" | "panic" | "assert" | "read_line")
 }
 
+/// Built-in functions and the variants of `Option` and `Result`, which are used without their type.
+pub(super) fn is_reserved(name: &str) -> bool {
+    is_function(name) || matches!(name, "some" | "none" | "ok" | "err")
+}
+
+/// Points out the lowercase form of a variant written as in Rust.
+pub(super) fn rust_variant(d: Diag, name: &str) -> Diag {
+    match name {
+        "Some" | "None" | "Ok" | "Err" => d.help(format!("write `{}`", name.to_lowercase())),
+        _ => d,
+    }
+}
+
 pub(super) struct Method {
     pub builtin: B,
     /// Whether it changes its receiver.

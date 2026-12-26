@@ -1,25 +1,25 @@
 // Loaded before every program. `Option` and `Result` must stay first and in this order.
 
-enum Option<T> { Some(T), None }
+enum Option<T> { some(T), none }
 
-enum Result<T, E> { Ok(T), Err(E) }
+enum Result<T, E> { ok(T), err(E) }
 
 impl<T> Option<T> {
-  fn is_some($self) -> bool { match $self { Some(_) => true, None => false } }
+  fn is_some($self) -> bool { match $self { some(_) => true, none => false } }
   fn is_none($self) -> bool { !$self.is_some() }
-  fn unwrap($self) -> T { match $self { Some($v) => $v, None => panic("unwrap on None") } }
-  fn expect($self, $msg: str) -> T { match $self { Some($v) => $v, None => panic($msg) } }
-  fn unwrap_or($self, $default: T) -> T { match $self { Some($v) => $v, None => $default } }
-  fn or($self, $other: Option<T>) -> Option<T> { match $self { Some(_) => $self, None => $other } }
-  fn ok_or<E>($self, $err: E) -> Result<T, E> { match $self { Some($v) => Ok($v), None => Err($err) } }
+  fn unwrap($self) -> T { match $self { some($v) => $v, none => panic("unwrap on none") } }
+  fn expect($self, $msg: str) -> T { match $self { some($v) => $v, none => panic($msg) } }
+  fn unwrap_or($self, $default: T) -> T { match $self { some($v) => $v, none => $default } }
+  fn or($self, $other: Option<T>) -> Option<T> { match $self { some(_) => $self, none => $other } }
+  fn ok_or<E>($self, $err: E) -> Result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
 }
 
 impl<T, E> Result<T, E> {
-  fn is_ok($self) -> bool { match $self { Ok(_) => true, Err(_) => false } }
+  fn is_ok($self) -> bool { match $self { ok(_) => true, err(_) => false } }
   fn is_err($self) -> bool { !$self.is_ok() }
-  fn unwrap($self) -> T { match $self { Ok($v) => $v, Err($e) => panic("unwrap on Err({$e})") } }
-  fn expect($self, $msg: str) -> T { match $self { Ok($v) => $v, Err($e) => panic("{$msg}: {$e}") } }
-  fn unwrap_or($self, $default: T) -> T { match $self { Ok($v) => $v, Err(_) => $default } }
-  fn ok($self) -> Option<T> { match $self { Ok($v) => Some($v), Err(_) => None } }
-  fn err($self) -> Option<E> { match $self { Ok(_) => None, Err($e) => Some($e) } }
+  fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic("unwrap on err({$e})") } }
+  fn expect($self, $msg: str) -> T { match $self { ok($v) => $v, err($e) => panic("{$msg}: {$e}") } }
+  fn unwrap_or($self, $default: T) -> T { match $self { ok($v) => $v, err(_) => $default } }
+  fn ok($self) -> Option<T> { match $self { ok($v) => some($v), err(_) => none } }
+  fn err($self) -> Option<E> { match $self { ok(_) => none, err($e) => some($e) } }
 }

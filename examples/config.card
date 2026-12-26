@@ -8,8 +8,8 @@ enum ConfigError {
 fn port(&$config: map<str, str>) -> Result<u16, ConfigError> {
   $raw := $config.get("port").ok_or(ConfigError::Missing("port"))?
   match $raw.parse<u16>() {
-    Ok($n) => Ok($n),
-    Err(_) => Err(ConfigError::BadPort($raw)),
+    ok($n) => ok($n),
+    err(_) => err(ConfigError::BadPort($raw)),
   }
 }
 
@@ -19,9 +19,9 @@ fn main() {
   $empty: map<str, str> = [:]
   for $config in [$good, $bad, $empty] {
     match port(&$config) {
-      Ok($n) => print("port {$n}")
-      Err(Missing($key)) => print("{$key} is missing")
-      Err(BadPort($text)) => print("{$text} is not a port")
+      ok($n) => print("port {$n}")
+      err(Missing($key)) => print("{$key} is missing")
+      err(BadPort($text)) => print("{$text} is not a port")
     }
   }
   //> port 8080
