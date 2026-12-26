@@ -1906,7 +1906,7 @@ impl<'a> Checker<'a> {
                 return Err(Diag::new(name.span, "`panics?` only works in a test")
                     .help("a program cannot go on after it stops"));
             }
-            let (code, text) = self.assertion(name, args, "code and a part of its error", &Want::Any, span)?;
+            let (code, text) = self.assertion(name, args, "code and the message of its error", &Want::Any, span)?;
             return Ok((E::Panics(code, text), Ty::Bool));
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {

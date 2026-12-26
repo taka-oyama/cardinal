@@ -25,14 +25,15 @@ test("built-in errors") {
   $xs := [1, 2, 3]
   $zero := $xs.len() as i64 - 3
   assert(panics?($xs[9]))
-  assert(panics?($xs[9], "index 9 is out of range"))
-  assert(panics?(1 / $zero, "zero"))
+  assert(panics?($xs[9], "index 9 is out of range for length 3"))
+  assert(panics?(1 / $zero, "division by zero"))
   assert(panics?(255u8 + $xs.len() as u8))
-  assert(panics?(["a": 1]["b"], $"no key {"\"b\""}"))
-  assert(panics?(try! "me".parse<uuid>(), "not a valid uuid"))
+  assert(panics?(["a": 1]["b"], "the map has no key \"b\""))
+  assert(panics?(try! "me".parse<uuid>(), "unwrap on err(\"me\" is not a valid uuid)"))
   assert(panics?(panic("stop"), "stop"))
+  assert(not panics?(panic("stop here"), "stop"))
   assert(panics?(assert($zero == 1), "assertion failed"))
-  assert(panics?(forever(0), "stack overflow"))
+  assert(panics?(forever(0), "stack overflow: calls are nested too deeply"))
 }
 
 test("variables are as they were") {
@@ -67,7 +68,7 @@ test("in the middle of loops") {
   @sums: arr<i64> = []
   for $n in 1...3 {
     @sum := 0
-    assert(panics?({ for $x in count_down($n) { @sum += $x } }, "zero"))
+    assert(panics?({ for $x in count_down($n) { @sum += $x } }, "division by zero"))
     for $x in count_down($n) {
       @sum += $x
       if $x == 10 { break }
@@ -92,5 +93,5 @@ test("does not stop and gives nothing") {
 }
 
 test("stops with another error") {
-  assert(panics?([1][5], "key"))
+  assert(panics?([1][5], "index 5 is out of range"))
 }

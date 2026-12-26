@@ -8,26 +8,26 @@ tests/suites/panics.card
   ✓ in the middle of loops
   ✗ does not stop
     error: assertion failed
-      --> tests/suites/panics.card:87:3
+      --> tests/suites/panics.card:88:3
        |
-    87 |   assert(panics?([1, 2, 3][1]))
+    88 |   assert(panics?([1, 2, 3][1]))
        |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
        = it did not stop with an error, and gave 2
   ✗ does not stop and gives nothing
     error: assertion failed
-      --> tests/suites/panics.card:91:3
+      --> tests/suites/panics.card:92:3
        |
-    91 |   assert(panics?({ _ = 5 }, "five"))
+    92 |   assert(panics?({ _ = 5 }, "five"))
        |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
        = it did not stop with an error
   ✗ stops with another error
     error: assertion failed
-      --> tests/suites/panics.card:95:3
+      --> tests/suites/panics.card:96:3
        |
-    95 |   assert(panics?([1][5], "key"))
-       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-       = expected error: "key"
-       = found error:    "index 5 is out of range for length 1"
+    96 |   assert(panics?([1][5], "index 5 is out of range"))
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       = expected message: "index 5 is out of range"
+       = found message:    "index 5 is out of range for length 1"
 
 tests/suites/total.card
   ✓ adds up a list

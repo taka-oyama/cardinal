@@ -476,7 +476,7 @@ impl<'p> Interp<'p> {
         Err(Flow::Panic(Box::new(Panic { span, msg, notes })))
     }
 
-    /// Whether `code` stops with an error that contains `text`, or else what happened instead.
+    /// Whether `code` stops with an error, whose message must be `text`, or else what happened instead.
     /// After an error the test goes on as if the code never ran.
     fn panics(&mut self, code: &'p Expr, text: Option<&'p Expr>) -> R<Result<(), Vec<String>>> {
         let text = match text {
@@ -496,9 +496,9 @@ impl<'p> Interp<'p> {
         };
         (self.stack, self.base, self.sink) = (stack, base, sink);
         Ok(match text {
-            Some(t) if !p.msg.contains(builtins::text(&t)) => Err(vec![
-                format!("expected error: {}", self.show_quoted(&t)),
-                format!("found error:    {}", self.show_quoted(&Value::str(p.msg))),
+            Some(t) if p.msg != builtins::text(&t) => Err(vec![
+                format!("expected message: {}", self.show_quoted(&t)),
+                format!("found message:    {}", self.show_quoted(&Value::str(p.msg))),
             ]),
             _ => Ok(()),
         })

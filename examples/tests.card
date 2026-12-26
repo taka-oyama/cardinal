@@ -29,8 +29,9 @@ test("takes off a discount") {
 
 test("stops on a price that is too high") {
   $max := 9223372036854775807
-  assert(panics?(total([Item { name: "gold", cents: $max, count: 2 }])))
-  assert(panics?(try! discount(200, 101), "not a percentage"))
+  $items := [Item { name: "gold", cents: $max, count: 2 }]
+  assert(panics?(total($items)))
+  assert(panics?(total($items), "the result does not fit in `i64`"))
 }
 
 fn main() {
