@@ -3,10 +3,11 @@
 //! `str`, `arr`, `map` and structs share storage through reference counts and
 //! copy it only when a shared one is changed.
 
+use crate::hash::Keyed;
 use crate::ir::Program;
 use crate::types::{Head, IntTy, SEQ};
 use crate::uuid;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -23,10 +24,13 @@ pub enum Value {
     F32(f32),
     F64(f64),
     Char(char),
+    /// A `str` that is short enough to be kept in place.
+    Short(Short),
     // The values up to here are plain, see `is_plain`.
     /// An `i128` or `u128`, which is stored as the `i128` with the same bits. It is kept
     /// elsewhere, as most programs have few of them and every value would need the space.
     Wide(IntTy, Rc<i128>),
+    /// Any other `str`. A text is never both, so the two need not be compared.
     Str(Rc<String>),
     Uuid(Rc<u128>),
     Arr(Rc<Vec<Value>>),
@@ -42,6 +46,45 @@ pub enum Value {
 
 // Everything a program works with is moved around as this, so its size matters.
 const _: () = assert!(size_of::<Value>() == 16);
+
+/// A text of a few bytes. The ones after its end are zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Short {
+    len: u8,
+    bytes: [u8; Short::MAX],
+}
+
+impl Short {
+    /// What fits in a `Value`, next to its tag and the length.
+    const MAX: usize = 14;
+
+    #[inline]
+    fn new(s: &str) -> Option<Short> {
+        let mut short = Short {
+            len: 0,
+            bytes: [0; Short::MAX],
+        };
+        short.append(s).then_some(short)
+    }
+
+    #[inline]
+    fn text(&self) -> &str {
+        // SAFETY: only `append` writes the bytes, and it adds whole texts.
+        unsafe { str::from_utf8_unchecked(&self.bytes[..self.len as usize]) }
+    }
+
+    /// Adds the text if there is room for all of it.
+    #[inline]
+    fn append(&mut self, more: &str) -> bool {
+        let start = self.len as usize;
+        let Some(room) = self.bytes.get_mut(start..start + more.len()) else {
+            return false;
+        };
+        room.copy_from_slice(more.as_bytes());
+        self.len += more.len() as u8;
+        true
+    }
+}
 
 #[derive(Debug)]
 pub struct FnVal {
@@ -63,7 +106,7 @@ pub enum Seq {
     /// The items of an arr or a str.
     Items(Value),
     /// The letters of a str as a reader sees them.
-    Graphemes(Rc<String>),
+    Graphemes(Value),
     Range(Range),
 }
 
@@ -73,7 +116,7 @@ pub enum Iter {
     /// A function that uses `yield`, between two items: where it goes on, and its registers.
     Call { func: u32, at: usize, regs: Vec<Value> },
     /// A text and how many of its bytes are done.
-    Graphemes(Rc<String>, usize),
+    Graphemes(Value, usize),
     /// The next number and the last one, if there is another one.
     Range(Range, Option<(i128, i128)>),
 }
@@ -132,11 +175,42 @@ impl Value {
     #[inline(always)]
     pub fn is_plain(&self) -> bool {
         use Value::*;
-        matches!(self, Unit | Bool(_) | Int(..) | F32(_) | F64(_) | Char(_))
+        matches!(self, Unit | Bool(_) | Int(..) | F32(_) | F64(_) | Char(_) | Short(_))
     }
 
-    pub fn str(s: impl Into<String>) -> Value {
-        Value::Str(Rc::new(s.into()))
+    #[inline]
+    pub fn str(s: impl AsRef<str> + Into<String>) -> Value {
+        match Short::new(s.as_ref()) {
+            Some(short) => Value::Short(short),
+            None => Value::Str(Rc::new(s.into())),
+        }
+    }
+
+    /// The text of a `str`.
+    #[inline]
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Value::Short(s) => Some(s.text()),
+            Value::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Adds text at the end of a `str`.
+    pub fn append(&mut self, more: &str) {
+        match self {
+            Value::Str(s) => Rc::make_mut(s).push_str(more),
+            Value::Short(s) => {
+                if !s.append(more) {
+                    // It may well go on growing.
+                    let mut long = String::with_capacity(2 * (s.text().len() + more.len()));
+                    long.push_str(s.text());
+                    long.push_str(more);
+                    *self = Value::Str(Rc::new(long));
+                }
+            }
+            _ => unreachable!("checked: this is a str"),
+        }
     }
 
     /// An integer, given as `num` gives it.
@@ -172,7 +246,7 @@ impl Value {
             Value::Int(t, _) | Value::Wide(t, _) => Head::Int(*t),
             Value::F32(_) => Head::F32,
             Value::F64(_) => Head::F64,
-            Value::Str(_) => Head::Str,
+            Value::Short(_) | Value::Str(_) => Head::Str,
             Value::Uuid(_) => Head::Uuid,
             Value::Arr(_) => Head::Arr,
             Value::Map(_) => Head::Map,
@@ -189,7 +263,7 @@ impl Value {
             (Value::Int(_, a), Value::Int(_, b)) => Some(a.cmp(b)),
             (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
-            (Value::Str(a), Value::Str(b)) => Some(a.cmp(b)),
+            (Value::Short(_) | Value::Str(_), _) => Some(self.text().cmp(&other.text())),
             (Value::Uuid(a), Value::Uuid(b)) => Some(a.cmp(b)),
             (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
             (Value::Char(a), Value::Char(b)) => Some(a.cmp(b)),
@@ -251,8 +325,10 @@ impl Value {
             Value::F64(f) => write!(out, "{f:?}").unwrap(),
             Value::Char(c) if top => out.push(*c),
             Value::Char(c) => write!(out, "{c:?}").unwrap(),
-            Value::Str(s) if top => out.push_str(s),
-            Value::Str(s) => write!(out, "{s:?}").unwrap(),
+            Value::Short(_) | Value::Str(_) => match self.text().expect("this is a str") {
+                s if top => out.push_str(s),
+                s => write!(out, "{s:?}").unwrap(),
+            },
             Value::Uuid(u) => out.push_str(&uuid::show(**u)),
             Value::Arr(items) => {
                 out.push('[');
@@ -342,6 +418,7 @@ impl PartialEq for Value {
             (Value::Wide(_, a), Value::Wide(_, b)) => a == b,
             (Value::F32(a), Value::F32(b)) => a == b,
             (Value::F64(a), Value::F64(b)) => a == b,
+            (Value::Short(a), Value::Short(b)) => a == b,
             (Value::Str(a), Value::Str(b)) => a == b,
             (Value::Uuid(a), Value::Uuid(b)) => a == b,
             (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => a == b,
@@ -364,6 +441,13 @@ impl Hash for Value {
             Value::Char(c) => c.hash(h),
             Value::Int(_, v) => v.hash(h),
             Value::Wide(_, v) => v.hash(h),
+            // 16 bytes at once are hashed faster than a text of any length.
+            Value::Short(s) => {
+                let mut all = [0; 16];
+                all[..Short::MAX].copy_from_slice(&s.bytes);
+                all[15] = s.len;
+                h.write_u128(u128::from_le_bytes(all));
+            }
             Value::Str(s) => s.hash(h),
             Value::Uuid(u) => u.hash(h),
             Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v.hash(h),
@@ -382,43 +466,81 @@ impl Hash for Value {
 /// closed once gaps outnumber entries, so removal takes constant time on average.
 #[derive(Clone, Debug, Default)]
 pub struct OrdMap {
-    index: HashMap<Value, usize>,
     entries: Vec<Option<(Value, Value)>>,
+    /// How many entries are not gaps.
+    len: usize,
+    /// Where each key is. Empty while there are at most `SMALL` entries and gaps, which are
+    /// searched one by one, as that is faster.
+    index: HashMap<Value, usize, Keyed>,
+    /// The entry that was found last. Programs often look for a key and then change its value.
+    last: Cell<usize>,
 }
+
+const SMALL: usize = 8;
 
 impl OrdMap {
     pub fn len(&self) -> usize {
-        self.index.len()
+        self.len
+    }
+
+    fn find(&self, k: &Value) -> Option<usize> {
+        if self.entries.len() > SMALL {
+            let last = self.last.get();
+            if matches!(self.entries.get(last), Some(Some((key, _))) if key == k) {
+                return Some(last);
+            }
+            let i = *self.index.get(k)?;
+            self.last.set(i);
+            return Some(i);
+        }
+        self.entries
+            .iter()
+            .position(|e| matches!(e, Some((key, _)) if key == k))
     }
 
     pub fn get(&self, k: &Value) -> Option<&Value> {
-        self.entries[*self.index.get(k)?].as_ref().map(|(_, v)| v)
+        self.entries[self.find(k)?].as_ref().map(|(_, v)| v)
     }
 
     pub fn get_mut(&mut self, k: &Value) -> Option<&mut Value> {
-        self.entries[*self.index.get(k)?].as_mut().map(|(_, v)| v)
+        let i = self.find(k)?;
+        self.entries[i].as_mut().map(|(_, v)| v)
     }
 
     pub fn insert(&mut self, k: Value, v: Value) {
-        if let Some(slot) = self.get_mut(&k) {
-            *slot = v;
-        } else {
+        if let Some(old) = self.get_mut(&k) {
+            *old = v;
+            return;
+        }
+        self.len += 1;
+        if self.entries.len() > SMALL {
             self.index.insert(k.clone(), self.entries.len());
-            self.entries.push(Some((k, v)));
+        }
+        self.entries.push(Some((k, v)));
+        if self.entries.len() == SMALL + 1 {
+            self.make_index();
         }
     }
 
     pub fn remove(&mut self, k: &Value) -> Option<Value> {
-        let i = self.index.remove(k)?;
+        let i = self.find(k)?;
         let (_, v) = self.entries[i].take()?;
-        if self.entries.len() > 2 * self.index.len() + 8 {
+        self.len -= 1;
+        self.index.remove(k);
+        if self.entries.len() > 2 * self.len + SMALL {
             self.entries.retain(Option::is_some);
-            for (i, e) in self.entries.iter().enumerate() {
-                let (k, _) = e.as_ref().expect("only entries are left");
-                *self.index.get_mut(k).expect("every entry is indexed") = i;
-            }
+            self.make_index();
         }
         Some(v)
+    }
+
+    fn make_index(&mut self) {
+        self.index.clear();
+        if self.entries.len() > SMALL {
+            let entries = self.entries.iter().enumerate();
+            let keys = entries.filter_map(|(i, e)| e.as_ref().map(|(k, _)| (k.clone(), i)));
+            self.index.extend(keys);
+        }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Value, &Value)> {

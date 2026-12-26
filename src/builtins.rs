@@ -119,7 +119,8 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
     match (a, b) {
         (Value::F64(x), Value::F64(y)) => Ok(Value::F64(float_op!(op, x, y))),
         (Value::F32(x), Value::F32(y)) => Ok(Value::F32(float_op!(op, x, y))),
-        (Value::Str(x), Value::Str(y)) => {
+        (Value::Short(_) | Value::Str(_), y) => {
+            let (x, y) = (text(a), text(y));
             let mut s = String::with_capacity(x.len() + y.len());
             s.push_str(x);
             s.push_str(y);
@@ -213,10 +214,7 @@ fn option(v: Option<Value>) -> Value {
 }
 
 pub fn text(v: &Value) -> &str {
-    match v {
-        Value::Str(s) => s,
-        _ => unreachable!("checked: this is a str"),
-    }
+    v.text().expect("checked: this is a str")
 }
 
 fn number(v: usize) -> Value {
@@ -360,13 +358,13 @@ impl Vm<'_> {
             (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),
 
             (Len, [v]) => number(match v {
-                Value::Str(s) => s.chars().count(),
+                Value::Short(_) | Value::Str(_) => text(v).chars().count(),
                 Value::Arr(a) => a.len(),
                 Value::Map(m) => m.len(),
                 _ => unreachable!("checked: this has a length"),
             }),
             (IsEmpty, [v]) => Value::Bool(match v {
-                Value::Str(s) => s.is_empty(),
+                Value::Short(_) | Value::Str(_) => text(v).is_empty(),
                 Value::Arr(a) => a.is_empty(),
                 Value::Map(m) => m.len() == 0,
                 _ => unreachable!("checked: this has a length"),
@@ -388,11 +386,19 @@ impl Vm<'_> {
             (ToUpper, [s]) => Value::str(text(s).to_uppercase()),
             (ToLower, [s]) => Value::str(text(s).to_lowercase()),
             (Trim, [s]) => Value::str(text(s).trim()),
-            (Split, [s, t]) if text(t).is_empty() => Value::arr(text(s).chars().map(Value::str).collect()),
-            (Split, [s, t]) => Value::arr(text(s).split(text(t)).map(Value::str).collect()),
+            (Split, [s, t]) if text(t).is_empty() => Value::arr(
+                text(s)
+                    .chars()
+                    .map(|c| Value::str(&*c.encode_utf8(&mut [0; 4])))
+                    .collect(),
+            ),
+            (Split, [s, t]) => Value::arr(match one(text(t).chars()) {
+                // To look for a single letter is faster.
+                Some(c) => text(s).split(c).map(Value::str).collect(),
+                None => text(s).split(text(t)).map(Value::str).collect(),
+            }),
             (Replace, [s, a, b]) => Value::str(text(s).replace(text(a), text(b))),
-            (ByteLen, [s]) => number(text(s).len()),
-            (Graphemes, [Value::Str(s)]) => Value::Seq(Rc::new(Seq::Graphemes(s.clone()))),
+            (Graphemes, [s]) => Value::Seq(Rc::new(Seq::Graphemes(s.clone()))),
             (StrSlice, [s, a, b]) => {
                 let s = text(s);
                 let (a, b) = range(a, b, s.chars().count(), span)?;
@@ -423,6 +429,7 @@ impl Vm<'_> {
                 Value::str(s)
             }
 
+            (ByteLen, [s]) => number(text(s).len()),
             (MapGet, [Value::Map(m), k]) => option(m.get(k).cloned()),
             (ContainsKey, [Value::Map(m), k]) => Value::Bool(m.get(k).is_some()),
             (Keys, [Value::Map(m)]) => Value::arr(m.iter().map(|(k, _)| k.clone()).collect()),
@@ -465,8 +472,8 @@ fn sort(a: &mut [Value]) {
 pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> Result<Value, Fail> {
     use Builtin::*;
     match recv {
-        Value::Str(s) => match args.first() {
-            Some(Value::Char(c)) => Rc::make_mut(s).push(*c),
+        Value::Short(_) | Value::Str(_) => match args.first() {
+            Some(Value::Char(c)) => recv.append(c.encode_utf8(&mut [0; 4])),
             _ => unreachable!("checked: only `push!` changes a str"),
         },
         Value::Arr(a) => {

@@ -5,6 +5,7 @@ mod builtins;
 mod bytecode;
 mod check;
 mod compile;
+mod hash;
 mod ir;
 mod lexer;
 mod load;

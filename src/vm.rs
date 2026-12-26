@@ -94,6 +94,7 @@ fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
         impls: [None; IMPLS],
         native_base: native_sp(),
         uuids: uuid::V7::default(),
+        text: String::new(),
     };
     for c in &module.consts {
         let v = vm.run(c)?;
@@ -151,6 +152,8 @@ pub struct Vm<'m> {
     /// Where the thread's stack was at the start.
     native_base: usize,
     pub uuids: uuid::V7,
+    /// Where `Format` makes its text.
+    text: String,
 }
 
 fn native_sp() -> usize {
@@ -261,7 +264,7 @@ impl<'m> Vm<'m> {
                 f.pc = h.to;
                 let at = f.base + h.dst as usize;
                 let notes = match &h.text {
-                    Value::Str(t) if **t != p.msg => vec![
+                    t if t.text().is_some_and(|t| t != p.msg) => vec![
                         format!("expected message: {}", self.show(&h.text)),
                         format!("found message:    {}", self.show(&Value::str(p.msg))),
                     ],
@@ -627,7 +630,7 @@ impl<'m> Vm<'m> {
                     match (&mut *v, &by) {
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
-                        (Value::Str(a), Value::Str(b)) => Rc::make_mut(a).push_str(b),
+                        (Value::Short(_) | Value::Str(_), b) => v.append(builtins::text(b)),
                         _ => *v = builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))?,
                     }
                 }
@@ -669,7 +672,8 @@ impl<'m> Vm<'m> {
                     set!(dst, Value::Enum(id, variant, parts));
                 }
                 Op::Format { dst, args, format } => {
-                    let mut s = String::with_capacity(32);
+                    let mut s = take(&mut self.text);
+                    s.clear();
                     let mut r = args;
                     for p in &code.formats[format as usize] {
                         match p {
@@ -681,7 +685,11 @@ impl<'m> Vm<'m> {
                             }
                         }
                     }
-                    set!(dst, Value::str(s));
+                    set!(dst, Value::str(s.as_str()));
+                    // Its memory is used again, unless that is a lot.
+                    if s.capacity() <= 1 << 16 {
+                        self.text = s;
+                    }
                 }
                 Op::Range { inclusive, dst, lo, hi } => {
                     let r = range(get!(lo), (hi != NO_REG).then(|| get!(hi)), inclusive);
@@ -813,7 +821,9 @@ impl<'m> Vm<'m> {
                     let v = grab!(val);
                     match (window!(arr, 1), v) {
                         ([Value::Arr(a)], v) => unique(a).push(v),
-                        ([Value::Str(s)], Value::Char(c)) => Rc::make_mut(s).push(c),
+                        ([s @ (Value::Short(_) | Value::Str(_))], Value::Char(c)) => {
+                            s.append(c.encode_utf8(&mut [0; 4]));
+                        }
                         _ => unreachable!("checked: this has `push!`"),
                     }
                 }
@@ -939,7 +949,10 @@ impl<'m> Vm<'m> {
                             }
                             (copy(v), i + 1)
                         }),
-                        Value::Str(s) => s[i..].chars().next().map(|c| (Value::Char(c), i + c.len_utf8())),
+                        s @ (Value::Short(_) | Value::Str(_)) => builtins::text(s)[i..]
+                            .chars()
+                            .next()
+                            .map(|c| (Value::Char(c), i + c.len_utf8())),
                         Value::Iter(it) => {
                             if let Iter::Call { func, at, regs: saved } = &mut *it.borrow_mut() {
                                 let f = &module.fns[*func as usize];
@@ -1052,12 +1065,10 @@ impl<'m> Vm<'m> {
         let temps = base + code.slots as usize;
         let v = match (&self.stack[a], &self.stack[b]) {
             // Text that nobody else needs grows in place.
-            (Value::Str(_), Value::Str(y)) if a == dst || a >= temps => {
-                let y = Rc::clone(y);
+            (Value::Short(_) | Value::Str(_), y) if a == dst || a >= temps => {
+                let y = y.clone();
                 let mut v = take(&mut self.stack[a]);
-                if let Value::Str(x) = &mut v {
-                    Rc::make_mut(x).push_str(&y);
-                }
+                v.append(builtins::text(&y));
                 v
             }
             (x, y) => builtins::binary(op, x, y).or_else(|m| panic(span, m))?,
@@ -1245,7 +1256,7 @@ impl<'m> Vm<'m> {
     /// The next item of a `seq` that no function makes.
     fn advance(&self, it: &mut Iter, span: Span) -> R<Option<Value>> {
         Ok(match it {
-            Iter::Graphemes(s, at) => s[*at..].graphemes(true).next().map(|g| {
+            Iter::Graphemes(s, at) => builtins::text(s)[*at..].graphemes(true).next().map(|g| {
                 *at += g.len();
                 Value::str(g)
             }),
