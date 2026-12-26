@@ -113,7 +113,7 @@ pub fn run(prog: &Program, out: &mut dyn Write) -> Result<(), Panic> {
     }
     let (main, call) = &prog.main;
     let span = call.span;
-    let v = it.call_args(call, &[], |_, _| *main).map_err(stop)?;
+    let v = it.call_args(call, None, |_, _| *main).map_err(stop)?;
     if let Value::Enum(RESULT, ERR, Some(e)) = v {
         let mut msg = String::from("main returned err(");
         e[0].show(prog, false, &mut msg);
@@ -276,12 +276,12 @@ impl<'p> Interp<'p> {
     fn call_args(
         &mut self,
         call: &'p Call,
-        captures: &[(u32, Value)],
+        closure: Option<&FnVal>,
         pick: impl FnOnce(&Self, usize) -> u32,
     ) -> R<Value> {
         self.check_stack(call.span)?;
         let frame = self.stack.len();
-        let r = self.call_in(frame, call, captures, pick);
+        let r = self.call_in(frame, call, closure, pick);
         self.stack.truncate(frame);
         match r {
             // Blame the caller, not the prelude's own source.
@@ -297,7 +297,7 @@ impl<'p> Interp<'p> {
         &mut self,
         frame: usize,
         call: &'p Call,
-        captures: &[(u32, Value)],
+        closure: Option<&FnVal>,
         pick: impl FnOnce(&Self, usize) -> u32,
     ) -> R<Value> {
         let mut refs: Vec<(usize, Target, bool)> = Vec::new();
@@ -335,8 +335,14 @@ impl<'p> Interp<'p> {
         let func = pick(self, frame);
         let f = &prog.fns[func as usize];
         self.stack.resize(frame + f.slots as usize, Value::Unit);
-        for (slot, v) in captures {
-            self.stack[frame + *slot as usize] = v.clone();
+        if let Some(c) = closure {
+            for (slot, v) in &c.captures {
+                self.stack[frame + *slot as usize] = v.clone();
+            }
+            // The function that has the variable is waiting for this call, so it won't miss it.
+            for (slot, home) in &c.refs {
+                self.stack[frame + *slot as usize] = take(&mut self.stack[*home]);
+            }
         }
         if f.generator {
             let args = self.stack.split_off(frame);
@@ -349,6 +355,9 @@ impl<'p> Interp<'p> {
             Ok(v) | Err(Flow::Return(v)) => v,
             Err(f) => return Err(f),
         };
+        for (slot, home) in closure.iter().flat_map(|c| &c.refs) {
+            self.stack[*home] = take(&mut self.stack[frame + *slot as usize]);
+        }
         for (i, t, mutable) in &refs {
             if *mutable {
                 let v = take(&mut self.stack[frame + i]);
@@ -387,12 +396,12 @@ impl<'p> Interp<'p> {
             Expr::Lit(i) => Ok(self.prog.pool[*i as usize].clone()),
             Expr::Const(i) => Ok(self.consts[*i as usize].clone()),
             Expr::Load(p) => self.load(p),
-            Expr::Call(f, call) => self.call_args(call, &[], |_, _| *f),
+            Expr::Call(f, call) => self.call_args(call, None, |_, _| *f),
             Expr::CallValue(f, call) => match self.eval(f)? {
-                Value::Fn(f) => self.call_args(call, &f.captures, |_, _| f.func),
+                Value::Fn(f) => self.call_args(call, Some(&f), |_, _| f.func),
                 _ => unreachable!("checked: this is a function"),
             },
-            Expr::TraitCall(t, m, call) => self.call_args(call, &[], |it, recv| {
+            Expr::TraitCall(t, m, call) => self.call_args(call, None, |it, recv| {
                 let head = it.stack[recv].head().expect("checked: the type implements the trait");
                 it.prog.impls[&(*t, head)][*m as usize]
             }),
@@ -553,10 +562,21 @@ impl<'p> Interp<'p> {
                 let at = At::Index(self.eval(i)?, *span);
                 self.step_ref(&v, &at)?.clone()
             }
-            Expr::Closure(func, captures) => {
-                let copy = |(from, to): &(u32, u32)| (*to, self.stack[self.base + *from as usize].clone());
-                let captures = captures.iter().map(copy).collect();
-                Value::Fn(Rc::new(FnVal { func: *func, captures }))
+            Expr::Closure(func, uses) => {
+                let (mut captures, mut refs) = (Vec::new(), Vec::new());
+                for c in uses {
+                    let home = self.base + c.from as usize;
+                    if c.by_ref {
+                        refs.push((c.to, home));
+                    } else {
+                        captures.push((c.to, self.stack[home].clone()));
+                    }
+                }
+                Value::Fn(Rc::new(FnVal {
+                    func: *func,
+                    captures,
+                    refs,
+                }))
             }
             Expr::Neg(x, span) => {
                 let v = self.eval(x)?;

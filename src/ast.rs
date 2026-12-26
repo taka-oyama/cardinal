@@ -52,6 +52,8 @@ pub struct Generic {
 pub struct Mode {
     pub by_ref: bool,
     pub mutable: bool,
+    /// A `fn(..)` that is not marked `deferred`: it is only used until the call ends.
+    pub immediate: bool,
 }
 
 #[derive(Clone, Debug)]

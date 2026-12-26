@@ -1,0 +1,2 @@
+fn again($f: fn(fn())) { $f(|| $f(|| {})) }     //! uses the same function twice
+fn main() {}

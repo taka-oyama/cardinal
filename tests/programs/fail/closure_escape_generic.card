@@ -1,0 +1,3 @@
+fn same<T>($x: T) -> T { $x }
+fn keep($f: fn()) { $g := same($f) }     //! may not be used after this call
+fn main() {}

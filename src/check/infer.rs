@@ -294,6 +294,7 @@ impl Checker<'_> {
                     .iter()
                     .map(|(m, t)| {
                         let mark = match (m.by_ref, m.mutable) {
+                            (false, _) if !m.immediate && matches!(self.shallow(t), Ty::Fn(..)) => "deferred ",
                             (false, _) => "",
                             (true, false) => "&$",
                             (true, true) => "&@",

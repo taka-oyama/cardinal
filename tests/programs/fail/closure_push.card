@@ -1,4 +1,0 @@
-fn main() {
-  @xs := [1]
-  [1, 2].map(|$x| @xs.push!($x))     //! because a closure has its own copy of it
-}

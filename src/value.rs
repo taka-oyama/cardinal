@@ -34,6 +34,8 @@ pub struct FnVal {
     pub func: u32,
     /// Copied variables and the slots they go in.
     pub captures: Vec<(u32, Value)>,
+    /// Variables it changes: the slots they go in, and where on the stack they are.
+    pub refs: Vec<(u32, usize)>,
 }
 
 /// What a `seq` gives when it is looped over. Every loop starts it afresh.

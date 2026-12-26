@@ -611,7 +611,8 @@ impl<'a> Checker<'a> {
                 if i == 0 && sig.has_self {
                     format!("{prefix}self")
                 } else {
-                    format!("{prefix}_: {}", self.show(t))
+                    let deferred = !m.by_ref && !m.immediate && matches!(t, Ty::Fn(..));
+                    format!("{prefix}_: {}{}", if deferred { "deferred " } else { "" }, self.show(t))
                 }
             })
             .collect();

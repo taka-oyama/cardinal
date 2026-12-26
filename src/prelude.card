@@ -66,14 +66,14 @@ impl<T> seq<T> {
     for $x in $self { @n += 1 }
     @n
   }
-  fn map<U>($self, $f: fn(T) -> U) -> seq<U> { for $x in $self { yield $f($x) } }
-  fn filter($self, $f: fn(T) -> bool) -> seq<T> {
+  fn map<U>($self, $f: deferred fn(T) -> U) -> seq<U> { for $x in $self { yield $f($x) } }
+  fn filter($self, $f: deferred fn(T) -> bool) -> seq<T> {
     for $x in $self { if $f($x) { yield $x } }
   }
-  fn flat_map<U>($self, $f: fn(T) -> seq<U>) -> seq<U> {
+  fn flat_map<U>($self, $f: deferred fn(T) -> seq<U>) -> seq<U> {
     for $x in $self { for $y in $f($x) { yield $y } }
   }
-  fn take_while($self, $f: fn(T) -> bool) -> seq<T> {
+  fn take_while($self, $f: deferred fn(T) -> bool) -> seq<T> {
     for $x in $self {
       if !$f($x) { return }
       yield $x

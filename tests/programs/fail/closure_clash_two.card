@@ -1,0 +1,5 @@
+fn both($f: fn(), $g: fn()) { $f(); $g() }
+fn main() {
+  @n := 0
+  both(|| @n += 1, || print(@n))     //! a closure in this call uses the same variable
+}

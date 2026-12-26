@@ -1,0 +1,2 @@
+struct Job { run: deferred fn() }     //! only a parameter can be marked `deferred`
+fn main() {}

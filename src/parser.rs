@@ -260,10 +260,31 @@ impl Parser {
         match self.peek().clone() {
             Tok::Var { name, mutable } => {
                 let span = start.to(self.bump().span);
-                Ok((Mode { by_ref, mutable }, Ident { name, span }))
+                let mode = Mode {
+                    by_ref,
+                    mutable,
+                    immediate: false,
+                };
+                Ok((mode, Ident { name, span }))
             }
             _ => Err(self.unexpected("a variable such as `$name` or `@name`")),
         }
+    }
+
+    /// A parameter's type, which says whether a function passed to it is `deferred`.
+    fn param_ty(&mut self, mode: &mut Mode) -> R<TypeExpr> {
+        let deferred = !mode.by_ref && self.deferred_fn();
+        if deferred {
+            self.bump();
+        }
+        let ty = self.ty()?;
+        mode.immediate = ty.func.is_some() && !deferred && !mode.by_ref;
+        Ok(ty)
+    }
+
+    fn deferred_fn(&self) -> bool {
+        let next = self.toks.get(self.pos + 1).map(|t| &t.tok);
+        matches!(self.peek(), Tok::Ident(n) if n == "deferred") && matches!(next, Some(Tok::Kw("fn")))
     }
 
     fn func(&mut self, body_optional: bool) -> R<Fn> {
@@ -276,7 +297,7 @@ impl Parser {
         let mut first = true;
         let params = self
             .list(")", |p| {
-                let (mode, name) = p.mode_and_name()?;
+                let (mut mode, name) = p.mode_and_name()?;
                 let is_first = std::mem::take(&mut first);
                 if name.name == "self" {
                     if !is_first {
@@ -286,11 +307,8 @@ impl Parser {
                     return Ok(None);
                 }
                 p.expect(":")?;
-                Ok(Some(Param {
-                    name,
-                    mode,
-                    ty: p.ty()?,
-                }))
+                let ty = p.param_ty(&mut mode)?;
+                Ok(Some(Param { name, mode, ty }))
             })?
             .into_iter()
             .flatten()
@@ -318,6 +336,10 @@ impl Parser {
         if self.depth > MAX_DEPTH {
             return Err(Diag::new(self.span(), "this type is nested too deeply"));
         }
+        if self.deferred_fn() {
+            return Err(Diag::new(self.span(), "only a parameter can be marked `deferred`")
+                .help("remove the mark; a function that is stored or returned is always deferred"));
+        }
         if self.is("fn") {
             let start = self.bump().span;
             self.expect("(")?;
@@ -340,9 +362,11 @@ impl Parser {
         let mut mode = Mode {
             by_ref: self.eat("&"),
             mutable: false,
+            immediate: false,
         };
         if !mode.by_ref {
-            return Ok((mode, self.ty()?));
+            let ty = self.param_ty(&mut mode)?;
+            return Ok((mode, ty));
         }
         match self.peek().clone() {
             Tok::Var { name, mutable } => {
@@ -808,11 +832,12 @@ impl Parser {
         let mut params = Vec::new();
         if !close.is_empty() {
             params = self.list(close, |p| {
-                let (mode, name) = if matches!(p.peek(), Tok::Ident(n) if n == "_") {
+                let (mut mode, name) = if matches!(p.peek(), Tok::Ident(n) if n == "_") {
                     let span = p.bump().span;
                     let mode = Mode {
                         by_ref: false,
                         mutable: false,
+                        immediate: false,
                     };
                     (
                         mode,
@@ -829,7 +854,7 @@ impl Parser {
                 } else {
                     p.expect(":").map(|_| true)?
                 };
-                let ty = if typed { Some(p.ty()?) } else { None };
+                let ty = if typed { Some(p.param_ty(&mut mode)?) } else { None };
                 Ok(ClosureParam { name, mode, ty })
             })?;
         }

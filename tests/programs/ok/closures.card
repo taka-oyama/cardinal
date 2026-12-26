@@ -7,7 +7,7 @@ fn hurt(&@p: Player) { @p.hp -= 1 }
 fn change(&@p: Player, $f: fn(&@Player)) { $f(&@p) }
 fn look(&$p: Player, $f: fn(&$Player) -> i64) -> i64 { $f(&$p) }
 fn run<T>($f: fn() -> T) -> T { $f() }
-fn compose<A, B, C>($f: fn(A) -> B, $g: fn(B) -> C) -> fn(A) -> C { |$x| $g($f($x)) }
+fn compose<A, B, C>($f: deferred fn(A) -> B, $g: deferred fn(B) -> C) -> fn(A) -> C { |$x| $g($f($x)) }
 fn count() -> seq<i64> { @n := 0; loop { yield @n; @n += 1 } }
 
 impl Player {

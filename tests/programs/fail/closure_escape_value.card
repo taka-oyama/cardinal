@@ -1,0 +1,4 @@
+fn same<T>($x: T) -> T { $x }
+fn main() {
+  $g: fn(fn()) -> fn() = same     //! expected `fn(fn()) -> fn()`, found `fn(deferred fn()) -> fn()`
+}

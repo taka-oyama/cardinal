@@ -1,0 +1,6 @@
+fn main() {
+  @xs := [1, 2]
+  // `@xs` is passed by value here, so the loop runs over a copy.
+  print(@xs.map(|$x| { @xs.push!($x * 10); $x }).len())     //> 2
+  print(@xs)     //> [1, 2, 10, 20]
+}

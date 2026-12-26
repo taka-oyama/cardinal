@@ -1,0 +1,4 @@
+fn main() {
+  @xs := [2, 1]
+  @xs.sort_by!(|$x| { @xs.push!(1); $x })     //! a closure in this call uses the same variable
+}

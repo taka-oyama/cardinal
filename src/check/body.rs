@@ -25,8 +25,12 @@ struct Frame {
     locals: Vec<Local>,
     /// Innermost last. Maps a name without its prefix to a local.
     scopes: Vec<HashMap<String, u32>>,
-    /// Variables of the enclosing frame that a closure copies: their slot there and here.
+    /// Variables of the enclosing frame that a closure uses: their slot there and here.
     captures: Vec<(u32, u32)>,
+    /// A closure that only runs during the call it is passed to, so it can change those variables.
+    immediate: bool,
+    /// The parts of variables it uses.
+    uses: Vec<Use>,
     ret: Ty,
     /// For each enclosing loop, whether it has a `break`.
     loops: Vec<bool>,
@@ -42,8 +46,13 @@ struct Local {
     mutable: bool,
     /// A closure's copy of a variable outside it.
     captured: bool,
+    /// A function that may only be used until the call ends.
+    immediate: bool,
     ty: Ty,
 }
+
+/// A place a call uses while it runs, and whether it changes it.
+type Use = (u32, Path, bool);
 
 enum Lit {
     Int { neg: bool, value: u128 },
@@ -105,15 +114,30 @@ fn caller_mode(m: ast::Mode) -> ast::Mode {
     }
 }
 
-/// A `seq` may be used after the call that made it, so it cannot hold references.
+/// A `seq` may be used after the call that made it, so it cannot hold references or immediate functions.
 fn no_refs(params: impl Iterator<Item = (ast::Mode, Span)>) -> R<()> {
     for (mode, span) in params {
         if mode.by_ref {
             return Err(Diag::new(span, "a function that uses `yield` cannot take a reference")
                 .help("the `seq` may be used after the call ends, so pass the value"));
         }
+        if mode.immediate {
+            return Err(Diag::new(
+                span,
+                "a function that uses `yield` calls this later, so it must be `deferred`",
+            )
+            .help("write its type as `deferred fn(..)`"));
+        }
     }
     Ok(())
+}
+
+fn not_deferred(name: &str, span: Span) -> Diag {
+    Diag::new(
+        span,
+        format!("`{name}` may not be used after this call, so it can only be called or passed on"),
+    )
+    .help(format!("to keep it, mark the parameter: `{name}: deferred fn(..)`"))
 }
 
 impl<'a> Checker<'a> {
@@ -133,7 +157,8 @@ impl<'a> Checker<'a> {
             self.declare_local("self", mode.mutable, ty.clone(), span)?;
         }
         for (p, (mode, ty)) in job.func.params.iter().zip(inputs) {
-            self.declare_local(&p.name.name, mode.mutable, ty.clone(), p.name.span)?;
+            let slot = self.declare_local(&p.name.name, mode.mutable, ty.clone(), p.name.span)?;
+            self.cx.f.locals[slot as usize].immediate = mode.immediate;
         }
         if job.func.yields {
             let Ty::Adt(SEQ, item) = &sig.ret else {
@@ -258,6 +283,7 @@ impl<'a> Checker<'a> {
         let local = Local {
             mutable,
             captured: false,
+            immediate: false,
             ty,
         };
         self.cx.f.locals.push(local);
@@ -290,15 +316,21 @@ impl<'a> Checker<'a> {
         let Some(from) = self.find(name, depth - 1, span)? else {
             return Ok(None);
         };
+        let immediate = self.frame(depth).immediate;
         let outer = self.frame(depth - 1);
         if outer.borrowed.iter().any(|(slot, _)| *slot == from) {
             return err(
                 span,
-                "a closure cannot copy this while the loop around it is changing it",
+                "a closure cannot use this while the loop around it is changing it",
             );
         }
         let mut local = outer.locals[from as usize].clone();
-        local.captured = true;
+        if !immediate {
+            if local.immediate {
+                return Err(not_deferred(&format!("${name}"), span));
+            }
+            local.captured = true;
+        }
         let frame = self.frame(depth);
         let slot = frame.locals.len() as u32;
         frame.locals.push(local);
@@ -342,9 +374,42 @@ impl<'a> Checker<'a> {
     }
 
     fn place(&mut self, e: &'a Expr) -> R<PlaceInfo> {
+        let p = self.place_in(e)?;
+        self.note_use(&p, false);
+        Ok(p)
+    }
+
+    /// Remembers what an immediate closure uses, for the call it is passed to.
+    fn note_use(&mut self, p: &PlaceInfo, changes: bool) {
+        if self.cx.f.immediate {
+            self.cx.f.uses.push((p.ir.slot, p.path.clone(), changes));
+        }
+    }
+
+    /// The slot of a function that may only be used until the call ends, if `e` is one.
+    fn immediate_fn(&mut self, e: &'a Expr) -> R<Option<u32>> {
+        let ExprKind::Var { name, mutable } = &e.kind else {
+            return Ok(None);
+        };
+        let slot = self.lookup(name, *mutable, e.span)?;
+        if !self.cx.f.locals[slot as usize].immediate {
+            return Ok(None);
+        }
+        if self.cx.f.immediate {
+            // Calling it may change what it captured, so nothing else may call it meanwhile.
+            self.cx.f.uses.push((slot, vec![], true));
+        }
+        Ok(Some(slot))
+    }
+
+    fn place_in(&mut self, e: &'a Expr) -> R<PlaceInfo> {
         match &e.kind {
             ExprKind::Var { name, mutable } => {
                 let slot = self.lookup(name, *mutable, e.span)?;
+                if self.cx.f.locals[slot as usize].immediate {
+                    let name = format!("{}{name}", if *mutable { '@' } else { '$' });
+                    return Err(not_deferred(&name, e.span));
+                }
                 Ok(PlaceInfo {
                     ir: ir::Place { slot, steps: vec![] },
                     path: vec![],
@@ -355,7 +420,7 @@ impl<'a> Checker<'a> {
                 })
             }
             ExprKind::Field(b, f) => {
-                let mut p = self.place(b)?;
+                let mut p = self.place_in(b)?;
                 let (i, ty) = self.field(&p.ty, f, b.span)?;
                 p.ir.steps.push(ir::Step::Field(i));
                 p.path.push(Some(i));
@@ -363,7 +428,7 @@ impl<'a> Checker<'a> {
                 Ok(p)
             }
             ExprKind::Index(b, i) => {
-                let mut p = self.place(b)?;
+                let mut p = self.place_in(b)?;
                 let (index, ty) = self.index(&p.ty, i, b.span)?;
                 p.ir.steps.push(ir::Step::Index(index, e.span));
                 p.path.push(None);
@@ -395,7 +460,7 @@ impl<'a> Checker<'a> {
         self.mutable(recv, action, e.span)
     }
 
-    fn mutable(&self, o: Operand, action: &str, span: Span) -> R<PlaceInfo> {
+    fn mutable(&mut self, o: Operand, action: &str, span: Span) -> R<PlaceInfo> {
         let Operand::Place(p) = o else {
             return Err(Diag::new(span, format!("cannot {action} a temporary value"))
                 .help("store it in a mutable variable first"));
@@ -411,12 +476,13 @@ impl<'a> Checker<'a> {
             return Err(Diag::new(
                 span,
                 format!(
-                    "cannot {action} `{}` here, because a closure has its own copy of it",
+                    "cannot {action} `{}` here, because a closure that may run later has its own copy of it",
                     p.root
                 ),
             )
-            .help("return the new value, or take the variable as a `&@` parameter"));
+            .help("take the variable as a `&@` parameter, or pass the closure straight to a parameter that is not `deferred`"));
         }
+        self.note_use(&p, true);
         Ok(p)
     }
 
@@ -560,6 +626,8 @@ impl<'a> Checker<'a> {
         }
         let (ir, ty) = match &e.kind {
             ExprKind::Closure(c) => self.closure(c, want, e.span)?,
+            ExprKind::Struct(name, fields) => self.struct_lit(name, fields, want, e.span)?,
+            ExprKind::Arr(items) => self.arr_lit(items, want, e.span)?,
             _ => self.infer(e)?,
         };
         match want {
@@ -580,7 +648,19 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Checks a closure passed to a parameter that is not `deferred`, and tells what it uses.
+    fn immediate_closure(&mut self, c: &'a Closure, ty: &Ty, span: Span) -> R<(E, Vec<Use>)> {
+        let (e, t, uses) = self.closure_as(c, &Want::Ty(ty.clone()), !c.yields, span)?;
+        self.coerce(&t, ty, span)?;
+        Ok((e, uses))
+    }
+
     fn closure(&mut self, c: &'a Closure, want: &Want, span: Span) -> R<(E, Ty)> {
+        let (e, t, _) = self.closure_as(c, want, false, span)?;
+        Ok((e, t))
+    }
+
+    fn closure_as(&mut self, c: &'a Closure, want: &Want, immediate: bool, span: Span) -> R<(E, Ty, Vec<Use>)> {
         let expected = match want {
             Want::Ty(t) => match self.shallow(t) {
                 Ty::Fn(params, ret) => Some((params, ret)),
@@ -597,14 +677,17 @@ impl<'a> Checker<'a> {
         }
         let mut params = Vec::new();
         for (i, p) in c.params.iter().enumerate() {
-            let mode = caller_mode(p.mode);
+            let mut mode = caller_mode(p.mode);
             let mut ty = match &p.ty {
                 Some(t) => Some(self.lower_here(t)?),
                 None => None,
             };
             if let Some((expected, _)) = &expected {
                 let (m, t) = &expected[i];
-                if *m != mode {
+                if p.ty.is_none() {
+                    mode.immediate = m.immediate;
+                }
+                if (m.by_ref, m.mutable) != (mode.by_ref, mode.mutable) {
                     let how = match (m.by_ref, m.mutable) {
                         (false, _) => "by value",
                         (true, false) => "by reference, as `&$`",
@@ -634,15 +717,17 @@ impl<'a> Checker<'a> {
             // The first scope holds the variables copied from outside.
             scopes: vec![HashMap::new(), HashMap::new()],
             ret: ret.clone(),
+            immediate,
             ..Frame::default()
         };
         let outer = std::mem::replace(&mut self.cx.f, frame);
         self.cx.outer.push(outer);
-        for (p, (_, ty)) in c.params.iter().zip(&params) {
-            self.declare_local(&p.name.name, p.mode.mutable, ty.clone(), p.name.span)?;
+        for (p, (mode, ty)) in c.params.iter().zip(&params) {
+            let slot = self.declare_local(&p.name.name, p.mode.mutable, ty.clone(), p.name.span)?;
+            self.cx.f.locals[slot as usize].immediate = mode.immediate;
         }
         if c.yields {
-            no_refs(c.params.iter().map(|p| (p.mode, p.name.span)))?;
+            no_refs(c.params.iter().zip(&params).map(|(p, (mode, _))| (*mode, p.name.span)))?;
             let item = self.fresh(VarKind::Any, span);
             self.coerce(&Ty::Adt(SEQ, [item.clone()].into()), &ret, span)?;
             self.cx.f.yields = Some(item);
@@ -670,7 +755,23 @@ impl<'a> Checker<'a> {
             body,
         });
         let func = (self.fns.len() + self.closures.len() - 1) as u32;
-        Ok((E::Closure(func, frame.captures), Ty::Fn(params.into(), ret.into())))
+        let mut uses = Vec::new();
+        let mut captures = Vec::new();
+        for (from, to) in frame.captures {
+            let own = frame.uses.iter().filter(|(slot, ..)| *slot == to);
+            let own: Vec<Use> = own.map(|(_, path, changes)| (from, path.clone(), *changes)).collect();
+            let by_ref = own.iter().any(|(.., changes)| *changes);
+            captures.push(ir::Capture { from, to, by_ref });
+            uses.extend(own);
+            if !immediate {
+                // It copies the whole variable.
+                uses.push((from, vec![], false));
+            }
+        }
+        if self.cx.f.immediate {
+            self.cx.f.uses.extend(uses.iter().cloned());
+        }
+        Ok((E::Closure(func, captures), Ty::Fn(params.into(), ret.into()), uses))
     }
 
     fn if_expr(
@@ -888,8 +989,12 @@ impl<'a> Checker<'a> {
                     let s = self.instantiate(&sig.params, span);
                     let params = sig.inputs.iter().map(|(m, t)| (caller_mode(*m), subst(t, &s)));
                     let ty = Ty::Fn(params.collect(), subst(&sig.ret, &s).into());
-                    let captures = vec![];
-                    return Ok((self.pooled(Value::Fn(FnVal { func: fid, captures }.into())), ty));
+                    let f = FnVal {
+                        func: fid,
+                        captures: vec![],
+                        refs: vec![],
+                    };
+                    return Ok((self.pooled(Value::Fn(f.into())), ty));
                 }
                 let known = builtins::is_function(n);
                 let d = Diag::new(span, format!("unknown name `{n}`"));
@@ -908,14 +1013,6 @@ impl<'a> Checker<'a> {
                 };
                 self.variant(id, v, &[], span)?
             }
-            ExprKind::Arr(items) => {
-                let t = self.fresh(VarKind::Any, span);
-                let mut out = Vec::new();
-                for i in items {
-                    out.push(self.expr(i, &Want::Ty(t.clone()))?.0);
-                }
-                (E::Arr(out), Ty::Arr(t.into()))
-            }
             ExprKind::Map(pairs) => {
                 let (kt, vt) = (self.fresh(VarKind::Any, span), self.fresh(VarKind::Any, span));
                 self.need(&kt, Need::Bound(Bound::Hash), span);
@@ -926,7 +1023,6 @@ impl<'a> Checker<'a> {
                 }
                 (E::Map(out), Ty::Map(kt.into(), vt.into()))
             }
-            ExprKind::Struct(name, fields) => self.struct_lit(name, fields, span)?,
             ExprKind::Call {
                 type_,
                 name,
@@ -935,12 +1031,16 @@ impl<'a> Checker<'a> {
             } => self.call(type_.as_ref(), name, targs, args, span)?,
             ExprKind::CallValue(callee, args) => {
                 self.not_in_const(span)?;
-                let (f, t) = self.expr(callee, &Want::Any)?;
+                let held = self.immediate_fn(callee)?;
+                let (f, t) = match held {
+                    Some(slot) => self.load_fn(slot),
+                    None => self.expr(callee, &Want::Any)?,
+                };
                 let name = match &callee.kind {
                     ExprKind::Var { name, mutable } => format!("{}{name}", if *mutable { '@' } else { '$' }),
                     _ => self.show(&self.apply(&t)),
                 };
-                self.call_value(f, &t, name, args, callee.span, span)?
+                self.call_value(f, &t, name, held, args, callee.span, span)?
             }
             ExprKind::Method {
                 recv,
@@ -1045,7 +1145,12 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Assign { target, op, value } => self.assign(target, *op, value, span)?,
             ExprKind::Ignore(value) => (E::Drop(Box::new(self.expr(value, &Want::Any)?.0)), Ty::Unit),
-            ExprKind::Block(_) | ExprKind::If(..) | ExprKind::Match(..) | ExprKind::Closure(_) => {
+            ExprKind::Block(_)
+            | ExprKind::If(..)
+            | ExprKind::Match(..)
+            | ExprKind::Closure(_)
+            | ExprKind::Struct(..)
+            | ExprKind::Arr(_) => {
                 unreachable!("handled in `expr`")
             }
         })
@@ -1247,7 +1352,28 @@ impl<'a> Checker<'a> {
         (s, Ty::Adt(id, args))
     }
 
-    fn struct_lit(&mut self, name: &ast::Ident, fields: &'a [(ast::Ident, Expr)], span: Span) -> R<(E, Ty)> {
+    fn arr_lit(&mut self, items: &'a [Expr], want: &Want, span: Span) -> R<(E, Ty)> {
+        let t = match want {
+            Want::Ty(t) => match self.shallow(t) {
+                Ty::Arr(t) => (*t).clone(),
+                _ => self.fresh(VarKind::Any, span),
+            },
+            _ => self.fresh(VarKind::Any, span),
+        };
+        let mut out = Vec::new();
+        for i in items {
+            out.push(self.expr(i, &Want::Ty(t.clone()))?.0);
+        }
+        Ok((E::Arr(out), Ty::Arr(t.into())))
+    }
+
+    fn struct_lit(
+        &mut self,
+        name: &ast::Ident,
+        fields: &'a [(ast::Ident, Expr)],
+        want: &Want,
+        span: Span,
+    ) -> R<(E, Ty)> {
         let id = self.adt_named(name)?;
         let AdtKind::Struct(decl) = &self.adts[id as usize].kind else {
             return err(
@@ -1257,6 +1383,12 @@ impl<'a> Checker<'a> {
         };
         let decl = decl.clone();
         let (s, ty) = self.new_adt(id, name.span);
+        if let Want::Ty(t) = want
+            && matches!(self.shallow(t), Ty::Adt(other, _) if other == id)
+        {
+            // Closures in the fields need to know the type arguments.
+            self.unify(&ty, t);
+        }
         let mut out: Vec<(u32, E)> = Vec::new();
         for (f, value) in fields {
             let Some(i) = decl.iter().position(|(n, _)| *n == f.name) else {
@@ -1345,7 +1477,7 @@ impl<'a> Checker<'a> {
             return Ok((E::Builtin(b, out, span), ret));
         }
         if let Some((i, t)) = self.consts.get(&name.name).cloned() {
-            return self.call_value(E::Const(i), &t, name.name.clone(), args, name.span, span);
+            return self.call_value(E::Const(i), &t, name.name.clone(), None, args, name.span, span);
         }
         match self.fn_names.get(&name.name) {
             Some(&fid) => self.call_fn(fid, name, targs, args, span),
@@ -1356,8 +1488,23 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Calls the function that `f`, of type `t`, holds.
-    fn call_value(&mut self, f: E, t: &Ty, name: String, args: &'a [ast::Arg], f_span: Span, span: Span) -> R<(E, Ty)> {
+    fn load_fn(&self, slot: u32) -> (E, Ty) {
+        let ty = self.cx.f.locals[slot as usize].ty.clone();
+        (E::Load(ir::Place { slot, steps: vec![] }), ty)
+    }
+
+    /// Calls the function that `f`, of type `t`, holds. `held` is its slot if it is not deferred.
+    #[allow(clippy::too_many_arguments)]
+    fn call_value(
+        &mut self,
+        f: E,
+        t: &Ty,
+        name: String,
+        held: Option<u32>,
+        args: &'a [ast::Arg],
+        f_span: Span,
+        span: Span,
+    ) -> R<(E, Ty)> {
         let t = self.known(t, f_span)?;
         let Ty::Fn(params, ret) = &t else {
             let t = self.show(&self.apply(&t));
@@ -1371,7 +1518,7 @@ impl<'a> Checker<'a> {
             inputs: params.to_vec(),
             ret: (**ret).clone(),
         };
-        let call = self.args(&sig, &Subst::new(), None, args, span)?;
+        let call = self.args_with(&sig, &Subst::new(), None, held, args, span)?;
         Ok((E::CallValue(Box::new(f), Box::new(call)), sig.ret))
     }
 
@@ -1431,10 +1578,25 @@ impl<'a> Checker<'a> {
         args: &'a [ast::Arg],
         span: Span,
     ) -> R<ir::Call> {
+        self.args_with(sig, s, recv, None, args, span)
+    }
+
+    /// Like `args`, for calling the immediate function in slot `held`.
+    fn args_with(
+        &mut self,
+        sig: &Sig,
+        s: &Subst,
+        recv: Option<(Operand, Span)>,
+        held: Option<u32>,
+        args: &'a [ast::Arg],
+        span: Span,
+    ) -> R<ir::Call> {
         let skip = recv.is_some() as usize;
         self.arg_count(&sig.name, sig.inputs.len() - skip, args.len(), span)?;
         let mut out = Vec::new();
-        let mut refs: Vec<(u32, Path, bool)> = Vec::new();
+        let mut refs: Vec<Use> = Vec::new();
+        // What closures use while the call runs.
+        let mut uses: Vec<Use> = held.map(|slot| (slot, vec![], true)).into_iter().collect();
         let mut check_overlap = false;
         let mut recv = recv;
         let given = args.iter().map(Some);
@@ -1454,6 +1616,23 @@ impl<'a> Checker<'a> {
                             "remove the `&`"
                         }),
                     );
+                }
+                Some(a) if mode.immediate => {
+                    let (e, new) = match &a.expr.kind {
+                        ExprKind::Closure(c) => self.immediate_closure(c, &ty, a.expr.span)?,
+                        _ => match self.immediate_fn(&a.expr)? {
+                            Some(slot) => {
+                                let (e, t) = self.load_fn(slot);
+                                self.coerce(&t, &ty, a.expr.span)?;
+                                (e, vec![(slot, vec![], true)])
+                            }
+                            None => (self.expr(&a.expr, &Want::Ty(ty))?.0, vec![]),
+                        },
+                    };
+                    self.no_clash(&new, uses.iter().chain(&refs), a.expr.span)?;
+                    uses.extend(new);
+                    out.push(ir::Arg::Value(e));
+                    continue;
                 }
                 Some(a) if !mode.by_ref => {
                     out.push(ir::Arg::Value(self.expr(&a.expr, &Want::Ty(ty))?.0));
@@ -1493,7 +1672,9 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            refs.push((p.ir.slot, p.path, mode.mutable));
+            let new = (p.ir.slot, p.path, mode.mutable);
+            self.no_clash(std::slice::from_ref(&new), uses.iter(), span)?;
+            refs.push(new);
             out.push(ir::Arg::Ref {
                 place: p.ir,
                 mutable: mode.mutable,
@@ -1504,6 +1685,28 @@ impl<'a> Checker<'a> {
             check_overlap,
             span,
         })
+    }
+
+    /// Checks that a call does not change something in two ways, when one of them is a closure.
+    fn no_clash<'u>(&self, new: &[Use], old: impl Iterator<Item = &'u Use>, span: Span) -> R<()> {
+        for (slot, path, changes) in old {
+            for (s, p, c) in new {
+                if s == slot && (*c || *changes) && overlap(path, p) != Overlap::No {
+                    let d = if self.cx.f.locals[*s as usize].immediate {
+                        Diag::new(
+                            span,
+                            "this call uses the same function twice, and it may change variables",
+                        )
+                        .help("mark the function `deferred`, so that it changes nothing outside it")
+                    } else {
+                        Diag::new(span, "a closure in this call uses the same variable as another argument, and one of them changes it")
+                            .help("copy the variable first, or collect the changes and make them after the call")
+                    };
+                    return Err(d);
+                }
+            }
+        }
+        Ok(())
     }
 
     fn method(

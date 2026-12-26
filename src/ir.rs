@@ -76,6 +76,15 @@ pub struct Call {
 }
 
 #[derive(Debug)]
+pub struct Capture {
+    /// The slot outside the closure, and the one inside.
+    pub from: u32,
+    pub to: u32,
+    /// Whether the closure changes the variable itself, instead of having a copy.
+    pub by_ref: bool,
+}
+
+#[derive(Debug)]
 pub struct For {
     /// What is looped over.
     pub span: Span,
@@ -99,8 +108,8 @@ pub enum Expr {
     Index(Box<Expr>, Box<Expr>, Span),
     Call(u32, Box<Call>),
     CallValue(Box<Expr>, Box<Call>),
-    /// A function and the variables it copies: from which slot to which.
-    Closure(u32, Vec<(u32, u32)>),
+    /// A function and the variables outside it that it uses.
+    Closure(u32, Vec<Capture>),
     /// Trait, method and arguments. The first argument's type picks the function.
     TraitCall(u32, u32, Box<Call>),
     Builtin(Builtin, Vec<Expr>, Span),
