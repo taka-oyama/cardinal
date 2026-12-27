@@ -617,7 +617,7 @@ The type of a parameter is always written, and a parameter can be [a value or a 
 
 A function is a value too, of a type such as `fn(i64, i64) -> i64`. Built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&@Player)`, `fn(&$arr<i64>) -> u64`.
 
-Calls that are nested too deeply stop the program with a stack overflow error.
+Calls that are nested too deeply stop the program with a stack overflow error. So does showing, comparing or looking up a value that is nested millions of levels deep, but a linked list whose next node comes last can be compared at any length.
 
 ### Defaults and named arguments
 

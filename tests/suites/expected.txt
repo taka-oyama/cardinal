@@ -1,3 +1,7 @@
+tests/suites/deep_values.card
+  ✓ showing, comparing and looking up
+  ✓ a map stays as it was
+
 tests/suites/more/only.card
   ✓ runs without `main`
 
@@ -73,4 +77,4 @@ half is 0.5
        |          ^^^^^^^^^^^^^^^^^^^^^^^
   ✓ leaves early
 
-12 passed, 7 failed
+14 passed, 7 failed

@@ -3,7 +3,7 @@
 //! `str`, `arr`, `map` and structs share storage through reference counts and
 //! copy it only when a shared one is changed.
 
-use crate::deep::{Holds, Shared, share};
+use crate::deep::{self, Holds, Shared, share};
 use crate::hash::Keyed;
 use crate::ir::{Look, Program};
 use crate::time;
@@ -334,8 +334,12 @@ impl Value {
         }
     }
 
-    /// Writes the value as `print` shows it. Text inside another value is quoted.
+    /// Writes the value as `print` shows it. Text inside another value is quoted. This may stop early,
+    /// see `deep`.
     pub fn show(&self, prog: &Program, top: bool, out: &mut String) {
+        if deep::stop() {
+            return;
+        }
         let list = |items: &[Value], out: &mut String| {
             for (i, v) in items.iter().enumerate() {
                 if i > 0 {
@@ -459,24 +463,46 @@ fn show_int(v: i64, out: &mut String) {
     out.push_str(str::from_utf8(&digits[at..]).expect("digits are text"));
 }
 
+/// This may stop early, see `deep`.
 impl PartialEq for Value {
     fn eq(&self, other: &Value) -> bool {
-        match (self, other) {
-            (Value::Unit, Value::Unit) => true,
-            (Value::Bool(a), Value::Bool(b)) => a == b,
-            (Value::Char(a), Value::Char(b)) => a == b,
-            (Value::Int(_, a), Value::Int(_, b)) => a == b,
-            (Value::Wide(_, a), Value::Wide(_, b)) => a == b,
-            (Value::F32(a), Value::F32(b)) => a == b,
-            (Value::F64(a), Value::F64(b)) => a == b,
-            (Value::Short(a), Value::Short(b)) => a == b,
-            (Value::Str(a), Value::Str(b)) => a == b,
-            (Value::Uuid(a), Value::Uuid(b)) => a == b,
-            (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => a == b,
-            (Value::Map(a), Value::Map(b)) => a.len() == b.len() && a.iter().all(|(k, v)| b.get(k) == Some(v)),
-            (Value::Struct(_, a), Value::Struct(_, b)) => a == b,
-            (Value::Enum(_, i, a), Value::Enum(_, j, b)) => i == j && a == b,
-            _ => false,
+        let (mut this, mut other) = (self, other);
+        // The last part is compared by going round again, so that a linked list takes no stack.
+        loop {
+            let (a, b) = match (this, other) {
+                (Value::Unit, Value::Unit) => return true,
+                (Value::Bool(a), Value::Bool(b)) => return a == b,
+                (Value::Char(a), Value::Char(b)) => return a == b,
+                (Value::Int(_, a), Value::Int(_, b)) => return a == b,
+                (Value::Wide(_, a), Value::Wide(_, b)) => return a == b,
+                (Value::F32(a), Value::F32(b)) => return a == b,
+                (Value::F64(a), Value::F64(b)) => return a == b,
+                (Value::Short(a), Value::Short(b)) => return a == b,
+                (Value::Str(a), Value::Str(b)) => return a == b,
+                (Value::Uuid(a), Value::Uuid(b)) => return a == b,
+                _ if deep::stop() => return false,
+                (Value::Map(a), Value::Map(b)) => {
+                    return a.len() == b.len() && a.iter().all(|(k, v)| b.get(k) == Some(v));
+                }
+                (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => (a, b),
+                (Value::Struct(_, a), Value::Struct(_, b)) => (a, b),
+                (Value::Enum(_, i, Some(a)), Value::Enum(_, j, Some(b))) if i == j => (a, b),
+                (Value::Enum(_, i, None), Value::Enum(_, j, None)) => return i == j,
+                _ => return false,
+            };
+            if Rc::ptr_eq(a, b) {
+                return true;
+            }
+            if a.len() != b.len() {
+                return false;
+            }
+            let (Some((last_a, a)), Some((last_b, b))) = (a.split_last(), b.split_last()) else {
+                return true;
+            };
+            if a != b {
+                return false;
+            }
+            (this, other) = (last_a, last_b);
         }
     }
 }
@@ -484,31 +510,44 @@ impl PartialEq for Value {
 // The checker keeps floats out of map keys, so equality on keys is reflexive.
 impl Eq for Value {}
 
+/// This may stop early, see `deep`.
 impl Hash for Value {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        match self {
-            Value::Unit => {}
-            Value::Bool(b) => b.hash(h),
-            Value::Char(c) => c.hash(h),
-            Value::Int(_, v) => v.hash(h),
-            Value::Wide(_, v) => v.hash(h),
-            // 16 bytes at once are hashed faster than a text of any length.
-            Value::Short(s) => {
-                let mut all = [0; 16];
-                all[..Short::MAX].copy_from_slice(&s.bytes);
-                all[15] = s.len;
-                h.write_u128(u128::from_le_bytes(all));
-            }
-            Value::Str(s) => s.hash(h),
-            Value::Uuid(u) => u.hash(h),
-            Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v.hash(h),
-            Value::Enum(_, i, v) => {
-                i.hash(h);
-                v.hash(h);
-            }
-            Value::F32(_) | Value::F64(_) | Value::Map(_) | Value::Seq(_) | Value::Fn(_) | Value::Iter(_) => {
-                unreachable!("checked: this type is not a key")
-            }
+        let mut this = self;
+        // As in `eq`.
+        loop {
+            let parts = match this {
+                Value::Unit => return,
+                Value::Bool(b) => return b.hash(h),
+                Value::Char(c) => return c.hash(h),
+                Value::Int(_, v) => return v.hash(h),
+                Value::Wide(_, v) => return v.hash(h),
+                // 16 bytes at once are hashed faster than a text of any length.
+                Value::Short(s) => {
+                    let mut all = [0; 16];
+                    all[..Short::MAX].copy_from_slice(&s.bytes);
+                    all[15] = s.len;
+                    return h.write_u128(u128::from_le_bytes(all));
+                }
+                Value::Str(s) => return s.hash(h),
+                Value::Uuid(u) => return u.hash(h),
+                _ if deep::stop() => return,
+                Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v,
+                Value::Enum(_, i, v) => {
+                    i.hash(h);
+                    let Some(v) = v else { return };
+                    v
+                }
+                Value::F32(_) | Value::F64(_) | Value::Map(_) | Value::Seq(_) | Value::Fn(_) | Value::Iter(_) => {
+                    unreachable!("checked: this type is not a key")
+                }
+            };
+            h.write_usize(parts.len());
+            let Some((last, parts)) = parts.split_last() else {
+                return;
+            };
+            parts.iter().for_each(|v| v.hash(h));
+            this = last;
         }
     }
 }
@@ -558,6 +597,7 @@ impl OrdMap {
             .position(|e| matches!(e, Some((key, _)) if key == k))
     }
 
+    /// There is none if the search stops early, see `deep`.
     pub fn get(&self, k: &Value) -> Option<&Value> {
         self.entries[self.find(k)?].as_ref().map(|(_, v)| v)
     }
@@ -567,9 +607,13 @@ impl OrdMap {
         self.entries[i].as_mut().map(|(_, v)| v)
     }
 
+    /// Sets the value of a key. If looking for the key stops early, see `deep`, this changes nothing.
     pub fn insert(&mut self, k: Value, v: Value) {
         if let Some(old) = self.get_mut(&k) {
             *old = v;
+            return;
+        }
+        if deep::has_stopped() {
             return;
         }
         self.len += 1;
@@ -579,6 +623,11 @@ impl OrdMap {
         self.entries.push(Some((k, v)));
         if self.entries.len() == SMALL + 1 {
             self.make_index();
+            if deep::has_stopped() {
+                self.index.clear();
+                self.entries.pop();
+                self.len -= 1;
+            }
         }
     }
 

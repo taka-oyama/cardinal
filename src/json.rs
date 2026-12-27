@@ -487,6 +487,7 @@ impl Vm<'_> {
                     let k = self.read_text(&prog.shapes[*k as usize], key, at, span)?;
                     let v = self.read(r, *v, span).map_err(|e| e.inside(|| step))?;
                     m.insert(k, v);
+                    builtins::check_depth(span).map_err(Stop::Fail)?;
                     Ok(())
                 })?;
                 Value::Map(share(m))

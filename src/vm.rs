@@ -14,7 +14,7 @@
 use crate::ast::BinOp;
 use crate::builtins;
 use crate::bytecode::*;
-use crate::deep::{Shared, share};
+use crate::deep::{self, Shared, share};
 use crate::ir::{Builtin, Pat, Program};
 use crate::reflect::KnownField;
 use crate::server::{Answer, Server};
@@ -31,10 +31,8 @@ use std::time::Instant;
 use tokio::sync::oneshot;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// The size of the thread's stack, and how much of it a program may use. Deeply nested code and
-/// values need it, and calls of `order` inside others. Other calls do not.
+/// The size of the thread's stack. Deeply nested code and values need it, and calls of `order` inside others. Other calls do not.
 pub const STACK_SIZE: usize = 256 << 20;
-const STACK_LIMIT: usize = STACK_SIZE - (32 << 20);
 /// How many registers and calls there can be at once.
 const MAX_REGISTERS: usize = 16 << 20;
 const MAX_CALLS: usize = 1 << 20;
@@ -73,7 +71,7 @@ pub fn run(module: &Module, sources: &Sources, out: &mut dyn Write) -> Result<()
         && variant as u32 == ERR
     {
         let mut msg = String::from("main returned err(");
-        e[0].show(module.prog, false, &mut msg);
+        msg += &shown(module.prog, &e[0]);
         return Err(Panic {
             span: *span,
             msg: msg + ")",
@@ -89,6 +87,7 @@ pub fn run_test(module: &Module, call: &Code, sources: &Sources, out: &mut dyn W
 }
 
 fn start(module: &Module, code: &Code, sources: &Sources, out: &mut dyn Write) -> R<Value> {
+    deep::start();
     let mut vm = Vm {
         module,
         prog: module.prog,
@@ -99,7 +98,6 @@ fn start(module: &Module, code: &Code, sources: &Sources, out: &mut dyn Write) -
         handlers: vec![],
         lent: vec![],
         impls: [None; IMPLS],
-        native_base: native_sp(),
         uuids: uuid::V7::default(),
         started: Instant::now(),
         known_types: vec![None; module.prog.types.len()],
@@ -176,8 +174,6 @@ pub struct Vm<'m> {
     lent: Vec<Lent>,
     /// The implementations of traits that were used last.
     impls: [Option<(u32, Head, &'m [u32])>; IMPLS],
-    /// Where the thread's stack was at the start.
-    native_base: usize,
     pub uuids: uuid::V7,
     /// When the program started.
     pub started: Instant,
@@ -197,9 +193,14 @@ pub struct Vm<'m> {
     pub waiting: Option<oneshot::Sender<Answer>>,
 }
 
-fn native_sp() -> usize {
-    let x = 0u8;
-    &x as *const u8 as usize
+/// The value as an error shows it.
+fn shown(prog: &Program, v: &Value) -> String {
+    let mut s = String::new();
+    v.show(prog, false, &mut s);
+    if deep::stopped() {
+        return "(nested too deeply to show)".into();
+    }
+    s
 }
 
 // ---- registers ----
@@ -244,9 +245,7 @@ macro_rules! divide {
 
 impl<'m> Vm<'m> {
     fn show(&self, v: &Value) -> String {
-        let mut s = String::new();
-        v.show(self.prog, false, &mut s);
-        s
+        shown(self.prog, v)
     }
 
     /// Runs code that nothing has called.
@@ -671,7 +670,10 @@ impl<'m> Vm<'m> {
                     }
                     (Value::F64(x), Value::F64(y)) => x $sign y,
                     (a, b) => {
-                        let holds = builtins::binary(BinOp::$op, a, b) == Ok(Value::Bool(true));
+                        let holds = match builtins::binary(BinOp::$op, a, b) {
+                            Ok(v) => matches!(v, Value::Bool(true)),
+                            Err(m) => return panic(span!(), m),
+                        };
                         done!($a);
                         done!($b);
                         holds
@@ -851,7 +853,7 @@ impl<'m> Vm<'m> {
                             // SAFETY: `v` is not in the arr, so writing it leaves the arr intact.
                             unsafe { put(&mut unique(a)[i], v) }
                         }
-                        (Value::Map(m), k) => Rc::make_mut(m).insert(k.clone(), v),
+                        (Value::Map(m), k) => insert(m, k.clone(), v, span!())?,
                         _ => unreachable!("checked: only arr and map are indexed"),
                     }
                 }
@@ -890,12 +892,13 @@ impl<'m> Vm<'m> {
                     for pair in window!(args, count).chunks_exact_mut(2) {
                         m.insert(take(&mut pair[0]), take(&mut pair[1]));
                     }
+                    builtins::check_depth(span!())?;
                     set!(dst, Value::Map(share(m)));
                 }
                 Op::Insert { map, key, val } => {
                     let (k, v) = (take!(key), take!(val));
                     match window!(map, 1) {
-                        [Value::Map(m)] => Rc::make_mut(m).insert(k, v),
+                        [Value::Map(m)] => insert(m, k, v, span!())?,
                         _ => unreachable!("the compiler made a map"),
                     }
                 }
@@ -927,6 +930,7 @@ impl<'m> Vm<'m> {
                             }
                         }
                     }
+                    builtins::check_depth(span!())?;
                     set!(dst, Value::str(s.as_str()));
                     // Its memory is used again, unless that is a lot.
                     if s.capacity() <= 1 << 16 {
@@ -1022,6 +1026,7 @@ impl<'m> Vm<'m> {
                             }
                         }
                     }
+                    builtins::check_depth(span!())?;
                 }
                 Op::Size { what, dst, src } => set!(dst, builtins::size(what, get!(src))),
                 Op::Builtin {
@@ -1467,7 +1472,7 @@ impl<'m> Vm<'m> {
         if let Some((Step::Index(r, span), steps)) = path.steps.split_last() {
             let k = self.stack[base + *r as usize].clone();
             match self.walk(base, path.root, steps)? {
-                Value::Map(m) => Rc::make_mut(m).insert(k, v),
+                Value::Map(m) => insert(m, k, v, *span)?,
                 Value::Arr(a) => {
                     let i = index(&k, a.len(), *span)?;
                     unique(a)[i] = v;
@@ -1586,7 +1591,7 @@ impl<'m> Vm<'m> {
     // ---- the order of values that implement `Sortable` ----
 
     pub fn check_stack(&self, span: Span) -> R<()> {
-        if self.native_base.abs_diff(native_sp()) > STACK_LIMIT {
+        if deep::is_low() {
             return panic(span, "stack overflow: calls are nested too deeply");
         }
         Ok(())
@@ -1688,6 +1693,13 @@ fn put_item(over: &mut Value, n: usize, item: Value) {
     }
 }
 
+/// Sets the value of a key.
+#[inline(always)]
+fn insert(m: &mut Shared<OrdMap>, k: Value, v: Value, span: Span) -> R<()> {
+    Rc::make_mut(m).insert(k, v);
+    builtins::check_depth(span)
+}
+
 fn entry(m: &mut Shared<OrdMap>, i: usize) -> Option<&mut Value> {
     Rc::make_mut(m).entry_mut(i)?.as_mut().map(|(_, v)| v)
 }
@@ -1715,9 +1727,9 @@ fn item<'v>(prog: &Program, v: &'v Value, i: &Value, span: Span) -> R<&'v Value>
 
 #[cold]
 fn no_key<T>(prog: &Program, k: &Value, span: Span) -> R<T> {
-    let mut s = String::from("the map has no key ");
-    k.show(prog, false, &mut s);
-    panic(span, s)
+    // The search may have stopped early.
+    builtins::check_depth(span)?;
+    panic(span, format!("the map has no key {}", shown(prog, k)))
 }
 
 fn range(lo: &Value, hi: Option<&Value>, inclusive: bool) -> Range {

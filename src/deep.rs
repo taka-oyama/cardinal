@@ -1,12 +1,16 @@
-//! Frees values that are nested very deeply.
+//! Keeps values that are nested very deeply from running out of stack.
 //!
 //! A value frees what it holds, which frees what that holds, and so on. For a list of millions of
 //! linked nodes this would take more stack than there is. So everything that holds values is kept in
 //! a `Deep`, which goes only `MAX_DEPTH` levels down and puts off the rest.
+//!
+//! What else goes through a value, to show, compare or hash it, asks `stop` at each level. Once that
+//! says so, it must return at once, with any result. Whoever started it then finds out with `stopped`
+//! and drops the result.
 
 use crate::value::Value;
+use crate::vm::STACK_SIZE;
 use std::cell::{Cell, RefCell};
-use std::hash::{Hash, Hasher};
 use std::mem::ManuallyDrop;
 use std::ops::{Deref, DerefMut};
 
@@ -18,6 +22,63 @@ thread_local! {
     static DEPTH: Cell<u32> = const { Cell::new(0) };
     /// What was put off, while something frees it.
     static REST: RefCell<Option<Vec<Value>>> = const { RefCell::new(None) };
+}
+
+/// How much of the thread's stack a program may use.
+const STACK_LIMIT: usize = STACK_SIZE - (32 << 20);
+
+thread_local! {
+    /// The lowest address that the stack may reach. `STOPPED` once something went below it.
+    static LOWEST: Cell<usize> = const { Cell::new(0) };
+    /// What it was before.
+    static LIMIT: Cell<usize> = const { Cell::new(0) };
+}
+
+const STOPPED: usize = usize::MAX;
+
+/// Where the stack is.
+#[inline(always)]
+fn here() -> usize {
+    let x = 0u8;
+    &x as *const u8 as usize
+}
+
+/// Starts to count how much stack is used from here on.
+pub fn start() {
+    LIMIT.set(here().saturating_sub(STACK_LIMIT));
+    LOWEST.set(LIMIT.get());
+}
+
+/// Whether there is too little stack left to go on.
+#[inline]
+pub fn is_low() -> bool {
+    here() < LOWEST.get()
+}
+
+/// Whether to stop going through a value. After the first time, all of them stop.
+#[inline(always)]
+pub fn stop() -> bool {
+    let low = is_low();
+    if low {
+        LOWEST.set(STOPPED);
+    }
+    low
+}
+
+/// Whether something has stopped since this was last asked, so that its result is wrong.
+#[inline(always)]
+pub fn stopped() -> bool {
+    let stopped = has_stopped();
+    if stopped {
+        LOWEST.set(LIMIT.get());
+    }
+    stopped
+}
+
+/// The same, but it stays that way.
+#[inline(always)]
+pub fn has_stopped() -> bool {
+    LOWEST.get() == STOPPED
 }
 
 /// Something that holds values.
@@ -103,19 +164,6 @@ impl<T: Holds> DerefMut for Deep<T> {
 impl<T: Holds + Clone> Clone for Deep<T> {
     fn clone(&self) -> Deep<T> {
         Deep::new(T::clone(self))
-    }
-}
-
-impl<T: Holds + PartialEq> PartialEq for Deep<T> {
-    #[inline]
-    fn eq(&self, other: &Deep<T>) -> bool {
-        **self == **other
-    }
-}
-
-impl<T: Holds + Hash> Hash for Deep<T> {
-    fn hash<H: Hasher>(&self, h: &mut H) {
-        T::hash(self, h);
     }
 }
 

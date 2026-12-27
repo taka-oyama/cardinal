@@ -1,4 +1,4 @@
-// Values that are nested a million levels deep are freed without running out of stack.
+// Values that are nested a million levels deep are freed, compared and used as keys without running out of stack.
 enum List { end, node(i64, List) }
 
 struct Node { value: i64, next: option<Node> }
@@ -83,4 +83,11 @@ fn main() {
   $l := rest(1000000, 999000)
   print(first($l))                 //> 999
   print($l == list(1000))          //> true
+  // The next node comes last, so going through a list takes no more stack than one node.
+  $long := list(1000000)
+  print($long == list(1000000))    //> true
+  @m: map<List, i64> = [:]
+  for $i in 0..<10 { @m[list($i)] = $i }
+  @m[$long] = 10
+  print(@m[$long])                 //> 10
 }

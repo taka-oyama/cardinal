@@ -2,7 +2,7 @@
 
 use crate::ast::BinOp;
 use crate::bytecode::Size;
-use crate::deep::share;
+use crate::deep::{self, share};
 use crate::http;
 use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
@@ -86,8 +86,13 @@ pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
 
 fn compare_or_arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
     Ok(Value::Bool(match op {
-        BinOp::Eq => a == b,
-        BinOp::Ne => a != b,
+        BinOp::Eq | BinOp::Ne => {
+            let same = a == b;
+            if deep::stopped() {
+                return Err(TOO_DEEP.into());
+            }
+            same == (op == BinOp::Eq)
+        }
         BinOp::Lt => a.compare(b).is_some_and(|o| o.is_lt()),
         BinOp::Le => a.compare(b).is_some_and(|o| o.is_le()),
         BinOp::Gt => a.compare(b).is_some_and(|o| o.is_gt()),
@@ -95,6 +100,9 @@ fn compare_or_arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
         _ => return arith(op, a, b),
     }))
 }
+
+/// The error for a value that there is not enough stack to go through.
+pub const TOO_DEEP: &str = "stack overflow: this value is nested too deeply";
 
 /// The one error of math that is not about a result that does not fit.
 pub const BY_ZERO: &str = "division by zero";
@@ -437,10 +445,11 @@ impl Vm<'_> {
         {
             return v.or_else(|m| panic(span, m));
         }
-        Ok(match (b, args) {
+        let v = match (b, args) {
             (Print, [v]) => {
                 let mut s = String::new();
                 v.show(self.prog, true, &mut s);
+                check_depth(span)?;
                 s.push('\n');
                 if self.out.write_all(s.as_bytes()).is_err() {
                     return panic(span, "cannot write to standard output");
@@ -600,8 +609,19 @@ impl Vm<'_> {
             (IsNan, [Value::F32(f)]) => Value::Bool(f.is_nan()),
             (IsNan, [Value::F64(f)]) => Value::Bool(f.is_nan()),
             _ => unreachable!("checked: arguments fit {b:?}"),
-        })
+        };
+        check_depth(span)?;
+        Ok(v)
     }
+}
+
+/// An error if what went through a value has stopped early.
+#[inline(always)]
+pub fn check_depth(span: Span) -> Result<(), Fail> {
+    if deep::stopped() {
+        return panic(span, TOO_DEEP);
+    }
+    Ok(())
 }
 
 fn sort(a: &mut [Value]) {
@@ -650,7 +670,11 @@ pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> R
         Value::Map(m) => {
             let m = &mut **Rc::make_mut(m);
             match b {
-                RemoveKey => return Ok(option(m.remove(&args[0]))),
+                RemoveKey => {
+                    let v = m.remove(&args[0]);
+                    check_depth(span)?;
+                    return Ok(option(v));
+                }
                 Clear => *m = OrdMap::default(),
                 _ => unreachable!("checked: {b:?} belongs to map"),
             }

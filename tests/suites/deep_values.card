@@ -1,0 +1,51 @@
+// Going through a value that is nested too deeply for the stack is an error like any other.
+enum List { end, node(List, i64) }
+
+fn list($n: i64) -> List {
+  @l := List.end
+  for $i in 0..<$n { @l = List.node(@l, $i) }
+  @l
+}
+
+const ERROR: str = "stack overflow: this value is nested too deeply"
+
+test("showing, comparing and looking up") {
+  $deep := list(4000000)
+  // Not the same one, which would be equal without a look inside.
+  $other := list(4000000)
+  assert(panics?($"{$deep}", ERROR))
+  assert(panics?(print($deep), ERROR))
+  assert(panics?($deep == $other, ERROR))
+  assert(panics?($deep != $other, ERROR))
+  assert(panics?(if $deep == $other { print("same") }, ERROR))
+  assert(panics?([$deep].contains?($other), ERROR))
+  assert(panics?([$deep: 1, $other: 2], ERROR))
+  assert($deep == $deep)
+
+  // An error that shows the value is still about what went wrong.
+  assert(panics?(assert($deep == List.end), "assertion failed"))
+  assert(panics?([List.end: 1][$deep], "the map has no key (nested too deeply to show)"))
+
+  // Everything works again afterwards.
+  assert($"{list(2)}" == "node(node(end, 0), 1)")
+  assert(list(1000) == list(1000) and list(1000) != list(999))
+}
+
+test("a map stays as it was") {
+  $deep := list(4000000)
+  @small: map<List, i64> = [:]
+  for $i in 0..<8 { @small[list($i)] = $i }
+  // One more key makes it keep an index, which needs the hash of each.
+  assert(panics?({ @small[$deep] = 8 }, ERROR))
+  assert(@small.len() == 8 and @small[list(7)] == 7)
+  @small[list(8)] = 8
+  assert(@small.len() == 9 and @small[list(0)] == 0)
+
+  assert(panics?({ @small[$deep] = 9 }, ERROR))
+  assert(panics?({ @small[$deep] += 1 }, ERROR))
+  assert(panics?(@small[$deep], ERROR))
+  assert(panics?(@small.get($deep), ERROR))
+  assert(panics?(@small.contains_key?($deep), ERROR))
+  assert(panics?(@small.remove!($deep), ERROR))
+  assert(@small.len() == 9 and @small[list(8)] == 8 and not @small.contains_key?(list(9)))
+}
