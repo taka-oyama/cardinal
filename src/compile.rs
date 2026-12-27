@@ -9,6 +9,7 @@ use crate::ir::{self, Arg, Builtin, Call, Dest, Expr, For, Pat, Place, Program};
 use crate::source::{Diag, Span};
 use crate::types::{NONE, OPTION, SOME};
 use crate::value::Value;
+use std::mem::replace;
 
 /// More parts than this are added one by one, to use fewer registers.
 const MANY: usize = 32;
@@ -51,6 +52,9 @@ fn entry<'p>(prog: &'p Program, func: u32, call: &'p Call) -> Result<Code<'p>, D
 fn function<'p>(prog: &'p Program, f: &'p ir::Func) -> Result<Code<'p>, Diag> {
     let mut c = Compiler::new(prog, f.slots);
     c.code.generator = f.generator;
+    if f.wraps {
+        c.overflow = Overflow::Wraps;
+    }
     Changed(&mut c.changed).expr(&f.body);
     c.tail(&f.body);
     c.finish()
@@ -75,13 +79,18 @@ enum Scope {
     Catch,
 }
 
-/// What to do about an overflow.
-struct Checked {
-    none: Label,
-    /// How many scopes are around it.
-    scopes: usize,
-    /// The temporaries that may be in use when math in it overflows.
-    temps: std::ops::Range<usize>,
+/// What an overflow does, which the innermost `checked` or `unchecked` around the code says.
+enum Overflow {
+    Stops,
+    Wraps,
+    /// Leaves a `checked`.
+    Leaves {
+        none: Label,
+        /// How many scopes are around it.
+        scopes: usize,
+        /// The temporaries that may be in use when math in it overflows.
+        temps: std::ops::Range<usize>,
+    },
 }
 
 enum Callee {
@@ -101,8 +110,7 @@ struct Compiler<'p> {
     /// Where each label is, once that is known. Until the end, jumps go to labels.
     labels: Vec<u32>,
     scopes: Vec<Scope>,
-    /// The innermost `checked` around the code.
-    checked: Option<Checked>,
+    overflow: Overflow,
     /// The last place in the source that was given.
     span: Span,
     too_large: Option<Span>,
@@ -122,7 +130,7 @@ impl<'p> Compiler<'p> {
             top: slots,
             labels: vec![],
             scopes: vec![],
-            checked: None,
+            overflow: Overflow::Stops,
             span: prog.main.as_ref().map_or(Span::default(), |(_, call)| call.span),
             too_large: None,
         }
@@ -751,6 +759,11 @@ impl<'p> Compiler<'p> {
             }
             Expr::Match(v, arms) => self.arms(v, arms, |c, e| c.tail(e)),
             Expr::Return(e) => self.tail(e),
+            Expr::Unchecked(e) => {
+                let around = replace(&mut self.overflow, Overflow::Wraps);
+                self.tail(e);
+                self.overflow = around;
+            }
             e if gives_nothing(e) => {
                 self.effect(e);
                 self.op(Op::ReturnUnit { top: self.top as Reg });
@@ -769,7 +782,7 @@ impl<'p> Compiler<'p> {
             Expr::Unit | Expr::Lit(_) => {}
             Expr::Block(es) => es.iter().for_each(|e| self.effect(e)),
             Expr::Drop(e) => match &**e {
-                e @ (Expr::Block(_) | Expr::If(..) | Expr::Match(..)) => self.effect(e),
+                e @ (Expr::Block(_) | Expr::If(..) | Expr::Match(..) | Expr::Unchecked(_)) => self.effect(e),
                 e => {
                     let t = self.fresh(e);
                     self.done_with(t, e);
@@ -789,6 +802,11 @@ impl<'p> Compiler<'p> {
                 self.place(end);
             }
             Expr::Match(v, arms) => self.arms(v, arms, |c, e| c.effect(e)),
+            Expr::Unchecked(e) => {
+                let around = replace(&mut self.overflow, Overflow::Wraps);
+                self.effect(e);
+                self.overflow = around;
+            }
             Expr::Let(slot, e) => self.into(e, *slot as Reg),
             Expr::Unpack(pat, e) => {
                 let v = self.operand(e, &[]);
@@ -822,7 +840,8 @@ impl<'p> Compiler<'p> {
                     let path = self.path(p, &[]);
                     let steps = path.steps.clone();
                     let path = self.add_path(path);
-                    self.emit(Op::Update { op: *op, path, val }, *span);
+                    let (op, wraps) = (*op, matches!(self.overflow, Overflow::Wraps));
+                    self.emit(Op::Update { op, wraps, path, val }, *span);
                     self.on_overflow();
                     self.done_with(val, e);
                     self.done_path(&steps, p);
@@ -1088,9 +1107,14 @@ impl<'p> Compiler<'p> {
         let end = self.label();
         self.op(Op::Catch { dst, to: end.0 as u32 });
         self.scopes.push(Scope::Catch);
-        let checked = self.checked.take();
+        let inside = match self.overflow {
+            Overflow::Wraps => Overflow::Wraps,
+            // This code handles its own errors.
+            _ => Overflow::Stops,
+        };
+        let around = replace(&mut self.overflow, inside);
         let src = self.fresh(code);
-        self.checked = checked;
+        self.overflow = around;
         self.scopes.pop();
         self.op(Op::EndCatch { dst, src });
         self.place(end);
@@ -1100,8 +1124,12 @@ impl<'p> Compiler<'p> {
 
     /// `dst = a op b`, where `b` is still to be compiled.
     fn operator(&mut self, op: BinOp, dst: Reg, a: Reg, b: &'p Expr, span: Span) {
+        let wraps = matches!(self.overflow, Overflow::Wraps);
         if let Some(n) = self.small_int(b) {
             let op = match op {
+                BinOp::Add if wraps => Some(Op::WrapAddInt { dst, a, n }),
+                BinOp::Sub if wraps => Some(Op::WrapSubInt { dst, a, n }),
+                BinOp::Mul if wraps => Some(Op::WrapMulInt { dst, a, n }),
                 BinOp::Add => Some(Op::AddInt { dst, a, n }),
                 BinOp::Sub => Some(Op::SubInt { dst, a, n }),
                 BinOp::Mul => Some(Op::MulInt { dst, a, n }),
@@ -1116,6 +1144,10 @@ impl<'p> Compiler<'p> {
         }
         let b = self.operand(b, &[]);
         let op = match op {
+            BinOp::Add if wraps => Op::WrapAdd { dst, a, b },
+            BinOp::Sub if wraps => Op::WrapSub { dst, a, b },
+            BinOp::Mul if wraps => Op::WrapMul { dst, a, b },
+            BinOp::Div if wraps => Op::WrapDiv { dst, a, b },
             BinOp::Add => Op::Add { dst, a, b },
             BinOp::Sub => Op::Sub { dst, a, b },
             BinOp::Mul => Op::Mul { dst, a, b },
@@ -1129,11 +1161,11 @@ impl<'p> Compiler<'p> {
 
     /// Follows every operation that may overflow.
     fn on_overflow(&mut self) {
-        let Some(c) = &mut self.checked else {
+        let Overflow::Leaves { none, scopes, temps } = &mut self.overflow else {
             return;
         };
-        c.temps.end = c.temps.end.max(self.top);
-        let (none, scopes) = (c.none, c.scopes);
+        temps.end = temps.end.max(self.top);
+        let (none, scopes) = (*none, *scopes);
         if !self.must_undo(scopes) {
             return self.op(Op::OnOverflow { to: none.0 as u32 });
         }
@@ -1336,7 +1368,11 @@ impl<'p> Compiler<'p> {
             }
             Expr::Builtin(b, es, span) => {
                 let args = self.builtin_args(es);
-                self.code.builtins.push(*b);
+                self.code.builtins.push(match (b, &self.overflow) {
+                    (Builtin::Pow, Overflow::Wraps) => Builtin::WrappingPow,
+                    (Builtin::Abs, Overflow::Wraps) => Builtin::WrappingAbs,
+                    _ => *b,
+                });
                 let builtin = self.code.builtins.len() as u32 - 1;
                 let count = self.small(es.len());
                 self.emit(
@@ -1387,18 +1423,32 @@ impl<'p> Compiler<'p> {
             }
             Expr::Neg(x, span) => {
                 let a = self.operand(x, &[]);
-                self.emit(Op::Neg { dst, a }, *span);
+                let wraps = matches!(self.overflow, Overflow::Wraps);
+                let op = if wraps {
+                    Op::WrapNeg { dst, a }
+                } else {
+                    Op::Neg { dst, a }
+                };
+                self.emit(op, *span);
                 self.on_overflow();
+            }
+            Expr::Unchecked(x) => {
+                let around = replace(&mut self.overflow, Overflow::Wraps);
+                self.into(x, dst);
+                self.overflow = around;
             }
             Expr::Checked(x) => {
                 let (none, end) = (self.label(), self.label());
-                let around = self.checked.replace(Checked {
+                let inside = Overflow::Leaves {
                     none,
                     scopes: self.scopes.len(),
                     temps: self.top..self.top,
-                });
+                };
+                let around = replace(&mut self.overflow, inside);
                 let args = self.fresh(x);
-                let checked = std::mem::replace(&mut self.checked, around).expect("set above");
+                let Overflow::Leaves { temps, .. } = replace(&mut self.overflow, around) else {
+                    unreachable!("set above")
+                };
                 let option = |count, variant| Op::Enum {
                     count,
                     variant: variant as u16,
@@ -1409,7 +1459,7 @@ impl<'p> Compiler<'p> {
                 self.op(option(1, SOME));
                 self.jump(end);
                 self.place(none);
-                for r in checked.temps {
+                for r in temps {
                     self.op(Op::Clear { reg: r as Reg });
                 }
                 self.op(option(0, NONE));
@@ -1417,7 +1467,13 @@ impl<'p> Compiler<'p> {
             }
             Expr::Cast(x, to, span) => {
                 let a = self.operand(x, &[]);
-                self.emit(Op::Cast { dst, a, to: *to }, *span);
+                let (wraps, to) = (matches!(self.overflow, Overflow::Wraps), *to);
+                let op = if wraps {
+                    Op::WrapCast { dst, a, to }
+                } else {
+                    Op::Cast { dst, a, to }
+                };
+                self.emit(op, *span);
                 self.on_overflow();
             }
             Expr::Try(x) => {
@@ -1530,9 +1586,12 @@ fn changes_nothing(e: &Expr, left: &mut u32) -> bool {
         | Expr::And(a, b)
         | Expr::Or(a, b)
         | Expr::Index(a, b, _) => changes_nothing(a, left) && changes_nothing(b, left),
-        Expr::Not(a) | Expr::Neg(a, _) | Expr::Checked(a) | Expr::Cast(a, ..) | Expr::Field(a, _) => {
-            changes_nothing(a, left)
-        }
+        Expr::Not(a)
+        | Expr::Neg(a, _)
+        | Expr::Checked(a)
+        | Expr::Unchecked(a)
+        | Expr::Cast(a, ..)
+        | Expr::Field(a, _) => changes_nothing(a, left),
         Expr::Builtin(_, es, _) | Expr::Arr(es) | Expr::Tuple(es) => es.iter().all(|e| changes_nothing(e, left)),
         _ => false,
     }
@@ -1616,6 +1675,7 @@ impl Changed<'_> {
             | Expr::Is(a, _)
             | Expr::Neg(a, _)
             | Expr::Checked(a)
+            | Expr::Unchecked(a)
             | Expr::Cast(a, ..)
             | Expr::Try(a)
             | Expr::Field(a, _)

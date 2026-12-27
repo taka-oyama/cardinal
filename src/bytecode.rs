@@ -181,6 +181,42 @@ pub enum Op {
         a: Reg,
         n: i32,
     },
+    // The same in an `unchecked`. The others never overflow.
+    WrapAdd {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    WrapSub {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    WrapMul {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    WrapDiv {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    WrapAddInt {
+        dst: Reg,
+        a: Reg,
+        n: i32,
+    },
+    WrapSubInt {
+        dst: Reg,
+        a: Reg,
+        n: i32,
+    },
+    WrapMulInt {
+        dst: Reg,
+        a: Reg,
+        n: i32,
+    },
     Binary {
         op: BinOp,
         dst: Reg,
@@ -198,8 +234,17 @@ pub enum Op {
         dst: Reg,
         a: Reg,
     },
+    WrapNeg {
+        dst: Reg,
+        a: Reg,
+    },
     /// The literal is a zero of the target type.
     Cast {
+        dst: Reg,
+        a: Reg,
+        to: u32,
+    },
+    WrapCast {
         dst: Reg,
         a: Reg,
         to: u32,
@@ -354,6 +399,8 @@ pub enum Op {
     /// `path op= val`
     Update {
         op: BinOp,
+        /// In an `unchecked`.
+        wraps: bool,
         path: u32,
         val: Reg,
     },

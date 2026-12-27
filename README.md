@@ -83,6 +83,7 @@ cargo build --release --no-default-features
   `assert(panics?($xs[9]))` checks that code stops with an error, and a second argument is the exact message
 - Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
 - `checked($a + $b)` gives an `option` instead, which is `none` if the math in it overflows. `checked { .. }` takes a block
+- `unchecked { .. }` or `unchecked($a * 31)`, where integers wrap when they overflow
 
 ## What is missing
 

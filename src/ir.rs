@@ -90,6 +90,8 @@ pub enum TypeInfo {
 pub struct Func {
     /// Whether a call gives a `seq` that runs the body when looped over.
     pub generator: bool,
+    /// A closure in an `unchecked`.
+    pub wraps: bool,
     pub slots: u32,
     pub body: Expr,
 }
@@ -204,6 +206,8 @@ pub enum Expr {
     Neg(Box<Expr>, Span),
     /// An `option` of the value, which is `none` if math in the expression overflows.
     Checked(Box<Expr>),
+    /// Math in the expression wraps if it overflows.
+    Unchecked(Box<Expr>),
     /// The literal is a zero of the target type.
     Cast(Box<Expr>, u32, Span),
     /// Leaves the function with a `none` or an `err`.
@@ -318,6 +322,8 @@ pub enum Builtin {
     Min,
     Max,
     Pow,
+    WrappingAbs,
+    WrappingPow,
     WrappingAdd,
     WrappingSub,
     WrappingMul,

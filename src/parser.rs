@@ -1340,7 +1340,7 @@ impl Parser {
             }
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: start };
-                if name.name == "checked" && self.continues("{") {
+                if matches!(name.name.as_str(), "checked" | "unchecked") && self.continues("{") {
                     let block = self.block()?;
                     let expr = Expr {
                         span: block.span,

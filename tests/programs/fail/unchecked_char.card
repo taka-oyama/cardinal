@@ -1,0 +1,1 @@
+fn main() { print(unchecked((0 - 1) as char)) } //! -1 is not the number of a `char`

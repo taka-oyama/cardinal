@@ -75,6 +75,20 @@ impl IntTy {
         }
     }
 
+    /// The same for a type of up to 64 bits. A `u64` is kept as the `i64` with the same bits.
+    #[inline(always)]
+    pub fn cut(self, v: i64) -> i64 {
+        match self {
+            I8 => v as i8 as i64,
+            I16 => v as i16 as i64,
+            I32 => v as i32 as i64,
+            U8 => v as u8 as i64,
+            U16 => v as u16 as i64,
+            U32 => v as u32 as i64,
+            I64 | U64 | I128 | U128 => v,
+        }
+    }
+
     /// Whether `v` is a number of this type, which has up to 64 bits and is not `u64`.
     #[inline]
     pub fn holds(self, v: i64) -> bool {

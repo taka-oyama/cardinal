@@ -158,6 +158,35 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
     }
 }
 
+/// `+`, `-`, `*` or `/` on two integers in an `unchecked`. Wrapping on the 128 stored bits and then
+/// cutting down is exact for every width.
+pub fn wrapping(op: BinOp, t: IntTy, x: i128, y: i128) -> Result<Value, String> {
+    let r = match op {
+        BinOp::Add => x.wrapping_add(y),
+        BinOp::Sub => x.wrapping_sub(y),
+        BinOp::Mul => x.wrapping_mul(y),
+        _ if y == 0 => return Err(BY_ZERO.into()),
+        _ if t == IntTy::U128 => (x as u128 / y as u128) as i128,
+        _ => x.wrapping_div(y),
+    };
+    Ok(Value::int(t, t.wrap(r)))
+}
+
+pub fn wrapping_negate(v: &Value) -> Result<Value, String> {
+    match v.num() {
+        Some((t, x)) => Ok(Value::int(t, t.wrap(x.wrapping_neg()))),
+        None => negate(v),
+    }
+}
+
+/// Only integers wrap. Other values stop the program if they do not fit.
+pub fn wrapping_cast(v: &Value, to: &Value) -> Result<Value, String> {
+    match (v.num(), to.num()) {
+        (Some((_, x)), Some((t, _))) => Ok(Value::int(t, t.wrap(x))),
+        _ => cast(v, to),
+    }
+}
+
 pub fn negate(v: &Value) -> Result<Value, String> {
     if let Some((t, v)) = v.num() {
         return match v.checked_neg().filter(|r| t.wrap(*r) == *r) {
@@ -331,10 +360,22 @@ fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, Strin
                 None => return Some(Err(format!("the result does not fit in `{}`", t.name()))),
             }
         }
-        // Wrapping on the 128 stored bits and then cutting down is exact for every width.
-        WrappingAdd => Value::int(t, t.wrap(x.wrapping_add(y))),
-        WrappingSub => Value::int(t, t.wrap(x.wrapping_sub(y))),
-        WrappingMul => Value::int(t, t.wrap(x.wrapping_mul(y))),
+        WrappingAbs if t.signed() && x < 0 => return Some(wrapping_negate(&Value::int(t, x))),
+        WrappingAbs => Value::int(t, x),
+        WrappingPow => {
+            let (mut result, mut base, mut n) = (1i128, x, y);
+            while n > 0 {
+                if n & 1 == 1 {
+                    result = result.wrapping_mul(base);
+                }
+                base = base.wrapping_mul(base);
+                n >>= 1;
+            }
+            Value::int(t, t.wrap(result))
+        }
+        WrappingAdd => return Some(wrapping(BinOp::Add, t, x, y)),
+        WrappingSub => return Some(wrapping(BinOp::Sub, t, x, y)),
+        WrappingMul => return Some(wrapping(BinOp::Mul, t, x, y)),
         CheckedAdd => checked(BinOp::Add),
         CheckedSub => checked(BinOp::Sub),
         CheckedMul => checked(BinOp::Mul),
@@ -486,7 +527,7 @@ impl Vm<'_> {
             (Keys, [Value::Map(m)]) => Value::arr(m.iter().map(|(k, _)| k.clone()).collect()),
             (Values, [Value::Map(m)]) => Value::arr(m.iter().map(|(_, v)| v.clone()).collect()),
 
-            (Abs, [v]) => float_fn!(v, abs),
+            (Abs | WrappingAbs, [v]) => float_fn!(v, abs),
             (Min, [Value::F64(a), Value::F64(b)]) => Value::F64(a.min(*b)),
             (Min, [Value::F32(a), Value::F32(b)]) => Value::F32(a.min(*b)),
             (Max, [Value::F64(a), Value::F64(b)]) => Value::F64(a.max(*b)),
@@ -495,8 +536,8 @@ impl Vm<'_> {
                 let less = a.compare(c).is_some_and(|o| o.is_lt());
                 if less == (b == Min) { a.clone() } else { c.clone() }
             }
-            (Pow, [Value::F64(a), Value::F64(b)]) => Value::F64(a.powf(*b)),
-            (Pow, [Value::F32(a), Value::F32(b)]) => Value::F32(a.powf(*b)),
+            (Pow | WrappingPow, [Value::F64(a), Value::F64(b)]) => Value::F64(a.powf(*b)),
+            (Pow | WrappingPow, [Value::F32(a), Value::F32(b)]) => Value::F32(a.powf(*b)),
             (Sqrt, [v]) => float_fn!(v, sqrt),
             (Floor, [v]) => float_fn!(v, floor),
             (Ceil, [v]) => float_fn!(v, ceil),

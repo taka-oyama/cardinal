@@ -1,0 +1,2 @@
+fn main() { print([1].map(unchecked)) } //! unknown name `unchecked`
+//! write `unchecked(..)` or `unchecked { .. }`

@@ -510,6 +510,35 @@ impl<'m> Vm<'m> {
                 }
             };
         }
+        /// Math in an `unchecked`. The result is cut down for types of less than 64 bits.
+        macro_rules! wrap {
+            ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {
+                match (get!($a), get!($b)) {
+                    (Value::Int(IntTy::I64, $x), Value::Int(_, $y)) => {
+                        set!($dst, Value::Int(IntTy::I64, $int));
+                    }
+                    (Value::F64(x), Value::F64(y)) => set!($dst, Value::F64(x $sign y)),
+                    (Value::Int(t, $x), Value::Int(_, $y)) => {
+                        set!($dst, Value::Int(*t, t.cut($int)));
+                    }
+                    _ => self.wrapping(BinOp::$op, base, code, [$dst, $a, $b], span!())?,
+                }
+            };
+        }
+        macro_rules! wrap_int {
+            ($dst:expr, $a:expr, $n:expr, $x:ident, $y:ident, $int:expr) => {{
+                let $y = &($n as i64);
+                match get!($a) {
+                    Value::Int(IntTy::I64, $x) => {
+                        set!($dst, Value::Int(IntTy::I64, $int));
+                    }
+                    Value::Int(t, $x) => {
+                        set!($dst, Value::Int(*t, t.cut($int)));
+                    }
+                    _ => unreachable!("only integers of up to 64 bits have small literals"),
+                }
+            }};
+        }
         macro_rules! jump_if {
             ($cond:expr, $to:expr) => {
                 if $cond {
@@ -572,6 +601,31 @@ impl<'m> Vm<'m> {
                 Op::MulInt { dst, a, n } => arith_int!(Mul, dst, a, n, x, y, x.checked_mul(*y)),
                 Op::DivInt { dst, a, n } => arith_int!(Div, dst, a, n, x, y, divide!(*x, *y, /, checked_div)),
                 Op::RemInt { dst, a, n } => arith_int!(Rem, dst, a, n, x, y, divide!(*x, *y, %, checked_rem)),
+                Op::WrapAdd { dst, a, b } => wrap!(Add, dst, a, b, x, y, x.wrapping_add(*y), +),
+                Op::WrapSub { dst, a, b } => wrap!(Sub, dst, a, b, x, y, x.wrapping_sub(*y), -),
+                Op::WrapMul { dst, a, b } => wrap!(Mul, dst, a, b, x, y, x.wrapping_mul(*y), *),
+                Op::WrapDiv { dst, a, b } => match (get!(a), get!(b)) {
+                    (Value::Int(t, x), Value::Int(_, y)) if *y != 0 => {
+                        let n = match t {
+                            IntTy::U64 => (*x as u64 / *y as u64) as i64,
+                            _ => t.cut(x.wrapping_div(*y)),
+                        };
+                        set!(dst, Value::Int(*t, n));
+                    }
+                    _ => self.wrapping(BinOp::Div, base, code, [dst, a, b], span!())?,
+                },
+                Op::WrapAddInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_add(*y)),
+                Op::WrapSubInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_sub(*y)),
+                Op::WrapMulInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_mul(*y)),
+                Op::WrapNeg { dst, a } => {
+                    let v = builtins::wrapping_negate(get!(a)).or_else(|m| panic(span!(), m))?;
+                    set!(dst, v);
+                }
+                Op::WrapCast { dst, a, to } => {
+                    let to = &self.prog.pool[to as usize];
+                    let v = builtins::wrapping_cast(get!(a), to).or_else(|m| panic(span!(), m))?;
+                    set!(dst, v);
+                }
                 Op::Binary { op, dst, a, b } => {
                     let v = builtins::binary(op, get!(a), get!(b)).or_else(|m| panic(span!(), m))?;
                     done!(a);
@@ -687,13 +741,20 @@ impl<'m> Vm<'m> {
                     let v = grab!(val);
                     self.assign(base, &code.paths[path as usize], v)?;
                 }
-                Op::Update { op, path, val } => {
+                Op::Update { op, wraps, path, val } => {
                     let by = copy(get!(val));
                     let v = self.place(base, &code.paths[path as usize])?;
                     match (&mut *v, &by) {
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
                         (Value::Short(_) | Value::Str(_), b) => v.append(builtins::text(b)),
+                        _ if wraps && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div) => {
+                            *v = match (v.num(), by.num()) {
+                                (Some((t, x)), Some((_, y))) => builtins::wrapping(op, t, x, y),
+                                _ => builtins::binary(op, v, &by),
+                            }
+                            .or_else(|m| panic(span!(), m))?;
+                        }
                         _ => *v = fits!(builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))),
                     }
                 }
@@ -1156,6 +1217,23 @@ impl<'m> Vm<'m> {
         };
         for r in [a, b] {
             if r >= temps {
+                self.stack[r] = Value::Unit;
+            }
+        }
+        self.stack[dst] = v;
+        Ok(())
+    }
+
+    /// The same in an `unchecked`.
+    #[inline(never)]
+    fn wrapping(&mut self, op: BinOp, base: usize, code: &Code, regs: [Reg; 3], span: Span) -> R<()> {
+        let [dst, a, b] = regs.map(|r| base + r as usize);
+        let (Some((t, x)), Some((_, y))) = (self.stack[a].num(), self.stack[b].num()) else {
+            return self.operator(op, base, code, regs, span);
+        };
+        let v = builtins::wrapping(op, t, x, y).or_else(|m| panic(span, m))?;
+        for r in [a, b] {
+            if r >= base + code.slots as usize {
                 self.stack[r] = Value::Unit;
             }
         }

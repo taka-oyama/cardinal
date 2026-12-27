@@ -16,8 +16,8 @@ pub(super) struct FnCx {
     /// The shapes that `Json.decode` needs, by the type it makes.
     pub decodes: Vec<(u32, Ty, Span)>,
     pub reflected: Vec<reflect::Reflected>,
-    /// The types of the math in each `checked`.
-    checked: Vec<(Vec<Ty>, Span)>,
+    /// The types of the math in each `checked` and `unchecked`.
+    overflows: Vec<(Vec<Ty>, bool, Span)>,
     types: Scope,
     in_test: bool,
     /// Variables of `is` patterns that can no longer be used.
@@ -45,8 +45,10 @@ struct Frame {
     borrowed: Vec<(u32, Path)>,
     /// What this is the value of, if it is one that is worked out before the program runs.
     fixed: Option<&'static str>,
-    /// The types of the math so far in the innermost `checked`.
+    /// The types of the math so far in the innermost `checked` or `unchecked`.
     math: Option<Vec<Ty>>,
+    /// Whether that one is an `unchecked`.
+    wraps: bool,
     /// What `yield` gives, in a function that uses it.
     yields: Option<Ty>,
 }
@@ -277,6 +279,7 @@ impl<'a> Checker<'a> {
         self.finish()?;
         Ok(ir::Func {
             generator: job.func.yields,
+            wraps: false,
             slots: self.cx.f.locals.len() as u32,
             body,
         })
@@ -446,7 +449,7 @@ impl<'a> Checker<'a> {
                 _ => unreachable!("literal of type {t:?}"),
             };
         }
-        self.finish_checked()?;
+        self.finish_overflows()?;
         self.finish_types()?;
         self.finish_decodes()
     }
@@ -975,6 +978,8 @@ impl<'a> Checker<'a> {
             scopes: vec![HashMap::new(), HashMap::new()],
             ret: ret.clone(),
             immediate,
+            wraps: self.cx.f.wraps,
+            math: self.cx.f.wraps.then(Vec::new),
             ..Frame::default()
         };
         let outer = std::mem::replace(&mut self.cx.f, frame);
@@ -1013,8 +1018,10 @@ impl<'a> Checker<'a> {
         }
         let outer = self.cx.outer.pop().expect("pushed above");
         let frame = std::mem::replace(&mut self.cx.f, outer);
+        frame.math.iter().flatten().for_each(|t| self.math(t));
         self.closures.push(ir::Func {
             generator: c.yields,
+            wraps: frame.wraps,
             slots: frame.locals.len() as u32,
             body,
         });
@@ -1654,7 +1661,9 @@ impl<'a> Checker<'a> {
             });
         }
         let d = self.no_such("name", n, span);
-        Err(if builtins::is_function(n) {
+        Err(if let "checked" | "unchecked" = n {
+            d.help(format!("write `{n}(..)` or `{n} {{ .. }}`"))
+        } else if builtins::is_function(n) {
             d.help(format!(
                 "a built-in function is not a value; wrap it, as in `|$x| {n}($x)`"
             ))
@@ -2254,12 +2263,14 @@ impl<'a> Checker<'a> {
                     .help("a program cannot go on after it stops"));
             }
             // Errors in it are its own to handle.
-            let math = self.cx.f.math.take();
+            let math = if self.cx.f.wraps { None } else { self.cx.f.math.take() };
             let (code, text) = self.assertion(name, args, "code and the message of its error", &Want::Any, span)?;
-            self.cx.f.math = math;
+            if !self.cx.f.wraps {
+                self.cx.f.math = math;
+            }
             return Ok((E::Panics(code, text), Ty::Bool));
         }
-        if name.name == "checked" {
+        if name.name == "checked" || name.name == "unchecked" {
             return self.checked(name, args, span);
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
@@ -2283,35 +2294,43 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `checked($a + $b)`, which gives `none` if math in it overflows.
+    /// `checked($a + $b)`, which gives `none` if math in it overflows, or `unchecked`, where it wraps.
     fn checked(&mut self, name: &ast::Ident, args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
         self.arg_count(&name.name, 1, args.len(), span)?;
         let value = &args[0];
         if value.by_ref {
-            return err(value.expr.span, "`checked` takes its argument by value");
+            return err(value.expr.span, format!("`{}` takes its argument by value", name.name));
         }
-        let around = self.cx.f.math.replace(vec![]);
+        let wraps = name.name == "unchecked";
+        let around = (self.cx.f.math.replace(vec![]), self.cx.f.wraps);
+        self.cx.f.wraps = wraps;
         let (e, t) = self.expr(&value.expr, &Want::Any)?;
-        let math = std::mem::replace(&mut self.cx.f.math, around).expect("set above");
-        self.cx.checked.push((math, value.expr.span));
-        Ok((E::Checked(Box::new(e)), builtins::option(t)))
+        let math = self.cx.f.math.take().expect("set above");
+        (self.cx.f.math, self.cx.f.wraps) = around;
+        self.cx.overflows.push((math, wraps, value.expr.span));
+        let e = Box::new(e);
+        Ok(match wraps {
+            true => (E::Unchecked(e), t),
+            false => (E::Checked(e), builtins::option(t)),
+        })
     }
 
-    /// Remembers that there is math on this type, if it is in a `checked`.
+    /// Remembers that there is math on this type, if it is in a `checked` or an `unchecked`.
     fn math(&mut self, t: &Ty) {
         if let Some(math) = &mut self.cx.f.math {
             math.push(t.clone());
         }
     }
 
-    /// Refuses a `checked` that does nothing, as it may be meant to reach into a function.
-    fn finish_checked(&mut self) -> R<()> {
-        for (math, span) in std::mem::take(&mut self.cx.checked) {
+    /// Refuses one that does nothing, as it may be meant to reach into a function.
+    fn finish_overflows(&mut self) -> R<()> {
+        for (math, wraps, span) in std::mem::take(&mut self.cx.overflows) {
             let types: Vec<Ty> = math.iter().map(|t| self.apply(t)).collect();
             if !types.iter().any(|t| matches!(t, Ty::Int(_) | Ty::Char)) {
                 let float = types.iter().find(|t| matches!(t, Ty::F32 | Ty::F64));
                 return Err(Diag::new(span, "nothing here can overflow").help(match float {
                     Some(t) => format!("math on `{}` gives `inf` instead", self.show(t)),
+                    None if wraps => "`unchecked` is for the math written in it, not that in functions".into(),
                     None => "`checked` is for the math written in it, not that in functions and closures".into(),
                 }));
             }
