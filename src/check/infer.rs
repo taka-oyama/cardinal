@@ -151,7 +151,7 @@ impl Checker<'_> {
                 let fits = match kind {
                     VarKind::Any => !self.occurs(*v, t),
                     VarKind::Int => self.is_int(t),
-                    VarKind::Float => matches!(t, Ty::F32 | Ty::F64),
+                    VarKind::Float => self.is_float(t),
                 };
                 if fits {
                     self.cx.vars[*v as usize].bound = Some(t.clone());
@@ -180,32 +180,43 @@ impl Checker<'_> {
             span,
             format!("expected `{}`, found `{}`", self.show(&want), self.show(&got)),
         );
-        let is_num = |t: &Ty| self.is_int(t) || matches!(t, Ty::F32 | Ty::F64);
-        let int_lit = |t: &Ty| matches!(t, Ty::Var(v) if self.cx.vars[*v as usize].kind == VarKind::Int);
+        let is_num = |t: &Ty| self.is_int(t) || self.is_float(t);
+        // The bound that a number without a known type needs.
+        let bound_of = |t: &Ty| match t {
+            Ty::Var(v) => match self.cx.vars[*v as usize].kind {
+                VarKind::Int => Some("Int"),
+                VarKind::Float => Some("Float"),
+                VarKind::Any => None,
+            },
+            _ => None,
+        };
         let decimal = match want {
             Ty::Var(v) => self.cx.vars[v as usize].kind == VarKind::Float,
-            _ => matches!(want, Ty::F32 | Ty::F64),
+            _ => self.is_float(&want),
         };
         if decimal && matches!(got, Ty::Var(_)) {
             d = d.help("a decimal literal needs a point, as in `1.0`");
         } else if let Ty::Param(p) = want
             && self.params[p as usize].unnamed
-            && !int_lit(&got)
+            && bound_of(&got).is_none()
         {
             let name = &self.params[p as usize].name;
             d = d.help(match got {
                 Ty::Param(q) if self.params[q as usize].unnamed && self.params[q as usize].name == *name => {
                     format!("each `{name}` can be another type; for one type, write `<T: {name}>` and use `T` for both")
                 }
-                _ if self.is_int(&want) && is_num(&got) => {
-                    "write `<T: Integer>` and use `T` in its place, to convert this with `as T`".into()
+                _ if is_num(&want) && is_num(&got) => {
+                    format!("write `<T: {name}>` and use `T` in its place, to convert this with `as T`")
                 }
                 _ => format!("`{name}` is one type here, which each call of the function picks"),
             });
         } else if let (Ty::Param(p), other) | (other, Ty::Param(p)) = (&want, &got)
-            && int_lit(other)
+            && let Some(bound) = bound_of(other)
         {
-            d = self.add_bound(d, *p, "Integer");
+            // One that is a number already is of the other kind.
+            if !is_num(&Ty::Param(*p)) {
+                d = self.add_bound(d, *p, bound);
+            }
         } else if is_num(&want) && is_num(&got) {
             d = d.help(format!("convert it with `as {}`", self.show(&want)));
         } else if (&want, &got) == (&Ty::Str, &Ty::Char) {
@@ -227,9 +238,10 @@ impl Checker<'_> {
     pub(super) fn instantiate(&mut self, params: &[u32], span: Span) -> Subst {
         let mut s = Subst::new();
         for p in params {
-            let kind = match self.params[*p as usize].bounds.contains(&ANY_INT) {
-                true => VarKind::Int,
-                false => VarKind::Any,
+            let kind = match Ty::Param(*p) {
+                t if self.is_int(&t) => VarKind::Int,
+                t if self.is_float(&t) => VarKind::Float,
+                _ => VarKind::Any,
             };
             let v = self.fresh(kind, span);
             for b in self.params[*p as usize].bounds.clone() {
@@ -255,6 +267,15 @@ impl Checker<'_> {
         }
     }
 
+    /// Whether it is `f32` or `f64`, or a type parameter that stands for one.
+    pub(super) fn is_float(&self, t: &Ty) -> bool {
+        match t {
+            Ty::F32 | Ty::F64 => true,
+            Ty::Param(p) => self.params[*p as usize].bounds.contains(&ANY_FLOAT),
+            _ => false,
+        }
+    }
+
     /// How to give a type parameter another bound. The `self` of a trait can have none.
     pub(super) fn bound_help(&self, param: u32, bound: &str) -> Option<String> {
         let p = &self.params[param as usize];
@@ -262,6 +283,14 @@ impl Checker<'_> {
             "self" => None,
             name if p.unnamed => Some(format!("take a type parameter: `<T: {name} + {bound}>`")),
             name => Some(format!("add a bound: `<{name}: {bound}>`")),
+        }
+    }
+
+    /// The help for a type parameter that needs to be a number.
+    pub(super) fn number_bound(&self, d: Diag, param: u32) -> Diag {
+        match self.bound_help(param, "Int") {
+            Some(help) => d.help(format!("{help}, or `Float` for decimals")),
+            None => d,
         }
     }
 
@@ -274,7 +303,7 @@ impl Checker<'_> {
 
     pub(super) fn require(&self, t: &Ty, need: Need, span: Span) -> R<()> {
         let is_int = self.is_int(t);
-        let is_num = is_int || matches!(t, Ty::F32 | Ty::F64);
+        let is_num = is_int || self.is_float(t);
         let (ok, what) = match need {
             _ if *t == Ty::Never => return Ok(()),
             Need::Bound(b) => {
@@ -308,10 +337,7 @@ impl Checker<'_> {
             Need::Code => (is_num || *t == Ty::Char, "be converted to an integer"),
             Need::Int => (is_int, "be used where an integer is needed"),
             Need::Number => (is_num, "be converted to a number"),
-            Need::Negate => (
-                is_num && !matches!(t, Ty::Int(i) if !i.signed()) && !matches!(t, Ty::Param(_)),
-                "be negated",
-            ),
+            Need::Negate => (self.is_float(t) || matches!(t, Ty::Int(i) if i.signed()), "be negated"),
             Need::Parse => (
                 is_num || matches!(t, Ty::Bool | Ty::Char | Ty::Uuid),
                 "be parsed from a `str`",
@@ -337,7 +363,19 @@ impl Checker<'_> {
             (Need::Negate, Ty::Param(_)) if is_int => {
                 d.help("its type may be unsigned; `0 - $x` works if the result fits")
             }
-            (Need::Arith(_) | Need::Int | Need::Code | Need::Number, Ty::Param(p)) => self.add_bound(d, *p, "Integer"),
+            // What is a number already is a `Float` that needs to be an integer.
+            (Need::Arith(_) | Need::Int | Need::Code | Need::Number | Need::Negate, Ty::Param(p)) if !is_num => {
+                let bound = match need {
+                    Need::Arith(BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr) | Need::Int => {
+                        "Int"
+                    }
+                    Need::Negate => "Float",
+                    _ => return Err(self.number_bound(d, *p)),
+                };
+                self.add_bound(d, *p, bound)
+            }
+            // No `Float` can be a key.
+            (Need::Bound(Bound::Hash), t) if self.is_float(t) => d,
             (Need::Bound(b), Ty::Param(p)) => self.add_bound(d, *p, &format!("{b:?}")),
             _ => d,
         })
@@ -371,7 +409,7 @@ impl Checker<'_> {
     pub(super) fn has_own_order(&self, t: &Ty) -> bool {
         match self.shallow(t) {
             Ty::Adt(..) | Ty::Map(..) => true,
-            t @ Ty::Param(_) => !self.is_int(&t),
+            t @ Ty::Param(_) => !self.is_int(&t) && !self.is_float(&t),
             Ty::Arr(e) => self.has_own_order(&e),
             Ty::Tuple(parts) => parts.iter().any(|t| self.has_own_order(t)),
             Ty::Var(v) => self.cx.vars[v as usize].kind == VarKind::Any,
@@ -394,14 +432,15 @@ impl Checker<'_> {
         seen.push((t.clone(), b));
         if let Ty::Param(p) = t {
             let bounds = &self.params[*p as usize].bounds;
-            // What every integer type has.
-            let of_int = matches!(b, Bound::Eq | Bound::Hash | ORDERED | Bound::Trait(CODABLE));
+            // What every number type has.
+            let of_num = matches!(b, Bound::Eq | ORDERED | Bound::Trait(CODABLE));
             return bounds.contains(&b)
                 || b == Bound::Eq && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash))
-                || of_int && bounds.contains(&ANY_INT);
+                || (of_num || b == Bound::Hash) && bounds.contains(&ANY_INT)
+                || of_num && bounds.contains(&ANY_FLOAT);
         }
-        if b == ANY_INT {
-            return matches!(t, Ty::Int(_) | Ty::Never);
+        if matches!(b, ANY_INT | ANY_FLOAT) {
+            return *t == Ty::Never || if b == ANY_INT { self.is_int(t) } else { self.is_float(t) };
         }
         let codable = b == Bound::Trait(CODABLE);
         let built_in = match t {

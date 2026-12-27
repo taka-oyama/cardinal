@@ -1,3 +1,0 @@
-fn next<T>($x: T) -> T { $x + 1 }    //! expected `T`, found `integer`
-//! add a bound: `<T: Integer>`
-fn main() { print(next(1)) }

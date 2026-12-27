@@ -24,6 +24,7 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
             d.help(format!("write `{}`", name.to_lowercase()))
         }
         "JSON" | "json" => d.help("write `Json`"),
+        "Integer" => d.help("write `Int`"),
         "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
         _ => d,
     }
@@ -232,10 +233,8 @@ impl Checker<'_> {
                 }
             }
 
-            (Ty::F32 | Ty::F64, "min") => get(B::Min, vec![recv.clone()], recv.clone()),
-            (Ty::F32 | Ty::F64, "max") => get(B::Max, vec![recv.clone()], recv.clone()),
-            (t, "min") if self.is_int(t) => get(B::Min, vec![recv.clone()], recv.clone()),
-            (t, "max") if self.is_int(t) => get(B::Max, vec![recv.clone()], recv.clone()),
+            (t, "min") if self.is_int(t) || self.is_float(t) => get(B::Min, vec![recv.clone()], recv.clone()),
+            (t, "max") if self.is_int(t) || self.is_float(t) => get(B::Max, vec![recv.clone()], recv.clone()),
             (Ty::Int(i), "abs") if i.signed() => get(B::Abs, vec![], recv.clone()),
             (t, "pow") if self.is_int(t) => get(B::Pow, vec![Ty::Int(IntTy::U32)], recv.clone()),
             (t, "wrapping_add") if self.is_int(t) => get(B::WrappingAdd, vec![recv.clone()], recv.clone()),
@@ -246,13 +245,13 @@ impl Checker<'_> {
             (t, "checked_mul") if self.is_int(t) => get(B::CheckedMul, vec![recv.clone()], option(recv.clone())),
             (t, "to_hex") if self.is_int(t) => get(B::ToHex, vec![], Ty::Str),
             (t, "to_binary") if self.is_int(t) => get(B::ToBinary, vec![], Ty::Str),
-            (Ty::F32 | Ty::F64, "abs") => get(B::Abs, vec![], recv.clone()),
-            (Ty::F32 | Ty::F64, "pow") => get(B::Pow, vec![recv.clone()], recv.clone()),
-            (Ty::F32 | Ty::F64, "sqrt") => get(B::Sqrt, vec![], recv.clone()),
-            (Ty::F32 | Ty::F64, "floor") => get(B::Floor, vec![], recv.clone()),
-            (Ty::F32 | Ty::F64, "ceil") => get(B::Ceil, vec![], recv.clone()),
-            (Ty::F32 | Ty::F64, "round") => get(B::Round, vec![], recv.clone()),
-            (Ty::F32 | Ty::F64, "nan?") => get(B::IsNan, vec![], Ty::Bool),
+            (t, "abs") if self.is_float(t) => get(B::Abs, vec![], recv.clone()),
+            (t, "pow") if self.is_float(t) => get(B::Pow, vec![recv.clone()], recv.clone()),
+            (t, "sqrt") if self.is_float(t) => get(B::Sqrt, vec![], recv.clone()),
+            (t, "floor") if self.is_float(t) => get(B::Floor, vec![], recv.clone()),
+            (t, "ceil") if self.is_float(t) => get(B::Ceil, vec![], recv.clone()),
+            (t, "round") if self.is_float(t) => get(B::Round, vec![], recv.clone()),
+            (t, "nan?") if self.is_float(t) => get(B::IsNan, vec![], Ty::Bool),
             _ => return Ok(None),
         };
         Ok(Some(m))

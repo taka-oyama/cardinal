@@ -1,3 +1,0 @@
-struct Point<T: Integer> { x: T }
-fn show($p: Point<str>) -> str { $p.x }    //! `str` does not implement `Integer`
-fn main() { print("a") }

@@ -1,0 +1,5 @@
+fn big<T: Int>($x: T) -> T { $x + 1000 as T }    //! 1000 does not fit in `u8`
+fn main() {
+  print(big(1))       //> 1001
+  print(big(1u8))
+}

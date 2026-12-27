@@ -1,0 +1,3 @@
+fn plain($a: Int) -> i64 { $a }    //! expected `i64`, found `Int`
+//! convert it with `as i64`
+fn main() { print(plain(1)) }

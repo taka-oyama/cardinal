@@ -1,0 +1,2 @@
+fn big?<T: Int>($x: T) -> bool { $x is 200 }    //! this number does not fit in every integer type
+fn main() { print(big?(1)) }

@@ -1,0 +1,2 @@
+fn nest<T: Int, U>($x: T, $u: U) -> T { if $x == 0 { $x } else { nest($x - 1, ($u, $u)) } }
+fn main() { print(nest(3, "x")) }    //! this makes `nest` call itself with ever larger types

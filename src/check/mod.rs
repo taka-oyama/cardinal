@@ -49,7 +49,9 @@ enum Bound {
 /// Has an order: a built-in type, or one that implements `Sortable`.
 const ORDERED: Bound = Bound::Trait(SORTABLE);
 /// Is one of the integer types. Programs cannot add others.
-const ANY_INT: Bound = Bound::Trait(INTEGER);
+const ANY_INT: Bound = Bound::Trait(INT);
+/// Is `f32` or `f64`.
+const ANY_FLOAT: Bound = Bound::Trait(FLOAT);
 
 /// Something a type must turn out to support once inference is done.
 #[derive(Clone, Copy, Debug)]
@@ -651,6 +653,11 @@ impl<'a> Checker<'a> {
             let mut bounds = Vec::new();
             for b in &g.bounds {
                 bounds.push(self.bound(b)?);
+                if bounds.contains(&ANY_INT) && bounds.contains(&ANY_FLOAT) {
+                    return Err(
+                        Diag::new(b.span, "no type is both an `Int` and a `Float`").help("write a function for each")
+                    );
+                }
             }
             let id = self.params.len() as u32;
             self.params.push(ParamInfo {
@@ -906,8 +913,11 @@ impl<'a> Checker<'a> {
         }
         let (type_, head) = (owner.name, owner.head);
         let ast::Ident { name, span } = &trait_.name;
-        if tid == INTEGER {
-            return err(*span, "only the built-in types from `i8` to `u128` are an `Integer`");
+        if tid == INT {
+            return err(*span, "only the built-in types from `i8` to `u128` are an `Int`");
+        }
+        if tid == FLOAT {
+            return err(*span, "only the built-in types `f32` and `f64` are a `Float`");
         }
         if self.impls.contains_key(&(tid, head)) {
             return err(*span, format!("`{type_}` already implements `{name}`"));

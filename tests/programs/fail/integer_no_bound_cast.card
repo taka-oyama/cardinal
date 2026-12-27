@@ -1,3 +1,0 @@
-fn to<T>($x: i64) -> T { $x as T }    //! `as` only converts to number types and `char`
-//! add a bound: `<T: Integer>`
-fn main() { print(to<u8>(1)) }

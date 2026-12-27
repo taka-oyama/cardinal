@@ -1,2 +1,0 @@
-fn next<T: Integer>($x: T) -> T { $x + 1 }
-fn main() { print(next("a")) }    //! expected `integer`, found `str`

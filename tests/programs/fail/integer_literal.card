@@ -1,3 +1,0 @@
-fn big<T: Integer>($x: T) -> T { $x + 1000 }    //! this number does not fit in every integer type
-//! `as T` after another one stops the program if it does not fit
-fn main() { print(big(1)) }

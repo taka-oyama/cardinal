@@ -1,0 +1,2 @@
+fn index<T: Float>($x: T) -> map<T, i64> { [$x: 1] }    //! `T` cannot be a map key
+fn main() { print(index(1.0)) }

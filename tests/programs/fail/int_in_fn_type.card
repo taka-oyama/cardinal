@@ -1,0 +1,2 @@
+fn call($f: fn(Int) -> bool) -> bool { $f(1) }    //! `Int` is a trait, not a type
+fn main() { print(call(|$x| $x > 0)) }

@@ -147,7 +147,10 @@ trait Sortable {}
 trait Codable {}
 
 // What `i8` to `i128` and `u8` to `u128` have in common. No other type can have it.
-trait Integer {}
+trait Int {}
+
+// What `f32` and `f64` have in common, in the same way.
+trait Float {}
 
 // Only here can an `extend` stand without a trait, as nothing declares these two types.
 extend<T> arr<T> {

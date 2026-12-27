@@ -28,7 +28,7 @@ fn maybe($x: option<Prints>) -> str { match $x { some($x) => Prints.show($x), no
 fn change!(&@x: Grows) { @x.grow!(); @x.grow!() }
 fn mixed<T: Prints>($x: Prints, $y: T) -> T { print($x.show()); $y }
 fn lowest($xs: arr<Sortable>) -> str { @xs := $xs; @xs.sort!(); $"{@xs[0]}" }
-fn json($x: Codable, $count: Integer = 1) -> str { $"{Json.encode($x)} {$count + 1}" }
+fn json($x: Codable, $count: Int = 1) -> str { $"{Json.encode($x)} {$count + 1}" }
 fn each($xs: arr<Prints>) -> seq<str> { for $x in $xs { yield $x.show() } }
 
 fn main() {

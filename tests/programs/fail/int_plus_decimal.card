@@ -1,0 +1,2 @@
+fn half<T: Int>($x: T) -> T { $x + 0.5 }    //! expected `T`, found `decimal`
+fn main() { print(half(1)) }

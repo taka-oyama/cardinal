@@ -118,9 +118,12 @@ impl Lit {
         })
     }
 
-    /// Whether it fits whatever integer type a type parameter turns out to be.
-    fn fits_all(self) -> bool {
-        IntTy::ALL.iter().all(|t| self.value(&Ty::Int(*t)).is_some())
+    /// Whether it fits whatever number type a type parameter turns out to be.
+    fn fits_all(self, float: bool) -> bool {
+        match float {
+            true => self.value(&Ty::F32).is_some() && self.value(&Ty::F64).is_some(),
+            false => IntTy::ALL.iter().all(|t| self.value(&Ty::Int(*t)).is_some()),
+        }
     }
 }
 
@@ -591,11 +594,17 @@ impl<'a> Checker<'a> {
         for (i, t, lit, span) in std::mem::take(&mut self.cx.lits) {
             let t = self.apply(&t);
             if let Ty::Param(p) = t {
-                if !lit.fits_all() {
+                if self.is_float(&t) && !lit.fits_all(true) {
+                    return Err(
+                        Diag::new(span, "this number does not fit in `f32`, which the type may be")
+                            .help("take it as a parameter, or use `f64`"),
+                    );
+                }
+                if self.is_int(&t) && !lit.fits_all(false) {
                     let d = Diag::new(span, "this number does not fit in every integer type");
                     return Err(d.help(match &self.params[p as usize] {
                         p if p.unnamed => {
-                            "0 to 127 do; for others, write `<T: Integer>` and put `as T` after the number".into()
+                            "0 to 127 do; for others, write `<T: Int>` and put `as T` after the number".into()
                         }
                         p => format!(
                             "0 to 127 do; `as {}` after another one stops the program if it does not fit",
@@ -1671,12 +1680,12 @@ impl<'a> Checker<'a> {
                 let to_ty = self.lower_here(to)?;
                 let need = match to_ty {
                     _ if self.is_int(&to_ty) => Need::Code,
-                    Ty::F32 | Ty::F64 => Need::Number,
+                    _ if self.is_float(&to_ty) => Need::Number,
                     Ty::Char => Need::Int,
                     _ => {
                         let d = Diag::new(to.span, "`as` only converts to number types and `char`");
                         return Err(match to_ty {
-                            Ty::Param(p) => self.add_bound(d, p, "Integer"),
+                            Ty::Param(p) => self.number_bound(d, p),
                             _ => d,
                         });
                     }
@@ -2722,7 +2731,7 @@ impl<'a> Checker<'a> {
         for (math, wraps, span) in std::mem::take(&mut self.cx.overflows) {
             let types: Vec<Ty> = math.iter().map(|t| self.apply(t)).collect();
             if !types.iter().any(|t| self.is_int(t) || *t == Ty::Char) {
-                let float = types.iter().find(|t| matches!(t, Ty::F32 | Ty::F64));
+                let float = types.iter().find(|t| self.is_float(t));
                 return Err(Diag::new(span, "nothing here can overflow").help(match float {
                     Some(t) => format!("math on `{}` gives `inf` instead", self.show(t)),
                     None if wraps => "`unchecked` is for the math written in it, not that in functions".into(),

@@ -1,2 +1,0 @@
-fn size<T: Integer>($x: T) -> T { $x.abs() }    //! `T` has no method `abs`
-fn main() { print(size(1)) }

@@ -242,7 +242,7 @@ impl Versions<'_, '_> {
         );
         Err(Diag::new(*span, msg).help(match *verb {
             DECODE => "decode before, and keep what you need in a field",
-            _ => "convert to a type such as `i128` first, as in `$x as i128`",
+            _ => "convert to a type such as `i128` or `f64` first, as in `$x as i128`",
         }))
     }
 
@@ -382,7 +382,7 @@ impl Versions<'_, '_> {
                 result = Err(d);
                 return;
             }
-            let value = lit.value(&t).expect("it fits every integer type");
+            let value = lit.value(&t).expect("it fits every type it can have");
             self.c.pool.push(value);
             *l = self.c.pool.len() as u32 - 1;
         });
