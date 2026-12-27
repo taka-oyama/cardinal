@@ -81,24 +81,28 @@ impl Vm<'_> {
                     let form = self.call_with(fns[0], v, span)?;
                     return self.write_json(&form, out, span);
                 }
-                let names = &self.prog.adts[*id as usize].names;
+                // Only a field can be left out.
+                let keys = &self.prog.adts[*id as usize].keys;
+                let variant = |i: &u16| keys[*i as usize].as_deref().unwrap_or_default();
                 match v {
                     Value::Struct(_, fields) => {
                         out.push('{');
-                        for (i, (name, v)) in names.iter().zip(fields.iter()).enumerate() {
-                            if i > 0 {
+                        let mut first = true;
+                        for (key, v) in keys.iter().zip(fields.iter()) {
+                            let Some(key) = key else { continue };
+                            if !std::mem::take(&mut first) {
                                 out.push(',');
                             }
-                            write_text(name, out);
+                            write_text(key, out);
                             out.push(':');
                             self.write_json(v, out, span)?;
                         }
                         out.push('}');
                     }
-                    Value::Enum(_, i, None) => write_text(&names[*i as usize], out),
+                    Value::Enum(_, i, None) => write_text(variant(i), out),
                     Value::Enum(_, i, Some(values)) => {
                         out.push('{');
-                        write_text(&names[*i as usize], out);
+                        write_text(variant(i), out);
                         out.push(':');
                         match &values[..] {
                             [v] => self.write_json(v, out, span)?,
@@ -370,9 +374,13 @@ impl<'t> Reader<'t> {
     }
 }
 
+fn find(keys: &[Option<String>], key: &str) -> Option<usize> {
+    keys.iter().position(|k| k.as_deref() == Some(key))
+}
+
 /// A list of names for an error, such as "`a`, `b` or `c`".
-fn one_of(names: &[String]) -> String {
-    let names: Vec<_> = names.iter().map(|n| format!("`{n}`")).collect();
+fn one_of(names: &[Option<String>]) -> String {
+    let names: Vec<_> = names.iter().flatten().map(|n| format!("`{n}`")).collect();
     match &names[..] {
         [] => "nothing".into(),
         [one] => one.clone(),
@@ -467,10 +475,10 @@ impl Vm<'_> {
                 Value::Map(Rc::new(m))
             }
             Shape::Struct(id, shapes) => {
-                let names = &prog.adts[*id as usize].names;
-                let mut fields: Vec<Option<Value>> = vec![None; names.len()];
+                let keys = &prog.adts[*id as usize].keys;
+                let mut fields: Vec<Option<Value>> = vec![None; keys.len()];
                 r.object(|r, key, _| {
-                    let Some(i) = names.iter().position(|n| *n == key) else {
+                    let Some(i) = find(keys, &key) else {
                         return r.skip();
                     };
                     let v = self.read(r, shapes[i], span);
@@ -479,10 +487,10 @@ impl Vm<'_> {
                 })?;
                 let mut out = Vec::with_capacity(fields.len());
                 for (i, f) in fields.into_iter().enumerate() {
-                    out.push(match (f, &prog.shapes[shapes[i] as usize]) {
-                        (Some(v), _) => v,
-                        (None, Shape::Option(_)) => builtins::option(None),
-                        (None, _) => return bad(start, format!("the field `{}` is missing", names[i])),
+                    out.push(match (f, &keys[i], &prog.shapes[shapes[i] as usize]) {
+                        (Some(v), ..) => v,
+                        (None, None, _) | (None, _, Shape::Option(_)) => builtins::option(None),
+                        (None, Some(key), _) => return bad(start, format!("the field `{key}` is missing")),
                     });
                 }
                 Value::Struct(*id, Rc::new(out))
@@ -492,11 +500,11 @@ impl Vm<'_> {
                     let s = r.string()?;
                     return self.read_text(shape, s, start, span);
                 }
-                let names = &prog.adts[*id as usize].names;
+                let keys = &prog.adts[*id as usize].keys;
                 let mut value = None;
                 r.object(|r, key, at| {
-                    let Some(i) = names.iter().position(|n| *n == key) else {
-                        return bad(at, format!("expected {}, found {key:?}", one_of(names)));
+                    let Some(i) = find(keys, &key) else {
+                        return bad(at, format!("expected {}, found {key:?}", one_of(keys)));
                     };
                     if value.is_some() {
                         return bad(at, "expected one variant, found another one");
@@ -512,7 +520,7 @@ impl Vm<'_> {
                 })?;
                 match value {
                     Some(v) => v,
-                    None => return bad(start, format!("expected {}, found an empty object", one_of(names))),
+                    None => return bad(start, format!("expected {}, found an empty object", one_of(keys))),
                 }
             }
             Shape::As(form, decode) => {
@@ -563,11 +571,11 @@ impl Vm<'_> {
                 None => return found(&format!("a number that fits in `{}`", t.name())),
             },
             Shape::Enum(id, variants) => {
-                let names = &self.prog.adts[*id as usize].names;
-                match names.iter().position(|n| *n == s) {
+                let keys = &self.prog.adts[*id as usize].keys;
+                match find(keys, &s) {
                     Some(i) if variants[i].is_empty() => Value::Enum(*id, i as u16, None),
                     Some(_) => return bad(at, format!("`{s}` needs a value, as in {{\"{s}\": ..}}")),
-                    None => return found(&one_of(names)),
+                    None => return found(&one_of(keys)),
                 }
             }
             Shape::As(form, decode) => {

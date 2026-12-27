@@ -1,0 +1,2 @@
+struct P { #[Sekret] n: i64 } //! unknown struct or enum `Sekret`
+fn main() {}

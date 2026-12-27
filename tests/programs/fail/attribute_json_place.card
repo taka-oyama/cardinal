@@ -1,0 +1,3 @@
+#[Json.key("a")] struct P { n: i64 } //! this goes on a field, not on all of `P`
+impl Codable for P {}
+fn main() {}

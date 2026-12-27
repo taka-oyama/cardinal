@@ -15,6 +15,7 @@ pub(super) struct FnCx {
     lits: Vec<(u32, Ty, Lit, Span)>,
     /// The shapes that `Json.decode` needs, by the type it makes.
     pub decodes: Vec<(u32, Ty, Span)>,
+    pub reflected: Vec<reflect::Reflected>,
     types: Scope,
     in_test: bool,
     /// Variables of `is` patterns that can no longer be used.
@@ -40,7 +41,8 @@ struct Frame {
     loops: Vec<Loop>,
     /// Places a `for &@x in &@place` loop is changing.
     borrowed: Vec<(u32, Path)>,
-    in_const: bool,
+    /// What this is the value of, if it is one that is worked out before the program runs.
+    fixed: Option<&'static str>,
     /// What `yield` gives, in a function that uses it.
     yields: Option<Ty>,
 }
@@ -351,19 +353,44 @@ impl<'a> Checker<'a> {
                 return Ok((E::Const(i), ty));
             }
         }
-        let outer = (std::mem::replace(&mut self.file, c.file), std::mem::take(&mut self.cx));
-        self.cx.types = c.types.clone();
-        self.cx.f.in_const = true;
-        self.cx.f.scopes.push(HashMap::new());
-        let result = self.const_value(ty, value);
-        let slots = self.cx.f.locals.len() as u32;
-        (self.file, self.cx) = outer;
+        let (file, types) = (c.file, c.types.clone());
+        let result = self.fixed(file, types, "a constant", |c| c.const_value(ty, value));
         self.consts[id as usize].state = ConstState::New;
-        let (code, ty) = result?;
-        let i = self.const_code.len() as u32;
-        self.const_code.push((code, slots));
+        let (i, ty) = result?;
         self.consts[id as usize].state = ConstState::Done(i, ty.clone());
         Ok((E::Const(i), ty))
+    }
+
+    /// Checks a value that is worked out before the program runs. Gives the place of its code and
+    /// its type.
+    pub(super) fn fixed(
+        &mut self,
+        file: usize,
+        types: Scope,
+        what: &'static str,
+        check: impl FnOnce(&mut Self) -> R<(E, Ty)>,
+    ) -> R<(u32, Ty)> {
+        let outer = (std::mem::replace(&mut self.file, file), std::mem::take(&mut self.cx));
+        self.cx.types = types;
+        self.cx.f.fixed = Some(what);
+        self.cx.f.scopes.push(HashMap::new());
+        let result = check(self);
+        let slots = self.cx.f.locals.len() as u32;
+        (self.file, self.cx) = outer;
+        let (code, ty) = result?;
+        self.const_code.push((code, slots));
+        Ok((self.const_code.len() as u32 - 1, ty))
+    }
+
+    /// The value in `#[..]`. A struct without fields can stand there by its name alone.
+    pub(super) fn attribute_value(&mut self, e: &'a Expr) -> R<(E, Ty)> {
+        let (value, ty) = match self.path_in_front(e) {
+            Some(p) if self.find_adt(&p.name).is_some() => self.struct_lit(&p, &[], &Want::Any, e.span)?,
+            Some(p) => return Err(self.no_such_path(&p)),
+            None => self.expr(e, &Want::Any)?,
+        };
+        self.finish()?;
+        Ok((value, self.apply(&ty)))
     }
 
     fn const_value(&mut self, ty: &TypeExpr, value: &'a Expr) -> R<(E, Ty)> {
@@ -415,6 +442,7 @@ impl<'a> Checker<'a> {
                 _ => unreachable!("literal of type {t:?}"),
             };
         }
+        self.finish_types()?;
         self.finish_decodes()
     }
 
@@ -440,7 +468,7 @@ impl<'a> Checker<'a> {
         self.lit(ty.clone(), Lit::Zero, span)
     }
 
-    fn pooled(&mut self, v: Value) -> E {
+    pub(super) fn pooled(&mut self, v: Value) -> E {
         self.pool.push(v);
         E::Lit(self.pool.len() as u32 - 1)
     }
@@ -1331,10 +1359,9 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn not_in_const(&self, span: Span) -> R<()> {
-        if self.cx.f.in_const {
-            err(span, "a constant cannot call functions or return")
-        } else {
-            Ok(())
+        match self.cx.f.fixed {
+            Some(what) => err(span, format!("{what} cannot call functions or return")),
+            None => Ok(()),
         }
     }
 
@@ -1552,7 +1579,9 @@ impl<'a> Checker<'a> {
         if self.is_module(&path.name) {
             return self.name(&full, span);
         }
-        if path.name == "Json" || self.type_fn(path, name)?.is_some() {
+        let of_json = path.name == "Json" && matches!(name.name.as_str(), "encode" | "decode");
+        let is_fn = of_json || path.name == "Type" && name.name == "of";
+        if is_fn || self.type_fn(path, name)?.is_some() {
             return Err(Diag::new(span, format!("`{full}` is a function")).help(format!("call it, as in `{full}()`")));
         }
         let id = self.adt_in_path(path)?;
@@ -2103,6 +2132,9 @@ impl<'a> Checker<'a> {
         if adt.private.is_empty() || self.is_inside(&adt.module) {
             return Ok(());
         }
+        if adt.module.is_empty() {
+            return err(name.span, format!("only the interpreter can make a `{}`", adt.name));
+        }
         let mut makers: Vec<&str> = Vec::new();
         for ((head, f), fid) in &self.methods {
             let sig = &self.fns[*fid as usize];
@@ -2157,8 +2189,11 @@ impl<'a> Checker<'a> {
             if self.is_module(&t.name) {
                 return self.call(None, &t.join(name), targs, args, span);
             }
-            if t.name == "Json" {
+            if t.name == "Json" && self.variant_named(JSON, &name.name).is_none() {
                 return self.json(name, targs, args, span);
+            }
+            if t.name == "Type" {
+                return self.type_of(name, targs, args, span);
             }
             if let Some((b, ty)) = self.type_fn(t, name)? {
                 self.not_in_const(span)?;
@@ -2495,6 +2530,22 @@ impl<'a> Checker<'a> {
         let ty = ty.clone();
         let ty = self.known(&ty, recv_span)?;
 
+        if let Ty::Adt(id @ (TYPE | FIELD | VARIANT), _) = ty
+            && let Some(m) = self.type_method(id, name, targs, span)?
+        {
+            self.arg_count(&name.name, m.args.len(), args.len(), span)?;
+            let mut out = vec![self.by_value(recv, recv_span)?.0];
+            for (a, t) in args.iter().zip(m.args) {
+                if a.by_ref {
+                    return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
+                }
+                out.push(self.expr(&a.expr, &Want::Ty(t))?.0);
+            }
+            if m.needs_module {
+                out.push(self.pooled(Value::str(self.prefix())));
+            }
+            return Ok((E::Builtin(m.builtin, out, span), m.ret));
+        }
         let mut tys = Vec::new();
         if matches!(ty, Ty::Str) && name.name == "parse" {
             for t in targs {

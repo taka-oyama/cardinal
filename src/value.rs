@@ -5,7 +5,7 @@
 
 use crate::hash::Keyed;
 use crate::ir::Program;
-use crate::types::{Head, IntTy, SEQ};
+use crate::types::{FIELD, Head, IntTy, SEQ, TYPE};
 use crate::uuid;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -356,7 +356,10 @@ impl Value {
             Value::Struct(id, fields) => {
                 let info = &prog.adts[*id as usize];
                 write!(out, "{} {{", info.name).unwrap();
-                for (i, (name, v)) in info.names.iter().zip(fields.iter()).enumerate() {
+                // `place`, their last field, only means something to the interpreter.
+                let hidden = matches!(*id, TYPE | FIELD) as usize;
+                let shown = &fields[..fields.len() - hidden];
+                for (i, (name, v)) in info.names.iter().zip(shown).enumerate() {
                     write!(out, "{}{name}: ", if i > 0 { ", " } else { " " }).unwrap();
                     v.show(prog, false, out);
                 }

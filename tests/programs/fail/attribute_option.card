@@ -1,0 +1,2 @@
+#[some(1)] struct P { n: i64 } //! an attribute must be a struct or an enum, not `option<i64>`
+fn main() {}

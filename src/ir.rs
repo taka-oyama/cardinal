@@ -2,7 +2,7 @@
 
 use crate::ast::BinOp;
 use crate::source::Span;
-use crate::types::{Head, IntTy};
+use crate::types::{Head, IntTy, Ty};
 use crate::value::Value;
 use std::collections::HashMap;
 
@@ -16,6 +16,12 @@ pub struct Program {
     pub pool: Vec<Value>,
     /// What `Json.decode` makes. They refer to each other by index.
     pub shapes: Vec<Shape>,
+    /// What `Type.of` tells about.
+    pub types: Vec<TypeInfo>,
+    /// Where the structs and enums start in them, for a value whose type only the run can tell.
+    pub first_adt_type: u32,
+    /// The types that `get` of a field is called with.
+    pub asked: Vec<Ty>,
     /// The function and a call of it.
     pub main: Option<(u32, Call)>,
     pub tests: Vec<Test>,
@@ -56,8 +62,29 @@ pub struct Test {
 
 pub struct AdtInfo {
     pub name: String,
+    pub is_enum: bool,
     /// Field names of a struct, or variant names of an enum.
     pub names: Vec<String>,
+    /// What these are called in JSON, unless they are left out.
+    pub keys: Vec<Option<String>>,
+    /// Whether they are fields without `pub`.
+    pub private: Vec<bool>,
+    /// What the names of its module start with.
+    pub module: String,
+    /// The constants that are its attributes, and their structs or enums.
+    pub attributes: Vec<(u32, u32)>,
+    /// Those of each field or variant.
+    pub member_attributes: Vec<Vec<(u32, u32)>>,
+}
+
+/// What `Type.of` tells about.
+pub enum TypeInfo {
+    /// The type of the value that it is called with.
+    OfValue,
+    /// A type without fields or variants.
+    Plain(String),
+    /// A struct or an enum with the types in each variant. The fields of a struct are in the first.
+    Adt(u32, Vec<Vec<(Ty, String)>>),
 }
 
 pub struct Func {
@@ -231,6 +258,15 @@ pub enum Builtin {
     JsonEncode,
     /// The shape of what it makes.
     JsonDecode(u32),
+    /// The place in `types`.
+    TypeOf(u32),
+    // Type, Type.Field and Type.Variant
+    /// The type of the attribute.
+    Attribute(u32),
+    Attributes(u32),
+    /// The place in `asked`. Its last argument is the module that asks.
+    FieldGet(u32),
+    VariantOf,
     // str, arr and map
     Len,
     IsEmpty,

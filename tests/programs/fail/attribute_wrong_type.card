@@ -1,0 +1,3 @@
+struct Max { n: i64 }
+enum E { #[Max { n: "a" }] a } //! expected `i64`, found `str`
+fn main() {}

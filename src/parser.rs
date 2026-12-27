@@ -318,9 +318,19 @@ impl Parser {
         if let Some(d) = self.misplaced() {
             return Err(d);
         }
+        let attributes = self.attributes()?;
         let public = self.public()?;
         if public {
             self.after_pub()?;
+        }
+        if let Some(first) = attributes.first()
+            && !self.is("struct")
+            && !self.is("enum")
+        {
+            return Err(Diag::new(
+                first.span,
+                "an attribute goes on a struct, an enum, a field or a variant",
+            ));
         }
         let Tok::Kw(kw) = *self.peek() else {
             return Err(self.unexpected(ITEMS));
@@ -335,19 +345,26 @@ impl Parser {
             }
             "struct" => {
                 self.bump();
-                let name = self.ident("a struct name")?;
+                let name = self.path("a struct name")?;
                 let generics = self.generics()?;
                 self.expect("{")?;
                 let fields = self.list("}", |p| {
+                    let attributes = p.attributes()?;
                     p.not_const(&name)?;
                     // A field can have the name `pub` too.
                     let public = p.peek_at(1) != &Tok::Punct(":") && p.public()?;
                     let name = p.ident("a field name")?;
                     p.expect(":")?;
                     let ty = p.ty()?;
-                    Ok(Field { public, name, ty })
+                    Ok(Field {
+                        attributes,
+                        public,
+                        name,
+                        ty,
+                    })
                 })?;
                 Ok(Item::Struct {
+                    attributes,
                     public,
                     name,
                     generics,
@@ -356,20 +373,26 @@ impl Parser {
             }
             "enum" => {
                 self.bump();
-                let name = self.ident("an enum name")?;
+                let name = self.path("an enum name")?;
                 let generics = self.generics()?;
                 self.expect("{")?;
                 let variants = self.list("}", |p| {
+                    let attributes = p.attributes()?;
                     p.not_const(&name)?;
                     if p.is_word("pub") && matches!(p.peek_at(1), Tok::Ident(_)) {
                         return Err(Diag::new(p.span(), "a variant can be used wherever its enum can")
                             .help(format!("remove this, and write `pub enum {}`", name.name)));
                     }
                     let name = p.ident("a variant name")?;
-                    let args = if p.eat("(") { p.list(")", Self::ty)? } else { vec![] };
-                    Ok((name, args))
+                    let types = if p.eat("(") { p.list(")", Self::ty)? } else { vec![] };
+                    Ok(Variant {
+                        attributes,
+                        name,
+                        types,
+                    })
                 })?;
                 Ok(Item::Enum {
+                    attributes,
                     public,
                     name,
                     generics,
@@ -425,6 +448,20 @@ impl Parser {
             "const" => Ok(Item::Const(self.constant(public)?)),
             _ => Err(self.unexpected(ITEMS)),
         }
+    }
+
+    /// The values in `#[..]`, if there are any. There can be several of these.
+    fn attributes(&mut self) -> R<Vec<Expr>> {
+        let mut out = Vec::new();
+        while self.is("#[") {
+            let start = self.bump().span;
+            let new = self.list("]", Self::expr)?;
+            if new.is_empty() {
+                return Err(Diag::new(start.to(self.prev_span()), "`#[]` holds no attribute"));
+            }
+            out.extend(new);
+        }
+        Ok(out)
     }
 
     /// Takes a `pub`, if it is next.

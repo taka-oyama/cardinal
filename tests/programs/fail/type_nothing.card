@@ -1,0 +1,1 @@
+fn main() { print(Type.of()) } //! `Type.of` takes a type or a value

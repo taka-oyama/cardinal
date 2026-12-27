@@ -1,0 +1,22 @@
+// Attributes from another module, which reads them from types it does not know.
+use checks
+use checks.{Check, ADULT}
+use vault.Safe
+
+struct Guest {
+  name: str,
+  #[ADULT, checks.Check.max(120)] pub age: i64,
+  #[Check.min(1)] pub seats: i64,
+}
+
+fn main() {
+  $guest := Guest { name: "Ana", age: 17, seats: 0 }
+  print(checks.problems($guest))         //> ["age is 17", "seats is 0"]
+  print(checks.public($guest))           //> ["age", "seats"]
+
+  // This file can read its own private fields. Those of others only have a name and a type.
+  $name := Type.of($guest).fields[0]
+  print(($name.public, $name.get<str>($guest)))    //> (false, some("Ana"))
+  print(Type.of<Safe>().fields.map(|$f| $"{$f.name}: {$f.type_name}").join(", "))    //> label: str, count: i64
+  print(Type.of<Safe>().fields[0].get<str>(Safe.new("a")))    //> some("a")
+}

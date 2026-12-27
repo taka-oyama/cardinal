@@ -1,0 +1,2 @@
+const A: str = Type.of<i64>().name //! a constant cannot call functions
+fn main() {}

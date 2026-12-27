@@ -1,0 +1,92 @@
+// The attributes of `Json` change what fields and variants are called.
+const ID: str = "ID"
+
+#[Json.camel_case]
+struct User {
+  #[Json.key(ID)] id: i64,
+  first_name: str,
+  last_login_at: option<str>,
+  #[Json.skip] password_hash: option<str>,
+  #[Json.key("e-mail \"1\"")] email: str,
+  state: State,
+}
+impl Codable for User {}
+
+#[Json.upper_snake_case]
+enum State { signed_up, in_trial(i64), #[Json.key("gone")] deleted }
+impl Codable for State {}
+
+// What is left out does not have to be `Codable`, or an `option` if the type is only written.
+struct Job {
+  name: str,
+  #[Json.skip] run: fn() -> i64,
+}
+impl Codable for Job {}
+
+struct Cache {
+  n: i64,
+  #[Json.skip] build: option<fn() -> i64>,
+}
+impl Codable for Cache {}
+
+#[Json.pascal_case] struct Pascal { first_name: i64, x: i64, line_2: i64, url: i64 }
+impl Codable for Pascal {}
+#[Json.kebab_case] struct Kebab { first_name: i64, lineTwo: i64, HTTPPort: i64, _id: i64 }
+impl Codable for Kebab {}
+#[Json.snake_case] struct Snake { firstName: i64, parseHTTPBody: i64, x2: i64 }
+impl Codable for Snake {}
+#[Json.camel_case] struct Camel { FirstName: i64, second_name_: i64, url2_path: i64 }
+impl Codable for Camel {}
+
+// A key can swap names, or be the name of a field that is left out.
+struct Swapped {
+  #[Json.key("b")] a: i64,
+  #[Json.key("a")] b: i64,
+  #[Json.skip] c: option<i64>,
+  #[Json.key("c")] d: i64,
+}
+impl Codable for Swapped {}
+
+fn main() {
+  $user := User {
+    id: 7,
+    first_name: "Ana",
+    last_login_at: none,
+    password_hash: some("secret"),
+    email: "a@b.c",
+    state: State.in_trial(14),
+  }
+  $text := Json.encode($user)
+  print($text)
+  //> {"ID":7,"firstName":"Ana","lastLoginAt":null,"e-mail \"1\"":"a@b.c","state":{"IN_TRIAL":14}}
+  $back := Json.decode<User>($text).unwrap()
+  print($back.password_hash)                         //> none
+  print($back.state)                                 //> in_trial(14)
+
+  // What is left out is skipped in the text too.
+  print(Json.decode<User>(`{"ID": 1, "firstName": "B", "passwordHash": "x", "password_hash": "x", "e-mail \"1\"": "", "state": "gone"}`))
+  //> ok(User { id: 1, first_name: "B", last_login_at: none, password_hash: none, email: "", state: deleted })
+  print(Json.decode<User>(`{"ID": 1, "first_name": "B"}`))
+  //> err("the field `firstName` is missing (line 1, column 1)")
+  print(Json.decode<User>(`{"ID": 1, "firstName": "B", "e-mail \"1\"": "", "state": "open"}`))
+  //> err("state: expected `SIGNED_UP`, `IN_TRIAL` or `gone`, found \"open\" (line 1, column 58)")
+
+  print(Json.encode(Job { name: "a", run: || 1 }))    //> {"name":"a"}
+  print(Json.encode(["x": Cache { n: 1, build: some(|| 1) }]))    //> {"x":{"n":1}}
+  print(Json.decode<Cache>(`{"n": 1}`).unwrap().build.none?())    //> true
+  print(Json.encode([State.signed_up, State.deleted]))    //> ["SIGNED_UP","gone"]
+
+  print(Json.encode(Pascal { first_name: 1, x: 2, line_2: 3, url: 4 }))    //> {"FirstName":1,"X":2,"Line2":3,"Url":4}
+  print(Json.encode(Kebab { first_name: 1, lineTwo: 2, HTTPPort: 3, _id: 4 }))
+  //> {"first-name":1,"line-two":2,"http-port":3,"id":4}
+  print(Json.encode(Snake { firstName: 1, parseHTTPBody: 2, x2: 3 }))    //> {"first_name":1,"parse_http_body":2,"x2":3}
+  print(Json.encode(Camel { FirstName: 1, second_name_: 2, url2_path: 3 }))    //> {"firstName":1,"secondName":2,"url2Path":3}
+
+  $swapped := Swapped { a: 1, b: 2, c: some(3), d: 4 }
+  print(Json.encode($swapped))                       //> {"b":1,"a":2,"c":4}
+  print(Json.decode<Swapped>(`{"a": 2, "b": 1, "c": 4}`))    //> ok(Swapped { a: 1, b: 2, c: none, d: 4 })
+
+  // Programs can read them like all others.
+  print(Type.of<User>().attribute<Json>())           //> some(camel_case)
+  print(Type.of($user).fields[0].attribute<Json>())    //> some(key("ID"))
+}

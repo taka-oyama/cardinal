@@ -1,0 +1,1 @@
+fn main() { print(Type.Field { name: "a", type_name: "b" }) } //! only the interpreter can make a `Type.Field`

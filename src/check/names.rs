@@ -35,7 +35,7 @@ fn item_name(item: &Item) -> Option<&ast::Ident> {
 }
 
 /// The name a constant should have: capitals, with one `_` between words. `HttpPort2` gives `HTTP_PORT2`.
-fn in_capitals(name: &str) -> String {
+pub(super) fn in_capitals(name: &str) -> String {
     let chars: Vec<char> = name.chars().collect();
     let mut out = String::new();
     for (i, &c) in chars.iter().enumerate() {
@@ -86,6 +86,9 @@ fn private_word(item: &Item) -> Option<&'static str> {
 /// The error for something that is private to the module whose names start with `prefix`.
 /// `code` is what follows the `pub` that it needs.
 pub(super) fn private(what: &str, prefix: &str, code: &str, span: Span) -> Diag {
+    if prefix.is_empty() {
+        return Diag::new(span, format!("{what} is private to the interpreter"));
+    }
     let place = match prefix.trim_end_matches('.') {
         "" => "the file it is in".into(),
         module => format!("the module `{module}`"),
@@ -203,6 +206,8 @@ impl Checker<'_> {
                     let hidden = self.hidden(&full, Span::default()).is_some();
                     table.get(&full).filter(|_| !hidden).cloned()
                 }
+                // `Type.Field` and `Type.Variant`
+                _ if space == "Type" => table.get(name).cloned(),
                 _ => None,
             };
         }
@@ -225,6 +230,7 @@ impl Checker<'_> {
                 Some(Used::Module(full)) => self
                     .hidden(&format!("{full}.{item}"), span)
                     .unwrap_or_else(|| Diag::new(span, format!("the module `{full}` has no {what} `{item}`"))),
+                _ if space == "Type" => Diag::new(span, format!("unknown {what} `{name}`")),
                 _ => self.not_used(Diag::new(span, format!("unknown module `{space}`")), space),
             };
         }

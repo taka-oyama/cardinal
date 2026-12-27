@@ -1,0 +1,2 @@
+#[5] struct P { n: i64 } //! an attribute must be a struct or an enum, not `i64`
+fn main() {}

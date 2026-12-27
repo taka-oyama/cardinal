@@ -1,0 +1,3 @@
+struct Box<T> { it: T }
+#[Box { it: 1 }] struct P { n: i64 } //! an attribute cannot have type arguments, as in `Box<i64>`
+fn main() {}

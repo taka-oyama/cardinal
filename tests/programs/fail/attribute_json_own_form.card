@@ -1,0 +1,6 @@
+#[Json.camel_case] struct P { n: i64 } //! this does nothing, as `P` is written as `i64`
+impl Codable<i64> for P {
+  fn encode($self) -> i64 { $self.n }
+  fn decode($n: i64) -> result<P, str> { ok(P { n: $n }) }
+}
+fn main() {}

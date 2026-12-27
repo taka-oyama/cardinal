@@ -1,0 +1,2 @@
+fn f<T>() -> str { Type.of<T>().name } //! only the caller knows `T`
+fn main() { print(f<i64>()) } //! pass a value of it: `Type.of($value)`

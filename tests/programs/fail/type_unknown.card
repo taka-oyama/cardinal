@@ -1,0 +1,2 @@
+fn f($x: Type.Method) {} //! unknown type `Type.Method`
+fn main() {}

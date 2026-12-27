@@ -11,6 +11,7 @@ mod json;
 mod lexer;
 mod load;
 mod parser;
+mod reflect;
 mod source;
 mod types;
 mod uuid;

@@ -19,6 +19,14 @@ pub(super) struct Var {
     pub span: Span,
 }
 
+/// A type parameter in a type, if there is one.
+pub(super) fn a_param(t: &Ty) -> Option<u32> {
+    match t {
+        Ty::Param(p) => Some(*p),
+        _ => type_args(t).iter().find_map(a_param),
+    }
+}
+
 pub(super) fn type_args(t: &Ty) -> Vec<Ty> {
     match t {
         Ty::Arr(e) => vec![(**e).clone()],

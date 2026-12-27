@@ -422,6 +422,12 @@ impl Vm<'_> {
                 Value::arr(v[a..b].to_vec())
             }
             (ToSeq, [v]) => Value::Seq(Rc::new(Seq::Items(v.clone()))),
+            (TypeOf(place), [v]) => self.type_of(place, v),
+            (Attribute(adt), [v]) => option(self.attributes(v, adt).next()),
+            (Attributes(adt), [v]) => Value::arr(self.attributes(v, adt).collect()),
+            (FieldGet(asked), [f, v, module]) => self.field_get(f, v, asked, text(module), span)?,
+            (VariantOf, [t, v]) => self.variant_of(t, v, span)?,
+
             (Merge, arrs) => {
                 let mut out = Vec::with_capacity(arrs.iter().map(|a| items(a).len()).sum());
                 arrs.iter().for_each(|a| out.extend_from_slice(items(a)));

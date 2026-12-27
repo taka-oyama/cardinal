@@ -1,0 +1,50 @@
+// Attributes say more about a type and its fields. They are values of your own structs and enums, and
+// `Type.of` reads them.
+
+// `Json` is built in, and changes the keys in JSON.
+#[Json.camel_case]
+struct SignUp {
+  #[Check.filled]
+  first_name: str,
+
+  #[Check.min(18), Check.max(120)]
+  age: i64,
+
+  #[Json.key("e-mail")]
+  email: str,
+
+  #[Json.skip]
+  invited_by: option<i64>,
+}
+impl Codable for SignUp {}
+
+enum Check { filled, min(i64), max(i64) }
+
+// Checks a value of any struct.
+fn problems<T>($value: T) -> arr<str> {
+  @out: arr<str> = []
+  for $field in Type.of($value).fields {
+    for $check in $field.attributes<Check>() {
+      $fine := match $check {
+        filled => $field.get<str>($value) != some(""),
+        min($low) => $field.get<i64>($value).unwrap() >= $low,
+        max($high) => $field.get<i64>($value).unwrap() <= $high,
+      }
+      if not $fine { @out.push!($"{$field.name} breaks {$check}") }
+    }
+  }
+  @out
+}
+
+fn main() {
+  $user := Json.decode<SignUp>(`{"firstName": "", "age": 17, "e-mail": "ana@example.com"}`).unwrap()
+  print(problems($user))                            //> ["first_name breaks filled", "age breaks min(18)"]
+  print(Json.encode($user))                         //> {"firstName":"","age":17,"e-mail":"ana@example.com"}
+
+  $type := Type.of<SignUp>()
+  for $field in $type.fields { print($"{$type.name}.{$field.name}: {$field.type_name}") }
+  //> SignUp.first_name: str
+  //> SignUp.age: i64
+  //> SignUp.email: str
+  //> SignUp.invited_by: option<i64>
+}

@@ -122,16 +122,19 @@ pub struct Fn {
 #[derive(Clone, Debug)]
 pub enum Item {
     Struct {
+        /// The values in `#[..]` in front of it, as in the fields and variants that have this.
+        attributes: Vec<Expr>,
         public: bool,
         name: Ident,
         generics: Vec<Generic>,
         fields: Vec<Field>,
     },
     Enum {
+        attributes: Vec<Expr>,
         public: bool,
         name: Ident,
         generics: Vec<Generic>,
-        variants: Vec<(Ident, Vec<TypeExpr>)>,
+        variants: Vec<Variant>,
     },
     Trait {
         public: bool,
@@ -155,9 +158,17 @@ pub enum Item {
 
 #[derive(Clone, Debug)]
 pub struct Field {
+    pub attributes: Vec<Expr>,
     pub public: bool,
     pub name: Ident,
     pub ty: TypeExpr,
+}
+
+#[derive(Clone, Debug)]
+pub struct Variant {
+    pub attributes: Vec<Expr>,
+    pub name: Ident,
+    pub types: Vec<TypeExpr>,
 }
 
 #[derive(Clone, Debug)]

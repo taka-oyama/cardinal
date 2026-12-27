@@ -1,0 +1,1 @@
+fn main() { print(Type.name<i64>()) } //! `Type` has no function `name`

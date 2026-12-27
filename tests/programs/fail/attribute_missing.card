@@ -1,0 +1,3 @@
+struct Max { n: i64 }
+struct P { #[Max] n: i64 } //! `Max` is missing `n`
+fn main() {}

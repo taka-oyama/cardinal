@@ -3,6 +3,7 @@
 //! Declarations are collected first, then every function body is checked on its
 //! own. Generic code is checked once against its bounds and runs unspecialised.
 
+mod attributes;
 mod body;
 mod builtins;
 mod codable;
@@ -10,12 +11,14 @@ mod exhaustive;
 mod forms;
 mod infer;
 mod names;
+mod reflect;
 
 use crate::ast::{self, Generic, Item, Mode, TypeExpr};
 use crate::ir;
 use crate::source::{Diag, Span};
 use crate::types::*;
 use crate::value::Value;
+use attributes::Attribute;
 use body::FnCx;
 use names::Names;
 use std::collections::{HashMap, HashSet};
@@ -96,6 +99,11 @@ struct Adt {
     module: String,
     /// The fields that are not `pub`.
     private: Vec<String>,
+    attributes: Vec<Attribute>,
+    /// Those of each field or variant.
+    member_attributes: Vec<Vec<Attribute>>,
+    /// What each field or variant is called in JSON, unless it is left out.
+    keys: Vec<Option<String>>,
 }
 
 #[derive(Clone)]
@@ -165,6 +173,9 @@ pub struct Checker<'a> {
     new_forms: Vec<forms::NewForm>,
     shapes: Vec<ir::Shape>,
     shape_ids: Vec<(Ty, u32)>,
+    types: Vec<ir::TypeInfo>,
+    /// The types that `get` of a field is called with.
+    asked: Vec<Ty>,
     /// Bounds that written types must meet, checked once all impls are known.
     type_needs: Vec<(Ty, Bound, Span)>,
     cx: FnCx,
@@ -204,6 +215,8 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         new_forms: vec![],
         shapes: vec![],
         shape_ids: vec![],
+        types: vec![],
+        asked: vec![],
         type_needs: vec![],
         cx: FnCx::default(),
         tests: vec![],
@@ -217,6 +230,12 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         return Err(c.diags);
     }
     c.check_consts();
+    c.check_attributes(files);
+    if let Err(d) = c.check_forms() {
+        c.diags.push(d);
+        c.diags.sort_by_key(|d| d.span.start);
+        return Err(c.diags);
+    }
     let mut bodies: Vec<Option<ir::Func>> = c.fns.iter().map(|_| None).collect();
     for job in std::mem::take(&mut c.jobs) {
         match c.check_fn(&job) {
@@ -231,18 +250,9 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         c.diags.dedup_by(|a, b| a.span == b.span && a.msg == b.msg);
         return Err(c.diags);
     }
+    let first_adt_type = c.add_all_types();
     Ok(ir::Program {
-        adts: c
-            .adts
-            .iter()
-            .map(|a| ir::AdtInfo {
-                name: a.name.clone(),
-                names: match &a.kind {
-                    AdtKind::Struct(f) => f.iter().map(|(n, _)| n.clone()).collect(),
-                    AdtKind::Enum(v) => v.iter().map(|(n, _)| n.clone()).collect(),
-                },
-            })
-            .collect(),
+        adts: c.adts.into_iter().map(adt_info).collect(),
         fns: bodies
             .into_iter()
             .map(|b| b.expect("every function has a body"))
@@ -252,10 +262,32 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         consts: c.const_code,
         pool: c.pool,
         shapes: c.shapes,
+        types: c.types,
+        first_adt_type,
+        asked: c.asked,
         main: main.map(|(f, span)| (f, call_of(span))),
         tests: c.tests,
         user_start,
     })
+}
+
+fn adt_info(a: Adt) -> ir::AdtInfo {
+    let is_enum = matches!(a.kind, AdtKind::Enum(_));
+    let names: Vec<String> = match a.kind {
+        AdtKind::Struct(fields) => fields.into_iter().map(|(n, _)| n).collect(),
+        AdtKind::Enum(variants) => variants.into_iter().map(|(n, _)| n).collect(),
+    };
+    let ids = |attributes: Vec<Attribute>| attributes.into_iter().map(|a| (a.code, a.adt)).collect();
+    ir::AdtInfo {
+        name: a.name,
+        is_enum,
+        private: names.iter().map(|n| a.private.contains(n)).collect(),
+        names,
+        keys: a.keys,
+        module: a.module,
+        attributes: ids(a.attributes),
+        member_attributes: a.member_attributes.into_iter().map(ids).collect(),
+    }
 }
 
 /// A call without arguments.
@@ -301,6 +333,9 @@ impl<'a> Checker<'a> {
                         kind,
                         module: self.prefix(),
                         private: vec![],
+                        attributes: vec![],
+                        member_attributes: vec![],
+                        keys: vec![],
                     });
                 }
                 Item::Trait { public, name, .. } => {
@@ -354,11 +389,11 @@ impl<'a> Checker<'a> {
                 Item::Enum { name, variants, .. } => {
                     let scope = scopes.next().expect("one scope per type");
                     let mut out: Vec<(String, Vec<Ty>)> = Vec::new();
-                    for (v, tys) in variants {
+                    for ast::Variant { name: v, types, .. } in variants {
                         if out.iter().any(|(n, _)| *n == v.name) {
                             return err(v.span, format!("variant `{}` is declared twice", v.name));
                         }
-                        let tys = tys.iter().map(|t| self.lower(t, &scope)).collect::<R<_>>()?;
+                        let tys = types.iter().map(|t| self.lower(t, &scope)).collect::<R<_>>()?;
                         out.push((v.name.clone(), tys));
                     }
                     if out.len() > u16::MAX as usize {
@@ -433,7 +468,7 @@ impl<'a> Checker<'a> {
         for (ty, bound, span) in std::mem::take(&mut self.type_needs) {
             self.require(&ty, Need::Bound(bound), span)?;
         }
-        self.check_forms()
+        Ok(())
     }
 
     fn new_type_name(&self, name: &ast::Ident) -> R<()> {
@@ -441,8 +476,11 @@ impl<'a> Checker<'a> {
         let taken = self.look(&self.adt_names, n).is_some()
             || self.look(&self.trait_names, n).is_some()
             || is_builtin_type(n)
-            || ["Eq", "Hash", "Self", "Json"].contains(&n.as_str());
-        if taken {
+            || ["Eq", "Hash", "Self"].contains(&n.as_str());
+        if n.contains('.') && self.file != PRELUDE {
+            Err(Diag::new(name.span, "the name of a new type has no `.`")
+                .help("the module goes on the first line of the file, as in `mod shop`"))
+        } else if taken {
             err(name.span, format!("type `{n}` already exists"))
         } else {
             Ok(())

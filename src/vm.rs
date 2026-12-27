@@ -20,6 +20,7 @@ use crate::types::*;
 use crate::uuid;
 use crate::value::{FnVal, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
@@ -94,6 +95,7 @@ fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
         impls: [None; IMPLS],
         native_base: native_sp(),
         uuids: uuid::V7::default(),
+        known_types: HashMap::new(),
         text: String::new(),
     };
     for c in &module.consts {
@@ -145,13 +147,15 @@ pub struct Vm<'m> {
     pub out: &'m mut dyn Write,
     stack: Vec<Value>,
     frames: Vec<Frame<'m>>,
-    consts: Vec<Value>,
+    pub consts: Vec<Value>,
     handlers: Vec<Handler>,
     /// The implementations of traits that were used last.
     impls: [Option<(u32, Head, &'m [u32])>; IMPLS],
     /// Where the thread's stack was at the start.
     native_base: usize,
     pub uuids: uuid::V7,
+    /// What `Type.of` has given, by its place.
+    pub known_types: HashMap<u32, Value>,
     /// Where `Format` makes its text.
     text: String,
 }

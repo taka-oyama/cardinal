@@ -1,0 +1,3 @@
+struct P { #[if 1 < 2 { Json.skip } else { Json.key("b") }] b: i64 } //! this has to be known before the program runs
+impl Codable for P {}
+fn main() {}

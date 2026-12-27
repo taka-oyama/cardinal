@@ -10,12 +10,14 @@ impl<'a> Checker<'a> {
     /// Checks a type that is written down by its fields or variants.
     pub(super) fn check_contents(&self, ty: &Ty, span: Span) -> R<()> {
         let Ty::Adt(id, _) = ty else { return Ok(()) };
-        for (name, t) in self.contents(ty) {
+        let adt = &self.adts[*id as usize];
+        let is_enum = matches!(adt.kind, AdtKind::Enum(_));
+        for (i, (name, t)) in self.contents(ty).into_iter().enumerate() {
+            if !is_enum && adt.keys[i].is_none() {
+                continue;
+            }
             if !self.supports(&t, CODABLE_BOUND) {
-                let what = match &self.adts[*id as usize].kind {
-                    AdtKind::Struct(_) => "field",
-                    AdtKind::Enum(_) => "variant",
-                };
+                let what = if is_enum { "variant" } else { "field" };
                 let (ty, shown) = (self.show(ty), self.show(&t));
                 let msg = format!("`{ty}` cannot be `Codable`, as its {what} `{name}` holds `{shown}`");
                 let d = Diag::new(span, msg);
@@ -142,13 +144,32 @@ impl<'a> Checker<'a> {
     pub(super) fn finish_decodes(&mut self) -> R<()> {
         for (place, t, span) in std::mem::take(&mut self.cx.decodes) {
             let t = self.apply(&t);
-            if let Some(p) = a_param(&t) {
+            if let Some(p) = infer::a_param(&t) {
                 let name = &self.params[p as usize].name;
                 let msg = format!("`Json.decode` has to know the type, and only the caller knows `{name}`");
                 return Err(Diag::new(span, msg).help("decode where the type is known, and pass the value on"));
             }
             let shape = self.shape(&t, 0, span)?;
             self.shapes[place as usize] = self.shapes[shape as usize].clone();
+        }
+        Ok(())
+    }
+
+    /// Refuses to make a struct whose JSON leaves out something that it needs. The type of a field
+    /// that is left out does not matter.
+    fn leave_out(&self, t: &Ty, fields: &mut [(String, Ty)], span: Span) -> R<()> {
+        let Ty::Adt(id, _) = t else { return Ok(()) };
+        for ((name, ty), key) in fields.iter_mut().zip(&self.adts[*id as usize].keys) {
+            if key.is_none() {
+                if !matches!(ty, Ty::Adt(OPTION, _)) {
+                    let msg = format!(
+                        "`{}` cannot be decoded, as its field `{name}` is left out",
+                        self.show(t)
+                    );
+                    return Err(Diag::new(span, msg).help("make it an `option`, which is `none` then"));
+                }
+                *ty = Ty::Unit;
+            }
         }
         Ok(())
     }
@@ -183,7 +204,10 @@ impl<'a> Checker<'a> {
                     Shape::As(self.shape(&form, depth + 1, span)?, decode)
                 }
                 None => {
-                    let values = self.contents(t);
+                    let mut values = self.contents(t);
+                    if let AdtKind::Struct(_) = self.adts[*id as usize].kind {
+                        self.leave_out(t, &mut values, span)?;
+                    }
                     let values = values.iter().map(|(_, t)| self.shape(t, depth + 1, span));
                     let mut values = values.collect::<R<Vec<_>>>()?.into_iter();
                     match &self.adts[*id as usize].kind {
@@ -199,13 +223,5 @@ impl<'a> Checker<'a> {
         };
         self.shapes[place as usize] = shape;
         Ok(place)
-    }
-}
-
-/// A type parameter in a type, if there is one.
-fn a_param(t: &Ty) -> Option<u32> {
-    match t {
-        Ty::Param(p) => Some(*p),
-        _ => infer::type_args(t).iter().find_map(a_param),
     }
 }

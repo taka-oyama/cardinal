@@ -7,6 +7,36 @@ enum result<T, E> { ok(T), err(E) }
 // Only a function that uses `yield`, or `to_seq`, makes one.
 enum seq<T> {}
 
+// The next four must follow, in this order. `Type.of` makes the first three, and only the
+// interpreter can read the fields without `pub`. `attributes` holds values of any type.
+pub struct Type {
+  pub name: str,
+  attributes: arr<fn()>,
+  pub fields: arr<Type.Field>,
+  pub variants: arr<Type.Variant>,
+  place: u32,
+}
+
+// `place` is the type, the variant and the place in it.
+pub struct Type.Field {
+  pub name: str,
+  attributes: arr<fn()>,
+  pub type_name: str,
+  pub public: bool,
+  place: (u32, u32, u32),
+}
+
+// The names of its fields are "0", "1" and so on.
+pub struct Type.Variant {
+  pub name: str,
+  attributes: arr<fn()>,
+  pub fields: arr<Type.Field>,
+}
+
+// Attributes for a type that is written down by its fields or variants. The first goes on one of
+// them, the second on a field, and the others on the whole type.
+pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake_case, kebab_case }
+
 // The traits must stay first and in this order too.
 //
 // Their `impl` can name a type, as in `impl Sortable<i64> for Player`, and the checker knows which
