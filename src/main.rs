@@ -32,6 +32,11 @@ const USAGE: &str = "Usage:
   cardinal test [path ..]      run the tests in files and folders, or in this folder
   cardinal --version           show the version";
 
+/// It is faster than the system's allocator for the many small values that programs make.
+#[cfg(not(miri))] // It is C, which Miri cannot run.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// What to do with the files.
 enum Task {
     Run(String),

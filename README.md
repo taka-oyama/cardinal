@@ -30,6 +30,8 @@ target/release/cardinal check examples/players.card   # only check it
 target/release/cardinal test examples                 # run the tests in a file or folder
 ```
 
+Building needs a C compiler, for the memory allocator [mimalloc](https://github.com/microsoft/mimalloc).
+
 [`examples`](examples) holds short programs. `cargo test` runs them, together with those in [`tests/programs`](tests/programs), and compares their output.
 
 ## What works
