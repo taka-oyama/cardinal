@@ -127,7 +127,7 @@ impl<'a> Checker<'a> {
             Some(t) => format!("$value: {}", self.show(t)),
             None => "$self".into(),
         };
-        format!("fn {}({takes}) -> {}", w.name, self.show(&w.gives))
+        format!("pub fn {}({takes}) -> {}", w.name, self.show(&w.gives))
     }
 
     /// The error for a trait that does not name the other type. It takes a guess from what the function

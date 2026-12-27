@@ -11,7 +11,7 @@ pub struct Inn { pub: str }
 
 pub enum Size { pint, half }
 pub trait Named { fn name($self) -> str }
-extend Beer impl Named { fn name($self) -> str { $self.pub } }
+extend Beer impl Named { pub fn name($self) -> str { $self.pub } }
 pub const BEST: Beer = Beer { pub: "Crown", price: 1 }
 
 pub fn main() {

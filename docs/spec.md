@@ -844,7 +844,7 @@ fn main() {
 }
 ```
 
-A method with the name of one in a trait of the type is for that trait, and must have the same parameters and result. If several traits of the type have a method of this name, it is for all of them. A method that is missing is an error, unless the trait has a body for it. It needs no `pub`, as it can be used wherever the trait can.
+A method with the name of one in a trait of the type is for that trait, and must have the same parameters and result. If several traits of the type have a method of this name, it is for all of them. A method that is missing is an error, unless the trait has a body for it. It can be used wherever the trait can. So if the trait is `pub` or a built-in one such as [`Sortable`](#sortable), the method needs a `pub` too, also in an [`extend`](#extend). For a trait that is not `pub`, a method in the type can still have a `pub` of its own, and one in an `extend` cannot.
 
 A default of a parameter is written in the trait, and the type leaves it out. A call names the arguments as the trait does, or the first of several:
 
@@ -928,7 +928,7 @@ mod text
 pub trait Slug { fn slug($self) -> str }
 
 extend str impl Slug {
-  fn slug($self) -> str { $self.to_lower().replace(" ", "-") }
+  pub fn slug($self) -> str { $self.to_lower().replace(" ", "-") }
 }
 
 // main.card
@@ -1043,7 +1043,7 @@ struct Player impl Sortable<(i64, str)> {
   name: str
   score: i64
 
-  fn order($self) -> (i64, str) { (-$self.score, $self.name) }   // the best score first
+  pub fn order($self) -> (i64, str) { (-$self.score, $self.name) }   // the best score first
 }
 
 fn main() {
@@ -1208,7 +1208,7 @@ There is no `use shop.*`. A path can only go through a module that the file has 
 Everything is private to its module unless it has `pub` in front. That goes for functions, structs, enums, traits, constants, fields, and the methods and constants of a type.
 
 - All files of a module see its private names. Modules inside it do not.
-- Variants are as visible as their enum, and trait methods as their trait.
+- Variants are as visible as their enum, and trait methods as their trait. So a type writes `pub fn` for the methods of a `pub` or built-in trait, and leaving out the `pub` is an error.
 - A struct with a private field can only be made with `Name { .. }` in its own module.
 - An `extend` has no `pub` and holds everywhere. Calling its methods [needs a `use`](#extend).
 
@@ -1306,8 +1306,8 @@ Structs and enums are only `Codable` if they say so. `impl Codable` goes by the 
 struct Celsius impl Codable<str> {
   degrees: f64
 
-  fn encode($self) -> str { $"{$self.degrees}C" }
-  fn decode($text: str) -> result<self, str> {
+  pub fn encode($self) -> str { $"{$self.degrees}C" }
+  pub fn decode($text: str) -> result<self, str> {
     match $text.replace("C", "").parse<f64>() {
       ok($d) => ok(self { degrees: $d }),
       err(_) => err($"{$text} is not a temperature"),

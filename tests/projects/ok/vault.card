@@ -11,7 +11,7 @@ pub struct Safe {
 }
 
 // Works outside too, where `count` is private.
-extend Safe impl Sortable<i64> { fn order($self) -> i64 { $self.count } }
+extend Safe impl Sortable<i64> { pub fn order($self) -> i64 { $self.count } }
 
 // Shows `count` too, which only a file of this module may decide.
 extend Safe impl Codable

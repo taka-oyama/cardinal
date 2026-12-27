@@ -15,9 +15,9 @@ enum Status impl Codable { open, sent(str) }
 struct Money impl Codable<str> {
   cents: i64
 
-  fn encode($self) -> str { $"{$self.cents / 100}.{$self.cents % 100 / 10}{$self.cents % 10}" }
+  pub fn encode($self) -> str { $"{$self.cents / 100}.{$self.cents % 100 / 10}{$self.cents % 10}" }
 
-  fn decode($value: str) -> result<Money, str> {
+  pub fn decode($value: str) -> result<Money, str> {
     match $value.replace(".", "").parse<i64>() {
       ok($cents) => ok(Money { cents: $cents }),
       err(_) => err($"`{$value}` is not an amount of money"),

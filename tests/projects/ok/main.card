@@ -47,7 +47,7 @@ fn main() {
 }
 
 extend Note impl shop.Area {
-  fn area(&$self) -> i64 { $self.text.len() as i64 }
+  pub fn area(&$self) -> i64 { $self.text.len() as i64 }
 }
 
 fn describe<T: Area>($x: T) -> str { $"area {$x.area()}" }

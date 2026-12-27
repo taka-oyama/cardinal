@@ -60,7 +60,7 @@ test("variables are as they were") {
 
 struct Seat { row: i64 }
 extend Seat impl Sortable<i64> {
-  fn order($self) -> i64 { if $self.row == 13 { panic("there is no row 13") } else { $self.row } }
+  pub fn order($self) -> i64 { if $self.row == 13 { panic("there is no row 13") } else { $self.row } }
 }
 
 test("a sort that stops leaves the `arr` as it was") {
@@ -72,8 +72,8 @@ test("a sort that stops leaves the `arr` as it was") {
 struct Half { n: i64 }
 extend Half impl Codable<i64> {
   // Goes deep enough to need more room for variables.
-  fn encode($self) -> i64 { if $self.n > 5000 { panic("too much") } else { count($self.n) / 2 } }
-  fn decode($n: i64) -> result<self, str> { if $n < 0 { panic("below zero") } else { ok(Half { n: count($n) * 2 }) } }
+  pub fn encode($self) -> i64 { if $self.n > 5000 { panic("too much") } else { count($self.n) / 2 } }
+  pub fn decode($n: i64) -> result<self, str> { if $n < 0 { panic("below zero") } else { ok(Half { n: count($n) * 2 }) } }
 }
 
 fn count($n: i64) -> i64 { if $n == 0 { 0 } else { 1 + count($n - 1) } }

@@ -5,13 +5,13 @@ struct Player impl Sortable<i64> {
   name: str
   score: i64
 
-  fn order($self) -> i64 { -$self.score }           // the best score first
+  pub fn order($self) -> i64 { -$self.score }           // the best score first
 }
 
 enum Size impl Sortable<i64> {
   small, medium, large
 
-  fn order($self) -> i64 { match $self { small => 1, medium => 2, large => 3 } }
+  pub fn order($self) -> i64 { match $self { small => 1, medium => 2, large => 3 } }
 }
 
 // Sorted by the number in front, and then by the whole name.
@@ -20,7 +20,7 @@ struct File impl Sortable<(u64, str)> {
 
   fn number($self) -> u64 { $self.name.split(".")[0].parse<u64>().unwrap_or(0) }
 
-  fn order($self) -> (u64, str) { ($self.number(), $self.name) }
+  pub fn order($self) -> (u64, str) { ($self.number(), $self.name) }
 }
 
 struct Version { major: u64, minor: u64 }

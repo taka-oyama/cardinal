@@ -71,7 +71,7 @@ cargo build --release --no-default-features
 - Structs and enums with their methods and constants inside, generics and type inference inside functions
 - Traits, named on the first line of a type as in `struct Card impl Prints, Draws { .. }`, with their methods among the others.
   `extend str impl Slug { .. }` gives a type a trait from outside, and `Draws.show($card)` says whose `show` is meant
-- `struct Player impl Sortable<i64>`, with its one method, `fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions
+- `struct Player impl Sortable<i64>`, with its one method, `pub fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions
   with `<T: Sortable>` take its values. The type can be any that has an order, as in `Sortable<(i64, str)>`
 - `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable` on their first line, which goes by the
   fields, or `impl Codable<str>`, with an `encode` and a `decode` of its own

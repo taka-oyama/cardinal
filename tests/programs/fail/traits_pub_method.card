@@ -1,3 +1,3 @@
 pub trait Prints { fn show($self) -> i64 }
-struct Card impl Prints { n: i64, pub fn show($self) -> i64 { 1 } } //! `show` can be used wherever the trait `Prints` can
-fn main() {} //! remove the `pub`
+struct Card impl Prints { n: i64, fn show($self) -> i64 { 1 } } //! `show` is for the `pub` trait `Prints`, so it needs a `pub`
+fn main() {} //! write `pub fn show`

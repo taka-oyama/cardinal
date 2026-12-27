@@ -137,13 +137,13 @@ pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake
 // They can name a type, as in `struct Player impl Sortable<i64>`, and the checker knows which
 // functions it needs then.
 //
-// What `<`, `sort!` and the like go by, lowest first: `fn order($self) -> i64`, or whichever type
+// What `<`, `sort!` and the like go by, lowest first: `pub fn order($self) -> i64`, or whichever type
 // is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
 trait Sortable {}
 
 // How a value is written down, for `Json`. `impl Codable` goes by the fields, and
-// `struct Color impl Codable<str>` needs `fn encode($self) -> str` and
-// `fn decode($value: str) -> result<Color, str>`.
+// `struct Color impl Codable<str>` needs `pub fn encode($self) -> str` and
+// `pub fn decode($value: str) -> result<Color, str>`.
 trait Codable {}
 
 // Only here can an `extend` stand without a trait, as nothing declares these two types.

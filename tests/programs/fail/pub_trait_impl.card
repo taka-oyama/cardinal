@@ -1,3 +1,3 @@
 trait T { fn a($self) }
-extend i64 impl T { pub fn a($self) {} } //! the methods of a trait can be used wherever the trait can
-fn main() {}
+extend i64 impl T { pub fn a($self) {} } //! `a` cannot have a `pub`, as its trait has none
+fn main() {} //! remove this, or write `pub trait` where the trait is

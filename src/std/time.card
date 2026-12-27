@@ -80,10 +80,10 @@ pub struct Instant impl Sortable<i128>, Codable<str> {
     }
   }
 
-  fn order($self) -> i128 { $self.nanos }
+  pub fn order($self) -> i128 { $self.nanos }
 
-  fn encode($self) -> str { $"{$self}" }
-  fn decode($text: str) -> result<self, str> { self.parse($text) }
+  pub fn encode($self) -> str { $"{$self}" }
+  pub fn decode($text: str) -> result<self, str> { self.parse($text) }
 }
 
 fn floor_div($a: i128, $b: i128) -> i64 {
@@ -122,7 +122,7 @@ pub struct Duration impl Sortable<i128> {
   pub fn mul($self, $n: i64) -> self { self { nanos: $self.nanos * $n as i128 } }
   pub fn div($self, $n: i64) -> self { self { nanos: $self.nanos / $n as i128 } }
 
-  fn order($self) -> i128 { $self.nanos }
+  pub fn order($self) -> i128 { $self.nanos }
 }
 
 // Measures how long something takes, in nanoseconds of a clock that never goes back. While it runs,
@@ -230,10 +230,10 @@ pub struct Date impl Sortable<i64>, Codable<str> {
     __shown($zone.name, $self.days as i128 * DAY + $time as i128).map(|$t| DateTime.from($t))
   }
 
-  fn order($self) -> i64 { $self.days }
+  pub fn order($self) -> i64 { $self.days }
 
-  fn encode($self) -> str { $"{$self}" }
-  fn decode($text: str) -> result<self, str> { self.parse($text) }
+  pub fn encode($self) -> str { $"{$self}" }
+  pub fn decode($text: str) -> result<self, str> { self.parse($text) }
 }
 
 // The rules for what clocks show in one place, by their usual name. The interpreter shows it as
@@ -252,8 +252,8 @@ pub struct TimeZone impl Codable<str> {
   // How far its clocks are ahead of UTC at that time.
   pub fn offset($self, $instant: Instant) -> Duration { $instant.to_zone($self).offset() }
 
-  fn encode($self) -> str { $self.name }
-  fn decode($text: str) -> result<self, str> { self.new($text) }
+  pub fn encode($self) -> str { $self.name }
+  pub fn decode($text: str) -> result<self, str> { self.new($text) }
 }
 
 // A point in time as the clocks of a time zone show it. `offset` is how many seconds they are
@@ -367,10 +367,10 @@ pub struct DateTime impl Sortable<i128>, Codable<str> {
   pub fn add_months($self, $n: i64) -> self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR)) }
   pub fn add_years($self, $n: i64) -> self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR)) }
 
-  fn order($self) -> i128 { $self.nanos }
+  pub fn order($self) -> i128 { $self.nanos }
 
-  fn encode($self) -> str { $"{$self}" }
-  fn decode($text: str) -> result<self, str> { self.parse($text) }
+  pub fn encode($self) -> str { $"{$self}" }
+  pub fn decode($text: str) -> result<self, str> { self.parse($text) }
 }
 
 // The days and times of one time zone.

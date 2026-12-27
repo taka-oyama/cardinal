@@ -7,8 +7,8 @@ extend Shape impl Codable
 
 struct Even { n: i64 }
 extend Even impl Codable<i64> {
-  fn encode($self) -> i64 { $self.n }
-  fn decode($n: i64) -> result<self, str> { if $n % 2 == 0 { ok(Even { n: $n }) } else { err($"{$n} is odd") } }
+  pub fn encode($self) -> i64 { $self.n }
+  pub fn decode($n: i64) -> result<self, str> { if $n % 2 == 0 { ok(Even { n: $n }) } else { err($"{$n} is odd") } }
 }
 
 fn player($text: str) { match Json.decode<Player>($text) { ok($p) => print($p), err($e) => print($e) } }

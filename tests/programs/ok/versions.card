@@ -30,7 +30,7 @@ struct Plant<T> impl Grows, Sortable<i64> {
   of: T,
 
   fn grow!(&@self, $by: i64) -> i64 { @self.size += $by; @self.size }
-  fn order($self) -> i64 { $self.size }
+  pub fn order($self) -> i64 { $self.size }
 }
 extend<T> Plant<T> impl Swells {
   const MOST: i64 = 100
@@ -44,9 +44,9 @@ fn both<T: Grows + Swells>(&@x: T) -> i64 { Grows.grow!(&@x) + Swells.grow!(&@x,
 // `order` is a method of its own here, and not what `<` goes by.
 struct Shelf { n: i64, fn order($self) -> str { "its own" } }
 extend Shelf impl Sortable<i64>, Codable<str> {
-  fn order($self) -> i64 { -$self.n }
-  fn encode($self) -> str { $"shelf {$self.n}" }
-  fn decode($text: str) -> result<self, str> { ok(self { n: $text.len() as i64 }) }
+  pub fn order($self) -> i64 { -$self.n }
+  pub fn encode($self) -> str { $"shelf {$self.n}" }
+  pub fn decode($text: str) -> result<self, str> { ok(self { n: $text.len() as i64 }) }
 }
 
 // Several traits at once, with constants for them, on a built-in type.

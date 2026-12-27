@@ -6,8 +6,8 @@ pub fn new_app() -> App { App { count: 0 } }
 
 struct Id { n: i64 }
 extend Id impl Codable<i64> {
-  fn encode($self) -> i64 { $self.n }
-  fn decode($n: i64) -> result<self, str> { ok(self { n: $n }) }
+  pub fn encode($self) -> i64 { $self.n }
+  pub fn decode($n: i64) -> result<self, str> { ok(self { n: $n }) }
 }
 
 #[On.get("/users/{id}")]

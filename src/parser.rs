@@ -743,7 +743,7 @@ impl Parser {
                         .help("remove this, or put the constant outside of the `extend`"),
                 );
             }
-            if public && !matches!(of, Owner::Type { .. }) {
+            if public && matches!(of, Owner::Trait) {
                 return Err(Diag::new(
                     self.prev_span(),
                     "the methods of a trait can be used wherever the trait can",

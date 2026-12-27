@@ -5,8 +5,8 @@ extend Player impl Codable
 // Written as another type, with functions of its own.
 struct Color { red: u8, green: u8, blue: u8 }
 extend Color impl Codable<str> {
-  fn encode($self) -> str { "#" + [$self.red, $self.green, $self.blue].map(two).join("") }
-  fn decode($value: str) -> result<Color, str> {
+  pub fn encode($self) -> str { "#" + [$self.red, $self.green, $self.blue].map(two).join("") }
+  pub fn decode($value: str) -> result<Color, str> {
     match $value {
       "red" => ok(Color { red: 255, green: 0, blue: 0 }),
       "#0000ff" => ok(Color { red: 0, green: 0, blue: 255 }),
@@ -22,8 +22,8 @@ extend Shape impl Codable
 // As a number, so that it can be a key too.
 enum Level { low, high }
 extend Level impl Codable<i64> {
-  fn encode($self) -> i64 { match $self { low => 1, high => 2 } }
-  fn decode(@n: i64) -> result<self, str> {
+  pub fn encode($self) -> i64 { match $self { low => 1, high => 2 } }
+  pub fn decode(@n: i64) -> result<self, str> {
     @n -= 1
     if @n == 0 { ok(Level.low) } else if @n == 1 { ok(Level.high) } else { err("there are only 2 levels") }
   }
@@ -34,16 +34,16 @@ struct User { id: i64, password: str }
 struct UserForm { id: i64 }
 extend UserForm impl Codable
 extend User impl Codable<UserForm> {
-  fn encode($self) -> UserForm { UserForm { id: $self.id } }
-  fn decode($form: UserForm) -> result<self, str> { ok(User { id: $form.id, password: "" }) }
+  pub fn encode($self) -> UserForm { UserForm { id: $self.id } }
+  pub fn decode($form: UserForm) -> result<self, str> { ok(User { id: $form.id, password: "" }) }
 }
 
 struct Page<T> { items: arr<T>, next: option<u64> }
 extend<T: Codable> Page<T> impl Codable
 struct Pile<T> { items: arr<T> }
 extend<T: Codable> Pile<T> impl Codable<arr<T>> {
-  fn encode($self) -> arr<T> { $self.items }
-  fn decode($items: arr<T>) -> result<self, str> { ok(Pile { items: $items }) }
+  pub fn encode($self) -> arr<T> { $self.items }
+  pub fn decode($items: arr<T>) -> result<self, str> { ok(Pile { items: $items }) }
 }
 
 enum Suit { hearts, spades }
@@ -64,13 +64,13 @@ fn load($text: str) -> result<i64, str> {
 
 struct Holder<T> { it: T }
 extend<T: Codable> Holder<T> impl Codable<T> {
-  fn encode($self) -> T { $self.it }
-  fn decode($value: T) -> result<Holder<T>, str> { ok(Holder { it: $value }) }
+  pub fn encode($self) -> T { $self.it }
+  pub fn decode($value: T) -> result<Holder<T>, str> { ok(Holder { it: $value }) }
 }
 struct Shelf { it: Holder<Holder<i64>> }
 extend Shelf impl Codable<Holder<Holder<i64>>> {
-  fn encode($self) -> Holder<Holder<i64>> { $self.it }
-  fn decode($value: Holder<Holder<i64>>) -> result<Shelf, str> { ok(Shelf { it: $value }) }
+  pub fn encode($self) -> Holder<Holder<i64>> { $self.it }
+  pub fn decode($value: Holder<Holder<i64>>) -> result<Shelf, str> { ok(Shelf { it: $value }) }
 }
 
 fn main() {

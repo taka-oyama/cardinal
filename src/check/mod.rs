@@ -875,7 +875,7 @@ impl<'a> Checker<'a> {
             let Some((fid, f)) = fns.get(want.name.as_str()) else {
                 let Some(default) = default else {
                     let msg = format!("`{type_}` is missing method `{}` of `{name}`", want.name);
-                    return Err(Diag::new(*span, msg).help(format!("add {}", self.show_sig(want))));
+                    return Err(Diag::new(*span, msg).help(format!("add {}", self.show_method(tid, want))));
                 };
                 fids.push(*default);
                 continue;
@@ -1042,14 +1042,25 @@ impl<'a> Checker<'a> {
             }
             let fid = self.add_fn(sig, f, scope);
             fns.insert(&n.name, (fid, f));
+            // A method of a trait can be used wherever the trait can, and shows it.
+            let open = of.iter().find(|t| self.traits[**t as usize].public);
+            if let Some(tid) = open.filter(|_| !f.public) {
+                let trait_ = &self.traits[*tid as usize];
+                let kind = if trait_.module.is_empty() { "built-in" } else { "`pub`" };
+                let msg = format!(
+                    "`{}` is for the {kind} trait `{}`, so it needs a `pub`",
+                    n.name, trait_.name
+                );
+                // The rest still counts, so that all of these show at once.
+                self.diags
+                    .push(Diag::new(n.span, msg).help(format!("write `pub fn {}`", n.name)));
+            }
+            if !owner.inside && f.public && open.is_none() {
+                let msg = format!("`{}` cannot have a `pub`, as its trait has none", n.name);
+                return Err(Diag::new(n.span, msg).help("remove this, or write `pub trait` where the trait is"));
+            }
             if owner.inside {
-                // A method of a trait can be used wherever the trait can. So can everything in the prelude.
-                let open = of.iter().find(|t| self.traits[**t as usize].public);
-                if let Some(tid) = open.filter(|_| f.public) {
-                    let trait_ = &self.traits[*tid as usize].name;
-                    let msg = format!("`{}` can be used wherever the trait `{trait_}` can", n.name);
-                    return Err(Diag::new(n.span, msg).help("remove the `pub`"));
-                }
+                // Everything in the prelude can be used.
                 if !f.public && open.is_none() && self.file != PRELUDE {
                     self.private_fns.insert(fid, self.prefix());
                 }
@@ -1085,6 +1096,16 @@ impl<'a> Checker<'a> {
                 .zip(&got.inputs)
                 .all(|(x, y)| x.0 == y.0 && infer::subst(&x.1, &sub) == y.1)
             && infer::subst(&want.ret, &sub) == got.ret
+    }
+
+    /// What a type writes for a method of a trait.
+    fn show_method(&self, tid: u32, sig: &Sig) -> String {
+        let word = if self.traits[tid as usize].public {
+            "`pub fn"
+        } else {
+            "`fn"
+        };
+        self.show_sig(sig).replacen("`fn", word, 1)
     }
 
     fn show_sig(&self, sig: &Sig) -> String {

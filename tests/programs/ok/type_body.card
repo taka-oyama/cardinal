@@ -23,7 +23,7 @@ struct Post {
 extend Post impl Codable
 
 extend Post impl Sortable<u64> {
-  fn order($self) -> u64 { $self.count() }
+  pub fn order($self) -> u64 { $self.count() }
 }
 
 enum Tree<T> {
