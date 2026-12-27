@@ -1513,7 +1513,7 @@ A `Duration` can be negative. A day in it is always 24 hours.
 | `to_secs_f64() -> f64` | |
 | `add($duration)`, `sub($duration)`, `mul($n)`, `div($n) -> Duration` | |
 
-A `Stopwatch` uses a clock that never goes back.
+A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in the finest steps that the system has, and nothing is rounded. Starting and reading it adds about 0.1 microseconds of its own. To time something as short as that, measure many runs of it at once.
 
 | `Stopwatch` | |
 | --- | --- |
@@ -1522,7 +1522,7 @@ A `Stopwatch` uses a clock that never goes back.
 | `running?()` | |
 | `stop!() -> Duration` | Stops it, and gives what it has measured |
 | `resume!()` | Goes on after a `stop!` |
-| `restart!() -> Duration` | Starts from zero again, and gives what it had measured |
+| `restart!() -> Duration` | Starts from zero again, and gives what it had measured. No time is lost in between, so laps add up |
 
 `Instant`, `Date`, `DateTime` and `Duration` have an order, and can be keys of a `map`. They have no `+` or `-`. Times are shown with 0, 3, 6 or 9 decimals, and a `Duration` as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`.
 

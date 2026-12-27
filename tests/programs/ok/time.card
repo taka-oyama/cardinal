@@ -95,4 +95,15 @@ fn main() {
   @w.stop!()
   _ = @w.restart!()
   print(@w.running?())                           //> true
+  @w.stop!()
+  @w.stop!()
+  print(@w.elapsed() == @w.elapsed())            //> true
+
+  // It counts in less than microseconds.
+  @fine := false
+  for _ in 0..<100 {
+    @w = time.Stopwatch.start()
+    if @w.elapsed().to_nanos() % 1_000 != 0 { @fine = true }
+  }
+  print(@fine)                                   //> true
 }

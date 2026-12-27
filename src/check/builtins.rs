@@ -63,7 +63,7 @@ impl Checker<'_> {
             // Only the built-in modules can call these.
             _ if !self.in_built_in() => return None,
             "__now" => (B::Now, vec![], Ty::Int(IntTy::I128)),
-            "__clock" => (B::Clock, vec![], Ty::Int(IntTy::I128)),
+            "__clock" => (B::Clock, vec![], Ty::Int(IntTy::I64)),
             "__parse_instant" => (B::ParseInstant, vec![Some(Ty::Str)], result(wide, Ty::Str)),
             "__parse_date" => (B::ParseDate, vec![Some(Ty::Str)], result(int, Ty::Str)),
             "__parse_local" => (B::ParseLocal, vec![Some(Ty::Str)], result(wide, Ty::Str)),

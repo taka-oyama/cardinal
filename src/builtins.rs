@@ -463,7 +463,7 @@ impl Vm<'_> {
             }
 
             (Now, _) => wide(time::now()),
-            (Clock, _) => wide(self.started.elapsed().as_nanos() as i128),
+            (Clock, _) => int(self.started.elapsed().as_nanos() as i64),
             (ParseInstant, [s]) => result(time::parse_instant(text(s)).map(wide).map_err(Value::str)),
             (ParseDate, [s]) => result(time::parse_date(text(s)).map(int).map_err(Value::str)),
             (ParseLocal, [s]) => result(time::parse_local(text(s)).map(wide).map_err(Value::str)),
