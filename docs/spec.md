@@ -1064,7 +1064,7 @@ Everything is private to its module unless it has `pub` in front. That goes for 
 
 ## 17. Attributes and reflection
 
-An attribute is a value attached to a struct, an enum, a field or a variant. Any struct or enum can be one, and it is written like a constant value. A struct without fields can stand there by its name.
+An attribute is a value attached to a struct, an enum, a field, a variant or a function. Any struct or enum can be one, and it is written like a constant value. A struct without fields can stand there by its name.
 
 `Type.of($value)` or `Type.of<User>()` reads them, along with names and fields:
 
@@ -1095,6 +1095,8 @@ fn main() {
 ```
 
 Several attributes go in one `#[A, B]` or in several `#[..]`.
+
+On a function, only [`http.Route`](#http) can stand so far, and only on one outside of an `impl` or `trait`.
 
 | Type | Fields | Methods |
 | --- | --- | --- |
@@ -1528,6 +1530,114 @@ A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in
 
 In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name. A `Duration` is not `Codable`, as there is no usual form for it, but `impl Codable<i64> for Duration` can choose one.
 
+### `http`
+
+This module comes with the interpreter and lets a program answer HTTP requests. A function answers those that its `Route` names, and `http.serve` starts to listen:
+
+```
+use http
+use http.{Error, Request, Response, Route}
+
+struct User { id: i64, name: str }
+impl Codable for User {}
+struct NewUser { name: str }
+impl Codable for NewUser {}
+
+struct App { users: map<i64, User> }
+
+#[Route.get("/users")]
+fn list_users(&$app: App, $search: str = "", $limit: u64 = 20) -> arr<User> {
+  $app.users.values().to_seq().filter(|$u| $u.name.contains?($search)).take($limit).to_arr()
+}
+
+#[Route.get("/users/{id}")]
+fn show_user(&$app: App, $id: i64) -> option<User> { $app.users.get($id) }
+
+#[Route.post("/users")]
+fn add_user(&@app: App, $new: NewUser) -> result<Response, Error> {
+  if $new.name.empty?() { return err(Error.unprocessable("a user needs a name")) }
+  $user := User { id: @app.users.len() as i64 + 1, name: $new.name }
+  @app.users[$user.id] = $user
+  ok(Response.json($user, status: 201))
+}
+
+fn main() {
+  @app := App { users: [:] }
+  // `http.serve_with(&@app, port: 8080)` would answer clients. `handle_with` answers one request
+  // without a network, which is of use in tests.
+  $made := http.handle_with(&@app, Request.post("/users", NewUser { name: "Ana" }))
+  print(($made.status, $made.body))        //> (201, "{\"id\":1,\"name\":\"Ana\"}")
+  print(http.handle_with(&@app, Request.get("/users?search=n&limit=5")).body)
+  //> [{"id":1,"name":"Ana"}]
+  print(http.handle_with(&@app, Request.get("/users/2")).status)      //> 404
+  print(http.handle_with(&@app, Request.get("/users/x")).body)
+  //> {"error":"id: expected a number that fits in `i64`, found \"x\""}
+}
+```
+
+#### Routes
+
+`Route` has `get`, `post`, `put`, `patch` and `delete`, each with a path. `{id}` in a path stands for one whole part of it, which cannot be empty. A path without names goes before one with names, so `/users/me` before `/users/{id}`, wherever the functions stand. Two functions cannot have the same route, but one function can have several. The functions can be in any module that the program uses, and need no `pub`.
+
+What a parameter gets depends on its type and its name. All of this is checked before the program runs.
+
+| Parameter | Gets |
+| --- | --- |
+| `&$app: App` or `&@app: App` | The state given to `serve_with`. All routes that take one share the same type |
+| `$request: Request` | The whole request |
+| A name from the path | That part of the path |
+| Another name, of a type that is text | What follows the `?`, as in `?limit=5`. An `option` can be missing, an `arr` takes all values of a name that is given several times, and any other needs a default or is required |
+| Another name, of any other `Codable` type | The body, read as JSON. There can only be one, and none for `get`. With a default, the body can be empty |
+
+Types that are text are `str`, `char`, `bool`, `uuid`, numbers, enums without values and types that are written as one of these, such as `time.Date`.
+
+| Function gives | Client gets |
+| --- | --- |
+| A `Codable` value | 200 and the value as JSON |
+| `nothing` | 204 |
+| `none` | 404 |
+| A `Response` | That response |
+| `err(..)` with an `Error` or a `Response` | That error or response |
+
+These requests never reach a function:
+
+| Request | Client gets |
+| --- | --- |
+| No route has this path | 404 |
+| A route has this path, but for other methods | 405 |
+| A parameter is missing or cannot be read | 400 |
+| The body is expected, but its `Content-Type` is not JSON | 415 |
+| The body is larger than `max_body` | 413 |
+
+An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `get` without the body.
+
+#### Functions and types
+
+| Function | Does |
+| --- | --- |
+| `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. `$max_body` is in bytes |
+| `serve_with(&@state, ..)` | The same, for routes that take a state |
+| `handle($request: Request) -> Response` | Answers one request |
+| `handle_with(&@state, $request: Request) -> Response` | The same, with a state |
+
+| Type | Fields | Made with | Methods |
+| --- | --- | --- | --- |
+| `Request` | `method: str`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, `get($path)`, `delete($path)`, and `post`, `put` and `patch` with `($path, $value)`, which send the value as JSON | `header($name) -> option<str>`, `query($name) -> option<str>`, `query_all($name) -> arr<str>`, `with_header($name, $value)` |
+| `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str` | `new($status, $body = "", $headers = [])`, `json($value, $status = 200)`, `text($body, $status = 200)`, `html($body, $status = 200)`, `redirect($to, $status = 302)` | `header($name) -> option<str>`, `with_header($name, $value)`, `with_added_header($name, $value)` |
+| `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>` | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `response() -> Response` |
+
+- `header` finds a name in capitals or not. `with_header` replaces a header of the same name, and `with_added_header` leaves it.
+- The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
+- Bodies are UTF-8 text.
+
+#### Many requests at once
+
+Functions run one at a time, in the order in which the requests came. So a function has the state to itself, and nothing else changes it in between. The server reads requests and sends responses for many clients at once beside this, and slow clients hold up nobody. A function that takes long holds up all others.
+
+An error that stops a function, such as a bad index, does not stop the server. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed.
+
+`serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or after 10 seconds. A second one ends the program at once.
+
 ## 21. Grammar
 
 `{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name` or `@name`, `NL` a newline or `;`, and `LABEL` a name after a `'`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
@@ -1539,7 +1649,7 @@ use         = "use" path [ "as" NAME ]
 path        = NAME { "." NAME } ;
 
 item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
-            | [ "pub" ] function | [ "pub" ] trait | [ "pub" ] const
+            | attributes [ "pub" ] function | [ "pub" ] trait | [ "pub" ] const
             | impl | test ;
 attributes  = { "#[" expr % "," "]" } ;
 struct      = "struct" NAME [ generics ] "{" field % "," "}" ;

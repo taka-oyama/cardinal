@@ -57,6 +57,10 @@ fn run_dir(dir: &str) {
         if text.starts_with("mod ") && !text.contains("//! ") {
             continue;
         }
+        // A server goes on forever. `test_command` runs its tests.
+        if text.contains("\n  http.serve") {
+            continue;
+        }
         count += 1;
         failures.extend(failure(&path, &text).map(|f| format!("== {}\n{f}", path.display())));
     }
@@ -154,10 +158,10 @@ fn test_command() {
     let (out, errors, ok) = run_tests(&["examples", "tests/suites/more/only.card"]);
     assert!(ok, "{out}{errors}");
     assert!(
-        out.starts_with("examples/tests.card\n  ✓ adds up the prices\n"),
+        out.starts_with("examples/api.card\n  ✓ adds and finishes a task\n\nexamples/tests.card\n"),
         "{out}"
     );
-    assert!(out.ends_with("\n\n4 passed\n"), "{out}");
+    assert!(out.ends_with("\n\n5 passed\n"), "{out}");
 
     // A file with errors does not stop the others.
     let (out, errors, ok) = run_tests(&[

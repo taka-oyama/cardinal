@@ -13,6 +13,12 @@ pub(super) struct Attribute {
     span: Span,
 }
 
+impl Attribute {
+    pub fn span(&self) -> Span {
+        self.span
+    }
+}
+
 /// The variants of `Json` before those that name a case.
 const KEY: u32 = 0;
 const SKIP: u32 = 1;
@@ -74,7 +80,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn attributes(&mut self, values: &'a [Expr]) -> Vec<Attribute> {
+    pub(super) fn attributes(&mut self, values: &'a [Expr]) -> Vec<Attribute> {
         let mut out = Vec::new();
         for e in values {
             match self.attribute(e) {
@@ -187,22 +193,26 @@ impl<'a> Checker<'a> {
 
     /// Which variant of `Json` an attribute is, and the text in it.
     fn json_value(&self, a: &Attribute) -> R<(u32, String)> {
+        self.known_variant(a).ok_or_else(|| {
+            Diag::new(a.span, "this has to be known before the program runs")
+                .help("write it out, as in `Json.key(\"id\")`, or use a constant that does")
+        })
+    }
+
+    /// The variant of an attribute that is an enum, and the text in it, if they are written out.
+    pub(super) fn known_variant(&self, a: &Attribute) -> Option<(u32, String)> {
         let mut e = &self.const_code[a.code as usize].0;
         while let E::Const(i) = e {
             e = &self.const_code[*i as usize].0;
         }
-        let value = match e {
+        match e {
             E::Variant(_, v, parts) => match &parts[..] {
                 [] => Some((*v, String::new())),
                 [text] => self.fixed_text(text).map(|t| (*v, t)),
                 _ => None,
             },
             _ => None,
-        };
-        value.ok_or_else(|| {
-            Diag::new(a.span, "this has to be known before the program runs")
-                .help("write it out, as in `Json.key(\"id\")`, or use a constant that does")
-        })
+        }
     }
 
     fn fixed_text(&self, e: &E) -> Option<String> {

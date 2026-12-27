@@ -1,0 +1,4 @@
+enum A { x }
+struct S {}
+impl S { #[A.x] fn f() {} }   //! a method cannot have attributes
+fn main() {}

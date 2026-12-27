@@ -11,7 +11,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// The modules that come with the interpreter, written in Cardinal.
-const BUILT_IN: [(&str, &str); 1] = [("time", include_str!("std/time.card"))];
+const BUILT_IN: [(&str, &str); 2] = [
+    ("http", include_str!("std/http.card")),
+    ("time", include_str!("std/time.card")),
+];
 
 pub struct Program {
     pub sources: Sources,

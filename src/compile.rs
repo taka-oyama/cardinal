@@ -622,7 +622,17 @@ impl<'p> Compiler<'p> {
             self.code.overlaps.push(all.collect());
             self.emit(Op::Overlap { refs }, call.span);
         }
-        for (r, path, _) in paths.iter().filter(|p| p.2) {
+        let lent: Vec<(Reg, Path)> = (paths.into_iter().filter(|p| p.2))
+            .map(|(r, path, _)| (r, path))
+            .collect();
+        // An error must not come when some of them are taken already.
+        for (_, path) in lent.iter().skip(1) {
+            if path.steps.iter().any(|s| matches!(s, Step::Index(..))) {
+                let path = self.add_path(path.clone());
+                self.op(Op::Reach { path });
+            }
+        }
+        for (r, path) in &lent {
             self.take(*r, path.clone());
         }
         let keep = if mutable { self.small(call.args.len()) } else { 0 };
@@ -650,7 +660,10 @@ impl<'p> Compiler<'p> {
             }
         };
         self.emit(op, call.span);
-        for (r, path, _) in paths.into_iter().filter(|p| p.2) {
+        if !lent.is_empty() {
+            self.code.lent.push((self.code.ops.len(), lent.clone()));
+        }
+        for (r, path) in lent {
             self.set(path, r);
         }
         if mutable {
@@ -724,9 +737,16 @@ impl<'p> Compiler<'p> {
                 } => {
                     let (at, var, path) = (*at, *var, path.clone());
                     self.op(Op::RefBack { at, var });
+                    self.unlend();
                     self.set(path, at);
                 }
             }
+        }
+    }
+
+    fn unlend(&mut self) {
+        if !self.code.generator {
+            self.op(Op::Unlend);
         }
     }
 
@@ -964,6 +984,12 @@ impl<'p> Compiler<'p> {
                 let path = self.lasting_path(place, &mut index);
                 self.take(at, path.clone());
                 self.op(Op::Iter { at });
+                // One that yields only changes variables of its own, which are gone after an error.
+                if !self.code.generator {
+                    let path = self.add_path(path.clone());
+                    let var = f.var as Reg;
+                    self.op(Op::Lend { at, var, path });
+                }
                 self.items(f, at, top, Some(path));
             }
             Expr::Return(e) => self.return_value(e),
@@ -1095,6 +1121,7 @@ impl<'p> Compiler<'p> {
         };
         self.emit(op, f.span);
         if let Some(path) = from {
+            self.unlend();
             self.set(path, at);
             for r in temps..at as usize {
                 self.op(Op::Clear { reg: r as Reg });
@@ -1140,7 +1167,7 @@ impl<'p> Compiler<'p> {
             }
             Expr::Panics(code, text) => {
                 let r = self.temps(2);
-                self.catch(code, text.as_deref(), r);
+                self.catch(code, text.as_deref(), r, false);
                 self.op(Op::JumpIf {
                     reg: r,
                     when: true,
@@ -1165,14 +1192,19 @@ impl<'p> Compiler<'p> {
     }
 
     /// Runs code that should stop with an error. `dst` tells whether it did, with the message
-    /// `text`, and the register after it gets an arr of what else happened.
-    fn catch(&mut self, code: &'p Expr, text: Option<&'p Expr>, dst: Reg) {
+    /// `text`, and the register after it gets an arr of what else happened. `keeps` tells whether
+    /// what the code had changed stays that way.
+    fn catch(&mut self, code: &'p Expr, text: Option<&'p Expr>, dst: Reg, keeps: bool) {
         match text {
             Some(t) => self.into(t, dst + 1),
             None => self.op(Op::Unit { dst: dst + 1 }),
         }
         let end = self.label();
-        self.op(Op::Catch { dst, to: end.0 as u32 });
+        self.op(Op::Catch {
+            dst,
+            keeps,
+            to: end.0 as u32,
+        });
         self.scopes.push(Scope::Catch);
         let inside = match self.overflow {
             Overflow::Wraps => Overflow::Wraps,
@@ -1498,7 +1530,13 @@ impl<'p> Compiler<'p> {
             }
             Expr::Panics(code, text) => {
                 let r = self.temps(2);
-                self.catch(code, text.as_deref(), r);
+                self.catch(code, text.as_deref(), r, false);
+                self.op(Op::Clear { reg: r + 1 });
+                self.op(Op::Take { dst, src: r });
+            }
+            Expr::Caught(code) => {
+                let r = self.temps(2);
+                self.catch(code, None, r, true);
                 self.op(Op::Clear { reg: r + 1 });
                 self.op(Op::Take { dst, src: r });
             }
@@ -1810,6 +1848,7 @@ impl Changed<'_> {
             | Expr::Drop(a)
             | Expr::Let(_, a)
             | Expr::Default(_, a)
+            | Expr::Caught(a)
             | Expr::Unpack(_, a)
             | Expr::Loop(a)
             | Expr::Return(a)

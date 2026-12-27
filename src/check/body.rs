@@ -2513,6 +2513,11 @@ impl<'a> Checker<'a> {
             }
             return Ok((E::Panics(code, text), Ty::Bool));
         }
+        if name.name == "__caught" && self.in_built_in() {
+            self.arg_count(&name.name, 1, args, span)?;
+            let (code, _) = self.expr(&args[0].expr, &Want::Any)?;
+            return Ok((E::Caught(Box::new(code)), Ty::Bool));
+        }
         if name.name == "checked" || name.name == "unchecked" {
             return self.checked(name, args, want, span);
         }
@@ -2769,6 +2774,7 @@ impl<'a> Checker<'a> {
         let s = self.instantiate(&sig.params, name.span);
         self.apply_targs(&sig, &s, targs, name.span)?;
         let call = self.args(&sig, &s, None, args, span)?;
+        self.check_http_call(fid, &s, span)?;
         Ok((E::Call(fid, Box::new(call)), subst(&sig.ret, &s)))
     }
 
@@ -2904,6 +2910,7 @@ impl<'a> Checker<'a> {
             args: out,
             order,
             check_overlap,
+            maybe_left_out: false,
             span,
         })
     }

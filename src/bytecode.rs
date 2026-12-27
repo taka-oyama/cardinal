@@ -43,6 +43,9 @@ pub struct Code<'p> {
     pub traits: Vec<TraitMethod>,
     pub overlaps: Vec<Vec<(Path, bool)>>,
     pub pats: Vec<&'p Pat>,
+    /// What the calls that change something have taken from where, by the number of the operation
+    /// after the call. If the function stops with an error, this is put back.
+    pub lent: Vec<(usize, Vec<(Reg, Path)>)>,
 }
 
 /// What to tell about how large a value is.
@@ -391,6 +394,17 @@ pub enum Op {
         dst: Reg,
         path: u32,
     },
+    /// Stops the program if there is nothing at this place.
+    Reach {
+        path: u32,
+    },
+    /// Remembers that a loop took what it changes from a place, until `Unlend`.
+    Lend {
+        at: Reg,
+        var: Reg,
+        path: u32,
+    },
+    Unlend,
     /// `root[i] = val`
     SetIndex {
         root: Reg,
@@ -576,9 +590,10 @@ pub enum Op {
     },
     /// Until `EndCatch` or `Uncatch`, an error goes on at `to`, and `dst` tells whether its
     /// message is the text in the register after it, if there is one there. That register
-    /// gets an arr of notes.
+    /// gets an arr of notes. What the code had changed is undone, unless it `keeps` that.
     Catch {
         dst: Reg,
+        keeps: bool,
         to: u32,
     },
     /// The code gave `src` instead of an error.

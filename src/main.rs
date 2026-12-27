@@ -6,6 +6,7 @@ mod bytecode;
 mod check;
 mod compile;
 mod hash;
+mod http;
 mod inline;
 mod ir;
 mod json;
@@ -13,6 +14,7 @@ mod lexer;
 mod load;
 mod parser;
 mod reflect;
+mod server;
 mod source;
 mod time;
 mod types;
@@ -130,7 +132,7 @@ fn run(path: &str) -> Result<(), Vec<String>> {
     drop(program.files);
     let code = compile::compile(&prog).map_err(|d| vec![sources.render("error", &d)])?;
     let mut out = BufWriter::new(io::stdout());
-    let result = vm::run(&code, &mut out);
+    let result = vm::run(&code, &sources, &mut out);
     let flushed = out.flush();
     result.map_err(|p| vec![sources.render("runtime error", &p.diag())])?;
     flushed.map_err(|_| vec![])
@@ -187,7 +189,7 @@ fn test(paths: &[String]) -> bool {
         let _ = writeln!(out, "{path}");
         let tests = prog.tests.iter().zip(&code.tests);
         for (test, call) in tests.filter(|(t, _)| t.file == check::ENTRY) {
-            match vm::run_test(&code, call, &mut out) {
+            match vm::run_test(&code, call, &sources, &mut out) {
                 Ok(()) => {
                     passed += 1;
                     let _ = writeln!(out, "  ✓ {}", test.name);

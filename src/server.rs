@@ -1,0 +1,268 @@
+//! The part of `http.serve` that talks to clients.
+//!
+//! It reads requests and sends responses on threads of its own, for many clients at once. The
+//! program runs on the thread it always had, and takes one request after the other from a queue, so
+//! slow clients do not hold it up.
+
+use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
+use hyper::body::{Body, Bytes, Incoming};
+use hyper::header::{CONTENT_TYPE, HeaderName, HeaderValue};
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Request, StatusCode};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use std::convert::Infallible;
+use std::time::Duration;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::runtime::Runtime;
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinSet;
+use tokio::time::{sleep, timeout};
+
+/// How many requests can wait for the program. More of them wait with their clients.
+const QUEUE: usize = 1024;
+/// How long a client can take to send a body.
+const BODY_TIME: Duration = Duration::from_secs(30);
+/// How long the last responses can take when the program is told to stop.
+const STOP_TIME: Duration = Duration::from_secs(10);
+
+type Response = hyper::Response<Full<Bytes>>;
+
+/// A request, and where its answer goes.
+pub struct Received {
+    pub method: String,
+    pub path: String,
+    /// What follows the `?`.
+    pub query: String,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+    pub answer: oneshot::Sender<Answer>,
+}
+
+pub struct Answer {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
+pub struct Server {
+    requests: mpsc::Receiver<Received>,
+    /// Stops all of it when dropped.
+    runtime: Option<Runtime>,
+}
+
+impl Server {
+    /// Starts to listen, and says so.
+    pub fn start(host: &str, port: u16, max_body: usize) -> Result<Server, String> {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(threads)
+            .enable_all()
+            .build()
+            .map_err(|e| format!("cannot start a server: {e}"))?;
+        let cannot = |e| format!("cannot listen on {host}, port {port}: {e}");
+        let listener = runtime.block_on(TcpListener::bind((host, port))).map_err(cannot)?;
+        let address = listener.local_addr().map_err(cannot)?;
+        // Before anyone knows the address, so that a signal is never missed.
+        let signals = {
+            let _inside = runtime.enter();
+            Signals::new().map_err(|e| format!("cannot start a server: {e}"))?
+        };
+        let (queue, requests) = mpsc::channel(QUEUE);
+        runtime.spawn(accept(listener, signals, queue, max_body));
+        eprintln!("listening on http://{address}");
+        Ok(Server {
+            requests,
+            runtime: Some(runtime),
+        })
+    }
+
+    /// Waits for a request. Gives nothing once the program is told to stop and the last answers
+    /// are sent.
+    pub fn next(&mut self) -> Option<Received> {
+        self.requests.blocking_recv()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        if let Some(r) = self.runtime.take() {
+            r.shutdown_background();
+        }
+    }
+}
+
+/// What tells the program to stop.
+struct Signals {
+    #[cfg(unix)]
+    interrupt: tokio::signal::unix::Signal,
+    #[cfg(unix)]
+    terminate: tokio::signal::unix::Signal,
+}
+
+#[cfg(unix)]
+impl Signals {
+    fn new() -> std::io::Result<Signals> {
+        use tokio::signal::unix::{SignalKind, signal};
+        Ok(Signals {
+            interrupt: signal(SignalKind::interrupt())?,
+            terminate: signal(SignalKind::terminate())?,
+        })
+    }
+
+    async fn next(&mut self) {
+        tokio::select! {
+            _ = self.interrupt.recv() => {}
+            _ = self.terminate.recv() => {}
+        }
+    }
+}
+
+#[cfg(not(unix))]
+impl Signals {
+    fn new() -> std::io::Result<Signals> {
+        Ok(Signals {})
+    }
+
+    async fn next(&mut self) {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+/// Takes in clients until the program is told to stop. The program sees the end of the queue when
+/// this and all clients are done.
+async fn accept(listener: TcpListener, mut signals: Signals, queue: mpsc::Sender<Received>, max_body: usize) {
+    let (stop, stopped) = watch::channel(false);
+    let mut clients = JoinSet::new();
+    loop {
+        tokio::select! {
+            client = listener.accept() => match client {
+                Ok((stream, _)) => {
+                    clients.spawn(serve(stream, queue.clone(), stopped.clone(), max_body));
+                }
+                // Such as too many open files. It may go better once a client has left.
+                Err(_) => sleep(Duration::from_millis(50)).await,
+            },
+            Some(_) = clients.join_next() => {}
+            _ = signals.next() => break,
+        }
+    }
+    drop(listener);
+    let _ = stop.send(true);
+    let all = async { while clients.join_next().await.is_some() {} };
+    tokio::select! {
+        _ = timeout(STOP_TIME, all) => {}
+        // Asked twice, so somebody is in a hurry.
+        _ = signals.next() => std::process::exit(1),
+    }
+    clients.shutdown().await;
+    drop(queue);
+    // By now the program goes on and drops the server, and this with it, unless it is stuck in a
+    // function that answers.
+    sleep(Duration::from_secs(1)).await;
+    std::process::exit(1);
+}
+
+/// Answers the requests of one client.
+async fn serve(stream: TcpStream, queue: mpsc::Sender<Received>, mut stopped: watch::Receiver<bool>, max_body: usize) {
+    let _ = stream.set_nodelay(true);
+    let service = service_fn(|request| answer(request, &queue, max_body));
+    // The timer closes the connection of a client that sends nothing for a while.
+    let client = http1::Builder::new()
+        .timer(TokioTimer::new())
+        .serve_connection(TokioIo::new(stream), service);
+    tokio::pin!(client);
+    tokio::select! {
+        _ = client.as_mut() => return,
+        _ = stopped.wait_for(|s| *s) => client.as_mut().graceful_shutdown(),
+    }
+    let _ = client.await;
+}
+
+async fn answer(
+    request: Request<Incoming>,
+    queue: &mpsc::Sender<Received>,
+    max_body: usize,
+) -> Result<Response, Infallible> {
+    Ok(match pass_on(request, queue, max_body).await {
+        Ok(a) => response(a),
+        Err((status, why)) => refusal(status, why),
+    })
+}
+
+/// Lets the program answer, unless it cannot take the request.
+async fn pass_on(
+    request: Request<Incoming>,
+    queue: &mpsc::Sender<Received>,
+    max_body: usize,
+) -> Result<Answer, (StatusCode, &'static str)> {
+    let (head, body) = request.into_parts();
+    let too_large = (StatusCode::PAYLOAD_TOO_LARGE, "the body is too large");
+    // Most clients say how much they will send.
+    if body.size_hint().lower() > max_body as u64 {
+        return Err(too_large);
+    }
+    let body = match timeout(BODY_TIME, Limited::new(body, max_body).collect()).await {
+        Ok(Ok(body)) => body.to_bytes(),
+        Ok(Err(e)) if e.is::<LengthLimitError>() => return Err(too_large),
+        Ok(Err(_)) => return Err((StatusCode::BAD_REQUEST, "the body cannot be read")),
+        Err(_) => return Err((StatusCode::REQUEST_TIMEOUT, "the body took too long")),
+    };
+    let body = String::from_utf8(body.into()).map_err(|_| (StatusCode::BAD_REQUEST, "the body is not UTF-8"))?;
+    let text = |v: &HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
+    let (sender, answer) = oneshot::channel();
+    let received = Received {
+        method: head.method.as_str().into(),
+        path: head.uri.path().into(),
+        query: head.uri.query().unwrap_or_default().into(),
+        headers: head.headers.iter().map(|(n, v)| (n.as_str().into(), text(v))).collect(),
+        body,
+        answer: sender,
+    };
+    let gone = |_| (StatusCode::SERVICE_UNAVAILABLE, "the server is stopping");
+    queue.send(received).await.map_err(|_| gone(()))?;
+    answer.await.map_err(|_| gone(()))
+}
+
+fn response(a: Answer) -> Response {
+    let mut r = Response::new(Full::new(a.body.into()));
+    *r.status_mut() = StatusCode::from_u16(a.status).expect("`wrong_answer` checked it");
+    for (name, value) in a.headers {
+        // Those that cannot be sent were refused earlier.
+        if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value)) {
+            r.headers_mut().append(name, value);
+        }
+    }
+    r
+}
+
+/// The answer to what never reaches the program, in the form of `http.Error`. `why` has no quotes.
+fn refusal(status: StatusCode, why: &str) -> Response {
+    let mut r = Response::new(Full::new(format!("{{\"error\":\"{why}\"}}").into()));
+    *r.status_mut() = status;
+    r.headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    r
+}
+
+/// Says what is wrong with a response that cannot be sent.
+pub fn wrong_answer<'a>(status: i128, headers: impl Iterator<Item = (&'a str, &'a str)>) -> Option<String> {
+    if !(200..=599).contains(&status) {
+        return Some(format!(
+            "{status} is not the status of a response, which is from 200 to 599"
+        ));
+    }
+    for (name, value) in headers {
+        if HeaderName::try_from(name).is_err() {
+            return Some(format!("{name:?} cannot be the name of a header"));
+        }
+        if HeaderValue::try_from(value).is_err() {
+            return Some(format!("the header `{name}` cannot hold {value:?}"));
+        }
+        // These say how the body is sent, which is not up to the program.
+        if ["content-length", "transfer-encoding", "connection"].contains(&&*name.to_ascii_lowercase()) {
+            return Some(format!("the server sets the header `{name}` itself"));
+        }
+    }
+    None
+}

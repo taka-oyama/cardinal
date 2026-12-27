@@ -112,6 +112,8 @@ pub struct Param {
 
 #[derive(Clone, Debug)]
 pub struct Fn {
+    /// As in `Item::Struct`. Only a function at the top level of a file can have them.
+    pub attributes: Vec<Expr>,
     /// Marked `pub`, as in the other items that have this.
     pub public: bool,
     pub name: Ident,

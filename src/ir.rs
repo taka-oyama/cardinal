@@ -1,6 +1,7 @@
 //! The checked program: names are resolved to slots and ids, and types are gone.
 
 use crate::ast::BinOp;
+use crate::http::Http;
 use crate::source::Span;
 use crate::types::{Head, IntTy, Ty};
 use crate::value::Value;
@@ -22,6 +23,8 @@ pub struct Program {
     pub first_adt_type: u32,
     /// The types that `get` of a field is called with.
     pub asked: Vec<Ty>,
+    /// The routes, if the program uses the module `http`.
+    pub http: Option<Http>,
     /// The function and a call of it.
     pub main: Option<(u32, Call)>,
     pub tests: Vec<Test>,
@@ -166,6 +169,8 @@ pub struct Call {
     pub order: Vec<u32>,
     /// Whether two reference arguments may overlap, which only the run can tell.
     pub check_overlap: bool,
+    /// Whether only the run can tell if an argument is left out, see `Expr::Default`.
+    pub maybe_left_out: bool,
     pub span: Span,
 }
 
@@ -241,6 +246,8 @@ pub enum Expr {
     Assert(Box<Expr>, Option<Box<Expr>>, Span),
     /// Whether the code stops with an error, whose message must be the text.
     Panics(Box<Expr>, Option<Box<Expr>>),
+    /// The same for any error. What the code had changed until then stays changed.
+    Caught(Box<Expr>),
     Neg(Box<Expr>, Span),
     /// An `option` of the value, which is `none` if math in the expression overflows.
     Checked(Box<Expr>),
@@ -316,6 +323,15 @@ pub enum Builtin {
     ZonedShown,
     /// A clock that never goes back, in nanoseconds since the program started.
     Clock,
+    /// Finds the function for a request and its arguments, and makes a response of what it gives.
+    HttpRoute,
+    HttpReply,
+    HttpListen,
+    HttpNext,
+    HttpRespond,
+    /// Shows the error that a `panics?` caught last.
+    HttpReport,
+    HttpQuery,
     UuidV4,
     UuidV7,
     JsonEncode,

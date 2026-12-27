@@ -12,6 +12,7 @@ mod forms;
 mod infer;
 mod names;
 mod reflect;
+mod routes;
 
 use crate::ast::{self, Generic, Item, Mode, TypeExpr};
 use crate::ir;
@@ -195,6 +196,7 @@ pub struct Checker<'a> {
     asked: Vec<Ty>,
     /// Bounds that written types must meet, checked once all impls are known.
     type_needs: Vec<(Ty, Bound, Span)>,
+    routes: routes::Routes,
     cx: FnCx,
     tests: Vec<ir::Test>,
     /// Bodies of closures, numbered after `fns`.
@@ -236,6 +238,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         types: vec![],
         asked: vec![],
         type_needs: vec![],
+        routes: Default::default(),
         cx: FnCx::default(),
         tests: vec![],
         closures: vec![],
@@ -254,6 +257,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         c.diags.sort_by_key(|d| d.span.start);
         return Err(c.diags);
     }
+    c.check_routes(files);
     let mut bodies: Vec<Option<ir::Func>> = c.fns.iter().map(|_| None).collect();
     for job in std::mem::take(&mut c.jobs) {
         match c.check_fn(&job) {
@@ -268,6 +272,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         c.diags.dedup_by(|a, b| a.span == b.span && a.msg == b.msg);
         return Err(c.diags);
     }
+    let http = c.finish_routes(&mut bodies);
     let first_adt_type = c.add_all_types();
     Ok(ir::Program {
         adts: c.adts.into_iter().map(adt_info).collect(),
@@ -283,6 +288,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         types: c.types,
         first_adt_type,
         asked: c.asked,
+        http,
         main: main.map(|(f, span)| (f, call_of(span))),
         tests: c.tests,
         user_start,
@@ -320,6 +326,7 @@ fn call_of(span: Span) -> ir::Call {
         args: vec![],
         order: vec![],
         check_overlap: false,
+        maybe_left_out: false,
         span,
     }
 }

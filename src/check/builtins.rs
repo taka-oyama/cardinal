@@ -62,6 +62,14 @@ impl Checker<'_> {
             "read_line" => (B::ReadLine, vec![], option(Ty::Str)),
             // Only the built-in modules can call these.
             _ if !self.in_built_in() => return None,
+            "__listen" => {
+                let inputs = [Ty::Str, Ty::Int(IntTy::U16), Ty::Int(IntTy::U64)];
+                (B::HttpListen, inputs.map(Some).into(), result(Ty::Unit, Ty::Str))
+            }
+            "__next_request" => (B::HttpNext, vec![], option(self.http_struct("Request"))),
+            "__respond" => (B::HttpRespond, vec![Some(self.http_struct("Response"))], Ty::Unit),
+            "__report" => (B::HttpReport, vec![Some(self.http_struct("Request"))], Ty::Unit),
+            "__query" => (B::HttpQuery, vec![Some(Ty::Str); 2], Ty::Arr(Ty::Str.into())),
             "__now" => (B::Now, vec![], Ty::Int(IntTy::I128)),
             "__clock" => (B::Clock, vec![], Ty::Int(IntTy::I64)),
             "__parse_instant" => (B::ParseInstant, vec![Some(Ty::Str)], result(wide, Ty::Str)),

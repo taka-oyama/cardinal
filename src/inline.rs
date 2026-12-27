@@ -128,7 +128,10 @@ impl<'a> Inliner<'a> {
 
     fn call(&mut self, id: u32, call: &mut Call) -> Option<Expr> {
         let facts = self.facts(id)?;
-        if call.check_overlap || self.added + facts.size > MAX_ADDED || self.slots + facts.uses.len() as u32 > MAX_SLOTS
+        if call.check_overlap
+            || call.maybe_left_out
+            || self.added + facts.size > MAX_ADDED
+            || self.slots + facts.uses.len() as u32 > MAX_SLOTS
         {
             return None;
         }
@@ -485,7 +488,7 @@ impl Facts {
             self.called[p.slot as usize] += 1;
         }
         match e {
-            Expr::Yield(_) | Expr::Panics(..) => self.fixed = true,
+            Expr::Yield(_) | Expr::Panics(..) | Expr::Caught(_) => self.fixed = true,
             Expr::Loop(_) | Expr::While(..) | Expr::For(..) | Expr::ForRef(..) | Expr::ForRange { .. } => {
                 self.loops = true;
             }
@@ -581,6 +584,7 @@ fn children(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
         }
         Expr::Field(a, _)
         | Expr::Default(_, a)
+        | Expr::Caught(a)
         | Expr::Not(a)
         | Expr::Is(a, _)
         | Expr::Neg(a, _)

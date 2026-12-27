@@ -550,6 +550,16 @@ impl Vm<'_> {
         Ok(out)
     }
 
+    /// Makes a value out of plain text, such as a part of an address. An `Err` says what is wrong
+    /// with the text.
+    pub fn read_plain(&mut self, s: String, shape: u32, span: Span) -> Result<Result<Value, String>, Fail> {
+        match self.read_text(&self.prog.shapes[shape as usize], s, 0, span) {
+            Ok(v) => Ok(Ok(v)),
+            Err(Stop::Bad(msg, ..)) => Ok(Err(msg)),
+            Err(Stop::Fail(fail)) => Err(fail),
+        }
+    }
+
     /// Makes a value out of a string or the key of an object.
     fn read_text(&mut self, shape: &Shape, s: String, at: usize, span: Span) -> R<Value> {
         let found = |what: &str| bad(at, format!("expected {what}, found {s:?}"));
@@ -569,6 +579,14 @@ impl Vm<'_> {
             Shape::Int(t) => match whole(&s, *t) {
                 Some(v) => v,
                 None => return found(&format!("a number that fits in `{}`", t.name())),
+            },
+            Shape::F32 => match s.parse::<f32>() {
+                Ok(f) if f.is_finite() => Value::F32(f),
+                _ => return found("a number that fits in `f32`"),
+            },
+            Shape::F64 => match s.parse::<f64>() {
+                Ok(f) if f.is_finite() => Value::F64(f),
+                _ => return found("a number that fits in `f64`"),
             },
             Shape::Enum(id, variants) => {
                 let keys = &self.prog.adts[*id as usize].keys;

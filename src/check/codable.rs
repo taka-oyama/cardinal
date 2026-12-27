@@ -178,7 +178,7 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    fn shape(&mut self, t: &Ty, depth: u32, span: Span) -> R<u32> {
+    pub(super) fn shape(&mut self, t: &Ty, depth: u32, span: Span) -> R<u32> {
         if let Some((_, i)) = self.shape_ids.iter().find(|(other, _)| other == t) {
             return Ok(*i);
         }

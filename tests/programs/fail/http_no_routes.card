@@ -1,0 +1,2 @@
+use http
+fn main() { http.serve() }   //! no function has a route, so nothing would be answered

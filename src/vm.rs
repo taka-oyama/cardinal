@@ -16,7 +16,8 @@ use crate::builtins;
 use crate::bytecode::*;
 use crate::ir::{Builtin, Pat, Program};
 use crate::reflect::KnownField;
-use crate::source::{Diag, Span};
+use crate::server::{Answer, Server};
+use crate::source::{Diag, Sources, Span};
 use crate::types::*;
 use crate::uuid;
 use crate::value::{FnVal, Iter, OrdMap, Range, Seq, Value};
@@ -25,6 +26,7 @@ use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
 use std::time::Instant;
+use tokio::sync::oneshot;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// The size of the thread's stack, and how much of it a program may use. Deeply nested code and
@@ -62,9 +64,9 @@ pub fn panic<T>(span: Span, msg: impl Into<String>) -> R<T> {
 }
 
 /// Runs `main`. An `Err` it returns is an error of the program.
-pub fn run(module: &Module, out: &mut dyn Write) -> Result<(), Panic> {
+pub fn run(module: &Module, sources: &Sources, out: &mut dyn Write) -> Result<(), Panic> {
     let (main, span) = module.main.as_ref().expect("checked: there is a `main` to run");
-    let v = start(module, main, out).map_err(|p| *p)?;
+    let v = start(module, main, sources, out).map_err(|p| *p)?;
     if let Value::Enum(RESULT, variant, Some(e)) = v
         && variant as u32 == ERR
     {
@@ -80,11 +82,11 @@ pub fn run(module: &Module, out: &mut dyn Write) -> Result<(), Panic> {
 }
 
 /// Runs the call of one test. It shares nothing with the others.
-pub fn run_test(module: &Module, call: &Code, out: &mut dyn Write) -> Result<(), Panic> {
-    start(module, call, out).map(|_| ()).map_err(|p| *p)
+pub fn run_test(module: &Module, call: &Code, sources: &Sources, out: &mut dyn Write) -> Result<(), Panic> {
+    start(module, call, sources, out).map(|_| ()).map_err(|p| *p)
 }
 
-fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
+fn start(module: &Module, code: &Code, sources: &Sources, out: &mut dyn Write) -> R<Value> {
     let mut vm = Vm {
         module,
         prog: module.prog,
@@ -93,6 +95,7 @@ fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
         frames: vec![],
         consts: vec![],
         handlers: vec![],
+        lent: vec![],
         impls: [None; IMPLS],
         native_base: native_sp(),
         uuids: uuid::V7::default(),
@@ -101,6 +104,10 @@ fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
         known_fields: vec![],
         no_items: Value::arr(vec![]),
         text: String::new(),
+        sources,
+        last_error: None,
+        server: None,
+        waiting: None,
     };
     for c in &module.consts {
         let v = vm.run(c)?;
@@ -136,11 +143,22 @@ enum Link {
 struct Handler {
     /// How many functions were running.
     frames: usize,
-    /// Their registers. Code that stops half way leaves gaps where it had taken values out.
-    stack: Vec<Value>,
+    /// Their registers. Code that stops half way leaves gaps where it had taken values out. There is
+    /// none if those are filled instead, which keeps what the code had changed.
+    stack: Option<Vec<Value>>,
+    /// How many loops had taken what they change.
+    lent: usize,
     dst: Reg,
     to: usize,
     text: Value,
+}
+
+/// A loop that has taken what it changes from a place, in the function number `frame`.
+struct Lent {
+    frame: usize,
+    at: Reg,
+    var: Reg,
+    path: u32,
 }
 
 const IMPLS: usize = 64;
@@ -153,6 +171,7 @@ pub struct Vm<'m> {
     frames: Vec<Frame<'m>>,
     pub consts: Vec<Value>,
     handlers: Vec<Handler>,
+    lent: Vec<Lent>,
     /// The implementations of traits that were used last.
     impls: [Option<(u32, Head, &'m [u32])>; IMPLS],
     /// Where the thread's stack was at the start.
@@ -168,6 +187,12 @@ pub struct Vm<'m> {
     pub no_items: Value,
     /// Where `Format` makes its text.
     text: String,
+    pub sources: &'m Sources,
+    /// The error that a `Handler` handled last.
+    pub last_error: Option<Fail>,
+    /// What `http.serve` started, and who waits for the answer to the request it gave last.
+    pub server: Option<Server>,
+    pub waiting: Option<oneshot::Sender<Answer>>,
 }
 
 fn native_sp() -> usize {
@@ -269,26 +294,51 @@ impl<'m> Vm<'m> {
     /// Leaves functions until one can handle the error, or only `outer` ones are left.
     #[cold]
     fn unwind(&mut self, mut p: Fail, outer: usize) -> R<()> {
+        // Whether what the code had changed must get back to where it was taken from.
+        let keeps = self.handlers.last().is_some_and(|h| h.stack.is_none());
         loop {
+            if keeps {
+                self.end_loops();
+            }
             if let Some(h) = self.handlers.pop_if(|h| h.frames == self.frames.len()) {
-                let size = self.stack.len();
-                self.stack = h.stack;
-                self.stack.resize_with(size, Value::default);
+                if let Some(stack) = h.stack {
+                    let size = self.stack.len();
+                    self.stack = stack;
+                    self.stack.resize_with(size, Value::default);
+                    self.lent.truncate(h.lent);
+                } else {
+                    // What is left of the code would otherwise share values with the program.
+                    let f = self.frames.last().expect("the function with the handler runs");
+                    let temps = f.base + h.dst as usize + 2..f.base + f.code.regs;
+                    self.stack[temps].fill_with(Value::default);
+                }
                 let f = self.frames.last_mut().expect("the function with the handler runs");
                 f.pc = h.to;
                 let at = f.base + h.dst as usize;
                 let notes = match &h.text {
                     t if t.text().is_some_and(|t| t != p.msg) => vec![
                         format!("expected message: {}", self.show(&h.text)),
-                        format!("found message:    {}", self.show(&Value::str(p.msg))),
+                        format!("found message:    {}", self.show(&Value::str(p.msg.as_str()))),
                     ],
                     _ => vec![],
                 };
                 self.stack[at] = Value::Bool(notes.is_empty());
                 self.stack[at + 1] = Value::arr(notes.into_iter().map(Value::str).collect());
+                self.last_error = Some(p);
                 return Ok(());
             }
-            self.frames.pop();
+            let left = self.frames.pop().expect("a function runs");
+            if keeps {
+                if let Link::Closure(_) = left.link {
+                    self.unlink(&left);
+                }
+                if let Link::Closure(_) | Link::None = left.link {
+                    let caller = self.frames.last().expect("something called it");
+                    let (code, base, pc) = (caller.code, caller.base, caller.pc);
+                    self.give_back(code, base, pc);
+                }
+                self.stack[left.base..left.base + left.code.regs].fill_with(Value::default);
+            }
             if self.frames.len() == outer {
                 return Err(p);
             }
@@ -297,6 +347,37 @@ impl<'m> Vm<'m> {
             if p.span.start < self.prog.user_start {
                 p.span = caller.code.spans[caller.pc - 1];
             }
+        }
+    }
+
+    /// Puts back what a call has taken, when the function stopped with an error. `pc` is the
+    /// operation after the call.
+    #[cold]
+    fn give_back(&mut self, code: &Code, base: usize, pc: usize) {
+        let Ok(i) = code.lent.binary_search_by_key(&pc, |(at, _)| *at) else {
+            return;
+        };
+        for (r, path) in &code.lent[i].1 {
+            let v = take(&mut self.stack[base + *r as usize]);
+            self.assign(base, path, v).expect("it was there before the call");
+        }
+    }
+
+    /// Does the same for the loops of the innermost function, which has stopped in them.
+    fn end_loops(&mut self) {
+        let frame = self.frames.len();
+        while let Some(l) = self.lent.pop_if(|l| l.frame == frame) {
+            let f = self.frames.last().expect("a function runs");
+            let (code, base) = (f.code, f.base);
+            let item = take(&mut self.stack[base + l.var as usize]);
+            let at = base + l.at as usize;
+            let Value::Int(_, i) = self.stack[at + 1] else {
+                unreachable!("this is the position of the loop")
+            };
+            let mut over = take(&mut self.stack[at]);
+            put_item(&mut over, i as usize, item);
+            let path = &code.paths[l.path as usize];
+            self.assign(base, path, over).expect("it was there before the loop");
         }
     }
 
@@ -366,7 +447,10 @@ impl<'m> Vm<'m> {
         macro_rules! reserve {
             ($end:expr) => {
                 if $end > self.stack.len() || self.frames.len() >= MAX_CALLS {
-                    self.grow($end, span!())?;
+                    if let Err(p) = self.grow($end, span!()) {
+                        self.give_back(code, base, pc!());
+                        return Err(p);
+                    }
                 }
             };
         }
@@ -939,6 +1023,18 @@ impl<'m> Vm<'m> {
                             refresh!();
                             v
                         }
+                        Builtin::HttpRoute => {
+                            let request = get!(args).clone();
+                            let v = self.http_route(&request, span!())?;
+                            refresh!();
+                            v
+                        }
+                        Builtin::HttpReply => {
+                            let given = get!(args).clone();
+                            let v = self.http_reply(&given, span!())?;
+                            refresh!();
+                            v
+                        }
                         b => fits!(self.builtin(b, window!(args, count), span!())),
                     };
                     if args >= code.slots {
@@ -1178,11 +1274,7 @@ impl<'m> Vm<'m> {
                     };
                     let n = *i as usize;
                     *i += 1;
-                    match over {
-                        Value::Arr(a) => unique(a)[n] = v,
-                        Value::Map(m) => *entry(m, n).expect("the item came from here") = v,
-                        _ => unreachable!("checked: this can be looped over"),
-                    }
+                    put_item(over, n, v);
                 }
 
                 Op::Fail { why, a, b, msg } => {
@@ -1205,11 +1297,22 @@ impl<'m> Vm<'m> {
                     let span = span!();
                     return Err(Box::new(Panic { span, msg, notes }));
                 }
-                Op::Catch { dst, to } => {
+                Op::Reach { path } => {
+                    self.place(base, &code.paths[path as usize])?;
+                }
+                Op::Lend { at, var, path } => {
+                    let frame = self.frames.len();
+                    self.lent.push(Lent { frame, at, var, path });
+                }
+                Op::Unlend => {
+                    self.lent.pop();
+                }
+                Op::Catch { dst, keeps, to } => {
                     let text = take!(dst + 1);
                     self.handlers.push(Handler {
                         frames: self.frames.len(),
-                        stack: self.stack[..base + code.regs].to_vec(),
+                        stack: (!keeps).then(|| self.stack[..base + code.regs].to_vec()),
+                        lent: self.lent.len(),
                         dst,
                         to: to as usize,
                         text,
@@ -1562,6 +1665,16 @@ fn with_int(op: BinOp, a: &Value, n: i32, span: Span) -> R<Value> {
 #[inline(always)]
 fn unique(v: &mut Rc<Vec<Value>>) -> &mut Vec<Value> {
     Rc::make_mut(v)
+}
+
+/// Gives an item back that a loop had taken.
+#[inline(always)]
+fn put_item(over: &mut Value, n: usize, item: Value) {
+    match over {
+        Value::Arr(a) => unique(a)[n] = item,
+        Value::Map(m) => *entry(m, n).expect("the item came from here") = item,
+        _ => unreachable!("checked: this can be looped over"),
+    }
 }
 
 fn entry(m: &mut Rc<OrdMap>, i: usize) -> Option<&mut Value> {

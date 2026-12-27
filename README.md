@@ -52,6 +52,10 @@ cargo build --release --no-default-features
 - `uuid`, made with `uuid.v4()`, or with `uuid.v7()` for ids that sort by time, and read with `"..".parse<uuid>()`
 - `use time` gives `time.Instant`, a point in time that reads and writes as `2026-12-27T12:00:00Z`, also in JSON,
   `time.Date`, `time.DateTime` in a `time.TimeZone`, `time.Calendar`, `time.Duration`, and `time.Stopwatch` for elapsed time
+- `use http` lets a program answer HTTP requests: `#[Route.get("/users/{id}")]` in front of
+  `fn show_user(&$app: App, $id: i64) -> option<User>`, and `http.serve_with(&@app, port: 8080)`. The path, what follows
+  the `?` and the JSON body become typed parameters, all checked before the program runs. See
+  [`examples/api.card`](examples/api.card)
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
 - Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop.Cart` brings in a name
@@ -62,7 +66,7 @@ cargo build --release --no-default-features
   with `<T: Sortable>` take players. The type can be any that has an order, as in `Sortable<(i64, str)>`
 - `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable for Player {}`, which goes by the
   fields, or `impl Codable<str> for Color`, with an `encode` and a `decode` of its own
-- Attributes such as `#[Json.key("id")]` on structs, enums, fields and variants. They are values of any struct or enum, so
+- Attributes such as `#[Json.key("id")]` on structs, enums, fields, variants and functions. They are values of any struct or enum, so
   programs can have their own. `Json.key`, `Json.skip` and `Json.camel_case` and other cases change the keys in JSON
 - `Type.of<User>()` and `Type.of($user)` give the name, the fields, the variants and the attributes of a type, and
   `$field.get<i64>($user)` reads a field
@@ -95,7 +99,7 @@ cargo build --release --no-default-features
 
 ## What is missing
 
-- Files and networking
+- Files, and networking other than an HTTP server: no HTTP client, HTTPS or websockets
 - Dates in other forms than `2026-12-27`
 - `Json.decode<T>` where `T` is a type parameter
 
@@ -112,6 +116,8 @@ cargo build --release --no-default-features
 | `src/vm.rs`, `src/builtins.rs` | Run the bytecode |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
 | `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |
+| `src/check/routes.rs` | Works out what the functions that answer requests take and give |
+| `src/std/http.card`, `src/http.rs`, `src/server.rs` | The module `http` |
 
 ## License
 

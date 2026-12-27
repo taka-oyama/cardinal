@@ -2,6 +2,7 @@
 
 use crate::ast::BinOp;
 use crate::bytecode::Size;
+use crate::http;
 use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
 use crate::time;
@@ -277,7 +278,7 @@ fn zoned((nanos, offset, zone): zone::Zoned) -> Value {
 }
 
 /// An `ok` or an `err`.
-fn result(r: Result<Value, Value>) -> Value {
+pub fn result(r: Result<Value, Value>) -> Value {
     let (variant, v) = match r {
         Ok(v) => (OK, v),
         Err(e) => (ERR, e),
@@ -297,7 +298,7 @@ pub fn text(v: &Value) -> &str {
     v.text().expect("checked: this is a str")
 }
 
-fn items(v: &Value) -> &[Value] {
+pub fn items(v: &Value) -> &[Value] {
     match v {
         Value::Arr(items) => items,
         _ => unreachable!("checked: this is an arr"),
@@ -483,6 +484,18 @@ impl Vm<'_> {
             (LocalZone, _) => Value::str(zone::local()),
             (ZonedAt, [z, Value::Wide(_, n)]) => result(zone::at(text(z), **n).map(zoned).map_err(Value::str)),
             (ZonedShown, [z, Value::Wide(_, n)]) => result(zone::shown(text(z), **n).map(zoned).map_err(Value::str)),
+
+            (HttpListen, [host, port, max_body]) => self.http_listen(text(host), port, max_body, span)?,
+            (HttpNext, _) => self.http_next(),
+            (HttpRespond, [r]) => {
+                self.http_respond(r);
+                Value::Unit
+            }
+            (HttpReport, [r]) => {
+                self.http_report(r);
+                Value::Unit
+            }
+            (HttpQuery, [all, name]) => http::query_values(text(all), text(name)),
 
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),
             (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),

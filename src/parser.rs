@@ -343,10 +343,11 @@ impl Parser {
         if let Some(first) = attributes.first()
             && !self.is("struct")
             && !self.is("enum")
+            && !self.is("fn")
         {
             return Err(Diag::new(
                 first.span,
-                "an attribute goes on a struct, an enum, a field or a variant",
+                "an attribute goes on a struct, an enum, a field, a variant or a function",
             ));
         }
         let Tok::Kw(kw) = *self.peek() else {
@@ -358,7 +359,8 @@ impl Parser {
                     return Err(Diag::new(self.toks[self.pos + 1].span, format!("`{k}` is an operator"))
                         .help("only a method can have this name"));
                 }
-                Ok(Item::Fn(self.func(public, false)?))
+                let func = self.func(public, false)?;
+                Ok(Item::Fn(Fn { attributes, ..func }))
             }
             "struct" => {
                 self.bump();
@@ -574,6 +576,7 @@ impl Parser {
             return Err(Diag::new(name.span, "a test cannot use `yield`"));
         }
         Ok(Fn {
+            attributes: vec![],
             public: false,
             name,
             generics: vec![],
@@ -591,6 +594,10 @@ impl Parser {
         self.expect("{")?;
         let (mut consts, mut fns) = (Vec::new(), Vec::new());
         while !self.eat("}") {
+            if self.is("#[") {
+                return Err(Diag::new(self.span(), "a method cannot have attributes")
+                    .help("a function outside of an `impl` or `trait` can"));
+            }
             let public = self.public()?;
             if public && !matches!(of, Some((false, _))) {
                 return Err(Diag::new(
@@ -767,6 +774,7 @@ impl Parser {
             return Err(Diag::new(p.span, "nothing here uses the parts of this tuple").help("give it one name"));
         }
         Ok(Fn {
+            attributes: vec![],
             public,
             name,
             generics,
