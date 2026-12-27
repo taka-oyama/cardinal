@@ -53,6 +53,7 @@ A program that stops with an error writes it to standard error and ends with exi
 | `cardinal file.card`, `cardinal run file.card` | Checks and runs a program |
 | `cardinal check file.card` | Only checks it |
 | `cardinal test [path ..]` | Runs the [tests](#19-tests) in files and folders, by default in the current folder |
+| `cardinal --version` | Shows the version |
 
 ## 2. Lexical structure
 
@@ -401,7 +402,7 @@ fn main() {
 }
 ```
 
-It covers `+`, `-`, `*`, `/`, `%`, negation, `as`, `abs` and `pow` that are written inside it. It does not cover:
+It covers `+`, `-`, `*`, `/`, negation, `as`, `abs` and `pow` that are written inside it. `%` never overflows. It does not cover:
 
 - math in functions and closures, even if they are called or written inside it
 - other errors, such as a division by zero or a bad index, which still stop the program
@@ -647,7 +648,7 @@ An argument is named after its parameter, without the `$` or `@`. Any parameter 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of [`time`](#time). Other built-in ones, variants and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of the modules [`time`](#time) and [`http`](#http). Other built-in ones, variants and functions in a variable do not.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -713,7 +714,7 @@ fn main() {
 
 Only parameters can be marked. Functions in variables, fields, `arr`s and results are always deferred.
 
-If an immediate closure changes a variable, no other argument of the same call can use that variable, the receiver included.
+In one call, an immediate closure and a reference cannot use the same variable if one of them changes it. This also goes for two such closures, and for a receiver that the method takes by reference. An argument or a receiver that is passed by value is copied before the closure runs, so it can be the same variable.
 
 ## 11. Structs and enums
 
@@ -1217,7 +1218,7 @@ fn main() {
 
 ### Errors that stop the program
 
-A mistake in the program stops it, with a message and the line that caused it. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. A program cannot catch these. Only a [test](#19-tests) can check for them.
+A mistake in the program stops it, with a message and the line that caused it. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. A program cannot catch these. Only a [test](#19-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on.
 
 ## 14. Sequences
 
@@ -1322,7 +1323,7 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
-The module `time` comes with the interpreter, see [`time`](#time). It needs a `use` like any other. If the program has a module of that name itself, `use` means that one.
+The modules [`time`](#time) and [`http`](#http) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
 
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
@@ -1527,9 +1528,12 @@ fn main() {
 | `read_line() -> option<str>` | Reads a line from standard input, without its newline. `none` at the end |
 | `panic($message: str)` | Stops the program |
 | `assert(condition, message)` | See [tests](#19-tests) |
+| `panics?(code, message) -> bool` | Only in [tests](#19-tests) |
 | `checked(..)`, `unchecked(..)` | See [`checked`](#checked) and [`unchecked`](#unchecked) |
 | `uuid.v4() -> uuid` | A random UUID |
 | `uuid.v7() -> uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
+| `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#18-json) |
+| `Type.of($x)`, `Type.of<T>()` | See [reflection](#17-attributes-and-reflection) |
 
 `print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, and sequences other than ranges, shown as `seq(..)`.
 
@@ -1915,6 +1919,8 @@ These requests never reach a function:
 | A parameter is missing or cannot be read | 400 |
 | The body is expected, but its `Content-Type` is not JSON | 415 |
 | The body is larger than `max_body` | 413 |
+| The body is not UTF-8 | 400 |
+| The body takes longer than 30 seconds to arrive | 408 |
 
 An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `get` without the body.
 
@@ -1922,7 +1928,7 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 
 | Function | Does |
 | --- | --- |
-| `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. `$max_body` is in bytes |
+| `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes |
 | `serve_with(&@state, ..)` | The same, for routes that take a state |
 | `handle($request: Request) -> Response` | Answers one request |
 | `handle_with(&@state, $request: Request) -> Response` | The same, with a state |
@@ -1936,6 +1942,7 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 - `header` finds a name in capitals or not. `with_header` replaces a header of the same name, and `with_added_header` leaves it.
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
 - Bodies are UTF-8 text.
+- The status of a response is from 200 to 599. The server sets `Content-Length`, `Transfer-Encoding` and `Connection` itself. A function that gives another status or one of these headers has an error, and the client gets a 500.
 
 #### Many requests at once
 

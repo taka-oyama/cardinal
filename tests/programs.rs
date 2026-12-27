@@ -1,4 +1,4 @@
-//! Runs the programs in `tests/programs`, the examples and the code in `docs/spec.md`.
+//! Runs the programs in `tests/programs`, the examples and the code in `docs/spec.md` and `README.md`.
 //!
 //! `//> text` is a line the program must print, in order. `//! text` is part of
 //! the error it must stop with; a program without one must succeed.
@@ -88,15 +88,14 @@ fn examples() {
     run_dir("examples");
 }
 
-/// Runs the code blocks in `docs/spec.md` that name no language. One without a `main` holds statements
+/// Runs the code blocks in a Markdown file that name no language. One without a `main` holds statements
 /// of it, and a line such as `// shop/cart.card` starts another file.
-#[test]
-fn spec() {
-    let spec = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/spec.md")).unwrap();
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("spec");
+fn run_blocks(file: &str) {
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(file);
     let mut failures = Vec::new();
     let mut count = 0;
-    let mut lines = spec.lines().enumerate();
+    let mut lines = text.lines().enumerate();
     while let Some((i, fence)) = lines.next() {
         if !fence.starts_with("```") {
             continue;
@@ -125,16 +124,29 @@ fn spec() {
         }
         let (_, main) = files.iter().find(|(name, _)| *name == "main.card").unwrap();
         count += 1;
-        failures.extend(failure(&dir.join("main.card"), main).map(|f| format!("== docs/spec.md:{}\n{f}", i + 1)));
+        // A server goes on forever, so only its tests run.
+        if !main.contains("\n  http.serve") {
+            failures.extend(failure(&dir.join("main.card"), main).map(|f| format!("== {file}:{}\n{f}", i + 1)));
+        }
         // Running a program leaves out its tests.
         if main.contains("\ntest(") {
             let (out, errors, ok) = run_tests(&[dir.to_str().unwrap()]);
             if !ok {
-                failures.push(format!("== docs/spec.md:{}\n{out}{errors}", i + 1));
+                failures.push(format!("== {file}:{}\n{out}{errors}", i + 1));
             }
         }
     }
     no_failures(count, failures);
+}
+
+#[test]
+fn spec() {
+    run_blocks("docs/spec.md");
+}
+
+#[test]
+fn readme() {
+    run_blocks("README.md");
 }
 
 /// Runs `cardinal test` on these paths, and gives its output, its errors and whether it succeeded.

@@ -10,127 +10,214 @@ struct Player {
   fn strong?($self) -> bool { $self.hp > 95 }
 }
 
-fn weaken(&@p: Player) {          // `&` passes by reference
-  @p.hp -= 10
+fn weaken!(&@p: Player) { @p.hp -= 10 }     // `&` passes by reference
+
+fn main() {
+  @ana := Player { name: "Ana", hp: 100 }   // `@` can change
+  $before := @ana                           // `$` cannot, and this is a copy
+  weaken!(&@ana)
+  print($"{$before.hp} {@ana.hp}")          //> 100 90
+  print(@ana.strong?())                     //> false
+}
+```
+
+You can see at every use what can change: `@ana` can, `$before` cannot, and a call only changes what it gets with `&@`. Values are copied, so there is no hidden sharing, no garbage collector and no lifetimes to write.
+
+This is version 0.1, and the language will still change.
+
+## A web API in one file
+
+```
+use http
+use http.{Request, Route}
+
+struct Task impl Codable { id: u64, title: str, done: bool }
+struct NewTask impl Codable { title: str }
+struct App { tasks: arr<Task> }
+
+#[Route.get("/tasks")]
+fn list_tasks(&$app: App, $limit: u64 = 20) -> arr<Task> {
+  $app.tasks.to_seq().take($limit).to_arr()
+}
+
+#[Route.get("/tasks/{id}")]
+fn show_task(&$app: App, $id: u64) -> option<Task> { $app.tasks.find(|$t| $t.id == $id) }
+
+#[Route.post("/tasks")]
+fn add_task(&@app: App, $new: NewTask) -> Task {
+  $task := Task { id: @app.tasks.len() + 1, title: $new.title, done: false }
+  @app.tasks.push!($task)
+  $task
 }
 
 fn main() {
-  @ana := Player { name: "Ana", hp: 100 }   // `@` is mutable
-  $before := @ana                           // `$` is immutable, and this is a copy
-  weaken(&@ana)
-  print($"{$before.hp} {@ana.hp}")          // 100 90
-  print(@ana.strong?())                     // false
+  @app := App { tasks: [] }
+  http.serve_with(&@app, port: 8080)
+}
+
+test("adds a task") {
+  @app := App { tasks: [] }
+  $made := http.handle_with(&@app, Request.post("/tasks", NewTask { title: "Sleep" }))
+  assert($made.body == `{"id":1,"title":"Sleep","done":false}`)
+  assert(http.handle_with(&@app, Request.get("/tasks/2")).status == 404)
 }
 ```
 
-This is an early version, and the language will still change.
+The path, the query and the JSON body arrive as typed parameters. That they fit the route is checked before the server starts, and a bad request gets a clear answer without any code of yours:
+
+```text
+$ curl localhost:8080/tasks --json '{"title": "Water the plants"}'
+{"id":1,"title":"Water the plants","done":false}
+$ curl localhost:8080/tasks/one
+{"error":"id: expected a number that fits in `u64`, found \"one\""}
+$ curl localhost:8080/tasks --json '{"name": "?"}'
+{"error":"in the body: the field `title` is missing (line 1, column 1)"}
+```
+
+## What it is like to use
+
+**Mistakes show up before the program runs.** Types are inferred inside functions and checked everywhere. A `match` has to cover every case, so a new variant points you to all the places that need it:
+
+```
+enum Payment { cash, card(str), invoice(str, i64) }
+
+fn describe($p: Payment) -> str {
+  match $p {
+    .cash => "cash"
+    .card($number) => $"card {$number}"
+    .invoice(_, $days) if $days > 30 => "a late invoice"
+    .invoice($to, _) => $"an invoice to {$to}"
+  }
+}
+
+fn main() {
+  print(describe(.invoice("Ana", 14)))   //> an invoice to Ana
+}
+```
+
+**Errors are values.** There is no null and there are no exceptions. `try` passes an error on, `try?` turns it into an `option`, and a `result` that nobody looks at is an error:
+
+```
+fn port($text: str) -> result<u16, str> {
+  $port := try $text.parse<u16>()
+  if $port < 1024 { return err($"port {$port} is reserved") }
+  ok($port)
+}
+
+fn main() {
+  print(port("8080"))                       //> ok(8080)
+  print(port("80"))                         //> err("port 80 is reserved")
+  print((try? port("x")).unwrap_or(3000))   //> 3000
+}
+```
+
+**Integers never overflow in silence.** They go from `i8` to `u128`, and an overflow stops the program at the line that caused it. Where you expect one, say what should happen:
+
+```
+$most := 255u8
+print(checked($most + 1))     //> none
+print(unchecked($most + 1))   //> 0
+print($most + 1)              //! the result does not fit in `u8`
+```
+
+**Generic code says what it needs.** Traits, type parameters and closures work as you know them, and a trait can stand right in a parameter:
+
+```
+trait Shape {
+  fn area($self) -> f64
+  fn describe($self) -> str { $"area {$self.area()}" }
+}
+
+struct Square impl Shape {
+  side: f64
+
+  fn area($self) -> f64 { $self.side * $self.side }
+}
+
+fn show($shape: Shape) -> str { $shape.describe() }
+
+fn sum<T: Number>($xs: arr<T>) -> T { $xs.fold(0, |$sum, $x| $sum + $x) }
+
+fn main() {
+  print(show(Square { side: 2.0 }))           //> area 4.0
+  print((sum([1, 2, 3]), sum([0.5, 1.0])))    //> (6, 1.5)
+}
+```
+
+**Sequences do only the work you ask for.** A function that uses `yield` gives a lazy `seq`, and ranges are sequences too, even those without an end:
+
+```
+fn powers($of: i64) -> seq<i64> {
+  @n := 1
+  loop {
+    yield @n
+    @n *= $of
+  }
+}
+
+fn main() {
+  print(powers(2).filter(|$n| $n > 100).take(3).to_arr())   //> [128, 256, 512]
+  print((1...).map(|$n| $n * $n).take(4).to_arr())          //> [1, 4, 9, 16]
+}
+```
+
+## What comes with it
+
+| For | There is |
+| --- | --- |
+| HTTP | A server with typed routes, which reads and sends for many clients at once, and `http.handle` to test routes without a network |
+| JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
+| Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar`, `Duration` and `Stopwatch`, with time zones and daylight saving time |
+| Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
+| Collections | `arr`, tuples, and a `map` that keeps the order of its keys |
+| Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
+| Tests | `test("name") { .. }` next to the code, `cardinal test` to run them, and an `assert` that shows both sides |
+| Larger programs | Modules with `mod`, `use` and `pub`. All names are private unless they say otherwise |
+| Calls | Default parameters and named arguments, as in `get("/users", retries: 5)` |
+| Reflection | Attributes made of your own structs, and `Type.of($user)` to read them along with fields and names |
+
+[`docs/spec.md`](docs/spec.md) describes the whole language, and [`examples`](examples) holds short programs to start from.
 
 ## Try it
 
-You need a recent [Rust toolchain](https://rustup.rs).
+You need a recent [Rust toolchain](https://rustup.rs) and a C compiler.
 
-```
+```sh
 cargo build --release
-target/release/cardinal examples/players.card
+target/release/cardinal examples/players.card         # run a program
 target/release/cardinal check examples/players.card   # only check it
 target/release/cardinal test examples                 # run the tests in a file or folder
+target/release/cardinal examples/api.card             # start a web API on port 8080
 ```
 
-Cardinal uses the memory allocator [mimalloc](https://github.com/microsoft/mimalloc), which makes programs with many small values faster, but takes about 6 MB more memory and a C compiler to build. To use the system's allocator instead, build without it:
+The C compiler is for the memory allocator [mimalloc](https://github.com/microsoft/mimalloc), which makes programs with many small values faster and takes about 6 MB more memory. To use the system's allocator instead, build with `cargo build --release --no-default-features`.
 
-```
-cargo build --release --no-default-features
-```
+## Not there yet
 
-[`docs/spec.md`](docs/spec.md) describes the whole language.
-
-[`examples`](examples) holds short programs. `cargo test` runs them, together with those in [`tests/programs`](tests/programs) and the code in the spec, and compares their output.
-
-## What works
-
-- Comments, `//` to the end of the line and `/* */`, which can hold others
-- `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `char`, `str`, `arr` and an insertion-ordered `map`
-- `[1, ..$a]` puts the items of one `arr` into another
-- Numbers can end in their type, as in `5u8` or `2.5f32`, and `_` groups digits, as in `1_000_000`
-- Numbers in hex and binary, `0xff` and `0b1010`, and `to_hex` and `to_binary` to show one that way
-- `'a'` is a `char`, and looping over a `str` gives them
-- `$s.len()` counts the `char`s of a `str`, `$s.byte_len()` its bytes, and `$s.graphemes()` gives its letters as a reader sees them
-- `uuid`, made with `uuid.v4()`, or with `uuid.v7()` for ids that sort by time, and read with `"..".parse<uuid>()`
-- `use time` gives `time.Instant`, a point in time that reads and writes as `2026-12-27T12:00:00Z`, also in JSON,
-  `time.Date`, `time.DateTime` in a `time.TimeZone`, `time.Calendar`, `time.Duration`, and `time.Stopwatch` for elapsed time
-- `use http` lets a program answer HTTP requests: `#[Route.get("/users/{id}")]` in front of
-  `fn show_user(&$app: App, $id: i64) -> option<User>`, and `http.serve_with(&@app, port: 8080)`. The path, what follows
-  the `?` and the JSON body become typed parameters, all checked before the program runs. See
-  [`examples/api.card`](examples/api.card)
-- Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
-  code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
-- Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop.Cart` brings in a name
-  from another module. A module can have several files. `use text.Slug` is also needed to call methods that the trait `Slug`
-  adds to a type from outside, so that a reader can see where they come from
-- Names, fields and methods are private to their module unless marked `pub`, as in `pub struct Cart { pub name: str, cents: i64 }`
-- Structs and enums with their methods and constants inside, generics and type inference inside functions
-- Traits, named on the first line of a type as in `struct Card impl Prints, Draws { .. }`, with their methods among the others.
-  `extend str impl Slug { .. }` gives a type a trait from outside, and `Draws.show($card)` says whose `show` is meant
-- `struct Player impl Sortable<i64>`, with its one method, `pub fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions
-  with `<T: Sortable>` take its values. The type can be any that has an order, as in `Sortable<(i64, str)>`
-- `fn sum<T: Int>($xs: arr<T>) -> T` takes every integer type, from `i8` to `u128`, `Float` does the same for `f32` and `f64`,
-  and `Number` for all of them
-- `fn show($shape: Shape) -> str` takes any type with the trait `Shape`, as a short form of `fn show<T: Shape>($shape: T) -> str`
-- `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable` on their first line, which goes by the
-  fields, or `impl Codable<str>`, with an `encode` and a `decode` of its own
-- Attributes such as `#[Json.key("id")]` on structs, enums, fields, variants and functions. They are values of any struct or enum, so
-  programs can have their own. `Json.key`, `Json.skip` and `Json.camel_case` and other cases change the keys in JSON
-- `Type.of<User>()` and `Type.of($user)` give the name, the fields, the variants and the attributes of a type, and
-  `$field.get<i64>($user)` reads a field
-- Constants of any type, always named in capitals: `const PORTS: map<str, u16> = ["http": 80]`, also inside a
-  struct or enum, as `Player.MAX_HP`
-- Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
-  `for` and parameters. `(@a, @b) = (@b, @a)` swaps
-- `$x is some($n)` to test one pattern, whose variables can be used after `and` and in the block of an `if` or `while`
-- `.open` for `Status.open` where the enum is known, as in `$order.status = .open`, `ship($order, .sent("Oslo"))` and
-  `match $status { .open => 1, .sent(_) => 2 }`
-- `match` that must cover every case, `option` and `result`, and `nothing` for functions that give no value
-- `try` to pass an error on, `try?` to turn it into an `option` and `try!` to stop the program
-- `and`, `or` and `not` for conditions, and `if` and `match` that give a value
-- `for`, `while` and `loop`, with labels such as `'outer:` for `break 'outer`, and `break 5` to give a `loop` a value
-- Names such as `rename!` for functions that change a value, and `empty?` for functions that return `bool`
-- Closures, `|$x| $x * 2` or `fn($x: i64) -> i64 { .. }`, and `map`, `filter`, `fold` and similar methods
-- Closures passed to a call can change the variables around them; `$f: deferred fn(..)` marks one that is kept, which
-  gets copies instead
-- Lazy sequences: a function that uses `yield` returns a `seq<T>`
-- Ranges as in Swift: `0...5` includes the 5 and `0..<5` leaves it out, in `for`, as values and in
-  `match`. `0...` goes on without an end, and `match` also takes `..<0`
-- `for ($i, $x) in $xs.enumerate()` to loop with the position of each item
-- Default parameters, `fn get($path: str, $timeout: i64 = 30, $retries: i64 = 3)`, and named arguments,
-  `get("/users", retries: 5)`
-- `$` and `@` variables, pass by value, and `&` references that last for one call or loop
-- Tests: `test("name") { .. }` at the top level of a file, and `assert($a == $b)`, which shows both sides when it fails.
-  `assert(panics?($xs[9]))` checks that code stops with an error, and a second argument is the exact message
-- Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
-- `checked($a + $b)` gives an `option` instead, which is `none` if the math in it overflows. `checked { .. }` takes a block
-- `unchecked { .. }` or `unchecked($a * 31)`, where integers wrap when they overflow
-
-## What is missing
-
-- Files, and networking other than an HTTP server: no HTTP client, HTTPS or websockets
+- Files, environment variables and command-line arguments
+- An HTTP client, HTTPS and websockets
 - Dates in other forms than `2026-12-27`
 
 ## How it works
+
+A program is parsed, checked as a whole, compiled to bytecode and run by a virtual machine, all written in Rust.
 
 | File | Job |
 | --- | --- |
 | `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
 | `src/load.rs` | Finds the files of the modules that a program uses |
-| `src/json.rs` | Writes values as JSON and reads them |
-| `src/reflect.rs` | Tells programs about their types, for `Type.of` |
 | `src/check/` | Checks types, generics and references, and resolves names |
 | `src/check/versions.rs` | Makes a version of a generic function for each type, where `Json.decode<T>` or a number that is a `T` needs it |
+| `src/check/routes.rs` | Works out what the functions that answer requests take and give |
+| `src/inline.rs` | Puts small functions in place of their calls |
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
 | `src/vm.rs`, `src/builtins.rs` | Run the bytecode |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
+| `src/json.rs`, `src/reflect.rs`, `src/uuid.rs` | JSON, `Type.of` and UUIDs |
 | `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |
-| `src/check/routes.rs` | Works out what the functions that answer requests take and give |
 | `src/std/http.card`, `src/http.rs`, `src/server.rs` | The module `http` |
+
+`cargo test` runs the programs in [`tests`](tests) and [`examples`](examples), and the code in this file and in the spec, and compares what they print.
 
 ## License
 
