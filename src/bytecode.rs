@@ -259,6 +259,11 @@ pub enum Op {
         when: bool,
         to: u32,
     },
+    /// Jumps unless the call left out the parameter in `reg`.
+    JumpGiven {
+        reg: Reg,
+        to: u32,
+    },
     JumpEq {
         when: bool,
         a: Reg,
@@ -603,6 +608,7 @@ impl Op {
             Jump { to }
             | OnOverflow { to }
             | JumpIf { to, .. }
+            | JumpGiven { to, .. }
             | JumpEq { to, .. }
             | JumpNe { to, .. }
             | JumpLt { to, .. }

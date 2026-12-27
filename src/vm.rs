@@ -666,6 +666,7 @@ impl<'m> Vm<'m> {
                     Value::Bool(b) => jump_if!(*b == when, to),
                     _ => unreachable!("checked: this is a bool"),
                 },
+                Op::JumpGiven { reg, to } => jump_if!(!matches!(get!(reg), Value::Unit), to),
                 Op::JumpEq { when, a, b, to } => compare!(Eq, when, a, b, to, ==),
                 Op::JumpNe { when, a, b, to } => compare!(Ne, when, a, b, to, !=),
                 Op::JumpLt { when, a, b, to } => compare!(Lt, when, a, b, to, <),

@@ -1,0 +1,4 @@
+fn first(($a, $b): (i64, i64), $c: i64 = 1) -> i64 { $a }
+fn main() {
+  print(first(c: 1)) //! `first` is missing argument 1, which has no name
+}

@@ -1,0 +1,2 @@
+fn f($a: i64 = try some(1)) -> option<i64> { some($a) } //! `try` cannot leave the function from the default
+fn main() { print(f()) }

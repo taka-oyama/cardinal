@@ -611,11 +611,47 @@ fn main() {
 
 The value of the body is the result, and `return` leaves early. Without a `->`, a function returns `nothing`.
 
-The type of a parameter is always written, and a parameter can be [a value or a reference](#5-values-and-references). There are no default values, named arguments or overloads.
+The type of a parameter is always written, and a parameter can be [a value or a reference](#5-values-and-references). There are no overloads.
 
 A function is a value too, of a type such as `fn(i64, i64) -> i64`. Built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&@Player)`, `fn(&$arr<i64>) -> u64`.
 
 Calls that are nested too deeply stop the program with a stack overflow error.
+
+### Defaults and named arguments
+
+A parameter can have a default, which it gets if a call leaves it out:
+
+```
+fn get($path: str, $timeout: i64 = 30, $retries: i64 = 3) -> str {
+  $"{$path}, {$timeout} s, {$retries} times"
+}
+
+fn slice($text: str, $from: u64 = 0, $to: u64 = $text.len()) -> str {
+  $text.slice($from, $to)
+}
+
+fn main() {
+  print(get("/users"))                         //> /users, 30 s, 3 times
+  print(get("/users", 10))                     //> /users, 10 s, 3 times
+  print(get("/users", retries: 5))             //> /users, 30 s, 5 times
+  print(get(retries: 5, path: "/", timeout: 1))   //> /, 1 s, 5 times
+  print(slice("cardinal", to: 4))              //> card
+}
+```
+
+- A default is worked out again for every call that leaves the argument out, so `$items: arr<str> = []` starts empty each time. It can use the parameters before its own, and `$self`. In a function that uses `yield`, it is worked out when the `seq` starts to run.
+- The parameters with a default come last. One that takes a reference cannot have a default.
+- `return`, `try` and `yield` cannot leave the function from a default.
+
+An argument is named after its parameter, without the `$` or `@`. Any parameter can be named, with a default or without, and a reference is given as in `target: &@list`.
+
+- Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
+- Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
+- Only functions and methods that the program declares have names for their arguments. Built-in ones, variants and functions in a variable do not.
+
+A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
+
+The defaults of a trait's method are written in the trait, and [every type gets them](#12-traits-and-generics).
 
 ### Names that end in `!` or `?`
 
@@ -784,6 +820,25 @@ fn main() {
   $squares := [Square { side: 1.0 }, Square { side: 2.0 }]
   print(largest($squares))         //> 4.0
   print($squares[0].describe())    //> area 1.0
+}
+```
+
+A default of a parameter is written in the trait, and an `impl` leaves it out. A call names the arguments as the trait does:
+
+```
+trait Shape {
+  fn draw($self, $scale: f64 = 1.0) -> str
+}
+
+struct Square { side: f64 }
+
+impl Shape for Square {
+  fn draw($self, $scale: f64) -> str { $"a square of {$self.side * $scale}" }
+}
+
+fn main() {
+  print(Square { side: 2.0 }.draw())              //> a square of 2.0
+  print(Square { side: 2.0 }.draw(scale: 1.5))    //> a square of 3.0
 }
 ```
 
@@ -1319,8 +1374,7 @@ function    = signature block ;
 signature   = "fn" NAME [ "!" | "?" ] [ generics ] "(" param % "," ")" [ "->" type ] ;
 generics    = "<" ( NAME [ ":" path { "+" path } ] ) % "," ">" ;
 param       = [ "&" ] ( "$self" | "@self" )
-            | [ "&" ] VAR ":" param_type
-            | pattern ":" param_type ;
+            | ( [ "&" ] VAR | pattern ) ":" param_type [ "=" expr ] ;
 param_type  = [ "deferred" ] type ;
 
 type        = path [ "<" type % "," ">" ]
@@ -1351,7 +1405,7 @@ tried       = ( "try" | "try?" | "try!" ) tried | postfix ;
 postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
                       | "." DIGITS | "[" expr "]" | arguments } ;
 type_args   = "<" type % "," ">" ;
-arguments   = "(" ( [ "&" ] expr ) % "," ")" ;
+arguments   = "(" ( [ NAME ":" ] [ "&" ] expr ) % "," ")" ;
 
 primary     = NUMBER | CHAR | STRING | "true" | "false" | VAR
             | NAME [ "!" | "?" ] [ type_args ] [ arguments ]

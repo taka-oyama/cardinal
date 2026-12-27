@@ -601,7 +601,9 @@ impl<'p> Compiler<'p> {
         let mut index = first;
         let args = self.temps(call.args.len());
         let mut paths = Vec::new();
-        for (r, a) in (args..).zip(&call.args) {
+        for i in 0..call.args.len() {
+            let i = call.order.get(i).map_or(i, |i| *i as usize);
+            let (r, a) = (args + i as Reg, &call.args[i]);
             let top = self.top;
             match a {
                 Arg::Value(e) => self.into(e, r),
@@ -808,6 +810,15 @@ impl<'p> Compiler<'p> {
                 self.overflow = around;
             }
             Expr::Let(slot, e) => self.into(e, *slot as Reg),
+            Expr::Default(slot, e) => {
+                let given = self.label();
+                self.op(Op::JumpGiven {
+                    reg: *slot as Reg,
+                    to: given.0 as u32,
+                });
+                self.into(e, *slot as Reg);
+                self.place(given);
+            }
             Expr::Unpack(pat, e) => {
                 let v = self.operand(e, &[]);
                 self.test(pat, v, None);
@@ -1543,6 +1554,7 @@ fn gives_nothing(e: &Expr) -> bool {
             | Expr::If(_, _, None)
             | Expr::Drop(_)
             | Expr::Let(..)
+            | Expr::Default(..)
             | Expr::Unpack(..)
             | Expr::While(..)
             | Expr::For(..)
@@ -1681,6 +1693,7 @@ impl Changed<'_> {
             | Expr::Field(a, _)
             | Expr::Drop(a)
             | Expr::Let(_, a)
+            | Expr::Default(_, a)
             | Expr::Unpack(_, a)
             | Expr::Loop(a)
             | Expr::Return(a)

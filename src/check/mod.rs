@@ -116,6 +116,16 @@ struct Sig {
     /// Includes `self`.
     inputs: Vec<(Mode, Ty)>,
     ret: Ty,
+    /// What the parameters after `self` are called, and whether a call can leave them out. Empty if
+    /// calls cannot name them, as for the functions of the prelude.
+    named: Vec<(String, bool)>,
+}
+
+impl Sig {
+    /// How many arguments a call can leave out.
+    fn optional(&self) -> usize {
+        self.named.iter().filter(|(_, optional)| *optional).count()
+    }
 }
 
 struct Trait {
@@ -139,6 +149,10 @@ struct Job<'a> {
     fid: u32,
     func: &'a ast::Fn,
     scope: Scope,
+    /// The trait it is a method of, and which one it is.
+    method: Option<(u32, u32)>,
+    /// Only works out the default of this parameter, from the ones before it.
+    default_of: Option<usize>,
 }
 
 pub struct Checker<'a> {
@@ -274,6 +288,11 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
     })
 }
 
+/// What the method is called that gives the default of a parameter of a trait's method.
+fn default_method(name: &str, param: usize) -> String {
+    format!("{name}.{param}")
+}
+
 fn adt_info(a: Adt) -> ir::AdtInfo {
     let is_enum = matches!(a.kind, AdtKind::Enum(_));
     let names: Vec<String> = match a.kind {
@@ -297,6 +316,7 @@ fn adt_info(a: Adt) -> ir::AdtInfo {
 fn call_of(span: Span) -> ir::Call {
     ir::Call {
         args: vec![],
+        order: vec![],
         check_overlap: false,
         span,
     }
@@ -436,6 +456,7 @@ impl<'a> Checker<'a> {
                         has_self: false,
                         inputs: vec![],
                         ret: Ty::Unit,
+                        named: vec![],
                     };
                     let func = self.add_fn(sig, f, Scope::new());
                     let call = call_of(f.name.span);
@@ -494,7 +515,14 @@ impl<'a> Checker<'a> {
         let fid = self.fns.len() as u32;
         self.fns.push(sig);
         let file = self.file;
-        self.jobs.push(Job { file, fid, func, scope });
+        self.jobs.push(Job {
+            file,
+            fid,
+            func,
+            scope,
+            method: None,
+            default_of: None,
+        });
         fid
     }
 
@@ -653,6 +681,8 @@ impl<'a> Checker<'a> {
             .help("write `-> bool`, or drop the `?`"));
         }
         let has_self = f.self_mode.is_some();
+        let names = f.params.iter().filter(|_| self.file != PRELUDE);
+        let named = names.map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         Ok((
             Sig {
                 name: f.name.name.clone(),
@@ -661,6 +691,7 @@ impl<'a> Checker<'a> {
                 has_self,
                 inputs,
                 ret,
+                named,
             },
             scope,
         ))
@@ -670,6 +701,7 @@ impl<'a> Checker<'a> {
         let id = self.trait_names[&self.own(&name.name)] as usize;
         let self_param = self.traits[id].self_param;
         let scope = Scope::from([("self".to_string(), Ty::Param(self_param))]);
+        let mut defaults = Vec::new();
         for f in fns {
             if f.self_mode.is_none() {
                 return err(f.name.span, "a trait function must take `self`");
@@ -678,9 +710,26 @@ impl<'a> Checker<'a> {
                 return err(f.name.span, format!("method `{}` is declared twice", f.name.name));
             }
             let (sig, scope) = self.sig(f, &[self_param], &scope)?;
+            let m = self.traits[id].methods.len() as u32;
+            // Every type gets the defaults of the parameters from the trait, as methods of their own.
+            for (i, _) in f.params.iter().enumerate().filter(|(_, p)| p.default.is_some()) {
+                let value = Sig {
+                    name: default_method(&sig.name, i),
+                    inputs: sig.inputs[..=i].to_vec(),
+                    ret: sig.inputs[i + 1].1.clone(),
+                    ..sig.clone()
+                };
+                let fid = self.add_fn(value.clone(), f, scope.clone());
+                self.jobs.last_mut().expect("just added").default_of = Some(i);
+                defaults.push((value, Some(fid)));
+            }
             let default = f.body.is_some().then(|| self.add_fn(sig.clone(), f, scope));
+            if default.is_some() {
+                self.jobs.last_mut().expect("just added").method = Some((id as u32, m));
+            }
             self.traits[id].methods.push((sig, default));
         }
+        self.traits[id].methods.extend(defaults);
         Ok(())
     }
 
@@ -758,6 +807,16 @@ impl<'a> Checker<'a> {
         let Some(tid) = self.look(&self.trait_names, &trait_.name) else {
             return Err(self.no_such("trait", &trait_.name, trait_.span));
         };
+        if let Some(d) = fns.iter().flat_map(|f| &f.params).find_map(|p| p.default.as_ref()) {
+            let e = Diag::new(
+                d.span,
+                format!("only the trait `{}` can give this a default", trait_.name),
+            );
+            return Err(e.help(match tid {
+                SORTABLE | CODABLE => "it gives none, so leave it out",
+                _ => "write it there, and leave it out here",
+            }));
+        }
         if matches!(tid, SORTABLE | CODABLE) {
             return self.declare_form(tid, (&ty, arg_params), form, target, fns, &scope);
         }
@@ -771,19 +830,20 @@ impl<'a> Checker<'a> {
         let mut found: HashMap<&str, u32> = HashMap::new();
         for f in fns {
             let trait_info = &self.traits[tid as usize];
-            let Some((want, _)) = trait_info.methods.iter().find(|(m, _)| m.name == f.name.name) else {
+            let Some(m) = trait_info.methods.iter().position(|(m, _)| m.name == f.name.name) else {
                 return err(
                     f.name.span,
                     format!("trait `{}` has no method `{}`", trait_.name, f.name.name),
                 );
             };
-            let want = want.clone();
+            let want = trait_info.methods[m].0.clone();
             let (sig, scope) = self.sig(f, &params, &scope)?;
             if !self.sig_matches(&want, &sig, self.traits[tid as usize].self_param, &ty) {
                 let help = format!("the trait declares {}", self.show_sig(&want));
                 return Err(Diag::new(f.name.span, format!("`{}` does not match its trait", f.name.name)).help(help));
             }
             let fid = self.add_fn(sig, f, scope);
+            self.jobs.last_mut().expect("just added").method = Some((tid, m as u32));
             if found.insert(&f.name.name, fid).is_some() {
                 return err(f.name.span, format!("method `{}` is written twice", f.name.name));
             }

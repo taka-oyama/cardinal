@@ -1,0 +1,4 @@
+fn main() {
+  $f := |$x: i64 = 5| $x //! a parameter of a closure cannot have a default
+  print($f(1))
+}

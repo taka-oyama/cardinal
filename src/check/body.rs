@@ -22,6 +22,8 @@ pub(super) struct FnCx {
     in_test: bool,
     /// Variables of `is` patterns that can no longer be used.
     gone: Vec<String>,
+    /// The parameters that the default being checked cannot use, as they come after it.
+    later: Vec<String>,
     /// The innermost function or closure.
     f: Frame,
     /// The ones around it, innermost last.
@@ -51,6 +53,8 @@ struct Frame {
     wraps: bool,
     /// What `yield` gives, in a function that uses it.
     yields: Option<Ty>,
+    /// Whether this is in the default of a parameter, which cannot leave the function.
+    in_default: bool,
 }
 
 #[derive(Clone)]
@@ -127,6 +131,25 @@ pub(super) enum Want {
     Any,
     Ty(Ty),
     Nothing,
+}
+
+/// Refuses names in front of arguments, for what has no names for them.
+fn no_names(what: &str, args: &[ast::Arg]) -> R<()> {
+    match args.iter().find_map(|a| a.name.as_ref()) {
+        Some(n) => Err(Diag::new(n.span, format!("the arguments of `{what}` have no names"))
+            .help("only functions and methods that the program declares have them")),
+        None => Ok(()),
+    }
+}
+
+fn wrong_count(name: &str, least: usize, most: usize, got: usize, span: Span) -> Diag {
+    let s = if most == 1 { "" } else { "s" };
+    let takes = if least == most {
+        most.to_string()
+    } else {
+        format!("{least} to {most}")
+    };
+    Diag::new(span, format!("`{name}` takes {takes} argument{s}, found {got}"))
 }
 
 /// A parameter's mode as far as callers care: whether a value is mutable inside is private.
@@ -241,20 +264,40 @@ impl<'a> Checker<'a> {
         self.cx.f.ret = sig.ret.clone();
         self.cx.f.scopes.push(HashMap::new());
         let mut inputs = sig.inputs.iter();
+        let mut slots = Vec::new();
         if let Some((_, span)) = job.func.self_mode {
             let (mode, ty) = inputs.next().expect("self is the first input");
             self.declare_local("self", mode.mutable, ty.clone(), span)?;
         }
-        let mut tuples = Vec::new();
         for (p, (mode, ty)) in job.func.params.iter().zip(inputs) {
             let slot = self.declare_local(&p.name.name, mode.mutable, ty.clone(), p.name.span)?;
             self.cx.f.locals[slot as usize].immediate = mode.immediate;
-            tuples.extend(p.pat.as_ref().map(|pat| (pat, slot, ty)));
+            slots.push((p, slot, ty));
         }
-        let parts = tuples
-            .into_iter()
-            .map(|(pat, slot, ty)| self.unpack_slot(pat, slot, ty));
-        let parts = parts.collect::<R<Vec<_>>>()?;
+        let mut parts = Vec::new();
+        for (i, (p, slot, ty)) in slots.into_iter().enumerate() {
+            let default = match (&p.default, job.method) {
+                _ if job.default_of.is_some() => None,
+                (Some(d), None) => Some(self.default_value(job.func, i, d, ty)?),
+                (_, Some((tid, m))) => self.trait_default(tid, m, i, &sig, p.name.span),
+                (None, None) => None,
+            };
+            parts.extend(default.map(|e| E::Default(slot, Box::new(e))));
+            if let Some(pat) = &p.pat {
+                parts.push(self.unpack_slot(pat, slot, ty)?);
+            }
+        }
+        if let Some(i) = job.default_of {
+            let value = job.func.params[i].default.as_ref().expect("queued for its default");
+            let value = self.default_value(job.func, i, value, &sig.ret)?;
+            self.finish()?;
+            return Ok(ir::Func {
+                generator: false,
+                wraps: false,
+                slots: self.cx.f.locals.len() as u32,
+                body: after(parts, value),
+            });
+        }
         if job.func.yields {
             let Ty::Adt(SEQ, item) = &sig.ret else {
                 let span = job.func.ret.as_ref().map_or(job.func.name.span, |t| t.span);
@@ -283,6 +326,66 @@ impl<'a> Checker<'a> {
             slots: self.cx.f.locals.len() as u32,
             body,
         })
+    }
+
+    /// Checks the default of a function's parameter number `i`, which can use the ones before it.
+    fn default_value(&mut self, func: &'a ast::Fn, i: usize, value: &'a Expr, ty: &Ty) -> R<E> {
+        let all = self.cx.f.scopes[0].clone();
+        self.cx.later = func.params[i..].iter().map(|p| p.name.name.clone()).collect();
+        for name in &self.cx.later {
+            self.cx.f.scopes[0].remove(name);
+        }
+        self.cx.f.in_default = true;
+        let (e, _) = self.expr(value, &Want::Ty(ty.clone()))?;
+        self.cx.f.in_default = false;
+        self.cx.later.clear();
+        self.cx.f.scopes[0] = all;
+        Ok(e)
+    }
+
+    /// The default that a trait gives parameter number `i` of its method `m`, if it does. It comes
+    /// from a method of its own, which takes the parameters before that one.
+    fn trait_default(&self, tid: u32, m: u32, i: usize, sig: &Sig, span: Span) -> Option<E> {
+        let methods = &self.traits[tid as usize].methods;
+        let of = &methods[m as usize].0;
+        if !of.named.get(i).is_some_and(|(_, optional)| *optional) {
+            return None;
+        }
+        let name = default_method(&of.name, i);
+        let m = methods.iter().position(|(m, _)| m.name == name);
+        let args = sig.inputs[..=i].iter().enumerate().map(|(slot, (mode, _))| {
+            let place = ir::Place {
+                slot: slot as u32,
+                steps: vec![],
+            };
+            match mode.by_ref {
+                true => ir::Arg::Ref {
+                    place,
+                    mutable: mode.mutable,
+                },
+                false => ir::Arg::Value(E::Load(place)),
+            }
+        });
+        let call = ir::Call {
+            args: args.collect(),
+            ..call_of(span)
+        };
+        Some(E::TraitCall(
+            tid,
+            m.expect("declared with the trait") as u32,
+            Box::new(call),
+        ))
+    }
+
+    /// Refuses to leave the function from the default of a parameter.
+    fn not_in_default(&self, word: &str, span: Span) -> R<()> {
+        if self.cx.f.in_default {
+            return err(
+                span,
+                format!("`{word}` cannot leave the function from the default of a parameter"),
+            );
+        }
+        Ok(())
     }
 
     pub(super) fn check_consts(&mut self) {
@@ -558,6 +661,8 @@ impl<'a> Checker<'a> {
             let help = if self.find_const(name).is_some() {
                 let why = if mutable { ", and cannot change" } else { "" };
                 format!("the constant is written `{name}`{why}")
+            } else if self.cx.later.iter().any(|n| n == name) {
+                "a default can only use the parameters before its own".into()
             } else if self.cx.gone.iter().any(|n| n == name) {
                 "a variable from an `is` can be used after `and`, and in the block of its `if` or `while`".into()
             } else {
@@ -1122,7 +1227,10 @@ impl<'a> Checker<'a> {
         };
         let (id, value) = (*id, args[0].clone());
         let method = match kind {
-            TryKind::Plain => return self.try_plain(e, id, args, span),
+            TryKind::Plain => {
+                self.not_in_default(word, span)?;
+                return self.try_plain(e, id, args, span);
+            }
             TryKind::Maybe if id == OPTION => return err(span, "this is already an `option`, so it needs no `try?`"),
             TryKind::Maybe => "ok",
             TryKind::Force => "unwrap",
@@ -1130,8 +1238,7 @@ impl<'a> Checker<'a> {
         let fid = self.methods[&(Head::Adt(id), method.to_string())];
         let call = ir::Call {
             args: vec![ir::Arg::Value(e)],
-            check_overlap: false,
-            span,
+            ..call_of(span)
         };
         let ty = match kind {
             TryKind::Maybe => Ty::Adt(OPTION, [value].into()),
@@ -1514,6 +1621,7 @@ impl<'a> Checker<'a> {
             ExprKind::For { label, pat, iter, body } => (self.for_loop(label.as_ref(), pat, iter, body)?, Ty::Unit),
             ExprKind::Return(value) => {
                 self.not_in_const(span)?;
+                self.not_in_default("return", span)?;
                 let ret = self.cx.f.ret.clone();
                 let v = match value {
                     Some(v) if self.cx.f.yields.is_some() => {
@@ -1529,6 +1637,7 @@ impl<'a> Checker<'a> {
                 (E::Return(Box::new(v)), Ty::Never)
             }
             ExprKind::Yield(value) => {
+                self.not_in_default("yield", span)?;
                 let Some(t) = self.cx.f.yields.clone() else {
                     return err(span, "`yield` only works inside a function");
                 };
@@ -2297,6 +2406,7 @@ impl<'a> Checker<'a> {
             unreachable!("found by name")
         };
         let (name, payload) = variants[v as usize].clone();
+        no_names(&name, args)?;
         let (s, ty) = self.new_adt(id, span);
         if let Want::Ty(t) = want
             && matches!(self.shallow(t), Ty::Adt(other, _) if other == id)
@@ -2341,7 +2451,7 @@ impl<'a> Checker<'a> {
             }
             if let Some((b, ty)) = self.type_fn(t, name)? {
                 self.not_in_const(span)?;
-                self.arg_count(&name.name, 0, args.len(), span)?;
+                self.arg_count(&name.name, 0, args, span)?;
                 return Ok((E::Builtin(b, vec![], span), ty));
             }
             let id = self.adt_in_path(t)?;
@@ -2398,7 +2508,7 @@ impl<'a> Checker<'a> {
             return self.checked(name, args, want, span);
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
-            self.arg_count(&name.name, inputs.len(), args.len(), span)?;
+            self.arg_count(&name.name, inputs.len(), args, span)?;
             let mut out = Vec::new();
             for (a, t) in args.iter().zip(inputs) {
                 if a.by_ref {
@@ -2428,7 +2538,7 @@ impl<'a> Checker<'a> {
 
     /// `checked($a + $b)`, which gives `none` if math in it overflows, or `unchecked`, where it wraps.
     fn checked(&mut self, name: &ast::Ident, args: &'a [ast::Arg], want: &Want, span: Span) -> R<(E, Ty)> {
-        self.arg_count(&name.name, 1, args.len(), span)?;
+        self.arg_count(&name.name, 1, args, span)?;
         let value = &args[0];
         if value.by_ref {
             return err(value.expr.span, format!("`{}` takes its argument by value", name.name));
@@ -2487,6 +2597,7 @@ impl<'a> Checker<'a> {
         want: &Want,
         span: Span,
     ) -> R<(Box<E>, Option<Box<E>>)> {
+        no_names(&name.name, args)?;
         let (first, text) = match args {
             [a] => (a, None),
             [a, b] => (a, Some(b)),
@@ -2535,17 +2646,82 @@ impl<'a> Checker<'a> {
             has_self: false,
             inputs: params.to_vec(),
             ret: (**ret).clone(),
+            named: vec![],
         };
         let call = self.args_with(&sig, &Subst::new(), None, held, args, span)?;
         Ok((E::CallValue(Box::new(f), Box::new(call)), sig.ret))
     }
 
-    pub(super) fn arg_count(&self, name: &str, want: usize, got: usize, span: Span) -> R<()> {
-        if want == got {
+    /// Checks the arguments of something whose parameters have no names and no defaults.
+    pub(super) fn arg_count(&self, name: &str, want: usize, args: &[ast::Arg], span: Span) -> R<()> {
+        no_names(name, args)?;
+        if want == args.len() {
             return Ok(());
         }
-        let s = if want == 1 { "" } else { "s" };
-        err(span, format!("`{name}` takes {want} argument{s}, found {got}"))
+        Err(wrong_count(name, want, want, args.len(), span))
+    }
+
+    /// Finds the argument for each parameter after the receiver, and the order they are written in.
+    fn match_args(
+        &self,
+        sig: &Sig,
+        takes: usize,
+        args: &'a [ast::Arg],
+        span: Span,
+    ) -> R<(Vec<Option<&'a ast::Arg>>, Vec<usize>)> {
+        if sig.named.is_empty() {
+            self.arg_count(&sig.name, takes, args, span)?;
+        }
+        let names = || {
+            let names = sig.named.iter().filter(|(n, _)| !n.is_empty());
+            names.map(|(n, _)| format!("`{n}`")).collect::<Vec<_>>().join(", ")
+        };
+        let mut out = vec![None; takes];
+        let mut order = Vec::new();
+        let mut named = false;
+        for (i, a) in args.iter().enumerate() {
+            let at = match &a.name {
+                None if named => {
+                    return err(a.expr.span, "an argument without a name cannot follow one with a name");
+                }
+                None if i >= takes => {
+                    return Err(wrong_count(&sig.name, takes - sig.optional(), takes, args.len(), span));
+                }
+                None => i,
+                Some(n) => match sig.named.iter().position(|(p, _)| *p == n.name) {
+                    Some(i) => i,
+                    None => {
+                        let d = Diag::new(n.span, format!("`{}` has no parameter `{}`", sig.name, n.name));
+                        let names = names();
+                        return Err(if names.is_empty() {
+                            d
+                        } else {
+                            d.help(format!("it has {names}"))
+                        });
+                    }
+                },
+            };
+            named |= a.name.is_some();
+            if let (Some(_), Some(n)) = (out[at], &a.name) {
+                return err(n.span, format!("`{}` is given twice", n.name));
+            }
+            out[at] = Some(a);
+            order.push(at);
+        }
+        let missing = |i: &usize| out[*i].is_none() && !sig.named.get(*i).is_some_and(|(_, optional)| *optional);
+        if let Some(i) = (0..takes).find(missing) {
+            if named {
+                return err(
+                    span,
+                    match sig.named[i].0.as_str() {
+                        "" => format!("`{}` is missing argument {}, which has no name", sig.name, i + 1),
+                        name => format!("`{}` is missing `{name}`", sig.name),
+                    },
+                );
+            }
+            return Err(wrong_count(&sig.name, takes - sig.optional(), takes, args.len(), span));
+        }
+        Ok((out, order))
     }
 
     /// Applies explicit type arguments to a function's own type parameters.
@@ -2610,19 +2786,33 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<ir::Call> {
         let skip = recv.is_some() as usize;
-        self.arg_count(&sig.name, sig.inputs.len() - skip, args.len(), span)?;
+        let (given, written) = self.match_args(sig, sig.inputs.len() - skip, args, span)?;
+        // The receiver comes first, and defaults are worked out in the function.
+        let mut order: Vec<u32> = (0..skip as u32).collect();
+        order.extend(written.iter().map(|i| (i + skip) as u32));
+        if order.is_sorted() {
+            order.clear();
+        } else {
+            order.extend(
+                (0..given.len())
+                    .filter(|i| given[*i].is_none())
+                    .map(|i| (i + skip) as u32),
+            );
+        }
         let mut out = Vec::new();
         let mut refs: Vec<Use> = Vec::new();
         // What closures use while the call runs.
         let mut uses: Vec<Use> = held.map(|slot| (slot, vec![], true)).into_iter().collect();
         let mut check_overlap = false;
         let mut recv = recv;
-        let given = args.iter().map(Some);
         for ((mode, ty), arg) in sig.inputs.iter().zip(std::iter::repeat_n(None, skip).chain(given)) {
             let ty = subst(ty, s);
             let (o, span, action) = match arg {
                 None => {
-                    let (o, span) = recv.take().expect("only the receiver has no argument");
+                    let Some((o, span)) = recv.take() else {
+                        out.push(ir::Arg::Value(E::Unit));
+                        continue;
+                    };
                     (o, span, "call a method that changes")
                 }
                 Some(a) if a.by_ref != mode.by_ref => {
@@ -2703,6 +2893,7 @@ impl<'a> Checker<'a> {
         }
         Ok(ir::Call {
             args: out,
+            order,
             check_overlap,
             span,
         })
@@ -2748,7 +2939,7 @@ impl<'a> Checker<'a> {
         if let Ty::Adt(id @ (TYPE | FIELD | VARIANT), _) = ty
             && let Some(m) = self.type_method(id, name, targs, span)?
         {
-            self.arg_count(&name.name, m.args.len(), args.len(), span)?;
+            self.arg_count(&name.name, m.args.len(), args, span)?;
             let mut out = vec![self.by_value(recv, recv_span)?.0];
             for (a, t) in args.iter().zip(m.args) {
                 if a.by_ref {
@@ -2786,7 +2977,7 @@ impl<'a> Checker<'a> {
             if let Some((t, need)) = m.needs {
                 self.need(&t, need, span);
             }
-            self.arg_count(&name.name, m.args.len(), args.len(), span)?;
+            self.arg_count(&name.name, m.args.len(), args, span)?;
             let recv_ir = if m.mutates {
                 Err(self.mutable(recv, "call a method that changes", recv_span)?.ir)
             } else {

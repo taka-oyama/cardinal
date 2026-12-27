@@ -106,6 +106,8 @@ pub struct Param {
     pub pat: Option<Pat>,
     pub mode: Mode,
     pub ty: TypeExpr,
+    /// What it is if a call leaves it out.
+    pub default: Option<Expr>,
 }
 
 #[derive(Clone, Debug)]
@@ -223,6 +225,8 @@ pub enum BinOp {
 
 #[derive(Clone, Debug)]
 pub struct Arg {
+    /// The parameter it is for, in `name: value`.
+    pub name: Option<Ident>,
     pub by_ref: bool,
     pub expr: Expr,
 }

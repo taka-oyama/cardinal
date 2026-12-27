@@ -1,0 +1,3 @@
+fn main() {
+  print(some(1).unwrap_or(default: 1)) //! the arguments of `unwrap_or` have no names
+}

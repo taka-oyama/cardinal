@@ -13,6 +13,11 @@ impl Cart {
   pub fn add!(&@self, $item: Item) { @self.items.push!($item) }
 }
 
+// The default is private, but calls from other modules still get it.
+const FEE: i64 = 4
+fn fee() -> i64 { FEE + 1 }
+pub fn ship($cents: i64, $fee: i64 = fee(), $size: Size = .small) -> str { $"{$cents + $fee} {$size}" }
+
 pub fn largest<T: Sortable>($xs: arr<T>) -> option<T> {
   @best: option<T> = none
   for $x in $xs {

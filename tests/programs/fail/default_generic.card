@@ -1,0 +1,4 @@
+fn count<T>($xs: arr<T> = []) -> u64 { $xs.len() }
+fn main() {
+  print(count()) //! the type of this cannot be inferred
+}

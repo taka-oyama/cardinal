@@ -144,6 +144,8 @@ pub enum Piece {
 #[derive(Debug)]
 pub struct Call {
     pub args: Vec<Arg>,
+    /// The order in which they are worked out, if it is another one.
+    pub order: Vec<u32>,
     /// Whether two reference arguments may overlap, which only the run can tell.
     pub check_overlap: bool,
     pub span: Span,
@@ -182,6 +184,9 @@ pub enum Expr {
     Field(Box<Expr>, u32),
     Index(Box<Expr>, Box<Expr>, Span),
     Call(u32, Box<Call>),
+    /// Gives the parameter in this slot its default, if the call left it out. It is `Unit` then,
+    /// which no other argument is, unless its type has no other value.
+    Default(u32, Box<Expr>),
     CallValue(Box<Expr>, Box<Call>),
     /// A function and the variables outside it that it uses.
     Closure(u32, Vec<Capture>),

@@ -1,0 +1,3 @@
+trait Shape { fn draw($self, $scale: i64) -> i64 }
+impl Shape for i64 { fn draw($self, $scale: i64 = 5) -> i64 { $scale } } //! only the trait `Shape` can give this a default
+fn main() { print(1.draw()) }

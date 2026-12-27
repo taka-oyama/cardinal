@@ -689,6 +689,21 @@ impl Parser {
         Ok(ty)
     }
 
+    /// The value after a parameter's type that a call can leave out, as in `$tries: i64 = 3`.
+    fn default_value(&mut self, mode: &Mode) -> R<Option<Expr>> {
+        if !self.eat("=") {
+            return Ok(None);
+        }
+        let value = self.context(true, false, Self::expr)?;
+        if mode.by_ref {
+            return Err(
+                Diag::new(value.span, "a parameter that takes a reference cannot have a default")
+                    .help("take the value itself, without the `&`"),
+            );
+        }
+        Ok(Some(value))
+    }
+
     fn deferred_fn(&self) -> bool {
         let next = self.toks.get(self.pos + 1).map(|t| &t.tok);
         matches!(self.peek(), Tok::Ident(n) if n == "deferred") && matches!(next, Some(Tok::Kw("fn")))
@@ -715,11 +730,30 @@ impl Parser {
                 }
                 p.expect(":")?;
                 let ty = p.param_ty(&mut mode)?;
-                Ok(Some(Param { name, pat, mode, ty }))
+                let default = p.default_value(&mode)?;
+                Ok(Some(Param {
+                    name,
+                    pat,
+                    mode,
+                    ty,
+                    default,
+                }))
             })?
             .into_iter()
             .flatten()
             .collect::<Vec<_>>();
+        let first = params.iter().position(|p| p.default.is_some());
+        if let Some(p) = params
+            .iter()
+            .skip(first.unwrap_or(params.len()))
+            .find(|p| p.default.is_none())
+        {
+            return Err(Diag::new(
+                p.name.span,
+                "this parameter needs a default, because one before it has one",
+            )
+            .help("put the parameters without a default first"));
+        }
         let ret = if self.eat("->") { Some(self.ty()?) } else { None };
         self.yields = false;
         let body = if body_optional && !self.is("{") {
@@ -1301,13 +1335,30 @@ impl Parser {
     fn args(&mut self) -> R<Vec<Arg>> {
         self.context(true, false, |p| {
             p.list(")", |p| {
+                let name = p.arg_name();
                 let by_ref = p.eat("&");
-                Ok(Arg {
-                    by_ref,
-                    expr: p.expr()?,
-                })
+                let expr = p.expr()?;
+                if name.is_none()
+                    && (p.is(":") || p.is("="))
+                    && let ExprKind::Var { name: n, .. } | ExprKind::Name(n) = &expr.kind
+                {
+                    return Err(
+                        Diag::new(expr.span, "this is not how an argument is named").help(format!("write `{n}: ..`"))
+                    );
+                }
+                Ok(Arg { name, by_ref, expr })
             })
         })
+    }
+
+    /// The name in front of an argument, as in `tries: 3`.
+    fn arg_name(&mut self) -> Option<Ident> {
+        let (Tok::Ident(name), Tok::Punct(":")) = (self.peek().clone(), self.peek_at(1)) else {
+            return None;
+        };
+        let span = self.bump().span;
+        self.bump();
+        Some(Ident { name, span })
     }
 
     fn head(&mut self) -> R<Box<Expr>> {
@@ -1405,7 +1456,11 @@ impl Parser {
                         kind: ExprKind::Call {
                             name,
                             targs: vec![],
-                            args: vec![Arg { by_ref: false, expr }],
+                            args: vec![Arg {
+                                name: None,
+                                by_ref: false,
+                                expr,
+                            }],
                         },
                         span: start.to(self.prev_span()),
                     });
@@ -1532,6 +1587,10 @@ impl Parser {
                     p.expect(":").map(|_| true)?
                 };
                 let ty = if typed { Some(p.param_ty(&mut mode)?) } else { None };
+                if p.is("=") {
+                    return Err(Diag::new(p.span(), "a parameter of a closure cannot have a default")
+                        .help("only functions with a name can have them, as in `fn load($tries: i64 = 3)`"));
+                }
                 Ok(ClosureParam { name, pat, mode, ty })
             })?;
         }

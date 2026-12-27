@@ -34,6 +34,8 @@ fn main() {
   print(match $size { cart.Size.big($n) => $n, small => 0 })   //> 3
   print($size is cart.Size.big(_))            //> true
   print(cart.Size.small)                      //> small
+  print(cart.ship(10))                         //> 15 small
+  print(cart.ship(10, size: .big(2)))          //> 15 big(2)
   $short: cart.Size = .big(4)
   print(match $short { .big($n) => $n, .small => 0 })   //> 4
 

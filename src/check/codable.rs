@@ -107,7 +107,7 @@ impl<'a> Checker<'a> {
                     .help("it has `Json.encode($value)` and `Json.decode<T>($text)`"));
             }
         };
-        self.arg_count(&name.name, 1, args.len(), span)?;
+        self.arg_count(&name.name, 1, args, span)?;
         if targs.len() > decode as usize {
             let takes = if decode {
                 "one type argument"

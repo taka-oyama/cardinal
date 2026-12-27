@@ -1,0 +1,3 @@
+fn main() {
+  assert(true, message: "x") //! the arguments of `assert` have no names
+}
