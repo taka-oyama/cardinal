@@ -1398,28 +1398,31 @@ fn main() {
 }
 ```
 
-All times are in nanoseconds, and all years in UTC from 0 to 9999. Leap seconds are not counted.
+All times are in nanoseconds. The seconds since 1970 fit in an `i64`, which is about 292 billion years each way. Leap seconds are not counted.
 
-Math that would leave these years stops the program, as math with integers does. The methods with `checked_` in front give `none` instead, and those with `saturating_` the first or the last time there is:
+Math that would go beyond stops the program, as math with integers does. The methods with `checked_` in front give `none` instead, and those with `saturating_` the first or the last time there is:
 
 ```
 use time.{DateTime, Duration, Instant, TimeZone}
 
 fn main() {
-  $long := Duration.from_days(9_000_000)
+  $long := Duration.from_days(200_000_000_000_000)
   $t := try! Instant.parse("2026-12-27T12:00:00Z")
   print($t.checked_add($long))                   //> none
-  print($t.saturating_add($long))                //> 9999-12-31T23:59:59.999999999Z
+  print($t.saturating_add($long))                //> +292277026596-12-04T15:30:07.999999999Z
   print($t.saturating_add($long) == Instant.MAX)   //> true
 
   $tokyo := try! TimeZone.new("Asia/Tokyo")
   print(DateTime.max($tokyo).instant() == Instant.MAX)   //> true
-  print(DateTime.max($tokyo))
-  //> +010000-01-01T08:59:59.999999999+09:00[Asia/Tokyo]
+
+  $end := try! Instant.parse("2026-12-31T00:00:00Z")
+  print($t.add(Duration.from_days(30)).clamp(latest: $end))   //> 2026-12-31T00:00:00Z
 }
 ```
 
-The first and the last `DateTime` are the same points in time in every zone, so an `Instant` always has a `DateTime`. The clocks of a zone can then show the day before the year 0 or after the year 9999. Only these two days are written with a sign and six digits for the year, as in JavaScript.
+The first and the last `DateTime` are the same points in time in every zone, so an `Instant` always has a `DateTime`, and a `DateTime` always has a `Date`.
+
+Years from 0 to 9999 are written with four digits. Others have a sign and at least six digits, as in `+010000-01-01` and `-000001-12-31`, which is also the form of JavaScript.
 
 What can be wrong gives a `result`: numbers that are no day or no time, names of time zones, and text.
 
@@ -1429,11 +1432,12 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `Instant.parse($text) -> result<Instant, str>` | Reads RFC 3339, as in `2026-12-27T12:00:00Z` or `2026-12-27T21:00:00.5+09:00`, with up to 9 decimals |
 | `Instant.from_epoch_secs($n)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | The time that long after 1970 began in UTC, or before it if `$n` is negative. `$n` is an `i64`, and an `i128` for nanoseconds |
 | `Instant.EPOCH` | `1970-01-01T00:00:00Z` |
-| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down |
-| `Instant.MIN`, `Instant.MAX` | `0000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999999Z` |
+| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. Milliseconds and microseconds that do not fit in an `i64` stop the program, and nanoseconds are an `i128` |
+| `Instant.MIN`, `Instant.MAX` | `-292277022657-01-27T08:29:52Z` and `+292277026596-12-04T15:30:07.999999999Z` |
 | `add($duration)`, `sub($duration) -> Instant` | |
 | `checked_add($duration)`, `checked_sub($duration) -> option<Instant>` | |
 | `saturating_add($duration)`, `saturating_sub($duration) -> Instant` | `Instant.MIN` or `Instant.MAX` if it would go beyond |
+| `clamp($earliest = Instant.MIN, $latest = Instant.MAX) -> Instant` | The nearer end if it is outside the two. One end can be left out, as in `$t.clamp(latest: $end)`. If `$earliest` is after `$latest`, it stops the program |
 | `since($other) -> Duration` | Negative if `$other` is later |
 | `to_zone($zone) -> DateTime` | |
 
@@ -1459,6 +1463,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `instant() -> Instant` | |
 | `to_zone($zone) -> DateTime` | The same point in time |
 | `add($duration)`, `sub($duration)`, `since($other)`, `checked_add($duration)` and the like | As for an `Instant`, by the time that passes |
+| `clamp($earliest = DateTime.min(), $latest = DateTime.max()) -> DateTime` | As for an `Instant`. The time zone stays the same |
 | `add_days($n)`, `add_months($n)`, `add_years($n) -> DateTime` | As for a `Date`, at the same time by the clocks there |
 | `checked_add_days($n)`, `checked_add_months($n)`, `checked_add_years($n) -> option<DateTime>` | |
 | `saturating_add_days($n)`, `saturating_add_months($n)`, `saturating_add_years($n) -> DateTime` | The `DateTime.min` or `DateTime.max` of its zone if it would go beyond |

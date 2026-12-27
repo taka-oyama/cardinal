@@ -10,9 +10,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const SECOND: i128 = 1_000_000_000;
 const DAY: i64 = 86_400;
 
-/// The first and the last nanosecond of the years 0 to 9999 in UTC.
-pub const FIRST: i128 = -62_167_219_200 * SECOND;
-pub const LAST: i128 = 253_402_300_800 * SECOND - 1;
+/// The first and the last point in time. Its seconds since 1970 fit in an `i64`.
+pub const FIRST: i128 = i64::MIN as i128 * SECOND;
+pub const LAST: i128 = i64::MAX as i128 * SECOND + SECOND - 1;
+
+/// The first and the last day, one beyond the points in time. It can be the day of one of them in
+/// a time zone, whose clocks are less than a day from UTC.
+const FIRST_DAY: i64 = i64::MIN.div_euclid(DAY) - 1;
+const LAST_DAY: i64 = i64::MAX.div_euclid(DAY) + 1;
+/// More than the years in this range.
+const YEARS: i64 = 300_000_000_000;
 
 /// The time now, since 1970 in UTC.
 pub fn now() -> i128 {
@@ -43,16 +50,21 @@ pub fn date(days: i64) -> (i64, i64, i64) {
     (year, month, day_of_year - (153 * from_march + 2) / 5 + 1)
 }
 
-/// The days from 1970-01-01 to a date that may not exist. The day before the year 0 and the one
-/// after 9999 do, as a point in time close to them can be on these days in its time zone.
+/// The days from 1970-01-01 to a date that may not exist.
 pub fn day(year: i64, month: i64, day: i64) -> Result<i64, String> {
-    if !(0..=9999).contains(&year) && ![(-1, 12, 31), (10_000, 1, 1)].contains(&(year, month, day)) {
-        return Err("the year must be from 0 to 9999".into());
+    let far = || Err("the date is out of range".into());
+    if !(-YEARS..=YEARS).contains(&year) {
+        return far();
     }
     if !(1..=12).contains(&month) || !(1..=days_in(year, month)).contains(&day) {
         return Err(format!("there is no day {year:04}-{month:02}-{day:02}"));
     }
-    Ok(days(year, month, day))
+    let days = days(year, month, day);
+    if (FIRST_DAY..=LAST_DAY).contains(&days) {
+        Ok(days)
+    } else {
+        far()
+    }
 }
 
 fn days_in(year: i64, month: i64) -> i64 {
@@ -76,16 +88,16 @@ pub fn time_of_day(hour: i64, minute: i64, second: i64, nanosecond: i64) -> Resu
 }
 
 /// The same day of the month that many months later, or the last one of a shorter month.
-/// Both are days from 1970-01-01. What is too far away gives a day that no year up to 9999 has.
+/// Both are days from 1970-01-01. What is too far away gives a day that is out of range.
 pub fn add_months(from: i64, months: i64) -> i64 {
     let (year, month, day) = date(from);
-    let month = (year * 12 + month - 1).saturating_add(months.clamp(-1_000_000, 1_000_000));
+    let month = year * 12 + month - 1 + months.clamp(-24 * YEARS, 24 * YEARS);
     let (year, month) = (month.div_euclid(12), month.rem_euclid(12) + 1);
     days(year, month, day.min(days_in(year, month)))
 }
 
-/// Shows a date as in `2026-12-27`. Other years than those from 0 to 9999 are written as
-/// `+010000` and `-000001`, as JavaScript does, and Java can read that too.
+/// Shows a date as in `2026-12-27`. Other years than those from 0 to 9999 have a sign and at least
+/// six digits, as in `+010000` and `-000001`. That is what JavaScript has, and Java reads it too.
 pub fn show_date(days: i64, out: &mut String) {
     let (year, month, day) = date(days);
     match year {
@@ -98,9 +110,9 @@ pub fn show_date(days: i64, out: &mut String) {
 /// Shows a date and a time as in `2026-12-27T12:00:00.250`. The fraction has 3, 6 or 9 digits,
 /// as many as it needs.
 pub fn show_date_time(nanos: i128, out: &mut String) {
-    let (secs, nanos) = (nanos.div_euclid(SECOND) as i64, nanos.rem_euclid(SECOND) as u32);
-    show_date(secs.div_euclid(DAY), out);
-    let time = secs.rem_euclid(DAY);
+    let day = DAY as i128 * SECOND;
+    show_date(nanos.div_euclid(day) as i64, out);
+    let (time, nanos) = (nanos.rem_euclid(day) / SECOND, nanos.rem_euclid(SECOND) as u32);
     let (h, m, s) = (time / 3600, time / 60 % 60, time % 60);
     write!(out, "T{h:02}:{m:02}:{s:02}").unwrap();
     match nanos {
@@ -154,11 +166,11 @@ pub fn offset_secs(sign: i64, h: i64, m: i64) -> Result<i64, String> {
     Ok(sign * (h * 3600 + m * 60))
 }
 
-/// Nanoseconds since 1970, if the year is one that can be written.
+/// Nanoseconds since 1970, if they are not too many.
 pub fn in_range(nanos: i128) -> Result<i128, String> {
     match (FIRST..=LAST).contains(&nanos) {
         true => Ok(nanos),
-        false => Err("the year in UTC must be from 0 to 9999".into()),
+        false => Err("the time is out of range".into()),
     }
 }
 
@@ -179,10 +191,13 @@ impl Written {
 }
 
 fn written_date(rest: &mut &[u8]) -> Option<(i64, i64, i64)> {
-    let year = match one_of(rest, b"+-") {
-        Some(b'+') => number(rest, 6)?,
-        Some(_) => Some(-number(rest, 6)?).filter(|y| *y != 0)?,
+    let sign = one_of(rest, b"+-");
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    let year = match sign {
         None => number(rest, 4)?,
+        _ if !(6..=12).contains(&digits) => return None,
+        Some(b'+') => number(rest, digits)?,
+        Some(_) => Some(-number(rest, digits)?).filter(|y| *y != 0)?,
     };
     Some((year, part(rest, b"-")?, part(rest, b"-")?))
 }
@@ -330,6 +345,10 @@ mod tests {
             (951_782_400 * SECOND, "2000-02-29T00:00:00Z"),
             (253_402_300_800 * SECOND - 1, "9999-12-31T23:59:59.999999999Z"),
             (-62_167_219_200 * SECOND, "0000-01-01T00:00:00Z"),
+            (-62_167_219_201 * SECOND, "-000001-12-31T23:59:59Z"),
+            (253_402_300_800 * SECOND, "+010000-01-01T00:00:00Z"),
+            (FIRST, "-292277022657-01-27T08:29:52Z"),
+            (LAST, "+292277026596-12-04T15:30:07.999999999Z"),
         ] {
             assert_eq!(shown(nanos), text);
             assert_eq!(parse_instant(text), Ok(nanos));
@@ -366,8 +385,14 @@ mod tests {
             "2026-02-29T12:00:00Z",
             "1900-02-29T12:00:00Z",
             "2026-04-31T12:00:00Z",
-            "0000-01-01T00:00:00+00:01",
-            "9999-12-31T23:59:59-00:01",
+            "10000-01-01T00:00:00Z",
+            "+10000-01-01T00:00:00Z",
+            "-000000-01-01T00:00:00Z",
+            "+292277026596-12-04T15:30:08Z",
+            "-292277022657-01-27T08:29:51Z",
+            "-292277022657-01-27T08:29:52+00:01",
+            "+999999999999-01-01T00:00:00Z",
+            "+1000000000000-01-01T00:00:00Z",
             "2026-12-27T12:00:0０Z",
         ] {
             assert!(parse_instant(bad).is_err(), "{bad}");
@@ -421,8 +446,10 @@ mod tests {
         ] {
             assert_eq!(add_months(day(from), months), day(to), "{from} and {months}");
         }
-        assert!(add_months(0, i64::MAX) > days(9999, 12, 31));
-        assert!(add_months(0, i64::MIN) < days(0, 1, 1));
+        for from in [FIRST_DAY, 0, LAST_DAY] {
+            assert!(add_months(from, i64::MAX) > LAST_DAY);
+            assert!(add_months(from, i64::MIN) < FIRST_DAY);
+        }
     }
 
     #[test]

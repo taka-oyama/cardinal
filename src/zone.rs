@@ -4,7 +4,7 @@
 //! A date and a time in a time zone is written as RFC 9557 defines it, which is RFC 3339 with the
 //! name of the zone behind it: `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
 
-use crate::time::{LAST, SECOND, in_range, offset_secs, show_date_time, written_date_time, written_offset};
+use crate::time::{SECOND, in_range, offset_secs, show_date_time, written_date_time, written_offset};
 use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
 use jiff::{Timestamp, ToSpan};
@@ -64,13 +64,25 @@ fn zone(name: &str) -> Result<TimeZone, String> {
     }
 }
 
-/// A point in time in the time zone with this name. There, it can be on the day before the year 0
-/// or after the year 9999.
+/// The seconds of a time with the same offset that is near enough for `jiff`, which ends with the
+/// year 9999. The rules repeat every 400 years, as the calendar does. None begin before the year 0.
+fn near(nanos: i128) -> i64 {
+    const CYCLE: i128 = 146_097 * 86_400;
+    // In the year 9987.
+    const END: i128 = 253_000_000_000;
+    let secs = nanos.div_euclid(SECOND).max(-63_000_000_000);
+    let secs = if secs < END {
+        secs
+    } else {
+        END - CYCLE + (secs - END) % CYCLE
+    };
+    secs as i64
+}
+
+/// A point in time in the time zone with this name.
 pub fn at(name: &str, nanos: i128) -> Result<Zoned, String> {
-    // The last day of the year 9999 is too late for a `Timestamp`. It is like the day before.
-    let secs = nanos.div_euclid(SECOND) as i64;
-    let secs = secs.clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
-    let offset = zone(name)?.to_offset(Timestamp::from_second(secs).expect("in range"));
+    let near = Timestamp::from_second(near(nanos)).expect("in range");
+    let offset = zone(name)?.to_offset(near);
     let offset = offset.seconds() as i64;
     Ok((in_range(nanos)?, offset, name.into()))
 }
@@ -86,9 +98,7 @@ pub fn shown(name: &str, local: i128) -> Result<Zoned, String> {
 
 fn offsets(name: &str, local: i128) -> Result<AmbiguousOffset, String> {
     let epoch = DateTime::constant(1970, 1, 1, 0, 0, 0, 0);
-    // A `DateTime` ends with the year 9999. The day after it is like that one.
-    let local = epoch.checked_add((local.min(LAST).div_euclid(SECOND) as i64).seconds());
-    let local = local.expect("in range");
+    let local = epoch.checked_add(near(local).seconds()).expect("in range");
     Ok(zone(name)?.to_ambiguous_timestamp(local).offset())
 }
 
@@ -155,7 +165,7 @@ pub fn parse(text: &str) -> Result<Zoned, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::time::FIRST;
+    use crate::time::{FIRST, LAST};
 
     fn read(text: &str) -> Result<String, String> {
         parse(text).map(|(nanos, offset, name)| {
@@ -177,9 +187,11 @@ mod tests {
             "1880-01-01T00:00:00+09:19[Asia/Tokyo]",
             "2026-12-27T12:00:00+00:00[Europe/London]",
             "9999-12-31T23:59:59-05:00[America/Bogota]",
+            // Daylight saving goes on after the year 9999.
+            "+010026-07-01T09:00:00-04:00[America/New_York]",
+            "+010026-12-01T09:00:00-05:00[America/New_York]",
         ] {
-            let same = text != "9999-12-31T23:59:59-05:00[America/Bogota]";
-            assert_eq!(read(text).ok().as_deref(), same.then_some(text), "{text}");
+            assert_eq!(read(text).as_deref(), Ok(text));
         }
         for (text, same) in [
             (
@@ -214,21 +226,25 @@ mod tests {
     #[test]
     fn ends() {
         for (name, first, last) in [
-            ("UTC", "0000-01-01T00:00:00Z", "9999-12-31T23:59:59.999999999Z"),
             (
-                "+09:00",
-                "0000-01-01T09:00:00+09:00",
-                "+010000-01-01T08:59:59.999999999+09:00",
+                "UTC",
+                "-292277022657-01-27T08:29:52Z",
+                "+292277026596-12-04T15:30:07.999999999Z",
+            ),
+            (
+                "+23:59",
+                "-292277022657-01-28T08:28:52+23:59",
+                "+292277026596-12-05T15:29:07.999999999+23:59",
             ),
             (
                 "-23:59",
-                "-000001-12-31T00:01:00-23:59",
-                "9999-12-31T00:00:59.999999999-23:59",
+                "-292277022657-01-26T08:30:52-23:59",
+                "+292277026596-12-03T15:31:07.999999999-23:59",
             ),
             (
                 "Asia/Tokyo",
-                "0000-01-01T09:18:59+09:19[Asia/Tokyo]",
-                "+010000-01-01T08:59:59.999999999+09:00[Asia/Tokyo]",
+                "-292277022657-01-27T17:48:51+09:19[Asia/Tokyo]",
+                "+292277026596-12-05T00:30:07.999999999+09:00[Asia/Tokyo]",
             ),
         ] {
             for (limit, beyond, want) in [(FIRST, -1, first), (LAST, 1, last)] {

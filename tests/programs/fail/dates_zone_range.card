@@ -1,4 +1,4 @@
 use time.{DateTime, Duration}
 fn main() {
-  print(DateTime.max().add(Duration.from_nanos(1))) //! the year in UTC must be from 0 to 9999
+  print(DateTime.max().add(Duration.from_nanos(1))) //! the time is out of range
 }

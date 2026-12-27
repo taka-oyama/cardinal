@@ -19,7 +19,7 @@ fn main() {
   print(try! Date.new(year: 2024, month: 2, day: 29))   //> 2024-02-29
   print(Date.new(2026, 2, 29))                   //> err("there is no day 2026-02-29")
   print(Date.new(2026, 13, 1))                   //> err("there is no day 2026-13-01")
-  print(Date.new(10_000, 1, 2))                  //> err("the year must be from 0 to 9999")
+  print(Date.new(10_000, 1, 2))                   //> ok(+010000-01-02)
   print(Date.parse("2026-12-27"))                //> ok(2026-12-27)
   print(Date.parse("27.12.2026"))                //> err("expected a date such as 2026-12-27")
   print(Date.parse("2026-11-31"))                //> err("there is no day 2026-11-31")
