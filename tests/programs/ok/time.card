@@ -24,6 +24,8 @@ fn main() {
   print(Instant.from_epoch_millis(-1).to_epoch_millis())   //> -1
   print(Instant.from_epoch_millis(-2_000).to_epoch_secs())   //> -2
   print(Instant.from_epoch_secs(253_402_300_799))   //> 9999-12-31T23:59:59Z
+  $exact := Instant.from_epoch_nanos(-1)
+  print(($exact, $exact.to_epoch_nanos(), $exact.to_epoch_micros(), Instant.from_epoch_micros(1)))   //> (1969-12-31T23:59:59.999999999Z, -1, -1, 1970-01-01T00:00:00.000001Z)
   print(Instant.from_epoch_secs(-62_167_219_200))   //> 0000-01-01T00:00:00Z
 
   // Reading.

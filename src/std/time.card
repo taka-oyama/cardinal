@@ -1,5 +1,7 @@
 mod time
 
+const DAY: i128 = 86_400_000_000_000
+
 // A point in time, in nanoseconds since 1970 in UTC. Its year is from 0 to 9999, so that it can
 // always be written as RFC 3339 has it, `2026-12-27T12:00:00Z`. The interpreter shows it like that.
 pub struct Instant { nanos: i128 }
@@ -11,20 +13,31 @@ impl Instant {
   pub fn parse($text: str) -> result<self, str> { __parse_instant($text).map(|$n| self { nanos: $n }) }
   pub fn from_epoch_secs($n: i64) -> self { self.at($n as i128 * 1_000_000_000) }
   pub fn from_epoch_millis($n: i64) -> self { self.at($n as i128 * 1_000_000) }
+  pub fn from_epoch_micros($n: i64) -> self { self.at($n as i128 * 1_000) }
+  pub fn from_epoch_nanos($n: i128) -> self { self.at($n) }
 
   fn at($nanos: i128) -> self {
     if $nanos is -62_167_219_200_000_000_000..<253_402_300_800_000_000_000 { return self { nanos: $nanos } }
     panic("the year of an instant must be from 0 to 9999")
   }
 
-  // Both round down, also before 1970.
+  // All round down, also before 1970.
   pub fn to_epoch_secs($self) -> i64 { floor_div($self.nanos, 1_000_000_000) }
   pub fn to_epoch_millis($self) -> i64 { floor_div($self.nanos, 1_000_000) }
+  pub fn to_epoch_micros($self) -> i64 { floor_div($self.nanos, 1_000) }
+  pub fn to_epoch_nanos($self) -> i128 { $self.nanos }
 
-  pub fn add($self, $time: Duration) -> self { self.at($self.nanos + $time.nanos) }
-  pub fn sub($self, $time: Duration) -> self { self.at($self.nanos - $time.nanos) }
+  pub fn add($self, $duration: Duration) -> self { self.at($self.nanos + $duration.nanos) }
+  pub fn sub($self, $duration: Duration) -> self { self.at($self.nanos - $duration.nanos) }
   // Negative if `$other` is the later one.
   pub fn since($self, $other: self) -> Duration { Duration { nanos: $self.nanos - $other.nanos } }
+
+  pub fn to_zone($self, $zone: TimeZone) -> DateTime {
+    match __zoned($zone.name, $self.nanos) {
+      ok($t) => DateTime.from($t),
+      err($why) => panic($why),
+    }
+  }
 }
 
 impl Sortable<i128> for Instant { fn order($self) -> i128 { $self.nanos } }
@@ -65,8 +78,8 @@ impl Duration {
   pub fn to_nanos($self) -> i64 { $self.nanos as i64 }
   pub fn to_secs_f64($self) -> f64 { $self.nanos as f64 / 1e9 }
 
-  pub fn add($self, $other: self) -> self { self { nanos: $self.nanos + $other.nanos } }
-  pub fn sub($self, $other: self) -> self { self { nanos: $self.nanos - $other.nanos } }
+  pub fn add($self, $duration: self) -> self { self { nanos: $self.nanos + $duration.nanos } }
+  pub fn sub($self, $duration: self) -> self { self { nanos: $self.nanos - $duration.nanos } }
   pub fn mul($self, $n: i64) -> self { self { nanos: $self.nanos * $n as i128 } }
   pub fn div($self, $n: i64) -> self { self { nanos: $self.nanos / $n as i128 } }
 }
@@ -100,5 +113,198 @@ impl Stopwatch {
     $total := match @self.since { some($t) => @self.before.nanos + $now - $t, none => @self.before.nanos }
     @self = self { before: Duration.ZERO, since: some($now) }
     Duration { nanos: $total }
+  }
+}
+
+pub enum Weekday { monday, tuesday, wednesday, thursday, friday, saturday, sunday }
+
+impl Codable for Weekday {}
+
+// A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`.
+pub struct Date { days: i64 }
+
+impl Date {
+  pub fn new($year: i64, $month: i64, $day: i64) -> result<self, str> {
+    __day($year, $month, $day).map(|$n| self { days: $n })
+  }
+  pub fn parse($text: str) -> result<self, str> { __parse_date($text).map(|$n| self { days: $n }) }
+
+  fn on($days: i64) -> self {
+    if $days is -719_528..<2_932_897 { return self { days: $days } }
+    panic("the year of a date must be from 0 to 9999")
+  }
+
+  pub fn year($self) -> i64 { __date($self.days).0 }
+  pub fn month($self) -> i64 { __date($self.days).1 }
+  pub fn day($self) -> i64 { __date($self.days).2 }
+  pub fn days_in_month($self) -> i64 {
+    $first := $self.days - $self.day() + 1
+    __add_months($first, 1) - $first
+  }
+  pub fn weekday($self) -> Weekday {
+    // 1970 began on a Thursday.
+    match ($self.days % 7 + 10) % 7 {
+      0 => .monday,
+      1 => .tuesday,
+      2 => .wednesday,
+      3 => .thursday,
+      4 => .friday,
+      5 => .saturday,
+      _ => .sunday,
+    }
+  }
+
+  pub fn add_days($self, $n: i64) -> self { self.on($self.days + $n) }
+  // The last day of the month, if it is too short.
+  pub fn add_months($self, $n: i64) -> self { self.on(__add_months($self.days, $n)) }
+  pub fn add_years($self, $n: i64) -> self { $self.add_months($n * 12) }
+
+  // These count what is complete. They are negative if `$other` is the later one.
+  pub fn days_since($self, $other: self) -> i64 { $self.days - $other.days }
+  pub fn months_since($self, $other: self) -> i64 {
+    ($year, $month, $day) := __date($self.days)
+    ($other_year, $other_month, $other_day) := __date($other.days)
+    $months := ($year - $other_year) * 12 + $month - $other_month
+    // No month has 32 days, so the days alone never make up for one.
+    ($months * 32 + $day - $other_day) / 32
+  }
+  pub fn years_since($self, $other: self) -> i64 { $self.months_since($other) / 12 }
+
+  pub fn at(
+    $self,
+    $hour: i64 = 0,
+    $minute: i64 = 0,
+    $second: i64 = 0,
+    $nanosecond: i64 = 0,
+    $zone: TimeZone = TimeZone.UTC,
+  ) -> result<DateTime, str> {
+    $time := try __time($hour, $minute, $second, $nanosecond)
+    __shown($zone.name, $self.days as i128 * DAY + $time as i128).map(|$t| DateTime.from($t))
+  }
+}
+
+impl Sortable<i64> for Date { fn order($self) -> i64 { $self.days } }
+
+impl Codable<str> for Date {
+  fn encode($self) -> str { $"{$self}" }
+  fn decode($text: str) -> result<self, str> { self.parse($text) }
+}
+
+// The rules for what clocks show in one place, by their usual name. The interpreter shows it as
+// that name.
+pub struct TimeZone { name: str }
+
+impl TimeZone {
+  pub const UTC: self = self { name: "UTC" }
+
+  // A name such as `Asia/Tokyo`, or an offset such as `+09:00`.
+  pub fn new($name: str) -> result<self, str> { __zone($name).map(|$usual| self { name: $usual }) }
+  // That of the system.
+  pub fn local() -> self { self { name: __local_zone() } }
+
+  pub fn name($self) -> str { $self.name }
+  // How far its clocks are ahead of UTC at that time.
+  pub fn offset($self, $instant: Instant) -> Duration { $instant.to_zone($self).offset() }
+}
+
+impl Codable<str> for TimeZone {
+  fn encode($self) -> str { $self.name }
+  fn decode($text: str) -> result<self, str> { self.new($text) }
+}
+
+// A point in time as the clocks of a time zone show it. `offset` is how many seconds they are
+// ahead of UTC then. The interpreter shows it as RFC 9557 has it,
+// `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
+pub struct DateTime { nanos: i128, offset: i64, zone: TimeZone }
+
+impl DateTime {
+  pub fn new(
+    $year: i64,
+    $month: i64,
+    $day: i64,
+    $hour: i64 = 0,
+    $minute: i64 = 0,
+    $second: i64 = 0,
+    $nanosecond: i64 = 0,
+    $zone: TimeZone = TimeZone.UTC,
+  ) -> result<self, str> {
+    $date := try Date.new($year, $month, $day)
+    $date.at($hour, $minute, $second, $nanosecond, $zone)
+  }
+  pub fn now($zone: TimeZone = TimeZone.local()) -> self { Instant.now().to_zone($zone) }
+  pub fn parse($text: str) -> result<self, str> { __parse_zoned($text).map(|$t| self.from($t)) }
+
+  fn from($t: (i128, i64, str)) -> self { self { nanos: $t.0, offset: $t.1, zone: TimeZone { name: $t.2 } } }
+
+  // What the clocks show, in nanoseconds since 1970 began there, and since the day did.
+  fn shown($self) -> i128 { $self.nanos + $self.offset as i128 * 1_000_000_000 }
+  fn time($self) -> i64 { ($self.shown() - $self.date().days as i128 * DAY) as i64 }
+
+  pub fn date($self) -> Date { Date { days: floor_div($self.shown(), DAY) } }
+  pub fn year($self) -> i64 { $self.date().year() }
+  pub fn month($self) -> i64 { $self.date().month() }
+  pub fn day($self) -> i64 { $self.date().day() }
+  pub fn weekday($self) -> Weekday { $self.date().weekday() }
+  pub fn hour($self) -> i64 { $self.time() / 3_600_000_000_000 }
+  pub fn minute($self) -> i64 { $self.time() / 60_000_000_000 % 60 }
+  pub fn second($self) -> i64 { $self.time() / 1_000_000_000 % 60 }
+  pub fn nanosecond($self) -> i64 { $self.time() % 1_000_000_000 }
+
+  pub fn zone($self) -> TimeZone { $self.zone }
+  pub fn offset($self) -> Duration { Duration.from_secs($self.offset) }
+  pub fn to_zone($self, $zone: TimeZone) -> self { $self.instant().to_zone($zone) }
+  pub fn instant($self) -> Instant { Instant { nanos: $self.nanos } }
+
+  pub fn add($self, $duration: Duration) -> self { $self.instant().add($duration).to_zone($self.zone) }
+  pub fn sub($self, $duration: Duration) -> self { $self.instant().sub($duration).to_zone($self.zone) }
+  // Negative if `$other` is the later one.
+  pub fn since($self, $other: self) -> Duration { $self.instant().since($other.instant()) }
+
+  // These keep the time that the clocks show, also if a day has 23 or 25 hours.
+  pub fn add_days($self, $n: i64) -> self { $self.on($self.date().add_days($n)) }
+  pub fn add_months($self, $n: i64) -> self { $self.on($self.date().add_months($n)) }
+  pub fn add_years($self, $n: i64) -> self { $self.on($self.date().add_years($n)) }
+
+  fn on($self, $date: Date) -> self {
+    if $date == $self.date() { return $self }
+    match __shown($self.zone.name, $date.days as i128 * DAY + $self.time() as i128) {
+      ok($t) => self.from($t),
+      err($why) => panic($why),
+    }
+  }
+}
+
+impl Sortable<i128> for DateTime { fn order($self) -> i128 { $self.nanos } }
+
+impl Codable<str> for DateTime {
+  fn encode($self) -> str { $"{$self}" }
+  fn decode($text: str) -> result<self, str> { self.parse($text) }
+}
+
+// The days and times of one time zone.
+pub struct Calendar { zone: TimeZone }
+
+impl Calendar {
+  pub const UTC: self = self { zone: TimeZone.UTC }
+
+  pub fn new($zone: TimeZone) -> self { self { zone: $zone } }
+  pub fn local() -> self { self { zone: TimeZone.local() } }
+  pub fn zone($self) -> TimeZone { $self.zone }
+
+  pub fn now($self) -> DateTime { DateTime.now($self.zone) }
+  pub fn today($self) -> Date { $self.now().date() }
+
+  pub fn date_time($self, $instant: Instant) -> DateTime { $instant.to_zone($self.zone) }
+  pub fn date($self, $instant: Instant) -> Date { $self.date_time($instant).date() }
+  // Reads a date and a time that does not tell its zone, as in `2026-12-27T21:00`.
+  pub fn parse($self, $text: str) -> result<DateTime, str> {
+    __shown($self.zone.name, try __parse_local($text)).map(|$t| DateTime.from($t))
+  }
+  // Midnight, or the first time after it that the clocks show.
+  pub fn start_of_day($self, $date: Date) -> DateTime {
+    match $date.at(zone: $self.zone) {
+      ok($t) => $t,
+      err($why) => panic($why),
+    }
   }
 }

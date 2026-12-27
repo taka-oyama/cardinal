@@ -1,0 +1,4 @@
+use time.{Date, TimeZone}
+fn day() -> Date { Date { days: 1 } }           //! the field `days` of `Date` is private to the interpreter
+fn zone() -> TimeZone { TimeZone { name: "" } } //! the field `name` of `TimeZone` is private to the interpreter
+fn main() {}

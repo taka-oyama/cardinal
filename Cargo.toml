@@ -17,5 +17,6 @@ mimalloc = ["dep:mimalloc"]
 
 [dependencies]
 getrandom = "0.4"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 mimalloc = { version = "3.7.3", optional = true }
 unicode-segmentation = "1.14.0"

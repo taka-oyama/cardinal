@@ -137,7 +137,7 @@ pub(super) enum Want {
 fn no_names(what: &str, args: &[ast::Arg]) -> R<()> {
     match args.iter().find_map(|a| a.name.as_ref()) {
         Some(n) => Err(Diag::new(n.span, format!("the arguments of `{what}` have no names"))
-            .help("only functions and methods that the program declares have them")),
+            .help("functions and methods of the built-in types take their arguments by position only")),
         None => Ok(()),
     }
 }

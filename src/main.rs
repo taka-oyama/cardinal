@@ -18,6 +18,7 @@ mod types;
 mod uuid;
 mod value;
 mod vm;
+mod zone;
 
 use ast::Item;
 use load::Program;

@@ -1,0 +1,5 @@
+use time.Date
+fn main() {
+  $d := try! Date.new(2026, 1, 1)
+  print($d.add_years(8_000)) //! the year of a date must be from 0 to 9999
+}

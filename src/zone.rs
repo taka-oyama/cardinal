@@ -1,0 +1,223 @@
+//! Time zones, for `time.DateTime` and `time.Calendar`. Their rules come from the system, or from
+//! the copy in the interpreter where the system has none.
+//!
+//! A date and a time in a time zone is written as RFC 9557 defines it, which is RFC 3339 with the
+//! name of the zone behind it: `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
+
+use crate::time::{SECOND, in_range, offset_secs, show_date_time, written_date_time, written_offset};
+use jiff::civil::DateTime;
+use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
+use jiff::{Timestamp, ToSpan};
+use std::fmt::Write;
+
+/// The name of the time zone of the system, if it has no better one.
+const LOCAL: &str = "local";
+const UTC: &str = "UTC";
+
+/// A point in time, how many seconds the clocks of a time zone are ahead of UTC then, and the
+/// name of the zone.
+pub type Zoned = (i128, i64, String);
+
+/// The usual name of the time zone that `text` names, such as `Asia/Tokyo` or `+09:00`.
+pub fn find(text: &str) -> Result<String, String> {
+    if let Some(secs) = fixed(text) {
+        return Ok(offset_text(secs));
+    }
+    match TimeZone::get(text) {
+        Ok(zone) if !zone.is_unknown() => Ok(usual(zone.iana_name().unwrap_or(text))),
+        _ => Err(format!("there is no time zone {text:?}")),
+    }
+}
+
+/// The name of the time zone of the system. It is UTC if the system does not say.
+pub fn local() -> String {
+    let zone = TimeZone::system();
+    match zone.iana_name() {
+        _ if zone.is_unknown() => UTC.into(),
+        Some(name) => usual(name),
+        None => LOCAL.into(),
+    }
+}
+
+/// UTC has two names that are common, and many systems use the longer one.
+fn usual(name: &str) -> String {
+    if name == "Etc/UTC" { UTC.into() } else { name.into() }
+}
+
+/// The seconds from UTC of a zone such as `+09:00`, which has no other name.
+fn fixed(text: &str) -> Option<i64> {
+    let mut rest = text.as_bytes();
+    let (sign, h, m) = written_offset(&mut rest).filter(|_| text.len() == 6 && rest.is_empty())?;
+    offset_secs(sign, h, m).ok()
+}
+
+/// The time zone with a name that `find` or `local` gave.
+fn zone(name: &str) -> Result<TimeZone, String> {
+    if let Some(secs) = fixed(name) {
+        return Ok(TimeZone::fixed(
+            Offset::from_seconds(secs as i32).expect("less than a day"),
+        ));
+    }
+    match name {
+        LOCAL => Ok(TimeZone::system()),
+        _ => TimeZone::get(name).map_err(|_| format!("the time zone {name:?} is gone")),
+    }
+}
+
+/// A point in time in the time zone with this name.
+pub fn at(name: &str, nanos: i128) -> Result<Zoned, String> {
+    // The last day of the year 9999 is too late for a `Timestamp`. It is like the day before.
+    let secs = nanos.div_euclid(SECOND) as i64;
+    let secs = secs.clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
+    let offset = zone(name)?.to_offset(Timestamp::from_second(secs).expect("in range"));
+    let offset = offset.seconds() as i64;
+    in_range(nanos + offset as i128 * SECOND)?;
+    Ok((in_range(nanos)?, offset, name.into()))
+}
+
+/// The point in time at which the clocks of a time zone show this. If they show it twice, it is
+/// the first time. If they skip it, it is as much later as they skip.
+pub fn shown(name: &str, local: i128) -> Result<Zoned, String> {
+    let (AmbiguousOffset::Unambiguous { offset }
+    | AmbiguousOffset::Gap { before: offset, .. }
+    | AmbiguousOffset::Fold { before: offset, .. }) = offsets(name, in_range(local)?)?;
+    at(name, local - offset.seconds() as i128 * SECOND)
+}
+
+fn offsets(name: &str, local: i128) -> Result<AmbiguousOffset, String> {
+    let epoch = DateTime::constant(1970, 1, 1, 0, 0, 0, 0);
+    let local = epoch.checked_add((local.div_euclid(SECOND) as i64).seconds());
+    let local = local.expect("the year is from 0 to 9999");
+    Ok(zone(name)?.to_ambiguous_timestamp(local).offset())
+}
+
+/// Writes `2026-12-27T21:00:00+09:00[Asia/Tokyo]`. There is no name if the offset is all there
+/// is to know, and UTC is a `Z`.
+pub fn show(nanos: i128, offset: i64, name: &str, out: &mut String) {
+    show_date_time(nanos + offset as i128 * SECOND, out);
+    match name {
+        UTC => out.push('Z'),
+        LOCAL => out.push_str(&offset_text(offset)),
+        _ if fixed(name).is_some() => out.push_str(name),
+        _ => write!(out, "{}[{name}]", offset_text(offset)).unwrap(),
+    }
+}
+
+/// An offset as in `+09:00`. Before there were time zones, some had seconds, which are rounded.
+fn offset_text(secs: i64) -> String {
+    let mins = in_minutes(secs);
+    let sign = if mins < 0 { '-' } else { '+' };
+    format!("{sign}{:02}:{:02}", mins.abs() / 60, mins.abs() % 60)
+}
+
+fn in_minutes(secs: i64) -> i64 {
+    (secs + 30 * secs.signum()) / 60
+}
+
+/// Reads what `show` writes. Says what is wrong with any other text.
+pub fn parse(text: &str) -> Result<Zoned, String> {
+    let (time, name) = match text.strip_suffix(']').and_then(|t| t.split_once('[')) {
+        Some((time, name)) => (time, Some(name)),
+        None => (text, None),
+    };
+    let mut rest = time.as_bytes();
+    let local = written_date_time(&mut rest, false);
+    let utc = matches!(rest.first(), Some(b'Z' | b'z'));
+    let (Some(local), Some((sign, h, m)), true) = (local, written_offset(&mut rest), rest.is_empty()) else {
+        return Err("expected a time such as 2026-12-27T12:00:00Z or 2026-12-27T21:00:00+09:00[Asia/Tokyo]".into());
+    };
+    let (local, secs) = (local.nanos()?, offset_secs(sign, h, m)?);
+    match name {
+        None if utc => at(UTC, local),
+        None => at(&offset_text(secs), local - secs as i128 * SECOND),
+        // Here `Z` says when it is, but not what the clocks of the zone show.
+        Some(name) if utc => at(&find(name)?, local),
+        Some(name) => {
+            let name = find(name)?;
+            let (first, second) = match offsets(&name, local)? {
+                AmbiguousOffset::Unambiguous { offset } => (Some(offset), None),
+                AmbiguousOffset::Fold { before, after } => (Some(before), Some(after)),
+                AmbiguousOffset::Gap { .. } => (None, None),
+            };
+            let offsets = [first, second].into_iter().flatten().map(|o| o.seconds() as i64);
+            match offsets.into_iter().find(|o| in_minutes(*o) * 60 == secs) {
+                Some(offset) => at(&name, local - offset as i128 * SECOND),
+                None => Err(format!(
+                    "the clocks of {name} do not show this time at {}",
+                    offset_text(secs)
+                )),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Result<String, String> {
+        parse(text).map(|(nanos, offset, name)| {
+            let mut out = String::new();
+            show(nanos, offset, &name, &mut out);
+            out
+        })
+    }
+
+    #[test]
+    fn text_and_back() {
+        for text in [
+            "2026-12-27T12:00:00Z",
+            "2026-12-27T21:00:00+09:00",
+            "2026-12-27T21:00:00.000000001+09:00[Asia/Tokyo]",
+            "2026-07-01T09:00:00-04:00[America/New_York]",
+            "2026-11-01T01:30:00-04:00[America/New_York]",
+            "2026-11-01T01:30:00-05:00[America/New_York]",
+            "1880-01-01T00:00:00+09:19[Asia/Tokyo]",
+            "2026-12-27T12:00:00+00:00[Europe/London]",
+            "9999-12-31T23:59:59-05:00[America/Bogota]",
+        ] {
+            let same = text != "9999-12-31T23:59:59-05:00[America/Bogota]";
+            assert_eq!(read(text).ok().as_deref(), same.then_some(text), "{text}");
+        }
+        for (text, same) in [
+            (
+                "2026-12-27T12:00:00Z[Asia/Tokyo]",
+                "2026-12-27T21:00:00+09:00[Asia/Tokyo]",
+            ),
+            (
+                "2026-12-27T21:00:00+09:00[asia/tokyo]",
+                "2026-12-27T21:00:00+09:00[Asia/Tokyo]",
+            ),
+            ("2026-12-27T12:00:00-00:00", "2026-12-27T12:00:00+00:00"),
+        ] {
+            assert_eq!(read(text).as_deref(), Ok(same));
+        }
+        for bad in [
+            "2026-12-27T21:00:00",
+            "2026-12-27T21:00:00[Asia/Tokyo]",
+            "2026-12-27T21:00:00+08:00[Asia/Tokyo]",
+            "2026-12-27T21:00:00+09:00[Asia/Nowhere]",
+            "2026-12-27T21:00:00+09:00[]",
+            "2026-12-27T21:00:00+09:00[Asia/Tokyo",
+            "2026-12-27T21:00:00+09:00[Asia/Tokyo][x]",
+            "2026-12-27T21:00:00+09:00[local]",
+            "2026-12-27T21:00:00+09:00[../../../etc/passwd]",
+            // The clocks skip this.
+            "2026-03-08T02:30:00-05:00[America/New_York]",
+        ] {
+            assert!(read(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn skipped_and_shown_twice() {
+        let at = |text: &str| {
+            let (nanos, offset, name) = shown("America/New_York", crate::time::parse_local(text).unwrap()).unwrap();
+            let mut out = String::new();
+            show(nanos, offset, &name, &mut out);
+            out
+        };
+        assert_eq!(at("2026-03-08T02:30"), "2026-03-08T03:30:00-04:00[America/New_York]");
+        assert_eq!(at("2026-11-01T01:30"), "2026-11-01T01:30:00-04:00[America/New_York]");
+    }
+}

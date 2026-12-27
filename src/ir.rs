@@ -64,9 +64,15 @@ pub struct Test {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
     Fields,
-    /// As a point in time, or a length of time. The one field holds nanoseconds.
+    /// As a point in time or a length of time. The one field holds nanoseconds.
     Instant,
     Duration,
+    /// As a day. The one field holds days since 1970.
+    Date,
+    /// As a day and a time. The fields are those of `zone::Zoned`.
+    DateTime,
+    /// As the text in the one field.
+    TimeZone,
 }
 
 pub struct AdtInfo {
@@ -277,6 +283,20 @@ pub enum Builtin {
     /// The time since 1970, in nanoseconds.
     Now,
     ParseInstant,
+    ParseDate,
+    /// Reads a date and a time that has no time zone, in nanoseconds.
+    ParseLocal,
+    ParseZoned,
+    /// The year, month and day of a number of days since 1970, and the other way round.
+    DateParts,
+    DayOf,
+    TimeOfDay,
+    AddMonths,
+    FindZone,
+    LocalZone,
+    /// A point in time in a time zone, given in UTC or as the clocks there show it.
+    ZonedAt,
+    ZonedShown,
     /// A clock that never goes back, in nanoseconds since the program started.
     Clock,
     UuidV4,

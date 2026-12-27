@@ -9,6 +9,7 @@ use crate::types::*;
 use crate::uuid;
 use crate::value::{Seq, Value};
 use crate::vm::{Fail, Vm, index, panic};
+use crate::zone;
 use std::io::BufRead;
 use std::mem::take;
 use std::rc::Rc;
@@ -263,6 +264,18 @@ fn float_to_int(f: f64, to: IntTy) -> Result<Value, String> {
     Ok(Value::int(to, v))
 }
 
+fn int(n: i64) -> Value {
+    Value::Int(IntTy::I64, n)
+}
+
+fn wide(n: i128) -> Value {
+    Value::int(IntTy::I128, n)
+}
+
+fn zoned((nanos, offset, zone): zone::Zoned) -> Value {
+    Value::Tuple(Rc::new(vec![wide(nanos), int(offset), Value::str(zone)]))
+}
+
 /// An `ok` or an `err`.
 fn result(r: Result<Value, Value>) -> Value {
     let (variant, v) = match r {
@@ -449,12 +462,27 @@ impl Vm<'_> {
                 }
             }
 
-            (Now, _) => Value::int(IntTy::I128, time::now()),
-            (Clock, _) => Value::int(IntTy::I128, self.started.elapsed().as_nanos() as i128),
-            (ParseInstant, [s]) => {
-                let read = time::parse_instant(text(s));
-                result(read.map(|n| Value::int(IntTy::I128, n)).map_err(Value::str))
+            (Now, _) => wide(time::now()),
+            (Clock, _) => wide(self.started.elapsed().as_nanos() as i128),
+            (ParseInstant, [s]) => result(time::parse_instant(text(s)).map(wide).map_err(Value::str)),
+            (ParseDate, [s]) => result(time::parse_date(text(s)).map(int).map_err(Value::str)),
+            (ParseLocal, [s]) => result(time::parse_local(text(s)).map(wide).map_err(Value::str)),
+            (ParseZoned, [s]) => result(zone::parse(text(s)).map(zoned).map_err(Value::str)),
+            (DateParts, [Value::Int(_, days)]) => {
+                let (year, month, day) = time::date(*days);
+                Value::Tuple(Rc::new(vec![int(year), int(month), int(day)]))
             }
+            (DayOf, [Value::Int(_, y), Value::Int(_, m), Value::Int(_, d)]) => {
+                result(time::day(*y, *m, *d).map(int).map_err(Value::str))
+            }
+            (TimeOfDay, [Value::Int(_, h), Value::Int(_, m), Value::Int(_, s), Value::Int(_, n)]) => {
+                result(time::time_of_day(*h, *m, *s, *n).map(int).map_err(Value::str))
+            }
+            (AddMonths, [Value::Int(_, days), Value::Int(_, n)]) => int(time::add_months(*days, *n)),
+            (FindZone, [s]) => result(zone::find(text(s)).map(Value::str).map_err(Value::str)),
+            (LocalZone, _) => Value::str(zone::local()),
+            (ZonedAt, [z, Value::Wide(_, n)]) => result(zone::at(text(z), **n).map(zoned).map_err(Value::str)),
+            (ZonedShown, [z, Value::Wide(_, n)]) => result(zone::shown(text(z), **n).map(zoned).map_err(Value::str)),
 
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),
             (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),

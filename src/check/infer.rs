@@ -195,6 +195,10 @@ impl Checker<'_> {
             d = d.help("put it in a string, as in `$\"{$id}\"`");
         } else if (&want, &got) == (&Ty::Uuid, &Ty::Str) {
             d = d.help("read it with `.parse<uuid>()`, which gives a `result`");
+        } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
+            && self.adts[*id as usize].look == Look::TimeZone
+        {
+            d = d.help("make one with `TimeZone.new(..)`, which gives a `result`");
         } else if (&want, &got) == (&Ty::Char, &Ty::Str) {
             d = d.help("a `char` is written in single quotes, as in `'a'`");
         }
@@ -439,8 +443,14 @@ impl Checker<'_> {
 /// The method of a time that does what an operator does for numbers.
 fn time_help(op: BinOp, look: Look) -> Option<&'static str> {
     Some(match (op, look) {
-        (BinOp::Add, Look::Instant | Look::Duration) => "use its method `add`, as in `$x.add($duration)`",
-        (BinOp::Sub, Look::Instant) => {
+        (BinOp::Add, Look::Instant | Look::Duration | Look::DateTime) => {
+            "use its method `add`, as in `$x.add($duration)`"
+        }
+        (BinOp::Add, Look::Date) => "use its method `add_days`, as in `$x.add_days(1)`",
+        (BinOp::Sub, Look::Date) => {
+            "use its method `days_since` for the days between two, or `add_days` for an earlier one, as in `$x.add_days(-1)`"
+        }
+        (BinOp::Sub, Look::Instant | Look::DateTime) => {
             "use its method `since` for the time between two, or `sub` for an earlier one, as in `$x.sub($duration)`"
         }
         (BinOp::Sub, Look::Duration) => "use its method `sub`, as in `$x.sub($duration)`",

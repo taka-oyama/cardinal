@@ -8,6 +8,7 @@ use crate::ir::{Look, Program};
 use crate::time;
 use crate::types::{FIELD, Head, IntTy, SEQ, TYPE};
 use crate::uuid;
+use crate::zone;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -359,6 +360,11 @@ impl Value {
                 match (info.look, &fields[..]) {
                     (Look::Instant, [Value::Wide(_, nanos)]) => return time::show_instant(**nanos, out),
                     (Look::Duration, [Value::Wide(_, nanos)]) => return time::show_duration(**nanos, out),
+                    (Look::Date, [Value::Int(_, days)]) => return time::show_date(*days, out),
+                    (Look::DateTime, [Value::Wide(_, nanos), Value::Int(_, offset), Value::Struct(_, zone)]) => {
+                        return zone::show(**nanos, *offset, zone[0].text().unwrap_or(""), out);
+                    }
+                    (Look::TimeZone, [name]) => return out.push_str(name.text().unwrap_or("")),
                     _ => {}
                 }
                 write!(out, "{} {{", info.name).unwrap();

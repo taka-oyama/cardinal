@@ -1,12 +1,13 @@
-//! Reading and showing points in time and lengths of time, both in nanoseconds.
+//! Reading and showing dates, points in time and lengths of time. Dates are days since 1970, and
+//! the others are in nanoseconds.
 //!
-//! A point in time is written as RFC 3339 defines it. The module `time`, which programs use, is
-//! in `std/time.card`.
+//! They are written as RFC 3339 defines it. The module `time`, which programs use, is in
+//! `std/time.card`, and time zones are in `zone.rs`.
 
 use std::fmt::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const SECOND: i128 = 1_000_000_000;
+pub const SECOND: i128 = 1_000_000_000;
 const DAY: i64 = 86_400;
 
 /// The time now, since 1970 in UTC.
@@ -17,7 +18,7 @@ pub fn now() -> i128 {
     }
 }
 
-/// The days from 1970-01-01 to this date. The year starts in March here, so that a leap day is
+/// The days from 1970-01-01 to this date, which must exist. The year starts in March here, so that a leap day is
 /// its last, and 400 years are always 146097 days.
 fn days(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
@@ -27,7 +28,7 @@ fn days(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// The other way round: year, month and day.
-fn date(days: i64) -> (i64, i64, i64) {
+pub fn date(days: i64) -> (i64, i64, i64) {
     let days = days + 719_468;
     let (era, day) = (days.div_euclid(146_097), days.rem_euclid(146_097));
     let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
@@ -38,94 +39,171 @@ fn date(days: i64) -> (i64, i64, i64) {
     (year, month, day_of_year - (153 * from_march + 2) / 5 + 1)
 }
 
-/// Shows a point in time as in `2026-12-27T12:00:00.250Z`. The fraction has 3, 6 or 9 digits,
+/// The days from 1970-01-01 to a date that may not exist.
+pub fn day(year: i64, month: i64, day: i64) -> Result<i64, String> {
+    if !(0..=9999).contains(&year) {
+        return Err("the year must be from 0 to 9999".into());
+    }
+    if !(1..=12).contains(&month) || !(1..=days_in(year, month)).contains(&day) {
+        return Err(format!("there is no day {year:04}-{month:02}-{day:02}"));
+    }
+    Ok(days(year, month, day))
+}
+
+fn days_in(year: i64, month: i64) -> i64 {
+    match month {
+        2 if year % 4 == 0 && year % 100 != 0 || year % 400 == 0 => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// The nanoseconds from the start of a day to a time that may not exist.
+pub fn time_of_day(hour: i64, minute: i64, second: i64, nanosecond: i64) -> Result<i64, String> {
+    if !(0..24).contains(&hour) || !(0..60).contains(&minute) || !(0..60).contains(&second) {
+        return Err(format!("there is no time {hour:02}:{minute:02}:{second:02}"));
+    }
+    if !(0..SECOND as i64).contains(&nanosecond) {
+        return Err("the nanosecond must be from 0 to 999999999".into());
+    }
+    Ok((hour * 3600 + minute * 60 + second) * SECOND as i64 + nanosecond)
+}
+
+/// The same day of the month that many months later, or the last one of a shorter month.
+/// Both are days from 1970-01-01. What is too far away gives a day that no year up to 9999 has.
+pub fn add_months(from: i64, months: i64) -> i64 {
+    let (year, month, day) = date(from);
+    let month = (year * 12 + month - 1).saturating_add(months.clamp(-1_000_000, 1_000_000));
+    let (year, month) = (month.div_euclid(12), month.rem_euclid(12) + 1);
+    days(year, month, day.min(days_in(year, month)))
+}
+
+/// Shows a date as in `2026-12-27`.
+pub fn show_date(days: i64, out: &mut String) {
+    let (year, month, day) = date(days);
+    write!(out, "{year:04}-{month:02}-{day:02}").unwrap();
+}
+
+/// Shows a date and a time as in `2026-12-27T12:00:00.250`. The fraction has 3, 6 or 9 digits,
 /// as many as it needs.
-pub fn show_instant(nanos: i128, out: &mut String) {
+pub fn show_date_time(nanos: i128, out: &mut String) {
     let (secs, nanos) = (nanos.div_euclid(SECOND) as i64, nanos.rem_euclid(SECOND) as u32);
-    let (year, month, day) = date(secs.div_euclid(DAY));
+    show_date(secs.div_euclid(DAY), out);
     let time = secs.rem_euclid(DAY);
     let (h, m, s) = (time / 3600, time / 60 % 60, time % 60);
-    write!(out, "{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}").unwrap();
+    write!(out, "T{h:02}:{m:02}:{s:02}").unwrap();
     match nanos {
         0 => {}
         n if n % 1_000_000 == 0 => write!(out, ".{:03}", n / 1_000_000).unwrap(),
         n if n % 1000 == 0 => write!(out, ".{:06}", n / 1000).unwrap(),
         n => write!(out, ".{n:09}").unwrap(),
     }
+}
+
+/// Shows a point in time, in UTC, as in `2026-12-27T12:00:00.250Z`.
+pub fn show_instant(nanos: i128, out: &mut String) {
+    show_date_time(nanos, out);
     out.push('Z');
 }
 
+/// Reads what `show_date` writes. Says what is wrong with any other text.
+pub fn parse_date(text: &str) -> Result<i64, String> {
+    let mut rest = text.as_bytes();
+    match written_date(&mut rest) {
+        Some((y, m, d)) if rest.is_empty() => day(y, m, d),
+        _ => Err("expected a date such as 2026-12-27".into()),
+    }
+}
+
+/// Reads what `show_date_time` writes. The seconds can be left out, as browsers do.
+pub fn parse_local(text: &str) -> Result<i128, String> {
+    let mut rest = text.as_bytes();
+    match written_date_time(&mut rest, true) {
+        Some(local) if rest.is_empty() => local.nanos(),
+        _ => Err("expected a date and a time without a zone, such as 2026-12-27T12:00:00".into()),
+    }
+}
+
 /// Reads what `show_instant` writes, and other forms of RFC 3339, as in
-/// `2026-12-27T21:00:00.5+09:00`. Says what is wrong with any other text.
+/// `2026-12-27T21:00:00.5+09:00`.
 pub fn parse_instant(text: &str) -> Result<i128, String> {
-    let Some(Written {
-        date,
-        time,
-        nanos,
-        zone,
-    }) = written(text)
-    else {
+    let mut rest = text.as_bytes();
+    let local = written_date_time(&mut rest, false);
+    let (Some(local), Some((sign, h, m)), true) = (local, written_offset(&mut rest), rest.is_empty()) else {
         return Err("expected a time such as 2026-12-27T12:00:00Z".into());
     };
-    let (year, month, day) = date;
-    let leap = year % 4 == 0 && year % 100 != 0 || year % 400 == 0;
-    let last = match month {
-        2 => 28 + leap as i64,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    };
-    if !(1..=12).contains(&month) || !(1..=last).contains(&day) {
-        return Err(format!("there is no day {year:04}-{month:02}-{day:02}"));
-    }
-    let (h, m, s) = time;
-    if h > 23 || m > 59 || s > 59 {
-        return Err(format!("there is no time {h:02}:{m:02}:{s:02}"));
-    }
-    let (sign, zone_h, zone_m) = zone;
-    if zone_h > 23 || zone_m > 59 {
-        return Err(format!("there is no time zone {zone_h:02}:{zone_m:02} from UTC"));
-    }
-    let secs = days(year, month, day) * DAY + h * 3600 + m * 60 + s - sign * (zone_h * 3600 + zone_m * 60);
-    if !(days(0, 1, 1) * DAY..days(10_000, 1, 1) * DAY).contains(&secs) {
-        return Err("the year in UTC must be from 0 to 9999".into());
-    }
-    Ok(secs as i128 * SECOND + nanos)
+    in_range(local.nanos()? - offset_secs(sign, h, m)? as i128 * SECOND)
 }
 
-/// The parts of a time as they are written, which may be too large.
-struct Written {
+/// The seconds from UTC, of hours and minutes that may be too large.
+pub fn offset_secs(sign: i64, h: i64, m: i64) -> Result<i64, String> {
+    if h > 23 || m > 59 {
+        return Err(format!("there is no time zone {h:02}:{m:02} from UTC"));
+    }
+    Ok(sign * (h * 3600 + m * 60))
+}
+
+/// Nanoseconds since 1970, if the year is one that can be written.
+pub fn in_range(nanos: i128) -> Result<i128, String> {
+    let day = nanos.div_euclid(DAY as i128 * SECOND) as i64;
+    match (days(0, 1, 1)..days(10_000, 1, 1)).contains(&day) {
+        true => Ok(nanos),
+        false => Err("the year must be from 0 to 9999".into()),
+    }
+}
+
+/// A date and a time as they are written, which may be too large.
+pub struct Written {
     date: (i64, i64, i64),
     time: (i64, i64, i64),
-    nanos: i128,
-    /// 1 or -1, and the hours and minutes from UTC.
-    zone: (i64, i64, i64),
+    nanosecond: i64,
 }
 
-fn written(text: &str) -> Option<Written> {
-    let mut rest = text.as_bytes();
-    let date = (number(&mut rest, 4)?, part(&mut rest, b"-")?, part(&mut rest, b"-")?);
-    one_of(&mut rest, b"Tt")?;
-    let time = (number(&mut rest, 2)?, part(&mut rest, b":")?, part(&mut rest, b":")?);
-    let mut nanos = 0;
-    if one_of(&mut rest, b".").is_some() {
+impl Written {
+    /// The nanoseconds since 1970 began there.
+    pub fn nanos(&self) -> Result<i128, String> {
+        let ((year, month, d), (h, m, s)) = (self.date, self.time);
+        let time = time_of_day(h, m, s, self.nanosecond);
+        Ok(day(year, month, d)? as i128 * DAY as i128 * SECOND + time? as i128)
+    }
+}
+
+fn written_date(rest: &mut &[u8]) -> Option<(i64, i64, i64)> {
+    Some((number(rest, 4)?, part(rest, b"-")?, part(rest, b"-")?))
+}
+
+pub fn written_date_time(rest: &mut &[u8], short: bool) -> Option<Written> {
+    let date = written_date(rest)?;
+    one_of(rest, b"Tt")?;
+    let (hour, minute) = (number(rest, 2)?, part(rest, b":")?);
+    if short && rest.is_empty() {
+        let time = (hour, minute, 0);
+        return Some(Written {
+            date,
+            time,
+            nanosecond: 0,
+        });
+    }
+    let time = (hour, minute, part(rest, b":")?);
+    let mut nanosecond = 0;
+    if one_of(rest, b".").is_some() {
         let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
         if !(1..=9).contains(&digits) {
             return None;
         }
-        nanos = number(&mut rest, digits)? as i128 * 10_i128.pow(9 - digits as u32);
+        nanosecond = number(rest, digits)? * 10_i64.pow(9 - digits as u32);
     }
-    let zone = match one_of(&mut rest, b"Zz+-")? {
-        b'+' => (1, number(&mut rest, 2)?, part(&mut rest, b":")?),
-        b'-' => (-1, number(&mut rest, 2)?, part(&mut rest, b":")?),
-        _ => (1, 0, 0),
-    };
-    let all = Written {
-        date,
-        time,
-        nanos,
-        zone,
-    };
-    rest.is_empty().then_some(all)
+    Some(Written { date, time, nanosecond })
+}
+
+/// Takes `Z`, or 1 or -1 and the hours and minutes from UTC.
+pub fn written_offset(rest: &mut &[u8]) -> Option<(i64, i64, i64)> {
+    match one_of(rest, b"Zz+-")? {
+        b'+' => Some((1, number(rest, 2)?, part(rest, b":")?)),
+        b'-' => Some((-1, number(rest, 2)?, part(rest, b":")?)),
+        _ => Some((1, 0, 0)),
+    }
 }
 
 /// Takes one of these characters from the front.
@@ -280,6 +358,57 @@ mod tests {
         ] {
             assert!(parse_instant(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn dates() {
+        assert_eq!(parse_date("1970-01-02"), Ok(1));
+        for bad in [
+            "",
+            "2026-2-1",
+            "2026-02-29",
+            "2026-12-27T",
+            "26-12-27",
+            "2026-12-00",
+            "2026/12/27",
+        ] {
+            assert!(parse_date(bad).is_err(), "{bad}");
+        }
+        for (text, same) in [
+            ("2026-12-27T21:05", "2026-12-27T21:05:00"),
+            ("2026-12-27t21:05:07.000000001", "2026-12-27T21:05:07.000000001"),
+        ] {
+            let mut out = String::new();
+            show_date_time(parse_local(text).unwrap(), &mut out);
+            assert_eq!(out, same);
+        }
+        for bad in [
+            "2026-12-27",
+            "2026-12-27T21",
+            "2026-12-27T21:05Z",
+            "2026-12-27T21:05:00Z",
+            "2026-12-27T21:60",
+        ] {
+            assert!(parse_local(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn months() {
+        let day = |text| parse_date(text).unwrap();
+        for (from, months, to) in [
+            ("2026-01-31", 1, "2026-02-28"),
+            ("2024-01-31", 1, "2024-02-29"),
+            ("2026-12-27", 1, "2027-01-27"),
+            ("2026-12-27", -12, "2025-12-27"),
+            ("2026-01-15", -1, "2025-12-15"),
+            ("2024-02-29", 12, "2025-02-28"),
+            ("2024-02-29", 48, "2028-02-29"),
+        ] {
+            assert_eq!(add_months(day(from), months), day(to), "{from} and {months}");
+        }
+        assert!(add_months(0, i64::MAX) > days(9999, 12, 31));
+        assert!(add_months(0, i64::MIN) < days(0, 1, 1));
     }
 
     #[test]

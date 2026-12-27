@@ -1,2 +1,2 @@
-use time.Date //! the module `time` has no `Date`
+use time.Month //! the module `time` has no `Month`
 fn main() {}

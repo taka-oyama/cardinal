@@ -647,7 +647,7 @@ An argument is named after its parameter, without the `$` or `@`. Any parameter 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Only functions and methods that the program declares have names for their arguments. Built-in ones, variants and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of [`time`](#time). Other built-in ones, variants and functions in a variable do not.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -1353,41 +1353,112 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 
 This module comes with the interpreter. `use time` brings it in, or `use time.Instant` one of its types.
 
+| Type | Is | Shown as |
+| --- | --- | --- |
+| `Instant` | A point in time, the same everywhere | `2026-12-27T12:00:00Z` |
+| `Date` | A day, without a time zone | `2026-12-27` |
+| `DateTime` | A point in time as the clocks of a time zone show it | `2026-12-27T21:00:00+09:00[Asia/Tokyo]` |
+| `TimeZone` | The rules for the clocks in one place | `Asia/Tokyo` |
+| `Calendar` | The days and times of one time zone | |
+| `Duration` | A length of time | `1h 30m` |
+| `Stopwatch` | Measures elapsed time | |
+| `Weekday` | An enum, from `monday` to `sunday` | `sunday` |
+
 ```
-use time.{Duration, Instant, Stopwatch}
+use time.{Calendar, Date, DateTime, Duration, Instant, Stopwatch, TimeZone}
 
 struct Order { id: i64, created_at: Instant }
 impl Codable for Order {}
 
 fn main() {
-  $t := Instant.parse("2026-12-27T21:00:00+09:00").unwrap()
+  $t := try! Instant.parse("2026-12-27T21:00:00+09:00")
   print($t)                                      //> 2026-12-27T12:00:00Z
-  $expires := $t.add(Duration.from_mins(90))
-  print($expires)                                //> 2026-12-27T13:30:00Z
-  print($expires.since($t))                      //> 1h 30m
-  print(Instant.now() > Instant.EPOCH)           //> true
-
+  print($t.add(Duration.from_mins(90)))          //> 2026-12-27T13:30:00Z
   print(Json.encode(Order { id: 1, created_at: $t }))
   //> {"id":1,"created_at":"2026-12-27T12:00:00Z"}
 
+  $york := try! TimeZone.new("America/New_York")
+  $meeting := try! DateTime.new(2026, 3, 7, hour: 9, minute: 30, zone: $york)
+  print($meeting)                                //> 2026-03-07T09:30:00-05:00[America/New_York]
+  print($meeting.instant())                      //> 2026-03-07T14:30:00Z
+  // The clocks change that night. It is still at 09:30, 23 hours later.
+  print($meeting.add_days(1))                    //> 2026-03-08T09:30:00-04:00[America/New_York]
+  print($meeting.add_days(1).since($meeting))    //> 23h
+
+  $calendar := Calendar.new($york)
+  print($calendar.date_time($t).hour())          //> 7
+  print($calendar.today() > $meeting.date())     //> true
+
+  $born := try! Date.new(1990, 12, 28)
+  print($born.weekday())                         //> friday
+  print((try! Date.parse("2026-12-27")).years_since($born))   //> 35
+
   $watch := Stopwatch.start()
-  print($watch.elapsed() < Duration.from_secs(60))    //> true
+  print($watch.elapsed() < Duration.from_secs(60))   //> true
 }
 ```
 
-An `Instant` is a point in time, in nanoseconds and without a time zone. Its year in UTC is from 0 to 9999, and what would leave that range stops the program. Leap seconds are not counted.
+All times are in nanoseconds, and all years from 0 to 9999. Math that would leave these years stops the program. Leap seconds are not counted.
+
+What can be wrong gives a `result`: numbers that are no day or no time, names of time zones, and text.
 
 | `Instant` | |
 | --- | --- |
 | `Instant.now()` | The time by the clock of the system, which can be set back |
 | `Instant.parse($text) -> result<Instant, str>` | Reads RFC 3339, as in `2026-12-27T12:00:00Z` or `2026-12-27T21:00:00.5+09:00`, with up to 9 decimals |
-| `Instant.from_epoch_secs($n)`, `Instant.from_epoch_millis($n)` | The time that long after 1970 began in UTC, or before it if `$n` is negative |
+| `Instant.from_epoch_secs($n)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | The time that long after 1970 began in UTC, or before it if `$n` is negative. `$n` is an `i64`, and an `i128` for nanoseconds |
 | `Instant.EPOCH` | `1970-01-01T00:00:00Z` |
-| `to_epoch_secs()`, `to_epoch_millis() -> i64` | Round down |
+| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down |
 | `add($duration)`, `sub($duration) -> Instant` | |
 | `since($other) -> Duration` | Negative if `$other` is later |
+| `to_zone($zone) -> DateTime` | |
 
-A `Duration` is a length of time, in nanoseconds. It can be negative. A day in it is always 24 hours.
+| `Date` | |
+| --- | --- |
+| `Date.new($year, $month, $day) -> result<Date, str>` | |
+| `Date.parse($text) -> result<Date, str>` | Reads `2026-12-27` |
+| `year()`, `month()`, `day() -> i64`, `weekday() -> Weekday` | |
+| `days_in_month() -> i64` | |
+| `add_days($n)`, `add_months($n)`, `add_years($n) -> Date` | `$n` can be negative. A month that is too short gives its last day: one month after January 31 is February 28 or 29 |
+| `days_since($other)`, `months_since($other)`, `years_since($other) -> i64` | How many are complete. Negative if `$other` is later |
+| `at($hour = 0, $minute = 0, $second = 0, $nanosecond = 0, $zone = TimeZone.UTC) -> result<DateTime, str>` | That day at a time |
+
+| `DateTime` | |
+| --- | --- |
+| `DateTime.new($year, $month, $day, $hour = 0, $minute = 0, $second = 0, $nanosecond = 0, $zone = TimeZone.UTC) -> result<DateTime, str>` | |
+| `DateTime.now($zone = TimeZone.local())` | |
+| `DateTime.parse($text) -> result<DateTime, str>` | Reads what an `Instant` does, and keeps the offset as its zone. The name of a zone can follow in brackets |
+| `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond() -> i64`, `weekday()`, `date()` | What the clocks and calendars there show |
+| `zone() -> TimeZone`, `offset() -> Duration` | The offset is how far the clocks are ahead of UTC at that time |
+| `instant() -> Instant` | |
+| `to_zone($zone) -> DateTime` | The same point in time |
+| `add($duration)`, `sub($duration)`, `since($other)` | As for an `Instant`, by the time that passes |
+| `add_days($n)`, `add_months($n)`, `add_years($n) -> DateTime` | As for a `Date`, at the same time by the clocks there |
+
+When clocks go forward they skip some times, and when they go back they show some twice. A time that is skipped becomes one that much later, so 02:30 is 03:30. One that is shown twice is the first of the two.
+
+A `DateTime` is ordered by its point in time, but `==` compares the zone too. Compare `$a.instant() == $b.instant()` to leave it out.
+
+| `TimeZone` | |
+| --- | --- |
+| `TimeZone.new($name) -> result<TimeZone, str>` | A name such as `Asia/Tokyo`, in capitals or not, or an offset such as `+09:00` |
+| `TimeZone.UTC` | |
+| `TimeZone.local()` | That of the system, or UTC if it has none |
+| `name() -> str` | |
+| `offset($instant) -> Duration` | How far its clocks are ahead of UTC then |
+
+The rules come from the time zone data of the system. If it has none, they come from a copy in the interpreter.
+
+| `Calendar` | |
+| --- | --- |
+| `Calendar.new($zone)`, `Calendar.UTC`, `Calendar.local()` | |
+| `zone() -> TimeZone` | |
+| `now() -> DateTime`, `today() -> Date` | |
+| `date_time($instant) -> DateTime`, `date($instant) -> Date` | |
+| `start_of_day($date) -> DateTime` | Midnight, or the first time after it if the clocks skip midnight |
+| `parse($text) -> result<DateTime, str>` | Reads a date and a time without a zone as one there, as in `2026-12-27T21:00`. The seconds can be left out |
+
+A `Duration` can be negative. A day in it is always 24 hours.
 
 | `Duration` | |
 | --- | --- |
@@ -1397,7 +1468,7 @@ A `Duration` is a length of time, in nanoseconds. It can be negative. A day in i
 | `to_secs_f64() -> f64` | |
 | `add($duration)`, `sub($duration)`, `mul($n)`, `div($n) -> Duration` | |
 
-A `Stopwatch` measures elapsed time, with a clock that never goes back.
+A `Stopwatch` uses a clock that never goes back.
 
 | `Stopwatch` | |
 | --- | --- |
@@ -1408,7 +1479,9 @@ A `Stopwatch` measures elapsed time, with a clock that never goes back.
 | `resume!()` | Goes on after a `stop!` |
 | `restart!() -> Duration` | Starts from zero again, and gives what it had measured |
 
-`Instant` and `Duration` have `==`, an order and can be keys of a `map`. They have no `+` or `-`. `print` shows an `Instant` in UTC as RFC 3339 has it, with 0, 3, 6 or 9 decimals, and `Json` writes and reads it as that text. A `Duration` is shown as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`. It is not `Codable`, as there is no usual form for it, but `impl Codable<i64> for Duration` can choose one.
+`Instant`, `Date`, `DateTime` and `Duration` have an order, and can be keys of a `map`. They have no `+` or `-`. Times are shown with 0, 3, 6 or 9 decimals, and a `Duration` as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`.
+
+In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name. A `Duration` is not `Codable`, as there is no usual form for it, but `impl Codable<i64> for Duration` can choose one.
 
 ## 21. Grammar
 

@@ -54,6 +54,8 @@ pub(super) fn result(t: Ty, e: Ty) -> Ty {
 impl Checker<'_> {
     /// Parameters and return type of a built-in function. `None` takes any type.
     pub(super) fn builtin_fn(&self, name: &str) -> Option<(B, Vec<Option<Ty>>, Ty)> {
+        let (int, wide) = (Ty::Int(IntTy::I64), Ty::Int(IntTy::I128));
+        let zoned = Ty::Tuple(vec![wide.clone(), int.clone(), Ty::Str].into());
         Some(match name {
             "print" => (B::Print, vec![None], Ty::Unit),
             "panic" => (B::Panic, vec![Some(Ty::Str)], Ty::Never),
@@ -62,11 +64,22 @@ impl Checker<'_> {
             _ if !self.in_built_in() => return None,
             "__now" => (B::Now, vec![], Ty::Int(IntTy::I128)),
             "__clock" => (B::Clock, vec![], Ty::Int(IntTy::I128)),
-            "__parse_instant" => (
-                B::ParseInstant,
-                vec![Some(Ty::Str)],
-                result(Ty::Int(IntTy::I128), Ty::Str),
+            "__parse_instant" => (B::ParseInstant, vec![Some(Ty::Str)], result(wide, Ty::Str)),
+            "__parse_date" => (B::ParseDate, vec![Some(Ty::Str)], result(int, Ty::Str)),
+            "__parse_local" => (B::ParseLocal, vec![Some(Ty::Str)], result(wide, Ty::Str)),
+            "__parse_zoned" => (B::ParseZoned, vec![Some(Ty::Str)], result(zoned, Ty::Str)),
+            "__date" => (
+                B::DateParts,
+                vec![Some(int.clone())],
+                Ty::Tuple(vec![int.clone(), int.clone(), int].into()),
             ),
+            "__day" => (B::DayOf, vec![Some(int.clone()); 3], result(int, Ty::Str)),
+            "__time" => (B::TimeOfDay, vec![Some(int.clone()); 4], result(int, Ty::Str)),
+            "__add_months" => (B::AddMonths, vec![Some(int.clone()); 2], int),
+            "__zone" => (B::FindZone, vec![Some(Ty::Str)], result(Ty::Str, Ty::Str)),
+            "__local_zone" => (B::LocalZone, vec![], Ty::Str),
+            "__zoned" => (B::ZonedAt, vec![Some(Ty::Str), Some(wide)], result(zoned, Ty::Str)),
+            "__shown" => (B::ZonedShown, vec![Some(Ty::Str), Some(wide)], result(zoned, Ty::Str)),
             _ => return None,
         })
     }
