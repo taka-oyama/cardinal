@@ -4,6 +4,7 @@
 //! The rest of the module is in `std/http.card`, and `server.rs` talks to clients.
 
 use crate::builtins::{items, option, result, text};
+use crate::ir::Builtin;
 use crate::server::{Answer, Received, Server, wrong_answer};
 use crate::source::Span;
 use crate::types::*;
@@ -161,9 +162,18 @@ impl Vm<'_> {
         Err(Stop::Refuse(self.error(code, message, vec![])))
     }
 
+    /// Runs the two built-in functions that can call functions of the program.
+    #[inline(never)]
+    pub fn http_step(&mut self, b: Builtin, v: &Value, span: Span) -> Result<Value, Fail> {
+        match b {
+            Builtin::HttpRoute => self.http_route(v, span),
+            _ => self.http_reply(v, span),
+        }
+    }
+
     /// Finds the route for a request, and the arguments of its function. Gives an `ok` with both or
     /// an `err` with an `http.Error`.
-    pub fn http_route(&mut self, request: &Value, span: Span) -> Result<Value, Fail> {
+    fn http_route(&mut self, request: &Value, span: Span) -> Result<Value, Fail> {
         let prog = self.prog;
         let routes = &prog.http.as_ref().expect("checked: the program uses `http`").routes;
         let [method, path, ..] = fields(request) else {
@@ -260,7 +270,7 @@ impl Vm<'_> {
     }
 
     /// Makes a `result<Response, Error>` of what a function with a route gave.
-    pub fn http_reply(&mut self, v: &Value, span: Span) -> Result<Value, Fail> {
+    fn http_reply(&mut self, v: &Value, span: Span) -> Result<Value, Fail> {
         let (response, error) = (self.http().response, self.http().error);
         let (code, headers, body) = match v {
             Value::Enum(RESULT, _, Some(v)) => return self.http_reply(&v[0], span),

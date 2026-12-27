@@ -291,6 +291,17 @@ impl<'m> Vm<'m> {
         Ok(())
     }
 
+    /// The same for a call, which has taken its arguments by now.
+    #[cold]
+    #[inline(never)]
+    fn grow_for_call(&mut self, end: usize, code: &Code, base: usize, pc: usize) -> R<()> {
+        let grown = self.grow(end, code.spans[pc - 1]);
+        if grown.is_err() {
+            self.give_back(code, base, pc);
+        }
+        grown
+    }
+
     /// Leaves functions until one can handle the error, or only `outer` ones are left.
     #[cold]
     fn unwind(&mut self, mut p: Fail, outer: usize) -> R<()> {
@@ -361,6 +372,17 @@ impl<'m> Vm<'m> {
             let v = take(&mut self.stack[base + *r as usize]);
             self.assign(base, path, v).expect("it was there before the call");
         }
+    }
+
+    #[inline(never)]
+    fn lend(&mut self, at: Reg, var: Reg, path: u32) {
+        let frame = self.frames.len();
+        self.lent.push(Lent { frame, at, var, path });
+    }
+
+    #[inline(never)]
+    fn unlend(&mut self) {
+        self.lent.pop();
     }
 
     /// Does the same for the loops of the innermost function, which has stopped in them.
@@ -447,10 +469,7 @@ impl<'m> Vm<'m> {
         macro_rules! reserve {
             ($end:expr) => {
                 if $end > self.stack.len() || self.frames.len() >= MAX_CALLS {
-                    if let Err(p) = self.grow($end, span!()) {
-                        self.give_back(code, base, pc!());
-                        return Err(p);
-                    }
+                    self.grow_for_call($end, code, base, pc!())?;
                 }
             };
         }
@@ -1023,15 +1042,9 @@ impl<'m> Vm<'m> {
                             refresh!();
                             v
                         }
-                        Builtin::HttpRoute => {
-                            let request = get!(args).clone();
-                            let v = self.http_route(&request, span!())?;
-                            refresh!();
-                            v
-                        }
-                        Builtin::HttpReply => {
-                            let given = get!(args).clone();
-                            let v = self.http_reply(&given, span!())?;
+                        b @ (Builtin::HttpRoute | Builtin::HttpReply) => {
+                            let v = get!(args).clone();
+                            let v = self.http_step(b, &v, span!())?;
                             refresh!();
                             v
                         }
@@ -1300,13 +1313,8 @@ impl<'m> Vm<'m> {
                 Op::Reach { path } => {
                     self.place(base, &code.paths[path as usize])?;
                 }
-                Op::Lend { at, var, path } => {
-                    let frame = self.frames.len();
-                    self.lent.push(Lent { frame, at, var, path });
-                }
-                Op::Unlend => {
-                    self.lent.pop();
-                }
+                Op::Lend { at, var, path } => self.lend(at, var, path),
+                Op::Unlend => self.unlend(),
                 Op::Catch { dst, keeps, to } => {
                     let text = take!(dst + 1);
                     self.handlers.push(Handler {
