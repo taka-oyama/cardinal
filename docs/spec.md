@@ -1422,6 +1422,8 @@ fn main() {
 
 The first and the last `DateTime` are the same points in time in every zone, so an `Instant` always has a `DateTime`, and a `DateTime` always has a `Date`.
 
+Few databases and languages can hold the ends of that range. `FAR_PAST` and `FAR_FUTURE` are for them, as in `expires_at: Instant.FAR_FUTURE` for what never expires. They are plain points in time, and not limits.
+
 Years from 0 to 9999 are written with four digits. Others have a sign and at least six digits, as in `+010000-01-01` and `-000001-12-31`, which is also the form of JavaScript.
 
 What can be wrong gives a `result`: numbers that are no day or no time, names of time zones, and text.
@@ -1434,6 +1436,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `Instant.EPOCH` | `1970-01-01T00:00:00Z` |
 | `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. Milliseconds and microseconds that do not fit in an `i64` stop the program, and nanoseconds are an `i128` |
 | `Instant.MIN`, `Instant.MAX` | `-292277022657-01-27T08:29:52Z` and `+292277026596-12-04T15:30:07.999999999Z` |
+| `Instant.FAR_PAST`, `Instant.FAR_FUTURE` | `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` |
 | `add($duration)`, `sub($duration) -> Instant` | |
 | `checked_add($duration)`, `checked_sub($duration) -> option<Instant>` | |
 | `saturating_add($duration)`, `saturating_sub($duration) -> Instant` | `Instant.MIN` or `Instant.MAX` if it would go beyond |
@@ -1457,6 +1460,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `DateTime.new($year, $month, $day, $hour = 0, $minute = 0, $second = 0, $nanosecond = 0, $zone = TimeZone.UTC) -> result<DateTime, str>` | |
 | `DateTime.now($zone = TimeZone.local())` | |
 | `DateTime.min($zone = TimeZone.UTC)`, `DateTime.max($zone = TimeZone.UTC)` | `Instant.MIN` and `Instant.MAX` in that zone |
+| `DateTime.FAR_PAST`, `DateTime.FAR_FUTURE` | Those of `Instant`, in UTC |
 | `DateTime.parse($text) -> result<DateTime, str>` | Reads what an `Instant` does, and keeps the offset as its zone. The name of a zone can follow in brackets |
 | `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond() -> i64`, `weekday()`, `date()` | What the clocks and calendars there show |
 | `zone() -> TimeZone`, `offset() -> Duration` | The offset is how far the clocks are ahead of UTC at that time |

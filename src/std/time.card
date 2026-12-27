@@ -20,6 +20,10 @@ impl Instant {
   pub const EPOCH: self = self { nanos: 0 }
   pub const MIN: self = self { nanos: FIRST }
   pub const MAX: self = self { nanos: LAST }
+  // For what never ends or has always been. Databases and other languages can hold these, unlike
+  // `MIN` and `MAX`: `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z`.
+  pub const FAR_PAST: self = self { nanos: -62_135_596_800_000_000_000 }
+  pub const FAR_FUTURE: self = self { nanos: 253_402_300_799_999_999_000 }
 
   pub fn now() -> self { self { nanos: __now() } }
   pub fn parse($text: str) -> result<self, str> { __parse_instant($text).map(|$n| self { nanos: $n }) }
@@ -262,6 +266,10 @@ impl Codable<str> for TimeZone {
 pub struct DateTime { nanos: i128, offset: i64, zone: TimeZone }
 
 impl DateTime {
+  // As for an instant, in UTC.
+  pub const FAR_PAST: self = self { nanos: -62_135_596_800_000_000_000, offset: 0, zone: TimeZone.UTC }
+  pub const FAR_FUTURE: self = self { nanos: 253_402_300_799_999_999_000, offset: 0, zone: TimeZone.UTC }
+
   pub fn new(
     $year: i64,
     $month: i64,
