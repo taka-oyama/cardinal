@@ -1,0 +1,2 @@
+impl<T> option<T> { fn both?($self) -> bool { true } } //! built-in types only take methods through a trait
+fn main() {} //! declare a trait and write `impl Trait for ..`

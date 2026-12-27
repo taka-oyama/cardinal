@@ -1,3 +1,2 @@
-enum E { a, b }
-impl E { fn a?($self) -> bool { $self is Self.a } } //! write `self`
+enum E { a, b, fn a?($self) -> bool { $self is Self.a } }  //! write `self`
 fn main() {}

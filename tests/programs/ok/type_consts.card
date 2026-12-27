@@ -1,7 +1,8 @@
 // Constants that belong to a struct or an enum.
-struct Player { name: str, hp: i32 }
+struct Player {
+  name: str,
+  hp: i32,
 
-impl Player {
   const MAX_HP: i32 = 100
   const NAMES: arr<str> = ["Ana", "Bo"]
   const START: self = self { name: self.NAMES[0], hp: self.MAX_HP }
@@ -16,29 +17,29 @@ impl Player {
 
   // After the methods, and from another constant of the type
   const DOUBLE: i32 = self.MAX_HP * 2
+  const TAG: str = "player"
 }
 
 const STEP: i32 = 2
 const TOTAL: i32 = Player.MAX_HP + Player.HALF
 
-// A type can have several `impl`s.
-impl Player { const TAG: str = "player" }
+enum Level {
+  low,
+  high(i64),
 
-enum Level { low, high(i64) }
-impl Level {
   const TOP: Level = Level.high(9)
   const ALL: arr<Level> = [self.low, self.TOP]
 }
 
-struct Stack<T> { items: arr<T> }
-impl<T> Stack<T> {
+struct Stack<T> {
+  items: arr<T>,
+
   const LIMIT: u64 = 3
   const SAMPLE: Stack<i64> = Stack { items: [1, 2] }
   fn full?($self) -> bool { $self.items.len() >= self.LIMIT }
 }
 
-struct Ops {}
-impl Ops { const TWICE: fn(i64) -> i64 = |$x| $x * 2 }
+struct Ops { const TWICE: fn(i64) -> i64 = |$x| $x * 2 }
 
 fn sum(&$names: arr<str>) -> u64 { $names.map(|$n| $n.len()).fold(0, |$a, $b| $a + $b) }
 

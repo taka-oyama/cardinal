@@ -1,7 +1,8 @@
 struct Inner { items: arr<i64>, name: str }
-struct Outer { a: Inner, b: Inner }
+struct Outer {
+  a: Inner,
+  b: Inner,
 
-impl Outer {
   fn fill(&@self, $n: i64) {
     @self.a.items.push!($n)
     add_all(&@self.b.items, $n)

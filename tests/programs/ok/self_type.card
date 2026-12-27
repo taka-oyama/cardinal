@@ -4,24 +4,30 @@ trait Same {
   fn both($self, $other: self) -> (self, self) { ($self, $other) }
 }
 
-struct Point { x: i64, y: i64 }
-impl Point {
+struct Point {
+  x: i64,
+  y: i64,
+
   const ZERO: self = self { x: 0, y: 0 }
   fn new($x: i64, $y: i64) -> self { self { x: $x, y: $y } }
   fn all($self) -> arr<self> { [self.ZERO, $self, self.new($self.y, $self.x)] }
   fn reset!(&@self) { @self = self.ZERO }
 }
+
 impl Same for Point { fn copy($self) -> self { $self } }
 impl Same for i64 { fn copy($self) -> self { $self } }
 
-enum Turn { left, right }
-impl Turn {
+enum Turn {
+  left,
+  right,
+
   fn other($self) -> self { match $self { self.left => self.right, right => self.left } }
   fn left?($self) -> bool { $self is self.left }
 }
 
-struct Stack<T> { items: arr<T> }
-impl<T> Stack<T> {
+struct Stack<T> {
+  items: arr<T>,
+
   fn new() -> self { self { items: [] } }
   fn with($self, $x: T) -> self {
     @s := $self

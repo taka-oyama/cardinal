@@ -1,16 +1,10 @@
 // Parameters can have a default, and arguments can be given by name.
 
 struct Response { path: str, timeout: i64, retries: i64 }
-struct Client { host: str, tries: i64 }
+struct Client {
+  host: str,
+  tries: i64,
 
-const LIMIT: i64 = 3
-
-fn step($n: i64) -> i64 {
-  print($"step {$n}")
-  $n
-}
-
-impl Client {
   const TIMEOUT: i64 = 30
 
   fn new($host: str = "localhost") -> self { self { host: $host, tries: 0 } }
@@ -23,6 +17,13 @@ impl Client {
 
   // A default can use the parameters before it, `self` too.
   fn label($self, $sep: str = ":", $text: str = $"{$self.host}{$sep}{$self.tries}") -> str { $text }
+}
+
+const LIMIT: i64 = 3
+
+fn step($n: i64) -> i64 {
+  print($"step {$n}")
+  $n
 }
 
 fn greet($name: str = "you", $mark: str = "!") -> str { $"hi {$name}{$mark}" }
@@ -82,6 +83,7 @@ impl Shape for Square {
   fn draw($self, $s: i64, $n: str) -> str { $"{$n} at {$s}" }
   fn grow!(&@self, $by: i64) { @self.side += $by }
 }
+
 impl Shape for i64 {
   fn size($self) -> i64 { $self }
   fn draw($self, $scale: i64, $name: str) -> str { $"{$name}, a number, at {$scale}" }

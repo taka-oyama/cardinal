@@ -59,18 +59,19 @@ fn largest<T: Sortable>($xs: arr<T>) -> option<T> {
   for $x in $xs { if not (@best is some($b) and $b >= $x) { @best = some($x) } }
   @best
 }
+
 fn sorted<T: Sortable>($xs: arr<T>) -> arr<T> {
   @xs := $xs
   @xs.sort!()
   @xs
 }
+
 fn less?<T: Sortable>($a: T, $b: T) -> bool { $a < $b and $a != $b }
 
 // Other traits and types may have an `order` too.
 trait Shop { fn order($self, $what: str) -> str }
 impl Shop for i64 { fn order($self, $what: str) -> str { $"{$self} {$what}" } }
-struct Cart { order: str }
-impl Cart { fn order($self) -> str { $self.order } }
+struct Cart { order: str, fn order($self) -> str { $self.order } }
 
 struct Team { players: arr<Player> }
 

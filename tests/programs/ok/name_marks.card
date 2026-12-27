@@ -1,11 +1,8 @@
-struct User { name: str, email: option<str>, tags: arr<str> }
+struct User {
+  name: str,
+  email: option<str>,
+  tags: arr<str>,
 
-trait Reset {
-  fn reset!(&@self)
-  fn fresh?($self) -> bool
-}
-
-impl User {
   fn rename!(&@self, $name: str) { @self.name = $name }
   fn rename($self, $name: str) -> User { User { name: $name, email: $self.email, tags: $self.tags } }
   fn tagged?($self, $tag: str) -> bool { $self.tags.contains?($tag) }
@@ -16,6 +13,11 @@ impl User {
     some($tag)
   }
   fn admin?() -> bool { false }
+}
+
+trait Reset {
+  fn reset!(&@self)
+  fn fresh?($self) -> bool
 }
 
 impl Reset for User {

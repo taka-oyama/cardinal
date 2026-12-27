@@ -1,5 +1,4 @@
-enum Status { open, sent(str), closed }
-impl Status { fn next($self) -> self { .closed } }
+enum Status { open, sent(str), closed, fn next($self) -> self { .closed } }
 fn main() {
   $s: Status = .open.next() //! the enum of `.open` is not known here
   print($s)

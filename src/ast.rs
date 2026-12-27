@@ -135,6 +135,7 @@ pub enum Item {
         name: Ident,
         generics: Vec<Generic>,
         fields: Vec<Field>,
+        members: Members,
     },
     Enum {
         attributes: Vec<Expr>,
@@ -142,25 +143,33 @@ pub enum Item {
         name: Ident,
         generics: Vec<Generic>,
         variants: Vec<Variant>,
+        members: Members,
     },
     Trait {
         public: bool,
         name: Ident,
         fns: Vec<Fn>,
     },
+    /// Without a trait only in the prelude, for the types that no file declares.
     Impl {
         generics: Vec<Generic>,
         trait_: Option<Ident>,
         /// The type in `Codable<str>`.
         form: Option<TypeExpr>,
         target: TypeExpr,
-        consts: Vec<Const>,
-        fns: Vec<Fn>,
+        members: Members,
     },
     Fn(Fn),
     /// `test("name") { .. }`, as a function whose name is the text.
     Test(Fn),
     Const(Const),
+}
+
+/// The constants and methods of a type.
+#[derive(Clone, Debug, Default)]
+pub struct Members {
+    pub consts: Vec<Const>,
+    pub fns: Vec<Fn>,
 }
 
 #[derive(Clone, Debug)]

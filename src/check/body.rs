@@ -1758,7 +1758,7 @@ impl<'a> Checker<'a> {
             } else if self.cx.types.contains_key("self") {
                 Diag::new(span, "`self` is a type, not a value")
             } else {
-                Diag::new(span, "`self` only means something in an `impl` or a `trait`")
+                Diag::new(span, "`self` only means something in a type, a `trait` or an `impl`")
             });
         }
         let d = self.no_such("name", n, span);

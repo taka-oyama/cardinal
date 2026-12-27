@@ -14,7 +14,7 @@ In the examples, `//> text` is a line that the program prints, and `//! text` is
 8. [Patterns](#8-patterns)
 9. [Functions](#9-functions)
 10. [Closures](#10-closures)
-11. [Structs, enums and `impl`](#11-structs-enums-and-impl)
+11. [Structs and enums](#11-structs-and-enums)
 12. [Traits and generics](#12-traits-and-generics)
 13. [Errors](#13-errors)
 14. [Sequences](#14-sequences)
@@ -185,7 +185,7 @@ The code is one expression of any type, and is shown as `print` shows it.
 | `result<T, E>` | `ok(value)` or `err(error)` |
 | `seq<T>` | A lazy [sequence](#14-sequences) |
 
-Programs add their own with [`struct` and `enum`](#11-structs-enums-and-impl). A type can contain itself, as in `enum Tree { leaf, node(Tree, Tree) }`.
+Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type can contain itself, as in `enum Tree { leaf, node(Tree, Tree) }`.
 
 Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<i64> = []`.
 
@@ -715,20 +715,21 @@ Only parameters can be marked. Functions in variables, fields, `arr`s and result
 
 If an immediate closure changes a variable, no other argument of the same call can use that variable, the receiver included.
 
-## 11. Structs, enums and `impl`
+## 11. Structs and enums
 
 ```
-struct Player { name: str, hp: i64 }
+struct Player {
+  name: str,
+  hp: i64,
 
-enum Event { quit, moved(i64, i64), said(str) }
-
-impl Player {
   const MAX_HP: i64 = 100
 
   fn new($name: str) -> self { self { name: $name, hp: self.MAX_HP } }
   fn hurt!(&@self, $by: i64) { @self.hp -= $by }
   fn dead?($self) -> bool { $self.hp <= 0 }
 }
+
+enum Event { quit, moved(i64, i64), said(str) }
 
 fn main() {
   @ana := Player.new("Ana")
@@ -743,12 +744,24 @@ A struct value names all fields, in any order. In the condition of an `if` or `w
 
 A variant holds any number of values without names. It is made with its enum in front, as in `Event.quit`, or [without it](#short-variants) where the enum is known. Only `some`, `none`, `ok` and `err` need neither the enum nor a `.`.
 
-An `impl` holds the methods and [constants](#15-constants) of a struct or enum. There can be several for a type. In an `impl` or a `trait`:
+The methods and [constants](#15-constants) of a type stand inside of it, after all of its fields or variants. There is a `,` between fields and between variants, but none after a method or a constant. The `,` after the last field or variant can be left out. In a type, a `trait` or an `impl`:
 
-- `self` is the type, as in `-> self`, `self { .. }` and `self.MAX_HP`
+- `self` is the type, as in `-> self`, `self { .. }`, `self.MAX_HP` and the field `replies: arr<self>`
 - `$self`, `@self`, `&$self` or `&@self` is the value, as the first parameter of a method
 
 A function without a `self` parameter is called on the type, `Player.new("Ana")`, and one with it on a value, `@ana.dead?()`.
+
+This is the only place for them. `impl` is for [traits](#12-traits-and-generics):
+
+```
+struct Player { hp: i64 }
+
+impl Player {   //! methods and constants go inside the type, not in an `impl`
+  fn dead?($self) -> bool { $self.hp <= 0 }
+}
+
+fn main() {}
+```
 
 ### Short variants
 
@@ -798,7 +811,7 @@ Only variants can be this short, not constants or functions of the type. `.some(
 
 ## 12. Traits and generics
 
-A trait lists methods. It can give them a body, which a type can replace.
+A trait lists methods. It can give them a body, which a type can replace. `impl Shape for Square` gives a type the methods of a trait, outside of the type.
 
 ```
 trait Shape {
@@ -850,12 +863,12 @@ If a type has a method of its own and one from a trait with the same name, its o
 
 ### Type parameters
 
-Functions, structs, enums and `impl`s can have type parameters, with bounds after a `:` that are joined with `+`:
+Functions, structs, enums and `impl`s can have type parameters, with bounds after a `:` that are joined with `+`. The methods of a type can use its parameters:
 
 ```
-struct Stack<T> { items: arr<T> }
+struct Stack<T> {
+  items: arr<T>,
 
-impl<T> Stack<T> {
   fn new() -> self { self { items: [] } }
   fn push!(&@self, $x: T) { @self.items.push!($x) }
 }
@@ -876,7 +889,7 @@ fn main() {
 
 Type arguments are inferred, or written in the call: `index<u8, str>(..)`.
 
-Generic code is checked once, and can only do what its bounds allow. Besides traits, these can be bounds:
+Generic code is checked once, and can only do what its bounds allow. The bounds of a type, as in `struct Bag<T: Hash>`, hold in all of its methods. What needs more than them is a function of its own, `fn largest<T: Sortable>($stack: Stack<T>)`, or the `impl` of a trait. Besides traits, these can be bounds:
 
 | Bound | Allows |
 | --- | --- |
@@ -994,8 +1007,11 @@ print(('a'...'e').to_arr().join(""))        //> abcde
 const MAX_SIZE: i64 = 5 * 2
 const PORTS: map<str, u16> = ["http": 80, "https": 443]
 
-struct Player { hp: i64 }
-impl Player { const FULL: self = self { hp: MAX_SIZE } }
+struct Player {
+  hp: i64,
+
+  const FULL: self = self { hp: MAX_SIZE }
+}
 
 fn main() {
   print(PORTS["http"])   //> 80
@@ -1007,7 +1023,7 @@ The type is always written. Names are in capitals with `_` between words, and an
 
 The value can be of any type, and can use operators, `if`, `match` and other constants, also ones further down. It cannot call functions or methods. An error in the value, such as an overflow, stops the program when it starts.
 
-A constant in an `impl` belongs to the type and always has it, or `self`, in front. In a generic type it cannot depend on the type parameters.
+A constant inside a struct or enum belongs to the type and always has it, or `self`, in front. In a generic type it cannot depend on the type parameters.
 
 Constants cannot change. They can be passed to a `&$` parameter as `&PORTS`, and a copy in an `@` variable can change.
 
@@ -1019,9 +1035,10 @@ The first line of a file can say which module it is in. The module `shop.cart` i
 // shop/cart.card
 mod shop.cart
 
-pub struct Cart { pub name: str, cents: i64 }
+pub struct Cart {
+  pub name: str,
+  cents: i64,
 
-impl Cart {
   pub fn new($name: str) -> self { self { name: $name, cents: 0 } }
   pub fn add!(&@self, $cents: i64) { @self.cents += $cents }
   pub fn total($self) -> i64 { $self.cents }
@@ -1055,7 +1072,7 @@ There is no `use shop.*`. A path can only go through a module that the file has 
 
 ### `pub`
 
-Everything is private to its module unless it has `pub` in front. That goes for functions, structs, enums, traits, constants, fields, and the methods and constants in an `impl`.
+Everything is private to its module unless it has `pub` in front. That goes for functions, structs, enums, traits, constants, fields, and the methods and constants of a type.
 
 - All files of a module see its private names. Modules inside it do not.
 - Variants are as visible as their enum, and trait methods as their trait.
@@ -1096,7 +1113,7 @@ fn main() {
 
 Several attributes go in one `#[A, B]` or in several `#[..]`.
 
-On a function, only [`http.Route`](#http) can stand so far, and only on one outside of an `impl` or `trait`.
+On a function, only [`http.Route`](#http) can stand so far, and only on one outside of types and traits.
 
 | Type | Fields | Methods |
 | --- | --- | --- |
@@ -1652,13 +1669,13 @@ item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
             | attributes [ "pub" ] function | [ "pub" ] trait | [ "pub" ] const
             | impl | test ;
 attributes  = { "#[" expr % "," "]" } ;
-struct      = "struct" NAME [ generics ] "{" field % "," "}" ;
+struct      = "struct" NAME [ generics ] "{" field % "," { member } "}" ;
 field       = attributes [ "pub" ] NAME ":" type ;
-enum        = "enum" NAME [ generics ] "{" variant % "," "}" ;
+enum        = "enum" NAME [ generics ] "{" variant % "," { member } "}" ;
 variant     = attributes NAME [ "(" type % "," ")" ] ;
+member      = [ "pub" ] ( function | const ) ;
 trait       = "trait" NAME "{" { signature [ block ] } "}" ;
-impl        = "impl" [ generics ] [ path [ "<" type ">" ] "for" ] type
-              "{" { [ "pub" ] ( function | const ) } "}" ;
+impl        = "impl" [ generics ] path [ "<" type ">" ] "for" type "{" { function } "}" ;
 const       = "const" NAME ":" type "=" expr NL ;
 test        = "test" "(" STRING ")" block ;
 function    = signature block ;

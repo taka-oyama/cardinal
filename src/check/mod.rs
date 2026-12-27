@@ -397,50 +397,52 @@ impl<'a> Checker<'a> {
                 _ => {}
             }
         }
-        let mut scopes = Vec::new();
+        // The type parameters of each type, and `self`.
+        let mut scopes = HashMap::new();
         for &(file, item) in &items {
             self.file = file;
             if let Item::Struct { name, generics, .. } | Item::Enum { name, generics, .. } = item {
                 let mut scope = Scope::new();
-                let id = self.adt_names[&self.own(&name.name)] as usize;
-                self.adts[id].params = self.generics(generics, &mut scope)?;
-                scopes.push(scope);
+                let id = self.adt_names[&self.own(&name.name)];
+                let params = self.generics(generics, &mut scope)?;
+                let args = params.iter().map(|p| Ty::Param(*p)).collect();
+                scope.insert("self".into(), Ty::Adt(id, args));
+                self.adts[id as usize].params = params;
+                scopes.insert(id, scope);
             }
         }
-        let mut scopes = scopes.into_iter();
         for &(file, item) in &items {
             self.file = file;
             match item {
                 Item::Struct { name, fields, .. } => {
-                    let scope = scopes.next().expect("one scope per type");
+                    let id = self.adt_names[&self.own(&name.name)];
                     let mut out: Vec<(String, Ty)> = Vec::new();
                     for f in fields {
                         let n = &f.name;
                         if out.iter().any(|(other, _)| *other == n.name) {
                             return err(n.span, format!("field `{}` is declared twice", n.name));
                         }
-                        out.push((n.name.clone(), self.lower(&f.ty, &scope)?));
+                        out.push((n.name.clone(), self.lower(&f.ty, &scopes[&id])?));
                     }
-                    let id = self.adt_names[&self.own(&name.name)] as usize;
                     let private = fields.iter().filter(|f| !f.public).map(|f| f.name.name.clone());
-                    self.adts[id].private = private.collect();
-                    self.adts[id].kind = AdtKind::Struct(out);
+                    let adt = &mut self.adts[id as usize];
+                    adt.private = private.collect();
+                    adt.kind = AdtKind::Struct(out);
                 }
                 Item::Enum { name, variants, .. } => {
-                    let scope = scopes.next().expect("one scope per type");
+                    let id = self.adt_names[&self.own(&name.name)];
                     let mut out: Vec<(String, Vec<Ty>)> = Vec::new();
                     for ast::Variant { name: v, types, .. } in variants {
                         if out.iter().any(|(n, _)| *n == v.name) {
                             return err(v.span, format!("variant `{}` is declared twice", v.name));
                         }
-                        let tys = types.iter().map(|t| self.lower(t, &scope)).collect::<R<_>>()?;
+                        let tys = types.iter().map(|t| self.lower(t, &scopes[&id])).collect::<R<_>>()?;
                         out.push((v.name.clone(), tys));
                     }
                     if out.len() > u16::MAX as usize {
                         return err(name.span, "an enum can have at most 65535 variants");
                     }
-                    let id = self.adt_names[&self.own(&name.name)] as usize;
-                    self.adts[id].kind = AdtKind::Enum(out);
+                    self.adts[id as usize].kind = AdtKind::Enum(out);
                 }
                 Item::Trait { name, fns, .. } => self.declare_trait(name, fns)?,
                 _ => {}
@@ -449,13 +451,18 @@ impl<'a> Checker<'a> {
         for &(file, item) in &items {
             self.file = file;
             match item {
+                Item::Struct { name, members, .. } | Item::Enum { name, members, .. } => {
+                    let id = self.adt_names[&self.own(&name.name)];
+                    let params = self.adts[id as usize].params.clone();
+                    self.declare_members(Head::Adt(id), &name.name, &params, &scopes[&id], members)?
+                }
                 Item::Fn(f) => {
                     let full = self.own(&f.name.name);
                     if self.fn_names.contains_key(&full) || builtins::is_reserved(&f.name.name) {
                         return err(f.name.span, format!("function `{}` already exists", f.name.name));
                     }
                     if let Some((_, span)) = f.self_mode {
-                        return err(span, "only functions in an `impl` or `trait` take `self`");
+                        return err(span, "only functions in a type, a `trait` or an `impl` take `self`");
                     }
                     let (sig, scope) = self.sig(f, &[], &Scope::new())?;
                     let fid = self.add_fn(sig, f, scope);
@@ -497,11 +504,10 @@ impl<'a> Checker<'a> {
                     trait_,
                     form,
                     target,
-                    consts,
-                    fns,
+                    members,
                 } => {
                     let trait_ = trait_.as_ref().map(|t| (t, form.as_ref()));
-                    self.declare_impl(generics, trait_, target, consts, fns)?
+                    self.declare_impl(generics, trait_, target, members)?
                 }
                 _ => {}
             }
@@ -755,8 +761,7 @@ impl<'a> Checker<'a> {
         generics: &[Generic],
         trait_: Option<(&ast::Ident, Option<&TypeExpr>)>,
         target: &TypeExpr,
-        consts: &'a [ast::Const],
-        fns: &'a [ast::Fn],
+        members: &'a ast::Members,
     ) -> R<()> {
         let mut scope = Scope::new();
         let params = self.generics(generics, &mut scope)?;
@@ -782,44 +787,14 @@ impl<'a> Checker<'a> {
         scope.insert("self".into(), ty.clone());
 
         let Some((trait_, form)) = trait_ else {
-            if !matches!(head, Head::Adt(_)) && target.span.start >= self.user_start {
-                return Err(
-                    Diag::new(target.span, "built-in types only take methods through a trait")
-                        .help("declare a trait and write `impl Trait for ..`"),
-                );
+            if self.file != PRELUDE {
+                let d = self.needs_trait(head, target);
+                // Its methods still count, so that using them is no error too.
+                self.diags.push(d);
             }
-            for c in consts {
-                let Head::Adt(id) = head else {
-                    return err(c.name.span, "a built-in type cannot have more constants");
-                };
-                let key = (id, c.name.name.clone());
-                if self.variant_named(id, &key.1).is_some()
-                    || self.methods.contains_key(&(head, key.1.clone()))
-                    || self.type_consts.contains_key(&key)
-                {
-                    return err(c.name.span, format!("`{}` already exists on `{}`", key.1, target.name));
-                }
-                let c = self.add_const(c, scope.clone());
-                self.type_consts.insert(key, c);
-            }
-            for f in fns {
-                let key = (head, f.name.name.clone());
-                let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, &key.1).is_some());
-                // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
-                let is_const = matches!(head, Head::Adt(id) if self.type_consts.contains_key(&(id, key.1.clone())));
-                if self.methods.contains_key(&key) || is_const || is_variant && f.self_mode.is_none() {
-                    return err(f.name.span, format!("`{}` already exists on `{}`", key.1, target.name));
-                }
-                let (sig, scope) = self.sig(f, &params, &scope)?;
-                let fid = self.add_fn(sig, f, scope);
-                // Everything in the prelude can be used.
-                if !f.public && self.file != PRELUDE {
-                    self.private_fns.insert(fid, self.prefix());
-                }
-                self.methods.insert(key, fid);
-            }
-            return Ok(());
+            return self.declare_members(head, &target.name, &params, &scope, members);
         };
+        let fns = &members.fns;
 
         let Some(tid) = self.look(&self.trait_names, &trait_.name) else {
             return Err(self.no_such("trait", &trait_.name, trait_.span));
@@ -873,6 +848,71 @@ impl<'a> Checker<'a> {
             }
         }
         self.impl_fns.insert((tid, head), fids);
+        Ok(())
+    }
+
+    /// The error for `impl Player { .. }`, which names no trait.
+    fn needs_trait(&self, head: Head, target: &TypeExpr) -> Diag {
+        if let Head::Adt(id) = head {
+            let adt = &self.adts[id as usize];
+            if !self.is_built_in(&adt.module) {
+                let (word, parts) = match adt.kind {
+                    AdtKind::Struct(_) => ("struct", "fields"),
+                    AdtKind::Enum(_) => ("enum", "variants"),
+                };
+                return Diag::new(
+                    target.span,
+                    "methods and constants go inside the type, not in an `impl`",
+                )
+                .help(format!(
+                    "write them in `{word} {} {{ .. }}`, after its {parts}",
+                    adt.name
+                ));
+            }
+        }
+        Diag::new(target.span, "built-in types only take methods through a trait")
+            .help("declare a trait and write `impl Trait for ..`")
+    }
+
+    /// Adds the constants and methods of a type. `scope` holds its type parameters and `self`.
+    fn declare_members(
+        &mut self,
+        head: Head,
+        name: &str,
+        params: &[u32],
+        scope: &Scope,
+        members: &'a ast::Members,
+    ) -> R<()> {
+        for c in &members.consts {
+            let Head::Adt(id) = head else {
+                return err(c.name.span, "a built-in type cannot have more constants");
+            };
+            let key = (id, c.name.name.clone());
+            if self.variant_named(id, &key.1).is_some()
+                || self.methods.contains_key(&(head, key.1.clone()))
+                || self.type_consts.contains_key(&key)
+            {
+                return err(c.name.span, format!("`{}` already exists on `{name}`", key.1));
+            }
+            let c = self.add_const(c, scope.clone());
+            self.type_consts.insert(key, c);
+        }
+        for f in &members.fns {
+            let key = (head, f.name.name.clone());
+            let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, &key.1).is_some());
+            // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
+            let is_const = matches!(head, Head::Adt(id) if self.type_consts.contains_key(&(id, key.1.clone())));
+            if self.methods.contains_key(&key) || is_const || is_variant && f.self_mode.is_none() {
+                return err(f.name.span, format!("`{}` already exists on `{name}`", key.1));
+            }
+            let (sig, scope) = self.sig(f, params, scope)?;
+            let fid = self.add_fn(sig, f, scope);
+            // Everything in the prelude can be used.
+            if !f.public && self.file != PRELUDE {
+                self.private_fns.insert(fid, self.prefix());
+            }
+            self.methods.insert(key, fid);
+        }
         Ok(())
     }
 

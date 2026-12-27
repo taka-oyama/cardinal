@@ -3,8 +3,6 @@ mod vault
 
 fn start() -> i64 { 1 }
 
-impl Safe {
-  fn grow!(&@self, $by: i64) { @self.count += $by }
-}
+fn grow!(&@safe: Safe, $by: i64) { @safe.count += $by }
 
 test("sees private fields") { assert(Safe.new("a").count == 1) }

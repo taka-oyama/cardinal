@@ -57,6 +57,15 @@ struct Parser {
     dot_lines: Vec<u32>,
 }
 
+/// Where the methods stand that are being parsed.
+enum Owner<'a> {
+    /// In a struct or enum. This names what stands before them.
+    Type(&'a str),
+    Trait,
+    /// In the `impl` of a trait for this type.
+    TraitFor(&'a str),
+}
+
 /// Whether the `}` of a block ends this, so that as a statement it goes on no further.
 fn ends_in_block(e: &Expr) -> bool {
     use ExprKind::*;
@@ -76,6 +85,11 @@ fn describe(t: &Tok) -> String {
         Tok::Kw(k) | Tok::Punct(k) => format!("`{k}`"),
         Tok::Eof => "the end".into(),
     }
+}
+
+fn no_attributes(span: Span) -> Diag {
+    Diag::new(span, "a method or a constant cannot have attributes")
+        .help("only a function outside of types and traits can")
 }
 
 fn no_last(op: Span) -> Diag {
@@ -366,10 +380,7 @@ impl Parser {
                 self.bump();
                 let name = self.path("a struct name")?;
                 let generics = self.generics()?;
-                self.expect("{")?;
-                let fields = self.list("}", |p| {
-                    let attributes = p.attributes()?;
-                    p.not_const(&name)?;
+                let (fields, members) = self.type_body("fields", |p, attributes| {
                     // A field can have the name `pub` too.
                     let public = p.peek_at(1) != &Tok::Punct(":") && p.public()?;
                     let name = p.ident("a field name")?;
@@ -388,16 +399,14 @@ impl Parser {
                     name,
                     generics,
                     fields,
+                    members,
                 })
             }
             "enum" => {
                 self.bump();
                 let name = self.path("an enum name")?;
                 let generics = self.generics()?;
-                self.expect("{")?;
-                let variants = self.list("}", |p| {
-                    let attributes = p.attributes()?;
-                    p.not_const(&name)?;
+                let (variants, members) = self.type_body("variants", |p, attributes| {
                     if p.is_word("pub") && matches!(p.peek_at(1), Tok::Ident(_)) {
                         return Err(Diag::new(p.span(), "a variant can be used wherever its enum can")
                             .help(format!("remove this, and write `pub enum {}`", name.name)));
@@ -416,6 +425,7 @@ impl Parser {
                     name,
                     generics,
                     variants,
+                    members,
                 })
             }
             "trait" => {
@@ -424,7 +434,7 @@ impl Parser {
                 Ok(Item::Trait {
                     public,
                     name,
-                    fns: self.members(None)?.1,
+                    fns: self.members(&Owner::Trait)?.fns,
                 })
             }
             "impl" => {
@@ -454,14 +464,16 @@ impl Parser {
                 } else {
                     (None, first)
                 };
-                let (consts, fns) = self.members(Some((trait_.is_some(), &target.name)))?;
+                let members = self.members(&match &trait_ {
+                    Some(_) => Owner::TraitFor(&target.name),
+                    None => Owner::Type("fields or variants"),
+                })?;
                 Ok(Item::Impl {
                     generics,
                     trait_,
                     form,
                     target,
-                    consts,
-                    fns,
+                    members,
                 })
             }
             "const" => Ok(Item::Const(self.constant(public)?)),
@@ -500,10 +512,7 @@ impl Parser {
     fn after_pub(&self) -> R<()> {
         let (msg, help) = match self.peek() {
             Tok::Kw("fn" | "struct" | "enum" | "trait" | "const") => return Ok(()),
-            Tok::Kw("impl") => (
-                "an `impl` has no `pub`",
-                "write it in front of the functions and constants in it",
-            ),
+            Tok::Kw("impl") => ("an `impl` has no `pub`", "remove it, as a trait holds in every module"),
             Tok::Ident(n) if n == "mod" => ("a module has no `pub`", "remove it, as all files can use every module"),
             Tok::Ident(n) if n == "use" => ("a `use` has no `pub`", "remove it, as a `use` counts for its file only"),
             Tok::Ident(n) if n == "test" => ("a test has no `pub`", "remove it"),
@@ -525,6 +534,7 @@ impl Parser {
         let ty = self.ty()?;
         self.expect("=")?;
         let value = self.expr()?;
+        self.no_comma()?;
         self.end_of_stmt()?;
         Ok(Const {
             public,
@@ -532,17 +542,6 @@ impl Parser {
             ty,
             value,
         })
-    }
-
-    /// Explains where a constant goes that stands among the fields or variants of a type.
-    fn not_const(&self, type_: &Ident) -> R<()> {
-        if self.is("const") {
-            return Err(
-                Diag::new(self.span(), "a constant goes in an `impl`, next to the methods")
-                    .help(format!("write `impl {} {{ const .. }}`", type_.name)),
-            );
-        }
-        Ok(())
     }
 
     /// `test("name") { .. }`. Only its place makes `test` special, so other things can have this name.
@@ -588,18 +587,58 @@ impl Parser {
         })
     }
 
-    /// The constants and functions of an `impl`, or those of a trait if `of` is `None`. `of` tells
-    /// whether the `impl` is for a trait, and names its type.
-    fn members(&mut self, of: Option<(bool, &str)>) -> R<(Vec<Const>, Vec<Fn>)> {
+    /// The `{ .. }` of a struct or enum: its fields or variants, and then its constants and methods.
+    /// `what` names the first ones, and `part` parses one of them after its attributes.
+    fn type_body<T>(&mut self, what: &str, mut part: impl FnMut(&mut Self, Vec<Expr>) -> R<T>) -> R<(Vec<T>, Members)> {
         self.expect("{")?;
-        let (mut consts, mut fns) = (Vec::new(), Vec::new());
-        while !self.eat("}") {
-            if self.is("#[") {
-                return Err(Diag::new(self.span(), "a method cannot have attributes")
-                    .help("a function outside of an `impl` or `trait` can"));
+        let mut parts = Vec::new();
+        while !self.is("}") && !self.at_member() {
+            self.no_impl()?;
+            let attributes = self.attributes()?;
+            if let Some(first) = attributes.first().filter(|_| self.at_member()) {
+                return Err(no_attributes(first.span));
             }
+            parts.push(part(self, attributes)?);
+            if !self.eat(",") && !self.is("}") && !self.at_member() {
+                self.no_impl()?;
+                return Err(self.unexpected("`,` or `}`"));
+            }
+        }
+        Ok((parts, self.rest_of_members(&Owner::Type(what))?))
+    }
+
+    /// Whether a method or a constant is next.
+    fn at_member(&self) -> bool {
+        let word = self.peek_at(usize::from(self.is_word("pub")));
+        matches!(word, Tok::Kw("fn" | "const"))
+    }
+
+    fn members(&mut self, of: &Owner) -> R<Members> {
+        self.expect("{")?;
+        self.rest_of_members(of)
+    }
+
+    /// Constants and methods up to the `}`, which it consumes.
+    fn rest_of_members(&mut self, of: &Owner) -> R<Members> {
+        let mut out = Members::default();
+        while !self.eat("}") {
+            let attributes = self.attributes()?;
+            if let Owner::Type(what) = of
+                && !self.at_member()
+                && matches!(self.peek(), Tok::Ident(_))
+            {
+                return Err(Diag::new(
+                    self.span(),
+                    format!("the {what} of a type come before its methods and constants"),
+                )
+                .help("move this up, in front of the first of them"));
+            }
+            if let Some(first) = attributes.first() {
+                return Err(no_attributes(first.span));
+            }
+            self.no_impl()?;
             let public = self.public()?;
-            if public && !matches!(of, Some((false, _))) {
+            if public && !matches!(of, Owner::Type(_)) {
                 return Err(Diag::new(
                     self.prev_span(),
                     "the methods of a trait can be used wherever the trait can",
@@ -607,22 +646,44 @@ impl Parser {
                 .help("remove this, and write `pub trait` where the trait is"));
             }
             if !self.is("const") {
-                fns.push(self.func(public, of.is_none())?);
+                if !self.is("fn") {
+                    let in_type = matches!(of, Owner::Type(_));
+                    return Err(self.unexpected(if in_type { "`fn`, `const` or `}`" } else { "`fn` or `}`" }));
+                }
+                out.fns.push(self.func(public, matches!(of, Owner::Trait))?);
+                self.no_comma()?;
                 continue;
             }
-            match of {
-                Some((false, _)) => consts.push(self.constant(public)?),
-                Some((true, type_)) => {
-                    return Err(Diag::new(self.span(), "a trait has no constants")
-                        .help(format!("put this in an `impl {type_} {{ .. }}` of its own")));
+            let help = match of {
+                Owner::Type(_) => {
+                    out.consts.push(self.constant(public)?);
+                    continue;
                 }
-                None => {
-                    return Err(Diag::new(self.span(), "a trait has no constants")
-                        .help("declare a method that gives the value, or put this in the `impl` of a type"));
-                }
-            }
+                Owner::TraitFor(type_) => format!("put this where `{type_}` is declared, next to its methods"),
+                Owner::Trait => "declare a method that gives the value, or put this in a type".into(),
+            };
+            return Err(Diag::new(self.span(), "a trait has no constants").help(help));
         }
-        Ok((consts, fns))
+        Ok(out)
+    }
+
+    /// Checks that no `impl` stands inside of a type.
+    fn no_impl(&self) -> R<()> {
+        if self.is("impl") {
+            return Err(Diag::new(
+                self.span(),
+                "an `impl` goes after the type, not inside of it",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Checks that no `,` follows a method or a constant.
+    fn no_comma(&self) -> R<()> {
+        if self.is(",") {
+            return Err(Diag::new(self.span(), "no `,` goes after a method or a constant").help("remove it"));
+        }
+        Ok(())
     }
 
     fn generics(&mut self) -> R<Vec<Generic>> {

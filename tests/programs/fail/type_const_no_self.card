@@ -1,5 +1,6 @@
-struct Player { hp: i32 }
-impl Player {
+struct Player {
+  hp: i32,
+
   const MAX_HP: i32 = 100
   fn full?($self) -> bool { $self.hp == MAX_HP } //! write `self.MAX_HP`
 }

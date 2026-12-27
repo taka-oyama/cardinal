@@ -1,16 +1,10 @@
 // `.name` stands for a variant of the enum that is expected.
 
-enum Status { open, sent(str), closed }
-enum Size { small, big(i64, i64) }
-enum Tree<T> { leaf, node(Tree<T>, T, Tree<T>) }
+enum Status {
+  open,
+  sent(str),
+  closed,
 
-struct Order { status: Status, size: option<Size> }
-
-const FIRST: Status = .open
-const STEPS: arr<Status> = [.open, .sent("x"), .closed]
-const NAMES: map<str, Status> = ["new": .open, "done": .closed]
-
-impl Status {
   fn next($self) -> self {
     match $self {
       .open => .sent("Oslo")
@@ -22,7 +16,11 @@ impl Status {
   fn default() -> self { .open }
 }
 
-impl<T> Tree<T> {
+enum Size { small, big(i64, i64) }
+enum Tree<T> {
+  leaf,
+  node(Tree<T>, T, Tree<T>),
+
   fn depth($self) -> i64 {
     match $self {
       .leaf => 0,
@@ -30,6 +28,12 @@ impl<T> Tree<T> {
     }
   }
 }
+
+struct Order { status: Status, size: option<Size> }
+
+const FIRST: Status = .open
+const STEPS: arr<Status> = [.open, .sent("x"), .closed]
+const NAMES: map<str, Status> = ["new": .open, "done": .closed]
 
 fn show($s: Status) -> str {
   match $s {

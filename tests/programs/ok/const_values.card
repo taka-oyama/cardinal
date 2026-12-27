@@ -20,8 +20,7 @@ const FIRST: i64 = SIZES[0]
 const HTTP: u16 = PORTS["http"]
 const HOME: str = ROUTES["home"].path
 
-struct Size { n: i64 }
-impl Size { fn is_in?($self, &$all: arr<i64>) -> bool { $all.contains?($self.n) } }
+struct Size { n: i64, fn is_in?($self, &$all: arr<i64>) -> bool { $all.contains?($self.n) } }
 
 fn total(&$xs: arr<i64>) -> i64 { $xs.fold(0, |$sum, $x| $sum + $x) }
 fn port(&$ports: map<str, u16>, $name: str) -> u16 { $ports.get($name).unwrap_or(0) }

@@ -1,11 +1,12 @@
 mod vault
 
-pub struct Safe { pub label: str, count: i64 }
+pub struct Safe {
+  pub label: str,
+  count: i64,
 
-impl Safe {
   pub fn new($label: str) -> self { self { label: $label, count: start() } }
   pub fn size($self) -> i64 { $self.count }
-  pub fn put!(&@self) { @self.grow!(self.STEP) }
+  pub fn put!(&@self) { grow!(&@self, self.STEP) }
   const STEP: i64 = 2
 }
 

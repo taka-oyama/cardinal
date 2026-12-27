@@ -14,14 +14,14 @@ impl Sortable<i64> for Size {
 }
 
 // Sorted by the number in front, and then by the whole name.
-struct File { name: str }
+struct File {
+  name: str,
+
+  fn number($self) -> u64 { $self.name.split(".")[0].parse<u64>().unwrap_or(0) }
+}
 
 impl Sortable<(u64, str)> for File {
   fn order($self) -> (u64, str) { ($self.number(), $self.name) }
-}
-
-impl File {
-  fn number($self) -> u64 { $self.name.split(".")[0].parse<u64>().unwrap_or(0) }
 }
 
 struct Version { major: u64, minor: u64 }

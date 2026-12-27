@@ -1,57 +1,9 @@
 // Loaded before every program. `option`, `result` and `seq` must stay first and in this order.
 
-enum option<T> { some(T), none }
+enum option<T> {
+  some(T),
+  none,
 
-enum result<T, E> { ok(T), err(E) }
-
-// Only a function that uses `yield`, or `to_seq`, makes one.
-enum seq<T> {}
-
-// The next four must follow, in this order. `Type.of` makes the first three, and only the
-// interpreter can read the fields without `pub`. `attributes` holds values of any type.
-pub struct Type {
-  pub name: str,
-  attributes: arr<fn()>,
-  pub fields: arr<Type.Field>,
-  pub variants: arr<Type.Variant>,
-  place: u32,
-}
-
-// `place` is the type, the variant and the place in it.
-pub struct Type.Field {
-  pub name: str,
-  attributes: arr<fn()>,
-  pub type_name: str,
-  pub public: bool,
-  place: (u32, u32, u32),
-}
-
-// The names of its fields are "0", "1" and so on.
-pub struct Type.Variant {
-  pub name: str,
-  attributes: arr<fn()>,
-  pub fields: arr<Type.Field>,
-}
-
-// Attributes for a type that is written down by its fields or variants. The first goes on one of
-// them, the second on a field, and the others on the whole type.
-pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake_case, kebab_case }
-
-// The traits must stay first and in this order too.
-//
-// Their `impl` can name a type, as in `impl Sortable<i64> for Player`, and the checker knows which
-// functions it needs then.
-//
-// What `<`, `sort!` and the like go by, lowest first: `fn order($self) -> i64`, or whichever type
-// is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
-trait Sortable {}
-
-// How a value is written down, for `Json`. `impl Codable for Player {}` goes by the fields, and
-// `impl Codable<str> for Color` needs `fn encode($self) -> str` and
-// `fn decode($value: str) -> result<Color, str>`.
-trait Codable {}
-
-impl<T> option<T> {
   fn some?($self) -> bool { match $self { some(_) => true, none => false } }
   fn none?($self) -> bool { not $self.some?() }
   fn unwrap($self) -> T { match $self { some($v) => $v, none => panic("unwrap on none") } }
@@ -64,7 +16,10 @@ impl<T> option<T> {
   fn ok_or<E>($self, $err: E) -> result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
 }
 
-impl<T, E> result<T, E> {
+enum result<T, E> {
+  ok(T),
+  err(E),
+
   fn ok?($self) -> bool { match $self { ok(_) => true, err(_) => false } }
   fn err?($self) -> bool { not $self.ok?() }
   fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic($"unwrap on err({$e})") } }
@@ -80,7 +35,8 @@ impl<T, E> result<T, E> {
   fn err($self) -> option<E> { match $self { ok(_) => none, err($e) => some($e) } }
 }
 
-impl<T> seq<T> {
+// Only a function that uses `yield`, or `to_seq`, makes one.
+enum seq<T> {
   fn to_arr($self) -> arr<T> {
     @out: arr<T> = []
     for $x in $self { @out.push!($x) }
@@ -146,6 +102,51 @@ impl<T> seq<T> {
   }
 }
 
+// The next four must follow, in this order. `Type.of` makes the first three, and only the
+// interpreter can read the fields without `pub`. `attributes` holds values of any type.
+pub struct Type {
+  pub name: str,
+  attributes: arr<fn()>,
+  pub fields: arr<Type.Field>,
+  pub variants: arr<Type.Variant>,
+  place: u32,
+}
+
+// `place` is the type, the variant and the place in it.
+pub struct Type.Field {
+  pub name: str,
+  attributes: arr<fn()>,
+  pub type_name: str,
+  pub public: bool,
+  place: (u32, u32, u32),
+}
+
+// The names of its fields are "0", "1" and so on.
+pub struct Type.Variant {
+  pub name: str,
+  attributes: arr<fn()>,
+  pub fields: arr<Type.Field>,
+}
+
+// Attributes for a type that is written down by its fields or variants. The first goes on one of
+// them, the second on a field, and the others on the whole type.
+pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake_case, kebab_case }
+
+// The traits must stay first and in this order too.
+//
+// Their `impl` can name a type, as in `impl Sortable<i64> for Player`, and the checker knows which
+// functions it needs then.
+//
+// What `<`, `sort!` and the like go by, lowest first: `fn order($self) -> i64`, or whichever type
+// is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
+trait Sortable {}
+
+// How a value is written down, for `Json`. `impl Codable for Player {}` goes by the fields, and
+// `impl Codable<str> for Color` needs `fn encode($self) -> str` and
+// `fn decode($value: str) -> result<Color, str>`.
+trait Codable {}
+
+// Only here can an `impl` stand without a trait, as nothing declares these two types.
 impl<T> arr<T> {
   fn enumerate($self) -> seq<(u64, T)> { $self.to_seq().enumerate() }
   fn map<U>($self, $f: fn(T) -> U) -> arr<U> {

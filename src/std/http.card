@@ -25,9 +25,7 @@ pub struct Request {
   search: str,
   pub headers: arr<(str, str)>,
   pub body: str,
-}
 
-impl Request {
   pub fn new($method: str, $path: str, $body: str = "", $headers: arr<(str, str)> = []) -> self {
     $parts := $path.split("?")
     self {
@@ -65,9 +63,7 @@ pub struct Response {
   pub status: u16,
   pub headers: arr<(str, str)>,
   pub body: str,
-}
 
-impl Response {
   pub fn new($status: u16, $body: str = "", $headers: arr<(str, str)> = []) -> self {
     self { status: $status, headers: $headers, body: $body }
   }
@@ -100,12 +96,7 @@ pub struct Error {
   pub status: u16,
   pub message: str,
   pub headers: arr<(str, str)>,
-}
 
-struct ErrorBody { error: str }
-impl Codable for ErrorBody {}
-
-impl Error {
   pub fn new($status: u16, $message: str, $headers: arr<(str, str)> = []) -> self {
     self { status: $status, message: $message, headers: $headers }
   }
@@ -121,6 +112,9 @@ impl Error {
     Response { status: $self.status, headers: [JSON, ..$self.headers], body: $body }
   }
 }
+
+struct ErrorBody { error: str }
+impl Codable for ErrorBody {}
 
 // The checker writes these two: they find the route and call its function. `route` is for programs
 // whose functions take no state.

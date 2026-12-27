@@ -5,11 +5,12 @@ use util
 
 pub const RATE: i64 = util.HALF * 2
 
-pub struct Cart { pub items: arr<Item> }
+pub struct Cart {
+  pub items: arr<Item>,
 
-impl Cart {
   pub const LIMIT: i64 = RATE + 3
   pub fn new($items: arr<Item>) -> Cart { Cart { items: $items } }
+  pub fn add!(&@self, $item: Item) { @self.items.push!($item) }
   pub fn count(&$self) -> u64 { $self.items.len() }
 }
 

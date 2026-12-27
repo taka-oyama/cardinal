@@ -1,3 +1,0 @@
-enum Level { low, const TOP: i64 = 3 } //! a constant goes in an `impl`
-fn main() {}
-

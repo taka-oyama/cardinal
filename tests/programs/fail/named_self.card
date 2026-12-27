@@ -1,5 +1,4 @@
-struct User { name: str }
-impl User { fn hi($self, $n: i64 = 1) -> i64 { $n } }
+struct User { name: str, fn hi($self, $n: i64 = 1) -> i64 { $n } }
 fn main() {
   print(User { name: "Ana" }.hi(self: 2)) //! `hi` has no parameter `self`
 }

@@ -1,5 +1,4 @@
-enum Status { open, sent(str), closed }
-impl Status { const FIRST: self = .open }
+enum Status { open, sent(str), closed, const FIRST: self = .open }
 fn main() {
   $s: Status = .FIRST //! only variants can be this short, so write `Status.FIRST`
   print($s)

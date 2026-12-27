@@ -1,6 +1,7 @@
-struct Stack { items: arr<i64>, most: i64 }
+struct Stack {
+  items: arr<i64>,
+  most: i64,
 
-impl Stack {
   fn push!(&@self, $x: i64) {
     @self.items.push!($x)
     if @self.items.len() as i64 > @self.most { panic($"more than {@self.most} items") }
@@ -74,6 +75,7 @@ impl Codable<i64> for Half {
   fn encode($self) -> i64 { if $self.n > 5000 { panic("too much") } else { count($self.n) / 2 } }
   fn decode($n: i64) -> result<self, str> { if $n < 0 { panic("below zero") } else { ok(Half { n: count($n) * 2 }) } }
 }
+
 fn count($n: i64) -> i64 { if $n == 0 { 0 } else { 1 + count($n - 1) } }
 
 test("code of a type stops while it is written or read") {

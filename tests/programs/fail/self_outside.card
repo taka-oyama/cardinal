@@ -1,1 +1,1 @@
-fn main() { print(self.x) } //! `self` only means something in an `impl` or a `trait`
+fn main() { print(self.x) } //! `self` only means something in a type, a `trait` or an `impl`

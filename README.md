@@ -3,7 +3,12 @@
 Cardinal is a statically typed, interpreted language in the style of Rust, for expert programmers. It is meant mainly for web APIs, and also for light games.
 
 ```
-struct Player { name: str, hp: i32 }
+struct Player {
+  name: str,
+  hp: i32,
+
+  fn strong?($self) -> bool { $self.hp > 95 }
+}
 
 fn weaken(&@p: Player) {          // `&` passes by reference
   @p.hp -= 10
@@ -14,6 +19,7 @@ fn main() {
   $before := @ana                           // `$` is immutable, and this is a copy
   weaken(&@ana)
   print($"{$before.hp} {@ana.hp}")          // 100 90
+  print(@ana.strong?())                     // false
 }
 ```
 
@@ -61,7 +67,7 @@ cargo build --release --no-default-features
 - Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop.Cart` brings in a name
   from another module. A module can have several files
 - Names, fields and methods are private to their module unless marked `pub`, as in `pub struct Cart { pub name: str, cents: i64 }`
-- Structs, enums, traits, generics and type inference inside functions
+- Structs and enums with their methods and constants inside, traits, generics and type inference inside functions
 - `impl Sortable<i64> for Player` with its one method, `fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions
   with `<T: Sortable>` take players. The type can be any that has an order, as in `Sortable<(i64, str)>`
 - `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable for Player {}`, which goes by the
@@ -70,7 +76,8 @@ cargo build --release --no-default-features
   programs can have their own. `Json.key`, `Json.skip` and `Json.camel_case` and other cases change the keys in JSON
 - `Type.of<User>()` and `Type.of($user)` give the name, the fields, the variants and the attributes of a type, and
   `$field.get<i64>($user)` reads a field
-- Constants of any type, always named in capitals: `const PORTS: map<str, u16> = ["http": 80]`, also in an `impl`, as `Player.MAX_HP`
+- Constants of any type, always named in capitals: `const PORTS: map<str, u16> = ["http": 80]`, also inside a
+  struct or enum, as `Player.MAX_HP`
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
   `for` and parameters. `(@a, @b) = (@b, @a)` swaps
 - `$x is some($n)` to test one pattern, whose variables can be used after `and` and in the block of an `if` or `while`

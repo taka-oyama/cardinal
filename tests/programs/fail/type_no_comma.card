@@ -1,0 +1,5 @@
+struct P {
+  n: i64
+  m: i64 //! expected `,` or `}`, found `m`
+}
+fn main() {}

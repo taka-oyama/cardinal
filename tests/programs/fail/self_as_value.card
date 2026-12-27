@@ -1,3 +1,2 @@
-struct P {}
-impl P { fn new() -> P { self } } //! `self` is a type, not a value
+struct P { fn new() -> P { self } }  //! `self` is a type, not a value
 fn main() {}

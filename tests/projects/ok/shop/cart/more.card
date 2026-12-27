@@ -9,10 +9,6 @@ struct Note { cents: i64 }
 
 pub fn note() -> Note { Note { cents: 5 } }
 
-impl Cart {
-  pub fn add!(&@self, $item: Item) { @self.items.push!($item) }
-}
-
 // The default is private, but calls from other modules still get it.
 const FEE: i64 = 4
 fn fee() -> i64 { FEE + 1 }

@@ -1,13 +1,19 @@
 // The interpreter puts small functions and closures where they are called. Nothing may show it.
-struct Point { x: i64, y: i64 }
-impl Point {
+struct Point {
+  x: i64,
+  y: i64,
+
   fn sum($self) -> i64 { $self.x + $self.y }
   fn grow!(&@self, $by: i64) { @self.x += $by; @self.y += $by }
   fn moved(@self, $by: i64) -> self { @self.x += $by; @self }
   fn larger?($self, $than: i64) -> bool { $self.sum() > $than }
 }
-struct Line { from: Point, to: Point, names: arr<str> }
-impl Line {
+
+struct Line {
+  from: Point,
+  to: Point,
+  names: arr<str>,
+
   fn name!(&@self, $name: str) -> u64 { @self.names.push!($name); @self.names.len() }
   fn last($self) -> option<str> { $self.names.get(1) }
 }
@@ -23,10 +29,12 @@ fn sign($n: i64) -> str {
   if $n == 0 { return "zero" }
   "above"
 }
+
 fn index($xs: arr<i64>, $want: i64) -> option<i64> {
   for $x in $xs { if $x == $want { return some($x) } }
   none
 }
+
 fn half($n: i64) -> result<i64, str> { if $n % 2 == 0 { ok($n / 2) } else { err($"{$n} is odd") } }
 fn quarter($n: i64) -> result<i64, str> { half(try half($n)) }
 fn wide($n: i64, $by: i64 = $n * 2) -> i64 { $n + $by }

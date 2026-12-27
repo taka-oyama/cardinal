@@ -1,5 +1,4 @@
-struct P {}
-impl P {
+struct P {
   const A: i64 = self.f() //! a constant cannot call functions
   fn f() -> i64 { 1 }
 }

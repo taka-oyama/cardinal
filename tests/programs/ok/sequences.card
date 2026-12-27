@@ -1,6 +1,6 @@
-struct Bag<T> { items: arr<T> }
+struct Bag<T> {
+  items: arr<T>,
 
-impl<T> Bag<T> {
   fn each($self) -> seq<T> { for $x in $self.items { yield $x } }
 }
 
@@ -10,6 +10,7 @@ trait Steps {
     for $s in $self.steps() { yield $s; yield $s }
   }
 }
+
 impl Steps for i64 {
   fn steps($self) -> seq<str> { for $i in 0..<$self { yield $"step {$i}" } }
 }

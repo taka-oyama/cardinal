@@ -1,5 +1,11 @@
 struct Route { path: str, handler: fn(str) -> str }
-struct Player { hp: i64, name: str }
+struct Player {
+  hp: i64,
+  name: str,
+
+  fn healer($self) -> fn(i64) -> i64 { |$n| $self.hp + $n }
+  fn label!(&@self, $f: fn(str) -> str) { @self.name = $f(@self.name) }
+}
 
 fn hello($who: str) -> str { $"hello {$who}" }
 fn same<T>($x: T) -> T { $x }
@@ -9,11 +15,6 @@ fn look(&$p: Player, $f: fn(&$Player) -> i64) -> i64 { $f(&$p) }
 fn run<T>($f: fn() -> T) -> T { $f() }
 fn compose<A, B, C>($f: deferred fn(A) -> B, $g: deferred fn(B) -> C) -> fn(A) -> C { |$x| $g($f($x)) }
 fn count() -> seq<i64> { @n := 0; loop { yield @n; @n += 1 } }
-
-impl Player {
-  fn healer($self) -> fn(i64) -> i64 { |$n| $self.hp + $n }
-  fn label!(&@self, $f: fn(str) -> str) { @self.name = $f(@self.name) }
-}
 
 const TRIPLE: fn(i64) -> i64 = |$x| $x * 3
 

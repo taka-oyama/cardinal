@@ -1,4 +1,3 @@
-struct Player { hp: i32 }
-impl Player { const maxHp: i32 = 5 } //! write `MAX_HP`
+struct Player { hp: i32, const maxHp: i32 = 5 }  //! write `MAX_HP`
 fn main() {}
 

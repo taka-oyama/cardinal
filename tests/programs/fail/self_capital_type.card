@@ -1,3 +1,2 @@
-struct P { x: i64 }
-impl P { fn new() -> Self { P { x: 1 } } } //! unknown type `Self`
+struct P { x: i64, fn new() -> Self { P { x: 1 } } }  //! unknown type `Self`
 fn main() {} //! write `self`

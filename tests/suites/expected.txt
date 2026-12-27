@@ -10,31 +10,31 @@ tests/suites/panics.card
   ✓ in the middle of loops
   ✗ does not stop
     error: assertion failed
-       --> tests/suites/panics.card:118:3
+       --> tests/suites/panics.card:120:3
         |
-    118 |   assert(panics?([1, 2, 3][1]))
+    120 |   assert(panics?([1, 2, 3][1]))
         |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         = it did not stop with an error, and gave 2
   ✗ does not stop and gives nothing
     error: assertion failed
-       --> tests/suites/panics.card:122:3
+       --> tests/suites/panics.card:124:3
         |
-    122 |   assert(panics?({ _ = 5 }, "five"))
+    124 |   assert(panics?({ _ = 5 }, "five"))
         |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         = it did not stop with an error
   ✗ stops with another error
     error: assertion failed
-       --> tests/suites/panics.card:126:3
+       --> tests/suites/panics.card:128:3
         |
-    126 |   assert(panics?([1][5], "index 5 is out of range"))
+    128 |   assert(panics?([1][5], "index 5 is out of range"))
         |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         = expected message: "index 5 is out of range"
         = found message:    "index 5 is out of range for length 1"
   ✗ shows values with an order of their own
     error: assertion failed
-       --> tests/suites/panics.card:130:3
+       --> tests/suites/panics.card:132:3
         |
-    130 |   assert(Seat { row: 3 } < Seat { row: 1 })
+    132 |   assert(Seat { row: 3 } < Seat { row: 1 })
         |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         = left:  Seat { row: 3 }
         = right: Seat { row: 1 }

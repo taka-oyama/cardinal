@@ -1,4 +1,3 @@
-enum Level { LOW, HIGH }
-impl Level { const LOW: i64 = 5 } //! `LOW` already exists on `Level`
+enum Level { LOW, HIGH, const LOW: i64 = 5 }  //! `LOW` already exists on `Level`
 fn main() {}
 

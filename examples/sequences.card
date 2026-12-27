@@ -14,9 +14,10 @@ fn evens($xs: seq<i64>) -> seq<i64> {
   }
 }
 
-enum Tree { Leaf, Node(Tree, i64, Tree) }
+enum Tree {
+  Leaf,
+  Node(Tree, i64, Tree),
 
-impl Tree {
   fn walk($self) -> seq<i64> {
     match $self {
       Leaf => {}

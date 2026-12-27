@@ -1,5 +1,4 @@
-struct User { name: str }
-impl User { fn new($name: str) -> self { self { name: $name } } }
+struct User { name: str, fn new($name: str) -> self { self { name: $name } } }
 fn main() {
   $u: User = .new("Ana") //! only variants can be this short, so write `User.new(..)`
   print($u)

@@ -1,7 +1,10 @@
 mod vault
 
-pub struct Safe { pub label: str, count: i64, xs: arr<i64> }
-impl Safe {
+pub struct Safe {
+  pub label: str,
+  count: i64,
+  xs: arr<i64>,
+
   pub const TOP: i64 = 5
   const MAX: i64 = 9
   pub fn open($label: str) -> self { self { label: $label, count: 0, xs: [] } }

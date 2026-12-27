@@ -1,0 +1,5 @@
+struct Player {
+  const MAX_HP: i32 = 100, //! no `,` goes after a method or a constant
+  hp: i32,
+}
+fn main() {}

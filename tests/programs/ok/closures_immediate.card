@@ -1,5 +1,16 @@
 struct Pos { x: i64, y: i64 }
-struct World { pos: Pos, enemies: arr<i64>, log: arr<str> }
+struct World {
+  pos: Pos,
+  enemies: arr<i64>,
+  log: arr<str>,
+
+  fn tick!(&@self) {
+    @self.enemies.sort_by!(|$e| ($e - @self.pos.x).abs())
+    @self.enemies.map(|$e| @self.pos.y += $e)
+    each(["a", "b"], |$s| @self.log.push!($s))
+  }
+}
+
 struct Button<S> { label: str, on_click: fn(&@S) }
 struct App { count: i64, buttons: arr<Button<App>> }
 
@@ -11,14 +22,6 @@ fn hand($f: fn(fn(i64))) { @seen := 0; $f(|$x| @seen += $x); print($"seen {@seen
 fn numbers() -> seq<i64> { yield 1; yield 2; yield 3 }
 fn keep($f: deferred fn() -> i64) -> fn() -> i64 { $f }
 fn maybe($f: fn() -> i64) -> i64 { $f() }
-
-impl World {
-  fn tick!(&@self) {
-    @self.enemies.sort_by!(|$e| ($e - @self.pos.x).abs())
-    @self.enemies.map(|$e| @self.pos.y += $e)
-    each(["a", "b"], |$s| @self.log.push!($s))
-  }
-}
 
 fn early($xs: arr<i64>) -> i64 {
   @n := 0

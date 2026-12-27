@@ -1,3 +1,2 @@
-struct S { n: i64 }
-impl S { fn big?($self) -> i64 { $self.n } }   //! `big?` must return `bool`, because it ends in `?`
+struct S { n: i64, fn big?($self) -> i64 { $self.n } }  //! `big?` must return `bool`, because it ends in `?`
 fn main() {}

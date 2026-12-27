@@ -1,11 +1,13 @@
 // `pub` changes nothing inside one file, and is no reserved word.
-pub struct Beer { pub pub: str, price: i64 }
-pub struct Inn { pub: str }
+pub struct Beer {
+  pub pub: str,
+  price: i64,
 
-impl Beer {
   pub const MAX: i64 = 9
   pub fn new($pub: str) -> self { self { pub: $pub, price: self.MAX } }
 }
+
+pub struct Inn { pub: str }
 
 pub enum Size { pint, half }
 pub trait Named { fn name($self) -> str }
