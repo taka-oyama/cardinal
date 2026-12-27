@@ -14,7 +14,7 @@ fn limited($duration: Duration) -> i128 { $duration.nanos.max(FIRST - LAST).min(
 
 // A point in time, in nanoseconds since 1970 in UTC. The interpreter shows it as RFC 3339 has it,
 // `2026-12-27T12:00:00Z`.
-pub struct Instant {
+pub struct Instant impl Sortable<i128>, Codable<str> {
   nanos: i128,
 
   pub const EPOCH: self = self { nanos: 0 }
@@ -80,12 +80,10 @@ pub struct Instant {
     }
   }
 
-  impl Sortable<i128> { fn order($self) -> i128 { $self.nanos } }
+  fn order($self) -> i128 { $self.nanos }
 
-  impl Codable<str> {
-    fn encode($self) -> str { $"{$self}" }
-    fn decode($text: str) -> result<self, str> { self.parse($text) }
-  }
+  fn encode($self) -> str { $"{$self}" }
+  fn decode($text: str) -> result<self, str> { self.parse($text) }
 }
 
 fn floor_div($a: i128, $b: i128) -> i64 {
@@ -95,7 +93,7 @@ fn floor_div($a: i128, $b: i128) -> i64 {
 
 // A length of time, which can be negative. A day is always 24 hours. The interpreter shows it as
 // `1h 30m`.
-pub struct Duration {
+pub struct Duration impl Sortable<i128> {
   nanos: i128,
 
   pub const ZERO: self = self { nanos: 0 }
@@ -124,7 +122,7 @@ pub struct Duration {
   pub fn mul($self, $n: i64) -> self { self { nanos: $self.nanos * $n as i128 } }
   pub fn div($self, $n: i64) -> self { self { nanos: $self.nanos / $n as i128 } }
 
-  impl Sortable<i128> { fn order($self) -> i128 { $self.nanos } }
+  fn order($self) -> i128 { $self.nanos }
 }
 
 // Measures how long something takes, in nanoseconds of a clock that never goes back. While it runs,
@@ -158,16 +156,14 @@ pub struct Stopwatch {
   }
 }
 
-pub enum Weekday {
+pub enum Weekday impl Codable {
   monday, tuesday, wednesday, thursday, friday, saturday, sunday,
-
-  impl Codable
 }
 
 // A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`. There are days for all
 // instants, and one more at each end, as the first and the last one can be on that day in some
 // time zone.
-pub struct Date {
+pub struct Date impl Sortable<i64>, Codable<str> {
   days: i64,
 
   pub fn new($year: i64, $month: i64, $day: i64) -> result<self, str> {
@@ -234,17 +230,15 @@ pub struct Date {
     __shown($zone.name, $self.days as i128 * DAY + $time as i128).map(|$t| DateTime.from($t))
   }
 
-  impl Sortable<i64> { fn order($self) -> i64 { $self.days } }
+  fn order($self) -> i64 { $self.days }
 
-  impl Codable<str> {
-    fn encode($self) -> str { $"{$self}" }
-    fn decode($text: str) -> result<self, str> { self.parse($text) }
-  }
+  fn encode($self) -> str { $"{$self}" }
+  fn decode($text: str) -> result<self, str> { self.parse($text) }
 }
 
 // The rules for what clocks show in one place, by their usual name. The interpreter shows it as
 // that name.
-pub struct TimeZone {
+pub struct TimeZone impl Codable<str> {
   name: str,
 
   pub const UTC: self = self { name: "UTC" }
@@ -258,16 +252,14 @@ pub struct TimeZone {
   // How far its clocks are ahead of UTC at that time.
   pub fn offset($self, $instant: Instant) -> Duration { $instant.to_zone($self).offset() }
 
-  impl Codable<str> {
-    fn encode($self) -> str { $self.name }
-    fn decode($text: str) -> result<self, str> { self.new($text) }
-  }
+  fn encode($self) -> str { $self.name }
+  fn decode($text: str) -> result<self, str> { self.new($text) }
 }
 
 // A point in time as the clocks of a time zone show it. `offset` is how many seconds they are
 // ahead of UTC then. The interpreter shows it as RFC 9557 has it,
 // `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
-pub struct DateTime {
+pub struct DateTime impl Sortable<i128>, Codable<str> {
   nanos: i128,
   offset: i64,
   zone: TimeZone,
@@ -375,12 +367,10 @@ pub struct DateTime {
   pub fn add_months($self, $n: i64) -> self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR)) }
   pub fn add_years($self, $n: i64) -> self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR)) }
 
-  impl Sortable<i128> { fn order($self) -> i128 { $self.nanos } }
+  fn order($self) -> i128 { $self.nanos }
 
-  impl Codable<str> {
-    fn encode($self) -> str { $"{$self}" }
-    fn decode($text: str) -> result<self, str> { self.parse($text) }
-  }
+  fn encode($self) -> str { $"{$self}" }
+  fn decode($text: str) -> result<self, str> { self.parse($text) }
 }
 
 // The days and times of one time zone.

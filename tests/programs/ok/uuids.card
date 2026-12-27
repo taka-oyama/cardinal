@@ -2,7 +2,7 @@ struct User { id: uuid, name: str }
 
 trait Tagged { fn tag(&$self) -> str }
 
-impl Tagged for uuid {
+extend uuid impl Tagged {
   fn tag(&$self) -> str { $"#{$self}" }
 }
 

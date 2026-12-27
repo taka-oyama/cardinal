@@ -1,2 +1,0 @@
-struct A { n: i64, impl Codable<str> } //! this `impl` is missing `encode`
-fn main() {} //! add `fn encode($self) -> str`

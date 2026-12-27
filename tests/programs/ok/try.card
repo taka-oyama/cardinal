@@ -9,7 +9,7 @@ fn chain($n: i64) -> option<str> { (try (try? half($n))).to_seq_text().split("-"
 fn numbers() -> seq<i64> { yield 2; yield 4 }
 
 trait ToText { fn to_seq_text($self) -> str }
-impl ToText for i64 { fn to_seq_text($self) -> str { $"n-{$self}" } }
+extend i64 impl ToText { fn to_seq_text($self) -> str { $"n-{$self}" } }
 
 // Leaving loops over a `seq`.
 fn total() -> result<i64, str> {

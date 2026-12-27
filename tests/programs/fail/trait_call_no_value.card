@@ -1,0 +1,3 @@
+trait Prints { fn show($self, $by: i64) -> i64 }
+extend i64 impl Prints { fn show($self, $by: i64) -> i64 { $by } }
+fn main() { print(Prints.show(5)) } //! `show` takes 2 arguments, found 1

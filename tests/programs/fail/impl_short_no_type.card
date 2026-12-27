@@ -1,3 +1,0 @@
-struct A { n: i64 }
-impl A
-fn main() {} //! expected `for` and a type, found `fn`

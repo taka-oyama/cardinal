@@ -1,0 +1,3 @@
+trait A {}
+extend arr<i64> impl A //! an `extend` must cover every version of a generic type
+fn main() {}

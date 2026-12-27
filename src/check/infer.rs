@@ -313,7 +313,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether comparing two values of this type by order may run an `impl` of `Sortable`.
+    /// Whether comparing two values of this type by order may run the `order` of a type.
     pub(super) fn has_own_order(&self, t: &Ty) -> bool {
         match self.shallow(t) {
             Ty::Adt(..) | Ty::Map(..) | Ty::Param(_) => true,

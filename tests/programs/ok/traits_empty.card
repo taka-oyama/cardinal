@@ -1,0 +1,30 @@
+// Without functions, an `extend` needs no `{}`.
+trait Greets { fn hello($self) -> str { $"hello from {$self}" } }
+trait Loud { fn shout($self, $end: str = "!") -> str { $"{$self}".to_upper() + $end } }
+trait Marked {}
+
+struct Robot impl Greets, Loud, Codable, Marked, Sortable<i64> {
+  id: i64,
+
+  fn new($id: i64) -> self { self { id: $id } }
+  fn order($self) -> i64 { -$self.id }
+}
+
+enum Size impl Codable { small, large }
+struct Pair<A: Codable> impl Codable { a: A }
+
+extend str impl Greets
+extend i64 impl Loud
+extend<T> arr<T> impl Greets
+
+fn main() {
+  print(Robot.new(7).hello())                          //> hello from Robot { id: 7 }
+  print("x".hello())                                   //> hello from x
+  print(5.shout("?"))                                  //> 5?
+  print([1].hello())                                   //> hello from [1]
+  print(Json.encode([Pair { a: Size.small }]))         //> [{"a":"small"}]
+  print(Json.encode(Robot.new(1)))                     //> {"id":1}
+  print(Robot.new(1).shout())                          //> ROBOT { ID: 1 }!
+}
+
+extend<A: Codable> Pair<A> impl Loud

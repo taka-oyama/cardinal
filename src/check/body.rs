@@ -70,6 +70,17 @@ struct Local {
 /// A place a call uses while it runs, and whether it changes it.
 type Use = (u32, Path, bool);
 
+/// What a method call on a value can mean.
+#[derive(Clone, Copy)]
+enum Version {
+    /// A method of a trait, by its number there.
+    Trait(usize),
+    /// The function of a trait for this type.
+    Added(u32),
+    /// A function that the type has in any case.
+    Own(u32),
+}
+
 #[derive(Default)]
 struct Loop {
     label: Option<String>,
@@ -276,11 +287,13 @@ impl<'a> Checker<'a> {
         }
         let mut parts = Vec::new();
         for (i, (p, slot, ty)) in slots.into_iter().enumerate() {
-            let default = match (&p.default, job.method) {
+            let default = match &p.default {
                 _ if job.default_of.is_some() => None,
-                (Some(d), None) => Some(self.default_value(job.func, i, d, ty)?),
-                (_, Some((tid, m))) => self.trait_default(tid, m, i, &sig, p.name.span),
-                (None, None) => None,
+                Some(d) if job.methods.is_empty() => Some(self.default_value(job.func, i, d, ty)?),
+                _ => {
+                    let mut methods = job.methods.iter();
+                    methods.find_map(|(tid, m)| self.trait_default(*tid, *m, i, &sig, p.name.span))
+                }
             };
             parts.extend(default.map(|e| E::Default(slot, Box::new(e))));
             if let Some(pat) = &p.pat {
@@ -403,26 +416,42 @@ impl<'a> Checker<'a> {
     fn find_const(&self, path: &str) -> Option<u32> {
         self.look(&self.const_names, path).or_else(|| {
             let (type_, name) = path.rsplit_once('.')?;
-            self.type_const(self.find_adt(type_)?, name)
+            self.type_const(self.head_named(type_)?, name)
         })
     }
 
-    fn type_const(&self, adt: u32, name: &str) -> Option<u32> {
-        self.type_consts.get(&(adt, name.into())).copied()
+    /// The constant of a type that this file means by a name. One of its own module goes first, and
+    /// those that other modules add in an `extend` do not count.
+    fn type_const(&self, head: Head, name: &str) -> Option<u32> {
+        let all = self.type_consts.get(&(head, name.into()))?;
+        let own = |id: &&u32| self.in_module_of(**id);
+        all.iter()
+            .find(own)
+            .or_else(|| all.iter().find(|id| !self.consts[**id as usize].added))
+            .copied()
+    }
+
+    fn in_module_of(&self, constant: u32) -> bool {
+        self.is_inside(self.names[self.consts[constant as usize].file].prefix())
+    }
+
+    /// Whether the current file can use a constant.
+    pub(super) fn sees_const(&self, id: u32) -> bool {
+        self.consts[id as usize].decl.public || self.in_module_of(id)
     }
 
     /// Refuses a constant of a type that is private to another module.
     fn reach_const(&self, id: u32, span: Span) -> R<()> {
-        let c = &self.consts[id as usize];
-        let (name, module) = (&c.decl.name.name, &self.names[c.file]);
-        if c.decl.public || self.is_inside(module.prefix()) {
+        if self.sees_const(id) {
             return Ok(());
         }
+        let c = &self.consts[id as usize];
+        let (name, module) = (&c.decl.name.name, &self.names[c.file]);
         Err(self.private(&format!("`{name}`"), module.prefix(), &format!("const {name}"), span))
     }
 
     /// Refuses a method that is private to another module.
-    fn reach_fn(&self, fid: u32, span: Span) -> R<()> {
+    pub(super) fn reach_fn(&self, fid: u32, span: Span) -> R<()> {
         match self.private_fns.get(&fid) {
             Some(module) if !self.is_inside(module) => {
                 let name = &self.fns[fid as usize].name;
@@ -860,7 +889,7 @@ impl<'a> Checker<'a> {
         );
         Err(match &ty {
             Ty::Tuple(parts) => d.help(format!("its parts are `.0` to `.{}`", parts.len() - 1)),
-            Ty::Adt(id, _) if self.type_const(*id, &f.name).is_some() => {
+            Ty::Adt(id, _) if self.type_const(Head::Adt(*id), &f.name).is_some() => {
                 let type_ = &self.adts[*id as usize].name;
                 d.help(format!("this constant belongs to the type: `{type_}.{}`", f.name))
             }
@@ -1673,7 +1702,7 @@ impl<'a> Checker<'a> {
         };
         loop {
             let next = names.pop();
-            if self.find_adt(&path.name).is_some() {
+            if self.head_named(&path.name).is_some() {
                 // What follows a type is a value.
                 return next.is_none().then_some(path);
             }
@@ -1699,13 +1728,21 @@ impl<'a> Checker<'a> {
         if is_fn || self.type_fn(path, name)?.is_some() {
             return Err(Diag::new(span, format!("`{full}` is a function")).help(format!("call it, as in `{full}()`")));
         }
+        if let Some(c) = self.head_named(&path.name).and_then(|h| self.type_const(h, &name.name)) {
+            self.reach_const(c, name.span)?;
+            return self.constant(c, span);
+        }
+        if let Some(tid) = self.find_trait(&path.name) {
+            if !self.trait_methods(tid).contains(&name.name.as_str()) {
+                return Err(self.no_trait_method(tid, name));
+            }
+            return Err(
+                Diag::new(span, format!("`{full}` is a method")).help(format!("call it, as in `{full}($value)`"))
+            );
+        }
         let id = self.adt_in_path(path)?;
         if let Some(v) = self.variant_named(id, &name.name) {
             return self.variant(id, v, &[], want, span);
-        }
-        if let Some(c) = self.type_const(id, &name.name) {
-            self.reach_const(c, name.span)?;
-            return self.constant(c, span);
         }
         if let Some(fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) {
             self.reach_fn(*fid, name.span)?;
@@ -1758,7 +1795,7 @@ impl<'a> Checker<'a> {
             } else if self.cx.types.contains_key("self") {
                 Diag::new(span, "`self` is a type, not a value")
             } else {
-                Diag::new(span, "`self` only means something in a type, a `trait` or an `impl`")
+                Diag::new(span, "`self` only means something in a type, a `trait` or an `extend`")
             });
         }
         let d = self.no_such("name", n, span);
@@ -1781,16 +1818,16 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// A type that has a constant with this name, preferably the one whose `impl` this is in.
+    /// A type that has a constant with this name, preferably the one that this stands in.
     fn type_with_const(&self, name: &str) -> Option<&str> {
-        let own = self.find_adt("self").and_then(|id| self.type_const(id, name));
+        let own = self.head_named("self").and_then(|h| self.type_const(h, name));
         if own.is_some() {
             return Some("self");
         }
         let consts = self.type_consts.iter();
-        let types = consts.filter(|((_, n), c)| n == name && self.reach_const(**c, Span::default()).is_ok());
+        let types = consts.filter(|((_, n), all)| n == name && all.iter().any(|c| self.sees_const(*c)));
         types
-            .map(|((id, _), _)| *id)
+            .filter_map(|((head, _), _)| if let Head::Adt(id) = head { Some(*id) } else { None })
             .min()
             .map(|id| self.adts[id as usize].name.as_str())
     }
@@ -2135,6 +2172,34 @@ impl<'a> Checker<'a> {
         self.look(&self.adt_names, name)
     }
 
+    /// The type with this name, which can also be a built-in one.
+    fn head_named(&self, name: &str) -> Option<Head> {
+        if name == "self" {
+            return self.cx.types.get("self")?.head();
+        }
+        let simple = [
+            ("bool", Head::Bool),
+            ("char", Head::Char),
+            ("f32", Head::F32),
+            ("f64", Head::F64),
+            ("str", Head::Str),
+            ("uuid", Head::Uuid),
+            ("arr", Head::Arr),
+            ("map", Head::Map),
+        ];
+        let ints = IntTy::ALL.iter().map(|t| (t.name(), Head::Int(*t)));
+        let found = simple.into_iter().chain(ints).find(|(n, _)| *n == name);
+        found
+            .map(|(_, head)| head)
+            .or_else(|| self.find_adt(name).map(Head::Adt))
+    }
+
+    /// The trait with this name, unless a type parameter hides it.
+    fn find_trait(&self, name: &str) -> Option<u32> {
+        let hidden = self.cx.types.contains_key(name);
+        self.look(&self.trait_names, name).filter(|_| !hidden)
+    }
+
     fn adt_named(&self, t: &ast::Ident) -> R<u32> {
         self.find_adt(&t.name)
             .ok_or_else(|| self.no_such("struct or enum", &t.name, t.span))
@@ -2145,6 +2210,11 @@ impl<'a> Checker<'a> {
         let n = &t.name;
         if let Some(id) = self.find_adt(n) {
             return Ok(id);
+        }
+        if n == "self"
+            && let Some(value) = self.variable("self")
+        {
+            return Err(Diag::new(t.span, "`self` alone is the type, not the value").help(format!("write `{value}`")));
         }
         if is_builtin_type(n) || self.cx.types.contains_key(n) {
             return err(t.span, format!("the type `{n}` has no functions of its own"));
@@ -2366,7 +2436,9 @@ impl<'a> Checker<'a> {
         };
         let rest = if args.is_empty() { "" } else { "(..)" };
         let adt = &self.adts[*id as usize];
-        if self.type_const(*id, name_).is_some() || self.methods.contains_key(&(Head::Adt(*id), name_.clone())) {
+        if self.type_const(Head::Adt(*id), name_).is_some()
+            || self.methods.contains_key(&(Head::Adt(*id), name_.clone()))
+        {
             return d.help(format!(
                 "only variants can be this short, so write `{}.{name_}{rest}`",
                 adt.name
@@ -2463,18 +2535,23 @@ impl<'a> Checker<'a> {
                 self.arg_count(&name.name, 0, args, span)?;
                 return Ok((E::Builtin(b, vec![], span), ty));
             }
+            if let Some(tid) = self.find_trait(&t.name) {
+                return self.trait_fn(tid, name, targs, args, span);
+            }
             let id = self.adt_in_path(t)?;
             if let Some(v) = self.variant_named(id, &name.name) {
                 return self.variant(id, v, args, want, span);
             }
             self.not_in_const(span)?;
-            if let Some(c) = self.type_const(id, &name.name) {
+            if let Some(c) = self.type_const(Head::Adt(id), &name.name) {
                 self.reach_const(c, name.span)?;
                 let full = t.join(name).name;
                 let (f, t) = self.constant(c, name.span)?;
                 return self.call_value(f, &t, full, None, args, name.span, span);
             }
-            let Some(&fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) else {
+            let key = (Head::Adt(id), name.name.clone());
+            let added = self.added_methods.get(&key).map(|(_, fid)| fid);
+            let Some(&fid) = self.methods.get(&key).or(added) else {
                 return err(name.span, format!("`{}` has no function `{}`", t.name, name.name));
             };
             self.reach_fn(fid, name.span)?;
@@ -3016,24 +3093,8 @@ impl<'a> Checker<'a> {
             return Ok((e, m.ret));
         }
 
-        if let Some(head) = ty.head()
-            && let Some(&fid) = self.methods.get(&(head, name.name.clone()))
-        {
-            self.reach_fn(fid, name.span)?;
-            let sig = self.fns[fid as usize].clone();
-            if !sig.has_self {
-                let t = self.show(&ty);
-                let t = t.split('<').next().unwrap_or(&t);
-                return Err(Diag::new(name.span, format!("`{}` does not take `self`", name.name))
-                    .help(format!("call it as `{t}.{}(..)`", name.name)));
-            }
-            let s = self.instantiate(&sig.params, name.span);
-            self.unify(&subst(&sig.inputs[0].1, &s), &ty);
-            self.apply_targs(&sig, &s, targs, name.span)?;
-            let call = self.args(&sig, &s, Some((recv, recv_span)), args, span)?;
-            return Ok((E::Call(fid, Box::new(call)), subst(&sig.ret, &s)));
-        }
-
+        let key = ty.head().map(|head| (head, name.name.clone()));
+        let own = key.as_ref().and_then(|k| self.methods.get(k)).copied();
         let candidates: Vec<u32> = match &ty {
             Ty::Param(p) => {
                 let bounds = self.params[*p as usize].bounds.iter();
@@ -3055,12 +3116,37 @@ impl<'a> Checker<'a> {
                 .iter()
                 .position(|(m, _)| m.name == name.name)
             {
-                found.push((t, m));
+                let fid = ty.head().map(|h| self.impl_fns[&(t, h)][m]);
+                found.push((
+                    t,
+                    match fid.filter(|f| self.serves.contains_key(f)) {
+                        Some(fid) => Version::Added(fid),
+                        None => Version::Trait(m),
+                    },
+                ));
             }
         }
-        let (found, hidden): (Vec<_>, Vec<_>) = found.into_iter().partition(|(t, _)| self.reaches_trait(*t, ty.head()));
+        if let Some((tid, fid)) = key.and_then(|k| self.added_methods.get(&k)) {
+            found.push((*tid, Version::Own(*fid)));
+        }
+        // One function can be for several traits.
+        let mut seen: HashSet<u32> = own.into_iter().collect();
+        found.retain(|(_, v)| !matches!(v, Version::Added(fid) if seen.contains(fid)));
+        let (mut found, hidden): (Vec<_>, Vec<_>) =
+            found.into_iter().partition(|(t, _)| self.reaches_trait(*t, ty.head()));
+        found.retain(|(_, v)| !matches!(v, Version::Added(fid) if !seen.insert(*fid)));
+        if let Some(fid) = own {
+            let traits = &self.serves[&fid];
+            match self.reach_fn(fid, name.span) {
+                Err(d) if found.is_empty() => return Err(d),
+                Err(_) => {}
+                // One that is for no trait goes first, as nothing else could name it.
+                Ok(()) if traits.is_empty() => found = vec![(0, Version::Own(fid))],
+                Ok(()) => found.insert(0, (traits[0], Version::Own(fid))),
+            }
+        }
         let shown = self.show(&self.apply(&ty));
-        let (tid, m) = match found.as_slice() {
+        let (tid, version) = match found.as_slice() {
             [one] => *one,
             [] if !hidden.is_empty() => {
                 let public = hidden.iter().find(|(t, _)| self.traits[*t as usize].public);
@@ -3096,10 +3182,30 @@ impl<'a> Checker<'a> {
                 });
             }
             _ => {
-                return err(
-                    name.span,
-                    format!("more than one trait gives `{shown}` a method `{}`", name.name),
-                );
+                let msg = format!("more than one trait gives `{shown}` a method `{}`", name.name);
+                let traits = found.iter().map(|(t, _)| &self.traits[*t as usize].name);
+                let calls: Vec<String> = traits.map(|t| format!("`{t}.{}(..)`", name.name)).collect();
+                return Err(Diag::new(name.span, msg).help(format!("say which one, with {}", calls.join(" or "))));
+            }
+        };
+        let m = match version {
+            Version::Trait(m) => m,
+            Version::Added(fid) | Version::Own(fid) => {
+                if let Version::Added(_) = version {
+                    self.need(&ty, Need::Bound(Bound::Trait(tid)), name.span);
+                }
+                let sig = self.fns[fid as usize].clone();
+                if !sig.has_self {
+                    let t = self.show(&ty);
+                    let t = t.split('<').next().unwrap_or(&t);
+                    return Err(Diag::new(name.span, format!("`{}` does not take `self`", name.name))
+                        .help(format!("call it as `{t}.{}(..)`", name.name)));
+                }
+                let s = self.instantiate(&sig.params, name.span);
+                self.unify(&subst(&sig.inputs[0].1, &s), &ty);
+                self.apply_targs(&sig, &s, targs, name.span)?;
+                let call = self.args(&sig, &s, Some((recv, recv_span)), args, span)?;
+                return Ok((E::Call(fid, Box::new(call)), subst(&sig.ret, &s)));
             }
         };
         let tr = &self.traits[tid as usize];
@@ -3111,6 +3217,66 @@ impl<'a> Checker<'a> {
         let call = Box::new(self.args(&sig, &s, Some((recv, recv_span)), args, span)?);
         let ret = subst(&sig.ret, &s);
         Ok((E::TraitCall(tid, m as u32, call), ret))
+    }
+
+    /// `Prints.show($card)`, which says whose `show` is meant. The value is passed like any argument.
+    fn trait_fn(
+        &mut self,
+        tid: u32,
+        name: &ast::Ident,
+        targs: &[TypeExpr],
+        args: &'a [ast::Arg],
+        span: Span,
+    ) -> R<(E, Ty)> {
+        self.not_in_const(span)?;
+        let Some(m) = self.trait_methods(tid).iter().position(|n| *n == name.name) else {
+            return Err(self.no_trait_method(tid, name));
+        };
+        if matches!(tid, SORTABLE | CODABLE) {
+            return self.form_fn(tid, m, name, args, span);
+        }
+        let tr = &self.traits[tid as usize];
+        let (mut sig, self_param) = (tr.methods[m].0.clone(), tr.self_param);
+        // Here `self` is a parameter like the others, but without a name.
+        sig.named.insert(0, (String::new(), false));
+        let mut s = self.instantiate(&sig.params[1..], name.span);
+        s.insert(self_param, self.fresh(VarKind::Any, name.span));
+        self.apply_targs(&sig, &s, targs, name.span)?;
+        let call = Box::new(self.args(&sig, &s, None, args, span)?);
+        let at = args.first().map_or(name.span, |a| a.expr.span);
+        self.need(&s[&self_param], Need::Bound(Bound::Trait(tid)), at);
+        Ok((E::TraitCall(tid, m as u32, call), subst(&sig.ret, &s)))
+    }
+
+    /// `Sortable.order($card)` or `Codable.encode($card)`, for types with a function of their own for it.
+    fn form_fn(&mut self, tid: u32, m: usize, name: &ast::Ident, args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
+        if name.name == "decode" {
+            return Err(Diag::new(name.span, "`decode` takes no value of the type")
+                .help("call it on the type, as in `Color.decode(..)`"));
+        }
+        self.arg_count(&name.name, 1, args, span)?;
+        let arg = &args[0];
+        if arg.by_ref {
+            return err(arg.expr.span, format!("`{}` takes its argument by value", name.name));
+        }
+        let (value, t) = self.expr(&arg.expr, &Want::Any)?;
+        let t = self.known(&t, arg.expr.span)?;
+        let fns = t.head().and_then(|h| self.impl_fns.get(&(tid, h)));
+        let Some(fid) = fns.map(|fns| fns[m]) else {
+            let msg = format!("`{}` has no `{}` of its own", self.show(&self.apply(&t)), name.name);
+            return Err(Diag::new(arg.expr.span, msg).help(match tid {
+                SORTABLE => "compare the values themselves, with `<`",
+                _ => "write `Json.encode(..)`",
+            }));
+        };
+        let sig = self.fns[fid as usize].clone();
+        let s = self.instantiate(&sig.params, name.span);
+        self.unify(&subst(&sig.inputs[0].1, &s), &t);
+        let call = ir::Call {
+            args: vec![ir::Arg::Value(value)],
+            ..call_of(span)
+        };
+        Ok((E::Call(fid, Box::new(call)), subst(&sig.ret, &s)))
     }
 
     /// The name of a method that differs only by its `!` or `?`, or by an `is_` in place of the `?`.

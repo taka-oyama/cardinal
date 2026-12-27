@@ -1,7 +1,0 @@
-trait Shape { fn name($self) -> str { "shape" } fn area($self) -> f64 }
-struct Square {
-  side: f64,
-
-  impl Shape //! this `impl` is missing method `area`
-}
-fn main() {}

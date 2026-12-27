@@ -1,3 +1,3 @@
 struct P { n: i64, name: str }
-impl Sortable<i64, str> for P { fn order($self) -> (i64, str) { ($self.n, $self.name) } } //! `Sortable` takes one type
+extend P impl Sortable<i64, str> { fn order($self) -> (i64, str) { ($self.n, $self.name) } } //! `Sortable` takes one type
 fn main() {} //! put several into a tuple: `Sortable<(..)>`

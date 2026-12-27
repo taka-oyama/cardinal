@@ -1,5 +1,5 @@
 struct C { n: i64 }
-impl Codable<str> for C {
+extend C impl Codable<str> {
   fn encode($self) -> str { "" }
   fn decode($s: str) -> C { C { n: 1 } } //! `decode` does not match `Codable`
 }

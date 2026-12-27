@@ -1,2 +1,0 @@
-struct P { n: i64, pub impl Codable {} } //! an `impl` has no `pub`
-fn main() {}

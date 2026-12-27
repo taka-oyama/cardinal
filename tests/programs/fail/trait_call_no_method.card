@@ -1,0 +1,3 @@
+trait Prints { fn show($self) -> str }
+fn main() { print(Prints.shown(5)) } //! the trait `Prints` has no method `shown`
+//! it has `show`

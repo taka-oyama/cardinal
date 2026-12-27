@@ -1,5 +1,5 @@
 struct User { id: i64 }
-impl Codable<i64> for User {
+extend User impl Codable<i64> {
   fn encode($self) -> i64 { $self.id }
   fn decode($id: i64 = 5) -> result<self, str> { ok(User { id: $id }) } //! it gives none, so leave it out
 }

@@ -1,0 +1,2 @@
+fn main() { print(Sortable.order(5)) } //! `i64` has no `order` of its own
+//! compare the values themselves, with `<`

@@ -1,3 +1,0 @@
-struct P { n: i64, impl Codable {} }
-impl Codable for P {} //! `P` already implements `Codable`
-fn main() {}

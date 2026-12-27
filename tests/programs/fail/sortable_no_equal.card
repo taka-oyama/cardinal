@@ -1,5 +1,5 @@
 struct Job { run: fn() -> i64 }
-impl Sortable<i64> for Job { fn order($self) -> i64 { 1 } }
+extend Job impl Sortable<i64> { fn order($self) -> i64 { 1 } }
 fn main() {
   @jobs := [Job { run: fn() -> i64 { 1 } }]
   @jobs.sort!() //! `Sortable` needs `==` too, which `Job` does not have

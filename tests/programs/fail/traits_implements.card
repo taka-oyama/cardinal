@@ -1,0 +1,3 @@
+trait A {}
+enum P implements A { n } //! write it as in `struct Card impl Prints, Draws { .. }`
+fn main() {}

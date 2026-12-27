@@ -1,0 +1,2 @@
+struct P impl { n: i64 } //! expected a trait name, found `{`
+fn main() {}

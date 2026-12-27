@@ -1,3 +1,0 @@
-struct P {}
-pub impl P { fn a() {} } //! an `impl` has no `pub`
-fn main() {}

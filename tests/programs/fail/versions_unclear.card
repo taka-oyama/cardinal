@@ -1,0 +1,6 @@
+trait Prints { fn show($self) -> str }
+trait Draws { fn show($self) -> str }
+struct Card impl Prints { title: str, fn show($self) -> str { "a" } }
+extend Card impl Draws { fn show($self) -> str { "b" } }
+fn main() { print(Card { title: "" }.show()) } //! more than one trait gives `Card` a method `show`
+//! say which one, with `Prints.show(..)` or `Draws.show(..)`

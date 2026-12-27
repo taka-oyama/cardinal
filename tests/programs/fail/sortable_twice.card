@@ -1,4 +1,4 @@
 struct P { n: i64, name: str }
-impl Sortable<i64> for P { fn order($self) -> i64 { $self.n } }
-impl Sortable<str> for P { fn order($self) -> str { $self.name } } //! `P` already implements `Sortable`
+extend P impl Sortable<i64> { fn order($self) -> i64 { $self.n } }
+extend P impl Sortable<str> { fn order($self) -> str { $self.name } } //! `P` already implements `Sortable`
 fn main() {}

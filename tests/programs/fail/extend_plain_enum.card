@@ -1,0 +1,3 @@
+enum Level { low, high }
+extend Level { const TOP: self = self.high } //! write methods and constants in `enum Level { .. }`, after its variants
+fn main() { print(Level.TOP) }

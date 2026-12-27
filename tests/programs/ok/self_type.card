@@ -1,4 +1,4 @@
-// `self` alone is the type of the `impl`, and `$self` or `@self` is the value.
+// `self` alone is the type, and `$self` or `@self` is the value.
 trait Same {
   fn copy($self) -> self
   fn both($self, $other: self) -> (self, self) { ($self, $other) }
@@ -14,8 +14,8 @@ struct Point {
   fn reset!(&@self) { @self = self.ZERO }
 }
 
-impl Same for Point { fn copy($self) -> self { $self } }
-impl Same for i64 { fn copy($self) -> self { $self } }
+extend Point impl Same { fn copy($self) -> self { $self } }
+extend i64 impl Same { fn copy($self) -> self { $self } }
 
 enum Turn {
   left,

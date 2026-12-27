@@ -2,6 +2,7 @@
 
 use crate::source::Span;
 use crate::types::Ty;
+use std::fmt;
 
 #[derive(Clone, Debug)]
 pub struct Ident {
@@ -150,13 +151,12 @@ pub enum Item {
         name: Ident,
         fns: Vec<Fn>,
     },
-    /// An `impl` outside of the type. `members` is the one trait it is for.
-    Impl {
+    /// `extend str impl Slug { .. }`. Only the prelude has some without a trait, for the types that no
+    /// file declares.
+    Extend {
         generics: Vec<Generic>,
         target: TypeExpr,
         members: Members,
-        /// Without a trait. Only the prelude has these, for the types that no file declares.
-        plain: bool,
     },
     Fn(Fn),
     /// `test("name") { .. }`, as a function whose name is the text.
@@ -164,24 +164,70 @@ pub enum Item {
     Const(Const),
 }
 
-/// What a type has besides its fields or variants.
+/// What a type has besides its fields or variants, or what an `extend` adds to it.
 #[derive(Clone, Debug, Default)]
 pub struct Members {
+    pub traits: Vec<TraitName>,
     pub consts: Vec<Const>,
+    /// Those of the traits stand among them.
     pub fns: Vec<Fn>,
-    pub impls: Vec<Impl>,
 }
 
-/// `impl Sortable<i64> { .. }` in a type, or `impl Sortable<i64> for Player { .. }` outside of it.
+/// A trait after `impl`, as in `struct Player impl Sortable<i64> { .. }`.
 #[derive(Clone, Debug)]
-pub struct Impl {
-    pub trait_: Ident,
+pub struct TraitName {
+    /// Its span covers the form too.
+    pub name: Ident,
     /// The type in `Codable<str>`.
     pub form: Option<TypeExpr>,
-    pub fns: Vec<Fn>,
-    /// Where it says which type it is for, or the trait if it stands in the type.
-    pub span: Span,
-    pub inside: bool,
+}
+
+impl fmt::Display for TypeExpr {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let list = |parts: Vec<String>| parts.join(", ");
+        let args = || list(self.args.iter().map(TypeExpr::to_string).collect());
+        if let Some(func) = &self.func {
+            let params = func.params.iter().map(|(mode, t)| match (mode.by_ref, mode.mutable) {
+                (true, true) => format!("&@{t}"),
+                (true, false) => format!("&${t}"),
+                _ if t.func.is_some() && !mode.immediate => format!("deferred {t}"),
+                _ => t.to_string(),
+            });
+            write!(f, "fn({})", list(params.collect()))?;
+            return func.ret.iter().try_for_each(|t| write!(f, " -> {t}"));
+        }
+        match (self.name.is_empty(), self.args.is_empty()) {
+            (true, _) => write!(f, "({})", args()),
+            (_, true) => write!(f, "{}", self.name),
+            _ => write!(f, "{}<{}>", self.name, args()),
+        }
+    }
+}
+
+impl fmt::Display for Generic {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let bounds: Vec<&str> = self.bounds.iter().map(|b| b.name.as_str()).collect();
+        let colon = if bounds.is_empty() { "" } else { ": " };
+        write!(f, "{}{colon}{}", self.name.name, bounds.join(" + "))
+    }
+}
+
+impl fmt::Display for TraitName {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match &self.form {
+            Some(form) => write!(f, "{}<{form}>", self.name.name),
+            None => write!(f, "{}", self.name.name),
+        }
+    }
+}
+
+/// `<T: Codable, U>`, or nothing without type parameters.
+pub fn show_generics(generics: &[Generic]) -> String {
+    if generics.is_empty() {
+        return String::new();
+    }
+    let all: Vec<String> = generics.iter().map(Generic::to_string).collect();
+    format!("<{}>", all.join(", "))
 }
 
 #[derive(Clone, Debug)]

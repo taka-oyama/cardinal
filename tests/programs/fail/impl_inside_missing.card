@@ -1,7 +1,0 @@
-trait Shape { fn area($self) -> f64 }
-struct Square {
-  side: f64,
-
-  impl Shape { fn side($self) -> f64 { 1.0 } } //! trait `Shape` has no method `side`
-}
-fn main() {}

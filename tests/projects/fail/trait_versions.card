@@ -1,0 +1,3 @@
+use cards.{Card, Draws}
+fn main() { print(Card { title: "A" }.show()) } //! more than one trait gives `Card` a method `show`
+//! say which one, with `Prints.show(..)` or `Draws.show(..)`

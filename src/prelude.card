@@ -134,20 +134,20 @@ pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake
 
 // The traits must stay first and in this order too.
 //
-// Their `impl` can name a type, as in `impl Sortable<i64>`, and the checker knows which
+// They can name a type, as in `struct Player impl Sortable<i64>`, and the checker knows which
 // functions it needs then.
 //
 // What `<`, `sort!` and the like go by, lowest first: `fn order($self) -> i64`, or whichever type
 // is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
 trait Sortable {}
 
-// How a value is written down, for `Json`. `impl Codable` in a type goes by the fields, and
-// `impl Codable<str> for Color` needs `fn encode($self) -> str` and
+// How a value is written down, for `Json`. `impl Codable` goes by the fields, and
+// `struct Color impl Codable<str>` needs `fn encode($self) -> str` and
 // `fn decode($value: str) -> result<Color, str>`.
 trait Codable {}
 
-// Only here can an `impl` stand without a trait, as nothing declares these two types.
-impl<T> arr<T> {
+// Only here can an `extend` stand without a trait, as nothing declares these two types.
+extend<T> arr<T> {
   fn enumerate($self) -> seq<(u64, T)> { $self.to_seq().enumerate() }
   fn map<U>($self, $f: fn(T) -> U) -> arr<U> {
     @out: arr<U> = []
@@ -179,7 +179,7 @@ impl<T> arr<T> {
   }
 }
 
-impl<K: Hash, V> map<K, V> {
+extend<K: Hash, V> map<K, V> {
   fn enumerate($self) -> seq<(u64, (K, V))> {
     @i: u64 = 0
     for ($k, $v) in $self {

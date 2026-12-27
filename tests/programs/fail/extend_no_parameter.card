@@ -1,0 +1,3 @@
+struct Page<T> { items: arr<T> }
+extend Page<T> impl Codable //! unknown type `T`
+fn main() {} //! write `extend<T> Page<T>`

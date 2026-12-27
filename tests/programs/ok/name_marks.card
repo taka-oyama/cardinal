@@ -20,7 +20,7 @@ trait Reset {
   fn fresh?($self) -> bool
 }
 
-impl Reset for User {
+extend User impl Reset {
   fn reset!(&@self) { @self.tags.clear!() }
   fn fresh?($self) -> bool { $self.tags.empty?() }
 }

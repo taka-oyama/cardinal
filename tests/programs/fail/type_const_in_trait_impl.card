@@ -1,8 +1,0 @@
-trait Sized { fn size($self) -> i64 }
-struct Box { n: i64 }
-impl Sized for Box {
-  const SIZE: i64 = 1 //! a trait has no constants
-  fn size($self) -> i64 { 1 } //! put this where `Box` is declared, next to its methods
-}
-fn main() {}
-

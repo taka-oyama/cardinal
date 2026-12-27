@@ -40,7 +40,7 @@ A file holds, in this order:
 
 1. an optional `mod` line, which says which module the file is in
 2. any number of `use` lines
-3. items: `fn`, `struct`, `enum`, `trait`, `impl`, `const` and `test`
+3. items: `fn`, `struct`, `enum`, `trait`, `extend`, `const` and `test`
 
 Items can stand in any order and refer to each other freely.
 
@@ -108,7 +108,7 @@ and as break const continue else enum false fn for if impl in is loop
 match not or return struct trait true try while yield
 ```
 
-`mod`, `use`, `pub`, `test` and `deferred` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
+`mod`, `use`, `pub`, `test`, `extend` and `deferred` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
 
 Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
 
@@ -200,7 +200,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 | `nothing` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
 | `map` | if the values have it | no | no |
-| Structs, enums, `option`, `result` | if all they hold have it | with an `impl` of [`Sortable`](#sortable) | if all they hold have it |
+| Structs, enums, `option`, `result` | if all they hold have it | with [`Sortable`](#sortable) | if all they hold have it |
 | Functions, `seq` | no | no | no |
 
 `arr`s and tuples are ordered part by part, and a shorter `arr` comes before a longer one that starts with it. `char` and `str` go by the numbers of their characters. `false` comes before `true`. Two `map`s are equal if they have the same keys and values, in any order.
@@ -744,24 +744,14 @@ A struct value names all fields, in any order. In the condition of an `if` or `w
 
 A variant holds any number of values without names. It is made with its enum in front, as in `Event.quit`, or [without it](#short-variants) where the enum is known. Only `some`, `none`, `ok` and `err` need neither the enum nor a `.`.
 
-The methods, [constants](#15-constants) and [traits](#12-traits-and-generics) of a type stand inside of it, after all of its fields or variants. There is a `,` between fields and between variants, but none after the others. The `,` after the last field or variant can be left out. In a type, a `trait` or an `impl`:
+The methods and [constants](#15-constants) of a type stand inside of it, after all of its fields or variants. There is a `,` between fields and between variants, but none after the others. The `,` after the last field or variant can be left out. In a type, a `trait` or an `extend`:
 
 - `self` is the type, as in `-> self`, `self { .. }`, `self.MAX_HP` and the field `replies: arr<self>`
 - `$self`, `@self`, `&$self` or `&@self` is the value, as the first parameter of a method
 
 A function without a `self` parameter is called on the type, `Player.new("Ana")`, and one with it on a value, `@ana.dead?()`.
 
-This is the only place for them. An `impl` is always for a [trait](#12-traits-and-generics):
-
-```
-struct Player { hp: i64 }
-
-impl Player {   //! methods and constants go inside the type, not in an `impl`
-  fn dead?($self) -> bool { $self.hp <= 0 }
-}
-
-fn main() {}
-```
+This is the only place for them. The first line of a type can name [traits](#12-traits-and-generics), and only through a trait can a type [get methods from outside](#extend).
 
 ### Short variants
 
@@ -811,7 +801,7 @@ Only variants can be this short, not constants or functions of the type. `.some(
 
 ## 12. Traits and generics
 
-A trait lists methods. It can give them a body, which a type can replace. `impl Shape { .. }` inside a type implements the trait for it:
+A trait lists methods. It can give them a body, which a type can replace. A struct or enum names its traits on its first line, after `impl` and with a `,` between them. Their methods stand among its others:
 
 ```
 trait Shape {
@@ -819,12 +809,11 @@ trait Shape {
   fn describe($self) -> str { $"area {$self.area()}" }
 }
 
-struct Square {
+struct Square impl Shape {
   side: f64,
 
-  impl Shape {
-    fn area($self) -> f64 { $self.side * $self.side }
-  }
+  fn new($side: f64) -> self { self { side: $side } }
+  fn area($self) -> f64 { $self.side * $self.side }
 }
 
 fn largest<T: Shape>($shapes: arr<T>) -> f64 {
@@ -832,38 +821,45 @@ fn largest<T: Shape>($shapes: arr<T>) -> f64 {
 }
 
 fn main() {
-  $squares := [Square { side: 1.0 }, Square { side: 2.0 }]
+  $squares := [Square.new(1.0), Square.new(2.0)]
   print(largest($squares))         //> 4.0
   print($squares[0].describe())    //> area 1.0
 }
 ```
 
-The `{}` can be left out if the trait has a body for each of its methods:
+A method with the name of one in a trait of the type is for that trait, and must have the same parameters and result. If several traits of the type have a method of this name, it is for all of them. A method that is missing is an error, unless the trait has a body for it. It needs no `pub`, as it can be used wherever the trait can.
+
+A default of a parameter is written in the trait, and the type leaves it out. A call names the arguments as the trait does, or the first of several:
 
 ```
-trait Greets {
-  fn hello($self) -> str { $"hello from {$self}" }
+trait Shape {
+  fn draw($self, $scale: f64 = 1.0) -> str
 }
 
-struct Robot {
-  id: i64,
+struct Square impl Shape {
+  side: f64,
 
-  impl Greets
+  fn draw($self, $scale: f64) -> str { $"a square of {$self.side * $scale}" }
 }
 
 fn main() {
-  print(Robot { id: 7 }.hello())    //> hello from Robot { id: 7 }
+  print(Square { side: 2.0 }.draw())              //> a square of 2.0
+  print(Square { side: 2.0 }.draw(scale: 1.5))    //> a square of 3.0
 }
 ```
 
-The same can stand outside of the type, as `impl Shape for Square { .. }`. It is the only way for types that cannot hold it: those of other modules, the built-in ones, and [generic ones](#type-parameters) whose trait needs more than the type does.
+Every method of a trait takes `self`. A trait is not a type, so there are no values of "any `Shape`". A type can implement a trait once.
+
+### `extend`
+
+`extend` gives a type a trait from outside:
 
 ```
 trait Shape {
   fn area($self) -> f64
 }
 
-impl Shape for f64 {
+extend f64 impl Shape {
   fn area($self) -> f64 { $self * $self }
 }
 
@@ -872,7 +868,41 @@ fn main() {
 }
 ```
 
-Nothing in a type shows what an `impl` outside of it adds. So a file can only call such a method if it names the trait in a `use`, or is in the same module as the trait:
+It is for types that cannot name the trait themselves: those of other modules and the built-in ones, including `option` and `result`, but not tuples, functions or `nothing`. For a type of the same module, it is for [generic types](#type-parameters) whose trait needs more than the type does, and for [several versions of a method](#several-versions-of-a-method).
+
+An `extend` always names a trait, or several with a `,` between them. It holds their methods and no others, and no fields or variants. The `{}` can be left out if the traits have a body for each method:
+
+```
+trait Greets {
+  fn hello($self) -> str { $"hello from {$self}" }
+}
+
+extend i64 impl Greets
+
+fn main() {
+  print(7.hello())    //> hello from 7
+}
+```
+
+It can hold constants too, used as `self.LIMIT` or with the type in front. Only its own module sees them, so they have no `pub`:
+
+```
+trait Short {
+  fn short($self) -> str
+}
+
+extend str impl Short {
+  const LIMIT: u64 = 5
+  fn short($self) -> str { $self.slice(0, $self.len().min(self.LIMIT)) }
+}
+
+fn main() {
+  print("Cardinal".short())    //> Cardi
+  print(str.LIMIT)             //> 5
+}
+```
+
+Nothing in a type shows what an `extend` adds. So a file can only call such a method if it names the trait in a `use`, or is in the same module as the trait:
 
 ```
 // text.card
@@ -880,7 +910,7 @@ mod text
 
 pub trait Slug { fn slug($self) -> str }
 
-impl Slug for str {
+extend str impl Slug {
   fn slug($self) -> str { $self.to_lower().replace(" ", "-") }
 }
 
@@ -892,38 +922,53 @@ fn main() {
 }
 ```
 
-Without that `use`, the error says which one to add. If two traits give a type a method of the same name, the `use` also decides which one is called. No `use` is needed for a trait inside of the type, for one that a type parameter has as its bound, or for `Sortable` and `Codable`.
+Without that `use`, the error says which one to add. No `use` is needed for a trait on the first line of the type, for one that a type parameter has as its bound, or for `Sortable` and `Codable`.
 
-A default of a parameter is written in the trait, and an `impl` leaves it out. A call names the arguments as the trait does:
+### Several versions of a method
+
+If two traits each need their own version of a method, one of them goes in an `extend`. A call then says whose it means, with the trait in front and the value as the first argument:
 
 ```
-trait Shape {
-  fn draw($self, $scale: f64 = 1.0) -> str
+trait Prints { fn show($self) -> str }
+trait Draws { fn show($self) -> str }
+
+struct Card impl Prints {
+  title: str,
+
+  fn show($self) -> str { $self.title }
 }
 
-struct Square {
-  side: f64,
-
-  impl Shape {
-    fn draw($self, $scale: f64) -> str { $"a square of {$self.side * $scale}" }
-  }
+extend Card impl Draws {
+  fn show($self) -> str { $"[ {$self.title} ]" }
 }
 
 fn main() {
-  print(Square { side: 2.0 }.draw())              //> a square of 2.0
-  print(Square { side: 2.0 }.draw(scale: 1.5))    //> a square of 3.0
+  $card := Card { title: "Ace" }
+  print(Prints.show($card))    //> Ace
+  print(Draws.show($card))     //> [ Ace ]
 }
 ```
 
-Every method of a trait takes `self`. A trait is not a type, so there are no values of "any `Shape`". A type can implement a trait once.
+`$card.show()` is an error where both can be called:
 
-Traits can also be implemented for the built-in types, `option` and `result`, but not for tuples, functions or `nothing`. This is the only way to give `i64`, `str`, `arr` and the like more methods.
+```
+trait Prints { fn show($self) -> str { "printed" } }
+trait Draws { fn show($self) -> str { "drawn" } }
 
-If a type has a method of its own and one from a trait with the same name, its own is called. If two traits both give it one, the call is an error.
+struct Card impl Prints, Draws { title: str }
+
+fn main() {
+  print(Card { title: "Ace" }.show())   //! more than one trait gives `Card` a method `show`
+}
+```
+
+This form works for every method of a trait. A method that takes `&@self` needs the `&` here, as in `Grows.grow!(&@plant)`.
+
+A method of the type itself that is for none of its traits goes first: `$card.show()` calls it, whatever an `extend` adds.
 
 ### Type parameters
 
-Functions, structs, enums and `impl`s can have type parameters, with bounds after a `:` that are joined with `+`. The methods of a type can use its parameters:
+Functions, structs, enums and `extend`s can have type parameters, with bounds after a `:` that are joined with `+`. The methods of a type can use its parameters:
 
 ```
 struct Stack<T> {
@@ -949,7 +994,7 @@ fn main() {
 
 Type arguments are inferred, or written in the call: `index<u8, str>(..)`.
 
-Generic code is checked once, and can only do what its bounds allow. The bounds of a type, as in `struct Bag<T: Hash>`, hold in all of its methods. What needs more than them is a function of its own, `fn largest<T: Sortable>($stack: Stack<T>)`, or the `impl` of a trait. Besides traits, these can be bounds:
+Generic code is checked once, and can only do what its bounds allow. The bounds of a type, as in `struct Bag<T: Hash>`, hold in all of its methods. What needs more than them is a function of its own, `fn largest<T: Sortable>($stack: Stack<T>)`, or an `extend`. Besides traits, these can be bounds:
 
 | Bound | Allows |
 | --- | --- |
@@ -960,20 +1005,28 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 
 `Eq` and `Hash` are not implemented by hand. [The table above](#equality-order-and-keys) says which types have them.
 
-An `impl` outside of a type has type parameters of its own, and one inside uses those of the type. It covers every version of a generic type, so `impl Shape for arr<i64>` is not possible, but `impl<T: Shape> Shape for arr<T>` is. In the same way, `impl<T: Codable> Codable for Page<T>` makes only those pages `Codable` whose `T` is.
+An `extend` has type parameters of its own, right after the word. It covers every version of a generic type, so `extend arr<i64> impl Shape` is not possible, but `extend<T: Shape> arr<T> impl Shape` is. In the same way, this makes only those pages `Codable` whose `T` is:
+
+```
+struct Page<T> { items: arr<T> }
+
+extend<T: Codable> Page<T> impl Codable
+
+fn main() {
+  print(Json.encode(Page { items: [1, 2] }))    //> {"items":[1,2]}
+}
+```
 
 ### `Sortable`
 
 `impl Sortable<T>` gives a struct or enum an order. Its one method, `order`, returns what to go by, and the lowest comes first. `T` is any type that has an order.
 
 ```
-struct Player {
+struct Player impl Sortable<(i64, str)> {
   name: str,
   score: i64,
 
-  impl Sortable<(i64, str)> {
-    fn order($self) -> (i64, str) { (-$self.score, $self.name) }   // the best score first
-  }
+  fn order($self) -> (i64, str) { (-$self.score, $self.name) }   // the best score first
 }
 
 fn main() {
@@ -1140,7 +1193,7 @@ Everything is private to its module unless it has `pub` in front. That goes for 
 - All files of a module see its private names. Modules inside it do not.
 - Variants are as visible as their enum, and trait methods as their trait.
 - A struct with a private field can only be made with `Name { .. }` in its own module.
-- Implementations of traits have no `pub` and hold everywhere. Calling the methods of one outside of its type [needs a `use`](#12-traits-and-generics).
+- An `extend` has no `pub` and holds everywhere. Calling its methods [needs a `use`](#extend).
 
 ## 17. Attributes and reflection
 
@@ -1196,7 +1249,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 `Json.encode($value)` gives a `str`, and `Json.decode<T>($text)` gives a `result<T, str>`. They take types that are `Codable`:
 
 ```
-struct User { id: i64, name: str, nick: option<str>, impl Codable }
+struct User impl Codable { id: i64, name: str, nick: option<str> }
 
 fn main() {
   print(Json.encode(User { id: 1, name: "Ana", nick: none }))
@@ -1228,21 +1281,19 @@ fn main() {
 
 ### `Codable`
 
-Structs and enums are only `Codable` if they say so. `impl Codable` goes by the fields or variants, which must all be `Codable`. Outside of a type with private fields, `impl Codable for User` can only be written in the type's own module.
+Structs and enums are only `Codable` if they say so. `impl Codable` goes by the fields or variants, which must all be `Codable`. For a type with private fields, `extend User impl Codable` can only be written in the type's own module. A type that goes by its fields cannot have methods called `encode` or `decode`.
 
 `impl Codable<T>` writes the value as a `T` instead, which must be `Codable` itself:
 
 ```
-struct Celsius {
+struct Celsius impl Codable<str> {
   degrees: f64,
 
-  impl Codable<str> {
-    fn encode($self) -> str { $"{$self.degrees}C" }
-    fn decode($text: str) -> result<self, str> {
-      match $text.replace("C", "").parse<f64>() {
-        ok($d) => ok(self { degrees: $d }),
-        err(_) => err($"{$text} is not a temperature"),
-      }
+  fn encode($self) -> str { $"{$self.degrees}C" }
+  fn decode($text: str) -> result<self, str> {
+    match $text.replace("C", "").parse<f64>() {
+      ok($d) => ok(self { degrees: $d }),
+      err(_) => err($"{$text} is not a temperature"),
     }
   }
 }
@@ -1266,12 +1317,10 @@ The attributes of the built-in enum `Json` change the names in the JSON of a typ
 
 ```
 #[Json.camel_case]
-struct User {
+struct User impl Codable {
   #[Json.key("ID")] id: i64,
   first_name: str,
   #[Json.skip] password: option<str>,
-
-  impl Codable
 }
 
 fn main() {
@@ -1451,7 +1500,7 @@ This module comes with the interpreter. `use time` brings it in, or `use time.In
 ```
 use time.{Calendar, Date, DateTime, Duration, Instant, Stopwatch, TimeZone}
 
-struct Order { id: i64, created_at: Instant, impl Codable }
+struct Order impl Codable { id: i64, created_at: Instant }
 
 fn main() {
   $t := try! Instant.parse("2026-12-27T21:00:00+09:00")
@@ -1609,7 +1658,7 @@ A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in
 
 `Instant`, `Date`, `DateTime` and `Duration` have an order, and can be keys of a `map`. They have no `+` or `-`. Times are shown with 0, 3, 6 or 9 decimals, and a `Duration` as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`.
 
-In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name. A `Duration` is not `Codable`, as there is no usual form for it, but `impl Codable<i64> for Duration` can choose one.
+In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name. A `Duration` is not `Codable`, as there is no usual form for it, but `extend Duration impl Codable<i64> { .. }` can choose one.
 
 ### `http`
 
@@ -1619,8 +1668,8 @@ This module comes with the interpreter and lets a program answer HTTP requests. 
 use http
 use http.{Error, Request, Response, Route}
 
-struct User { id: i64, name: str, impl Codable }
-struct NewUser { name: str, impl Codable }
+struct User impl Codable { id: i64, name: str }
+struct NewUser impl Codable { name: str }
 
 struct App { users: map<i64, User> }
 
@@ -1729,16 +1778,16 @@ path        = NAME { "." NAME } ;
 
 item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
             | attributes [ "pub" ] function | [ "pub" ] trait | [ "pub" ] const
-            | impl | test ;
+            | extend | test ;
 attributes  = { "#[" expr % "," "]" } ;
-struct      = "struct" NAME [ generics ] "{" field % "," { member } "}" ;
+struct      = "struct" NAME [ generics ] [ traits ] "{" field % "," { member } "}" ;
 field       = attributes [ "pub" ] NAME ":" type ;
-enum        = "enum" NAME [ generics ] "{" variant % "," { member } "}" ;
+enum        = "enum" NAME [ generics ] [ traits ] "{" variant % "," { member } "}" ;
 variant     = attributes NAME [ "(" type % "," ")" ] ;
-member      = [ "pub" ] ( function | const ) | "impl" trait_name impl_body ;
+member      = [ "pub" ] ( function | const ) ;
+traits      = "impl" trait_name { "," trait_name } ;
 trait       = "trait" NAME "{" { signature [ block ] } "}" ;
-impl        = "impl" [ generics ] trait_name "for" type impl_body ;
-impl_body   = "{" { function } "}" | NL ;
+extend      = "extend" [ generics ] type traits ( "{" { function | const } "}" | NL ) ;
 trait_name  = path [ "<" type ">" ] ;
 const       = "const" NAME ":" type "=" expr NL ;
 test        = "test" "(" STRING ")" block ;

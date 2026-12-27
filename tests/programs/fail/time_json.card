@@ -1,4 +1,4 @@
 use time.Duration
 struct Job { took: Duration }
-impl Codable for Job {} //! say what to write, as in `impl Codable<i64> for Duration`
+extend Job impl Codable //! say what to write, as in `extend Duration impl Codable<i64> { .. }`
 fn main() {}

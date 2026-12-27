@@ -1,2 +1,0 @@
-struct Box<T> { it: T, impl Codable {} } //! its field `it` holds `T`
-fn main() {} //! add a bound: `<T: Codable>`

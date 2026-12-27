@@ -5,4 +5,4 @@ struct Post {
 
   pub cents: i64, //! the fields of a type come first
 }
-fn main() {} //! move this up, in front of all methods, constants and `impl`s
+fn main() {} //! move this up, in front of all methods and constants

@@ -24,4 +24,4 @@ const LIMIT: i64 = 3
 fn helper() -> i64 { LIMIT }
 
 trait Peek { fn peek($self) -> i64 }
-impl Peek for Safe { fn peek($self) -> i64 { helper() } }
+extend Safe impl Peek { fn peek($self) -> i64 { helper() } }

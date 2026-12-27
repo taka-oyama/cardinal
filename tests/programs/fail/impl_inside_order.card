@@ -1,5 +1,0 @@
-enum E {
-  impl Codable {}
-  a, b //! the variants of a type come first
-}
-fn main() {}

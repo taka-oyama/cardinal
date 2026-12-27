@@ -1,3 +1,3 @@
 struct Player { hp: i32 }
 impl Player { fn dead?($self) -> bool { $self.hp <= 0 } } //! methods and constants go inside the type, not in an `impl`
-fn main() { print(Player { hp: 1 }.dead?()) } //! write them in `struct Player { .. }`, after its fields
+fn main() { print(Player { hp: 1 }.dead?()) } //! write them in the `{ .. }` of `Player`, or add a trait with `extend Player impl Trait { .. }`

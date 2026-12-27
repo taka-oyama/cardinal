@@ -1,3 +1,0 @@
-enum Level { low, high }
-impl Level { const TOP: self = self.high } //! write them in `enum Level { .. }`, after its variants
-fn main() { print(Level.TOP) }

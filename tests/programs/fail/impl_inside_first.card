@@ -1,0 +1,5 @@
+enum E {
+  impl Sortable<(i64, fn(&@str, i64) -> bool)> //! the traits of a type stand on its first line
+  a, b
+}
+fn main() {} //! write `enum E impl Sortable<(i64, fn(&@str, i64) -> bool)> { .. }`

@@ -46,7 +46,7 @@ fn main() {
   print(cart.note())                           //> Note { cents: 5 }
 }
 
-impl shop.Area for Note {
+extend Note impl shop.Area {
   fn area(&$self) -> i64 { $self.text.len() as i64 }
 }
 

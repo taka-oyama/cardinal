@@ -1,3 +1,0 @@
-use time.Instant
-impl Instant { fn a($self) -> i64 { 1 } } //! built-in types only take methods through a trait
-fn main() {}

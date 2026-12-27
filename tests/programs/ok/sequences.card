@@ -11,7 +11,7 @@ trait Steps {
   }
 }
 
-impl Steps for i64 {
+extend i64 impl Steps {
   fn steps($self) -> seq<str> { for $i in 0..<$self { yield $"step {$i}" } }
 }
 

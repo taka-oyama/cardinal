@@ -1,0 +1,2 @@
+struct A impl Codable<str> { n: i64 } //! `A` is missing method `encode` of `Codable`
+fn main() {} //! add `fn encode($self) -> str`

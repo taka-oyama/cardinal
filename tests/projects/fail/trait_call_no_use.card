@@ -1,0 +1,3 @@
+use cards.Card
+fn main() { print(Draws.show(Card { title: "A" })) } //! unknown struct or enum `Draws`
+//! write `use cards.Draws` at the top of the file

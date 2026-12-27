@@ -1,2 +1,2 @@
-impl<T: Codable> Codable for option<T> {} //! only structs and enums can implement `Codable`
+extend<T: Codable> option<T> impl Codable //! only structs and enums can implement `Codable`
 fn main() {}

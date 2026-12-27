@@ -32,7 +32,7 @@ fn item_name(item: &Item) -> Option<&ast::Ident> {
         Item::Struct { name, .. } | Item::Enum { name, .. } | Item::Trait { name, .. } => Some(name),
         Item::Const(c) => Some(&c.name),
         Item::Fn(f) => Some(&f.name),
-        Item::Impl { .. } | Item::Test(_) => None,
+        Item::Extend { .. } | Item::Test(_) => None,
     }
 }
 
@@ -100,15 +100,16 @@ impl Checker<'_> {
             .help(format!("write `pub {code}` there to use it from other modules"))
     }
 
-    /// The `impl` that a type lacks, and where it goes, for the help of an error. `body` is empty, or
-    /// starts with a space.
+    /// How a type gets a trait that it lacks, for the help of an error. `body` is empty, or starts with
+    /// a space.
     pub(super) fn impl_for(&self, id: u32, trait_: &str, body: &str) -> String {
         let adt = &self.adts[id as usize];
-        if self.is_built_in(&adt.module) {
-            format!("`impl {trait_} for {}{body}`", adt.shown)
-        } else {
-            format!("`impl {trait_}{body}` inside `{}`", adt.shown)
-        }
+        let word = match adt.kind {
+            _ if self.is_built_in(&adt.module) => "extend",
+            AdtKind::Struct(_) => "struct",
+            AdtKind::Enum(_) => "enum",
+        };
+        format!("`{word} {} impl {trait_}{body}`", adt.shown)
     }
 
     /// Whether the module whose names start with `prefix` comes with the interpreter.
@@ -201,8 +202,8 @@ impl Checker<'_> {
         err(u.path.span, format!("the module `{space}` has no `{item}`"))
     }
 
-    /// Whether the current file can call the methods that a type has from a trait. If they do not
-    /// stand in the type, the file has to name the trait, so that its readers can find them. `head` is
+    /// Whether the current file can call the methods that a type has from a trait. If the type does
+    /// not name it, the file has to, so that its readers can find them. `head` is
     /// `None` for a type parameter, whose bounds name its traits.
     pub(super) fn reaches_trait(&self, tid: u32, head: Option<Head>) -> bool {
         let t = &self.traits[tid as usize];

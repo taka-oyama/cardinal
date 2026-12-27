@@ -1,0 +1,2 @@
+use cards.Card
+fn main() { print(Card.MARK) } //! `Card` has no constant `MARK`

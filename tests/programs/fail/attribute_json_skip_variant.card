@@ -1,3 +1,3 @@
 enum E { a, #[Json.skip] b } //! a variant cannot be left out
-impl Codable for E {}
+extend E impl Codable
 fn main() {}

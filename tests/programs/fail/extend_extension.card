@@ -1,0 +1,3 @@
+trait A {}
+extension str impl A //! a type gets a trait from outside with `extend`
+fn main() {}

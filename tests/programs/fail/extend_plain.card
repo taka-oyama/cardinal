@@ -1,0 +1,3 @@
+struct Player { hp: i32 }
+extend Player { fn dead?($self) -> bool { $self.hp <= 0 } } //! an `extend` always names a trait
+fn main() { print(Player { hp: 1 }.dead?()) } //! write methods and constants in `struct Player { .. }`, after its fields

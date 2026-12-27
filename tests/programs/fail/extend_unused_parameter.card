@@ -1,0 +1,3 @@
+trait A {}
+extend<T> str impl A //! a type parameter of this `extend` is not used in its type
+fn main() {}

@@ -1,0 +1,3 @@
+struct P impl Codable { n: i64 }
+extend P impl Codable //! `P` already implements `Codable`
+fn main() {}

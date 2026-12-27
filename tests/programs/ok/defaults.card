@@ -77,14 +77,14 @@ trait Shape {
 }
 
 struct Square { side: i64 }
-impl Shape for Square {
+extend Square impl Shape {
   fn size($self) -> i64 { $self.side * $self.side }
   // The names here are its own. Calls go by those of the trait.
   fn draw($self, $s: i64, $n: str) -> str { $"{$n} at {$s}" }
   fn grow!(&@self, $by: i64) { @self.side += $by }
 }
 
-impl Shape for i64 {
+extend i64 impl Shape {
   fn size($self) -> i64 { $self }
   fn draw($self, $scale: i64, $name: str) -> str { $"{$name}, a number, at {$scale}" }
   fn grow!(&@self, $by: i64) { @self += $by }

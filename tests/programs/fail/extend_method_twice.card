@@ -1,0 +1,3 @@
+trait A { fn a($self) }
+extend i64 impl A { fn a($self) {} fn a($self) {} } //! method `a` is written twice
+fn main() {}

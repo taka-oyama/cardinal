@@ -1,3 +1,3 @@
 #[Json.camel_case] enum E { sign_up, signUp } //! `sign_up` and `signUp` have the same key in JSON, `signUp`
-impl Codable for E {}
+extend E impl Codable
 fn main() {}

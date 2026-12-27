@@ -20,9 +20,9 @@ struct Post {
   fn count($self) -> u64 { $self.replies.fold(1, |$n, $r| $n + $r.count()) }
 }
 
-impl Codable for Post {}
+extend Post impl Codable
 
-impl Sortable<u64> for Post {
+extend Post impl Sortable<u64> {
   fn order($self) -> u64 { $self.count() }
 }
 
@@ -49,7 +49,7 @@ enum Tree<T> {
 }
 
 trait Add { fn plus($self, $other: self) -> self }
-impl Add for i64 { fn plus($self, $other: i64) -> i64 { $self + $other } }
+extend i64 impl Add { fn plus($self, $other: i64) -> i64 { $self + $other } }
 
 // The bound of the type holds in its methods too.
 struct Bag<T: Hash> {

@@ -1,10 +1,10 @@
 // `Codable` says how a value is written down, and `Json` uses it.
 struct Player { name: str, score: i64, nick: option<str>, color: Color }
-impl Codable for Player {}
+extend Player impl Codable
 
 // Written as another type, with functions of its own.
 struct Color { red: u8, green: u8, blue: u8 }
-impl Codable<str> for Color {
+extend Color impl Codable<str> {
   fn encode($self) -> str { "#" + [$self.red, $self.green, $self.blue].map(two).join("") }
   fn decode($value: str) -> result<Color, str> {
     match $value {
@@ -17,11 +17,11 @@ impl Codable<str> for Color {
 fn two($n: u8) -> str { if $n < 16 { "0" + $n.to_hex() } else { $n.to_hex() } }
 
 enum Shape { point, circle(f64), box(i64, i64), group(arr<Shape>) }
-impl Codable for Shape {}
+extend Shape impl Codable
 
 // As a number, so that it can be a key too.
 enum Level { low, high }
-impl Codable<i64> for Level {
+extend Level impl Codable<i64> {
   fn encode($self) -> i64 { match $self { low => 1, high => 2 } }
   fn decode(@n: i64) -> result<self, str> {
     @n -= 1
@@ -32,28 +32,28 @@ impl Codable<i64> for Level {
 // Another struct is the form, which leaves out the password.
 struct User { id: i64, password: str }
 struct UserForm { id: i64 }
-impl Codable for UserForm {}
-impl Codable<UserForm> for User {
+extend UserForm impl Codable
+extend User impl Codable<UserForm> {
   fn encode($self) -> UserForm { UserForm { id: $self.id } }
   fn decode($form: UserForm) -> result<self, str> { ok(User { id: $form.id, password: "" }) }
 }
 
 struct Page<T> { items: arr<T>, next: option<u64> }
-impl<T: Codable> Codable for Page<T> {}
+extend<T: Codable> Page<T> impl Codable
 struct Pile<T> { items: arr<T> }
-impl<T: Codable> Codable<arr<T>> for Pile<T> {
+extend<T: Codable> Pile<T> impl Codable<arr<T>> {
   fn encode($self) -> arr<T> { $self.items }
   fn decode($items: arr<T>) -> result<self, str> { ok(Pile { items: $items }) }
 }
 
 enum Suit { hearts, spades }
-impl Codable for Suit {}
+extend Suit impl Codable
 
 struct Everything {
   a: (i64, str, bool), b: map<str, arr<f64>>, c: char, d: uuid, e: nothing, f: map<Suit, u8>, g: map<Level, i8>,
   h: u64, i: i128, j: u128, k: f32, l: map<i64, bool>, m: map<char, str>, n: map<bool, i64>, o: map<uuid, i64>,
 }
-impl Codable for Everything {}
+extend Everything impl Codable
 
 fn wrap<T: Codable>($value: T) -> str { $"\{\"data\":{Json.encode($value)}\}" }
 
@@ -63,12 +63,12 @@ fn load($text: str) -> result<i64, str> {
 }
 
 struct Holder<T> { it: T }
-impl<T: Codable> Codable<T> for Holder<T> {
+extend<T: Codable> Holder<T> impl Codable<T> {
   fn encode($self) -> T { $self.it }
   fn decode($value: T) -> result<Holder<T>, str> { ok(Holder { it: $value }) }
 }
 struct Shelf { it: Holder<Holder<i64>> }
-impl Codable<Holder<Holder<i64>>> for Shelf {
+extend Shelf impl Codable<Holder<Holder<i64>>> {
   fn encode($self) -> Holder<Holder<i64>> { $self.it }
   fn decode($value: Holder<Holder<i64>>) -> result<Shelf, str> { ok(Shelf { it: $value }) }
 }

@@ -1,0 +1,3 @@
+trait Prints { fn show($self) -> str }
+extend str impl Prints { fn show($self) -> str { $self } }
+fn main() { print(Prints.show(5)) } //! `i64` does not implement `Prints`

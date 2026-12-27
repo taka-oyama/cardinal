@@ -1,6 +1,6 @@
 struct D { n: i64 }
 struct C { n: i64 }
-impl Codable<D> for C { //! `D` cannot be encoded or decoded
+extend C impl Codable<D> { //! `D` cannot be encoded or decoded
   fn encode($self) -> D { D { n: 1 } }
   fn decode($d: D) -> result<C, str> { err("") }
 }

@@ -1,5 +1,5 @@
 struct C { n: i64 }
-impl Codable<i64> for C {
+extend C impl Codable<i64> {
   fn encode($self) -> i64 { 1 / $self.n } //! division by zero
   fn decode($n: i64) -> result<C, str> { ok(C { n: 1 / $n }) }
 }

@@ -1,4 +1,4 @@
-// A method from an `impl` outside of its type needs the trait in a `use`.
+// A method from an `extend` needs the trait in a `use`.
 use slugs.{Post, Slug, Tag}
 
 fn main() {

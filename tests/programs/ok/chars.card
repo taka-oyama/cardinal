@@ -1,7 +1,7 @@
 const FIRST: char = 'a'
 
 trait Code { fn code($self) -> u32 }
-impl Code for char { fn code($self) -> u32 { $self as u32 } }
+extend char impl Code { fn code($self) -> u32 { $self as u32 } }
 
 struct Key { letter: char, count: u8 }
 

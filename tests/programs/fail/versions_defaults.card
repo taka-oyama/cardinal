@@ -1,0 +1,4 @@
+trait Prints { fn show($self) -> str { "a" } }
+trait Draws { fn show($self) -> str { "b" } }
+struct Card impl Prints, Draws { title: str }
+fn main() { print(Card { title: "" }.show()) } //! say which one, with `Prints.show(..)` or `Draws.show(..)`

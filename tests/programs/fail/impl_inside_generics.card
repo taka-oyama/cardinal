@@ -1,6 +1,0 @@
-struct Box<T> {
-  it: T,
-
-  impl<T: Codable> Codable {} //! an `impl` inside a type has no type parameters of its own
-}
-fn main() {}

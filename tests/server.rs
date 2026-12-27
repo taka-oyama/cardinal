@@ -12,7 +12,7 @@ use http.{Request, Response, Route}
 
 struct App { count: i64 }
 struct Add { by: i64 }
-impl Codable for Add {}
+extend Add impl Codable
 
 #[Route.post("/add")]
 fn add(&@app: App, $a: Add) -> i64 {

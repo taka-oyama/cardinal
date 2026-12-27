@@ -1,0 +1,26 @@
+mod cards
+
+pub trait Prints {
+  fn show($self) -> str
+  fn line($self) -> str { $self.show() + "\\n" }
+}
+pub trait Draws { fn show($self) -> str }
+trait Counts { fn count($self) -> i64 }
+trait Weighs { fn weigh($self) -> i64 }
+
+// `show` needs no `pub`, as the trait has it. `count` does, as its trait has none.
+pub struct Card impl Prints, Counts, Weighs {
+  pub title: str,
+
+  fn show($self) -> str { "card " + $self.title }
+  pub fn count($self) -> i64 { 1 }
+  fn weigh($self) -> i64 { 5 }
+}
+extend Card impl Draws {
+  const MARK: str = "*"
+  fn show($self) -> str { self.MARK + $self.title }
+}
+extend str impl Prints {
+  const MARK: str = "#"
+  fn show($self) -> str { self.MARK + $self }
+}

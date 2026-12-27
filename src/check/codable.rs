@@ -80,7 +80,9 @@ impl<'a> Checker<'a> {
                     let adt = &self.adts[*id as usize];
                     if self.is_built_in(&adt.module) {
                         let shown = &adt.shown;
-                        return Some(format!("say what to write, as in `impl Codable<i64> for {shown}`"));
+                        return Some(format!(
+                            "say what to write, as in `extend {shown} impl Codable<i64> {{ .. }}`"
+                        ));
                     }
                     let by = match adt.kind {
                         AdtKind::Struct(_) => "fields",

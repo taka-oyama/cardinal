@@ -76,8 +76,10 @@ enum AdtKind {
 struct Const<'a> {
     file: usize,
     decl: &'a ast::Const,
-    /// What `self` and the type parameters of its `impl` mean.
+    /// What `self` and the type parameters around it mean.
     types: Scope,
+    /// Whether it stands in an `extend`, so that only its own module sees it.
+    added: bool,
     state: ConstState,
 }
 
@@ -151,7 +153,7 @@ struct Impl {
     arg_params: Vec<u32>,
     /// The type between the `<` and the `>` of `Sortable<..>` or `Codable<..>`.
     form: Option<Ty>,
-    /// Whether it stands in the type.
+    /// Whether the type itself names the trait, and not an `extend`.
     inside: bool,
 }
 
@@ -165,15 +167,20 @@ struct Owner<'t> {
     arg_params: Vec<u32>,
     /// Those by their names, and `self`.
     scope: &'t Scope,
+    /// Whether these stand in the type, and not in an `extend`.
+    inside: bool,
 }
+
+/// The functions of a type or an `extend` by their names.
+type Fns<'a> = HashMap<&'a str, (u32, &'a ast::Fn)>;
 
 struct Job<'a> {
     file: usize,
     fid: u32,
     func: &'a ast::Fn,
     scope: Scope,
-    /// The trait it is a method of, and which one it is.
-    method: Option<(u32, u32)>,
+    /// The traits it is a method of, and which one it is in each.
+    methods: Vec<(u32, u32)>,
     /// Only works out the default of this parameter, from the ones before it.
     default_of: Option<usize>,
 }
@@ -196,15 +203,20 @@ pub struct Checker<'a> {
     params: Vec<ParamInfo>,
     fns: Vec<Sig>,
     fn_names: HashMap<String, u32>,
+    /// Those that stand in the type.
     methods: HashMap<(Head, String), u32>,
+    /// Those of `Sortable` and `Codable` in an `extend`, with the trait.
+    added_methods: HashMap<(Head, String), (u32, u32)>,
+    /// The traits that a method in a type is for, if there are any.
+    serves: HashMap<u32, Vec<u32>>,
     /// The methods that are not `pub`, and what the names of their modules start with.
     private_fns: HashMap<u32, String>,
     impls: HashMap<(u32, Head), Impl>,
     impl_fns: HashMap<(u32, Head), Vec<u32>>,
     consts: Vec<Const<'a>>,
     const_names: HashMap<String, u32>,
-    /// Those in an `impl`, by the type they belong to.
-    type_consts: HashMap<(u32, String), u32>,
+    /// Those of a type. Each module can add one of the same name in an `extend`.
+    type_consts: HashMap<(Head, String), Vec<u32>>,
     /// The code of those that are checked, and how many slots it needs.
     const_code: Vec<(ir::Expr, u32)>,
     jobs: Vec<Job<'a>>,
@@ -244,6 +256,8 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         fns: vec![],
         fn_names: HashMap::new(),
         methods: HashMap::new(),
+        added_methods: HashMap::new(),
+        serves: HashMap::new(),
         private_fns: HashMap::new(),
         impls: HashMap::new(),
         impl_fns: HashMap::new(),
@@ -483,6 +497,7 @@ impl<'a> Checker<'a> {
                         arg_params: params.clone(),
                         params,
                         scope: &scopes[&id],
+                        inside: true,
                     };
                     self.declare_members(&owner, members)?
                 }
@@ -492,7 +507,7 @@ impl<'a> Checker<'a> {
                         return err(f.name.span, format!("function `{}` already exists", f.name.name));
                     }
                     if let Some((_, span)) = f.self_mode {
-                        return err(span, "only functions in a type, a `trait` or an `impl` take `self`");
+                        return err(span, "only functions in a type, a `trait` or an `extend` take `self`");
                     }
                     let (sig, scope) = self.sig(f, &[], &Scope::new())?;
                     let fid = self.add_fn(sig, f, scope);
@@ -524,18 +539,24 @@ impl<'a> Checker<'a> {
                     if self.look(&self.adt_names, &name.name).is_some() {
                         return err(name.span, format!("type `{}` already exists", name.name));
                     }
-                    let id = self.add_const(c, Scope::new());
+                    let id = self.add_const(c, Scope::new(), false);
                     if self.const_names.insert(full, id).is_some() {
                         return err(name.span, format!("constant `{}` already exists", name.name));
                     }
                 }
-                Item::Impl {
-                    generics,
-                    target,
-                    members,
-                    plain,
-                } => self.declare_impl(generics, target, members, *plain)?,
                 _ => {}
+            }
+        }
+        // These come last, as what stands in a type goes first.
+        for &(file, item) in &items {
+            self.file = file;
+            if let Item::Extend {
+                generics,
+                target,
+                members,
+            } = item
+            {
+                self.declare_extend(generics, target, members)?;
             }
         }
         for (ty, bound, span) in std::mem::take(&mut self.type_needs) {
@@ -569,18 +590,19 @@ impl<'a> Checker<'a> {
             fid,
             func,
             scope,
-            method: None,
+            methods: vec![],
             default_of: None,
         });
         fid
     }
 
-    fn add_const(&mut self, decl: &'a ast::Const, types: Scope) -> u32 {
+    fn add_const(&mut self, decl: &'a ast::Const, types: Scope, added: bool) -> u32 {
         self.diags.extend(names::not_in_capitals(&decl.name));
         self.consts.push(Const {
             file: self.file,
             decl,
             types,
+            added,
             state: ConstState::New,
         });
         self.consts.len() as u32 - 1
@@ -774,7 +796,7 @@ impl<'a> Checker<'a> {
             }
             let default = f.body.is_some().then(|| self.add_fn(sig.clone(), f, scope));
             if default.is_some() {
-                self.jobs.last_mut().expect("just added").method = Some((id as u32, m));
+                self.jobs.last_mut().expect("just added").methods = vec![(id as u32, m)];
             }
             self.traits[id].methods.push((sig, default));
         }
@@ -782,18 +804,19 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    fn declare_impl(
-        &mut self,
-        generics: &[Generic],
-        target: &TypeExpr,
-        members: &'a ast::Members,
-        plain: bool,
-    ) -> R<()> {
+    fn declare_extend(&mut self, generics: &[Generic], target: &TypeExpr, members: &'a ast::Members) -> R<()> {
         let mut scope = Scope::new();
         let params = self.generics(generics, &mut scope)?;
-        let ty = self.lower(target, &scope)?;
+        let ty = self.lower(target, &scope).map_err(|d| {
+            let names: Vec<&str> = target.args.iter().map(|a| a.name.as_str()).collect();
+            let forgotten = generics.is_empty() && d.help.is_none() && target.args.iter().any(|a| a.span == d.span);
+            match forgotten {
+                true => d.help(format!("write `extend<{}> {target}`", names.join(", "))),
+                false => d,
+            }
+        })?;
         let Some(head) = ty.head() else {
-            return err(target.span, "an `impl` needs a struct, an enum or a built-in type");
+            return err(target.span, "an `extend` needs a struct, an enum or a built-in type");
         };
         let mut arg_params = Vec::new();
         for arg in infer::type_args(&ty) {
@@ -801,16 +824,17 @@ impl<'a> Checker<'a> {
                 Ty::Param(p) if !arg_params.contains(&p) => arg_params.push(p),
                 _ => {
                     return Err(
-                        Diag::new(target.span, "an `impl` must cover every version of a generic type")
+                        Diag::new(target.span, "an `extend` must cover every version of a generic type")
                             .help("give each type argument its own type parameter"),
                     );
                 }
             }
         }
         if arg_params.len() != params.len() {
-            return err(target.span, "a type parameter of this `impl` is not used in its type");
+            return err(target.span, "a type parameter of this `extend` is not used in its type");
         }
         scope.insert("self".into(), ty.clone());
+        let plain = members.traits.is_empty();
         if plain && self.file != PRELUDE {
             // Its methods still count, so that using them is no error too.
             let d = self.needs_trait(head, target);
@@ -823,129 +847,223 @@ impl<'a> Checker<'a> {
             params,
             arg_params,
             scope: &scope,
+            inside: plain,
         };
         self.declare_members(&owner, members)
     }
 
-    /// Checks that a type has what a trait asks for.
-    fn implement(&mut self, owner: &Owner, impl_: &'a ast::Impl) -> R<()> {
-        let ast::Impl { trait_, fns, .. } = impl_;
-        let (name, head) = (owner.name, owner.head);
-        let Some(tid) = self.look(&self.trait_names, &trait_.name) else {
-            return Err(self.no_such("trait", &trait_.name, trait_.span));
-        };
-        if let Some(d) = fns.iter().flat_map(|f| &f.params).find_map(|p| p.default.as_ref()) {
-            let e = Diag::new(
-                d.span,
-                format!("only the trait `{}` can give this a default", trait_.name),
-            );
-            return Err(e.help(match tid {
-                SORTABLE | CODABLE => "it gives none, so leave it out",
-                _ => "write it there, and leave it out here",
-            }));
-        }
+    /// Checks that a type has what a trait asks for. `fns` are those that stand with the trait's name.
+    fn implement(&mut self, owner: &Owner, tid: u32, trait_: &ast::TraitName, fns: &Fns<'a>) -> R<()> {
         if matches!(tid, SORTABLE | CODABLE) {
-            return self.declare_form(tid, owner, impl_);
+            return self.declare_form(tid, owner, trait_, fns);
         }
+        let (type_, head) = (owner.name, owner.head);
+        let ast::Ident { name, span } = &trait_.name;
         if self.impls.contains_key(&(tid, head)) {
-            return err(impl_.span, format!("`{name}` already implements `{}`", trait_.name));
+            return err(*span, format!("`{type_}` already implements `{name}`"));
         }
-        let arg_params = owner.arg_params.clone();
         let new = Impl {
-            arg_params,
+            arg_params: owner.arg_params.clone(),
             form: None,
-            inside: impl_.inside,
+            inside: owner.inside,
         };
         self.impls.insert((tid, head), new);
-        let mut found: HashMap<&str, u32> = HashMap::new();
-        for f in fns {
-            let trait_info = &self.traits[tid as usize];
-            let Some(m) = trait_info.methods.iter().position(|(m, _)| m.name == f.name.name) else {
-                return err(
-                    f.name.span,
-                    format!("trait `{}` has no method `{}`", trait_.name, f.name.name),
-                );
+        let mut fids = Vec::new();
+        for m in 0..self.traits[tid as usize].methods.len() {
+            let info = &self.traits[tid as usize];
+            let (want, default) = &info.methods[m];
+            let Some((fid, f)) = fns.get(want.name.as_str()) else {
+                let Some(default) = default else {
+                    let msg = format!("`{type_}` is missing method `{}` of `{name}`", want.name);
+                    return Err(Diag::new(*span, msg).help(format!("add {}", self.show_sig(want))));
+                };
+                fids.push(*default);
+                continue;
             };
-            let want = trait_info.methods[m].0.clone();
-            let (sig, scope) = self.sig(f, &owner.params, owner.scope)?;
-            if !self.sig_matches(&want, &sig, self.traits[tid as usize].self_param, &owner.ty) {
-                let help = format!("the trait declares {}", self.show_sig(&want));
+            if !self.sig_matches(want, &self.fns[*fid as usize], info.self_param, &owner.ty) {
+                let mut help = format!("the trait declares {}", self.show_sig(want));
+                if self.serves[fid].len() > 1 {
+                    help = format!(
+                        "`{name}` declares {}; `extend {type_} impl {name}` can have a version of its own",
+                        self.show_sig(want)
+                    );
+                }
                 return Err(Diag::new(f.name.span, format!("`{}` does not match its trait", f.name.name)).help(help));
             }
-            let fid = self.add_fn(sig, f, scope);
-            self.jobs.last_mut().expect("just added").method = Some((tid, m as u32));
-            if found.insert(&f.name.name, fid).is_some() {
-                return err(f.name.span, format!("method `{}` is written twice", f.name.name));
-            }
-        }
-        let mut fids = Vec::new();
-        for (m, default) in &self.traits[tid as usize].methods {
-            match found.get(m.name.as_str()).copied().or(*default) {
-                Some(fid) => fids.push(fid),
-                None => return err(impl_.span, format!("this `impl` is missing method `{}`", m.name)),
-            }
+            let job = self.jobs.iter_mut().rev().find(|j| j.fid == *fid);
+            job.expect("added with the function").methods.push((tid, m as u32));
+            fids.push(*fid);
         }
         self.impl_fns.insert((tid, head), fids);
         Ok(())
     }
 
-    /// The error for `impl Player { .. }`, which names no trait.
+    /// Gives a method the names and defaults of its traits. If several name a parameter in different
+    /// ways, the first one counts.
+    fn name_as_traits(&mut self, fid: u32, f: &ast::Fn) -> R<()> {
+        let sigs = self.serves[&fid].iter().flat_map(|t| {
+            let t = &self.traits[*t as usize];
+            let m = t.methods.iter().find(|(m, _)| m.name == f.name.name);
+            m.map(|(m, _)| (&t.name, m))
+        });
+        let mut named: Option<Vec<(String, bool)>> = None;
+        let mut giver = "";
+        for (trait_, sig) in sigs {
+            let Some(named) = &mut named else {
+                named = Some(sig.named.clone());
+                giver = trait_;
+                continue;
+            };
+            for (i, ((name, optional), (_, also))) in named.iter_mut().zip(&sig.named).enumerate() {
+                if *optional && *also {
+                    let msg = format!("`{giver}` and `{trait_}` both give `{name}` a default");
+                    return Err(Diag::new(f.params[i].name.span, msg).help(format!(
+                        "write a `{}` for each, one of them in an `extend`",
+                        f.name.name
+                    )));
+                }
+                if *also {
+                    *optional = true;
+                    giver = trait_;
+                }
+            }
+        }
+        if let Some(named) = named {
+            self.fns[fid as usize].named = named;
+        }
+        Ok(())
+    }
+
+    /// What the methods of a trait are called.
+    fn trait_methods(&self, tid: u32) -> Vec<&str> {
+        match tid {
+            SORTABLE => vec!["order"],
+            CODABLE => vec!["encode", "decode"],
+            _ => {
+                let names = self.traits[tid as usize].methods.iter().map(|(m, _)| m.name.as_str());
+                names.filter(|n| !n.contains('.')).collect()
+            }
+        }
+    }
+
+    /// The error for a trait that lacks a method.
+    fn no_trait_method(&self, tid: u32, method: &ast::Ident) -> Diag {
+        let msg = format!(
+            "the trait `{}` has no method `{}`",
+            self.traits[tid as usize].name, method.name
+        );
+        let names: Vec<String> = self.trait_methods(tid).iter().map(|n| format!("`{n}`")).collect();
+        let d = Diag::new(method.span, msg);
+        match names.is_empty() {
+            true => d,
+            false => d.help(format!("it has {}", names.join(" and "))),
+        }
+    }
+
+    /// The error for an `extend` that names no trait.
     fn needs_trait(&self, head: Head, target: &TypeExpr) -> Diag {
+        let d = Diag::new(target.span, "an `extend` always names a trait");
         if let Head::Adt(id) = head {
             let adt = &self.adts[id as usize];
-            if !self.is_built_in(&adt.module) {
+            if self.is_inside(&adt.module) {
                 let (word, parts) = match adt.kind {
                     AdtKind::Struct(_) => ("struct", "fields"),
                     AdtKind::Enum(_) => ("enum", "variants"),
                 };
-                return Diag::new(
-                    target.span,
-                    "methods and constants go inside the type, not in an `impl`",
-                )
-                .help(format!(
-                    "write them in `{word} {} {{ .. }}`, after its {parts}",
+                return d.help(format!(
+                    "write methods and constants in `{word} {} {{ .. }}`, after its {parts}",
                     adt.name
                 ));
             }
         }
-        Diag::new(target.span, "built-in types only take methods through a trait")
-            .help("declare a trait and write `impl Trait for ..`")
+        d.help(format!(
+            "declare a trait with these methods, and write `extend {target} impl Trait {{ .. }}`"
+        ))
     }
 
-    /// Adds the constants and methods of a type, and the traits it implements.
+    /// Adds the constants and methods of a type or an `extend`, and the traits it names.
     fn declare_members(&mut self, owner: &Owner, members: &'a ast::Members) -> R<()> {
         let (name, head) = (owner.name, owner.head);
         for c in &members.consts {
-            let Head::Adt(id) = head else {
-                return err(c.name.span, "a built-in type cannot have more constants");
-            };
-            let key = (id, c.name.name.clone());
-            if self.variant_named(id, &key.1).is_some()
-                || self.methods.contains_key(&(head, key.1.clone()))
-                || self.type_consts.contains_key(&key)
-            {
+            let key = (head, c.name.name.clone());
+            let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, &key.1).is_some());
+            // An `extend` in another module does not know what is private here.
+            let method = self
+                .methods
+                .get(&key)
+                .is_some_and(|f| self.reach_fn(*f, c.name.span).is_ok());
+            let others = self.type_consts.get(&key);
+            if is_variant || method || others.is_some_and(|all| all.iter().any(|c| self.sees_const(*c))) {
                 return err(c.name.span, format!("`{}` already exists on `{name}`", key.1));
             }
-            let c = self.add_const(c, owner.scope.clone());
-            self.type_consts.insert(key, c);
+            let c = self.add_const(c, owner.scope.clone(), !owner.inside);
+            self.type_consts.entry(key).or_default().push(c);
         }
+
+        let mut traits = Vec::new();
+        for t in &members.traits {
+            let ast::Ident { name, span } = &t.name;
+            let tid = self.look(&self.trait_names, name);
+            traits.push((tid.ok_or_else(|| self.no_such("trait", name, *span))?, t));
+        }
+        let mut fns = Fns::new();
         for f in &members.fns {
-            let key = (head, f.name.name.clone());
-            let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, &key.1).is_some());
-            // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
-            let is_const = matches!(head, Head::Adt(id) if self.type_consts.contains_key(&(id, key.1.clone())));
-            if self.methods.contains_key(&key) || is_const || is_variant && f.self_mode.is_none() {
-                return err(f.name.span, format!("`{}` already exists on `{name}`", key.1));
+            let n = &f.name;
+            let of = traits.iter().map(|(tid, _)| *tid);
+            let of: Vec<u32> = of
+                .filter(|t| self.trait_methods(*t).contains(&n.name.as_str()))
+                .collect();
+            if !owner.inside && of.is_empty() {
+                return Err(match traits[..] {
+                    [(tid, _)] => self.no_trait_method(tid, n),
+                    _ => Diag::new(n.span, format!("none of these traits has a method `{}`", n.name)),
+                });
+            }
+            if let Some(tid) = of.first()
+                && let Some(d) = f.params.iter().find_map(|p| p.default.as_ref())
+            {
+                let trait_ = &self.traits[*tid as usize].name;
+                let e = Diag::new(d.span, format!("only the trait `{trait_}` can give this a default"));
+                return Err(e.help(match *tid {
+                    SORTABLE | CODABLE => "it gives none, so leave it out",
+                    _ => "write it there, and leave it out here",
+                }));
+            }
+            if fns.contains_key(n.name.as_str()) && !owner.inside {
+                return err(n.span, format!("method `{}` is written twice", n.name));
             }
             let (sig, scope) = self.sig(f, &owner.params, owner.scope)?;
-            let fid = self.add_fn(sig, f, scope);
-            // Everything in the prelude can be used.
-            if !f.public && self.file != PRELUDE {
-                self.private_fns.insert(fid, self.prefix());
+            let key = (head, n.name.clone());
+            // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
+            let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, &key.1).is_some());
+            let taken = owner.inside && (self.methods.contains_key(&key) || self.type_consts.contains_key(&key));
+            if taken || is_variant && !sig.has_self {
+                return err(n.span, format!("`{}` already exists on `{name}`", key.1));
             }
-            self.methods.insert(key, fid);
+            let fid = self.add_fn(sig, f, scope);
+            fns.insert(&n.name, (fid, f));
+            if owner.inside {
+                // A method of a trait can be used wherever the trait can. So can everything in the prelude.
+                let open = of.iter().find(|t| self.traits[**t as usize].public);
+                if let Some(tid) = open.filter(|_| f.public) {
+                    let trait_ = &self.traits[*tid as usize].name;
+                    let msg = format!("`{}` can be used wherever the trait `{trait_}` can", n.name);
+                    return Err(Diag::new(n.span, msg).help("remove the `pub`"));
+                }
+                if !f.public && open.is_none() && self.file != PRELUDE {
+                    self.private_fns.insert(fid, self.prefix());
+                }
+                self.methods.insert(key, fid);
+            }
+            self.serves.insert(fid, of);
         }
-        members.impls.iter().try_for_each(|i| self.implement(owner, i))
+        for (tid, t) in traits {
+            self.implement(owner, tid, t, &fns)?;
+        }
+        for (fid, f) in fns.values() {
+            self.name_as_traits(*fid, f)?;
+        }
+        Ok(())
     }
 
     fn sig_matches(&self, want: &Sig, got: &Sig, self_param: u32, self_ty: &Ty) -> bool {
@@ -984,7 +1102,10 @@ impl<'a> Checker<'a> {
                     format!("{prefix}self")
                 } else {
                     let deferred = !m.by_ref && !m.immediate && matches!(t, Ty::Fn(..));
-                    format!("{prefix}_: {}{}", if deferred { "deferred " } else { "" }, self.show(t))
+                    let name = sig.named.get(i - usize::from(sig.has_self)).map(|(n, _)| n.as_str());
+                    let name = name.filter(|n| !n.is_empty()).unwrap_or("_");
+                    let deferred = if deferred { "deferred " } else { "" };
+                    format!("{prefix}{name}: {deferred}{}", self.show(t))
                 }
             })
             .collect();

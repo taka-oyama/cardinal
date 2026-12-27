@@ -1,13 +1,13 @@
 // `Sortable` gives a struct or an enum an order, with one method. The lowest comes first.
 struct Player { name: str, score: i64 }
 
-impl Sortable<i64> for Player {
+extend Player impl Sortable<i64> {
   fn order($self) -> i64 { -$self.score }   // the best score comes first
 }
 
 struct Version { major: i64, minor: i64 }
 
-impl Sortable<i64> for Version {
+extend Version impl Sortable<i64> {
   fn order($self) -> i64 {
     if $self.major == 0 { return $self.minor }
     $self.major * 1000 + $self.minor
@@ -16,43 +16,43 @@ impl Sortable<i64> for Version {
 
 enum Size { small, medium, large, custom(i64) }
 
-impl Sortable<i64> for Size {
+extend Size impl Sortable<i64> {
   fn order($self) -> i64 { match $self { small => 1, medium => 2, large => 3, custom($n) => $n } }
 }
 
 // By a number and then by text.
 struct File { name: str }
 
-impl Sortable<(i64, str)> for File {
+extend File impl Sortable<(i64, str)> {
   fn order($self) -> (i64, str) { ($self.name.split(".")[0].parse<i64>().unwrap_or(0), $self.name) }
 }
 
 struct Tag { text: str }
-impl Sortable<str> for Tag { fn order($self) -> str { $self.text } }
+extend Tag impl Sortable<str> { fn order($self) -> str { $self.text } }
 
 // By other types with an order of their own.
 struct Entry { size: Size, tags: arr<Tag> }
-impl Sortable<(Size, arr<Tag>)> for Entry { fn order($self) -> (Size, arr<Tag>) { ($self.size, $self.tags) } }
+extend Entry impl Sortable<(Size, arr<Tag>)> { fn order($self) -> (Size, arr<Tag>) { ($self.size, $self.tags) } }
 
 // By what it holds, whatever that is.
 struct Box<T> { it: T }
-impl<T: Sortable> Sortable<T> for Box<T> { fn order($self) -> T { $self.it } }
+extend<T: Sortable> Box<T> impl Sortable<T> { fn order($self) -> T { $self.it } }
 struct Crate { boxed: Box<Box<Tag>> }
-impl Sortable<Box<Box<Tag>>> for Crate { fn order($self) -> Box<Box<Tag>> { $self.boxed } }
+extend Crate impl Sortable<Box<Box<Tag>>> { fn order($self) -> Box<Box<Tag>> { $self.boxed } }
 
 // By others of its own type.
 struct Tree { id: i64, parts: arr<Tree> }
-impl Sortable<arr<Tree>> for Tree { fn order($self) -> arr<Tree> { $self.parts } }
+extend Tree impl Sortable<arr<Tree>> { fn order($self) -> arr<Tree> { $self.parts } }
 
 struct Reading { value: f64 }
-impl Sortable<f64> for Reading { fn order($self) -> f64 { $self.value } }
+extend Reading impl Sortable<f64> { fn order($self) -> f64 { $self.value } }
 
-impl<T: Sortable> Sortable<arr<T>> for option<T> {
+extend<T: Sortable> option<T> impl Sortable<arr<T>> {
   fn order($self) -> arr<T> { match $self { some($v) => [$v], none => [] } }
 }
 
 struct Pile<T> { items: arr<T> }
-impl<T> Sortable<i64> for Pile<T> { fn order($self) -> i64 { $self.items.len() as i64 } }
+extend<T> Pile<T> impl Sortable<i64> { fn order($self) -> i64 { $self.items.len() as i64 } }
 
 fn largest<T: Sortable>($xs: arr<T>) -> option<T> {
   @best: option<T> = none
@@ -70,7 +70,7 @@ fn less?<T: Sortable>($a: T, $b: T) -> bool { $a < $b and $a != $b }
 
 // Other traits and types may have an `order` too.
 trait Shop { fn order($self, $what: str) -> str }
-impl Shop for i64 { fn order($self, $what: str) -> str { $"{$self} {$what}" } }
+extend i64 impl Shop { fn order($self, $what: str) -> str { $"{$self} {$what}" } }
 struct Cart { order: str, fn order($self) -> str { $self.order } }
 
 struct Team { players: arr<Player> }

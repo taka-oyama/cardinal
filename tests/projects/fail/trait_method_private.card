@@ -1,0 +1,2 @@
+use cards.Card
+fn main() { print(Card { title: "A" }.weigh()) } //! `weigh` is private to the module `cards`

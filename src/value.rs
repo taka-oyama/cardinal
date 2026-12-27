@@ -282,7 +282,7 @@ impl Value {
         }
     }
 
-    /// Whether an `impl` of `Sortable` decides the order of this value, or of something in it.
+    /// Whether the `order` of a type decides the order of this value, or of something in it.
     pub fn has_own_order(&self) -> bool {
         match self {
             Value::Struct(..) | Value::Enum(..) | Value::Map(_) | Value::Seq(_) => true,

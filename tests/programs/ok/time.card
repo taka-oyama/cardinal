@@ -3,7 +3,7 @@ use time
 use time.{Duration, Instant}
 
 struct Order { id: i64, created_at: time.Instant, sent_at: option<Instant> }
-impl Codable for Order {}
+extend Order impl Codable
 
 fn age($t: Instant, $now: Instant = Instant.now()) -> Duration { $now.since($t) }
 

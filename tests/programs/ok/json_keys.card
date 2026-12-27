@@ -10,33 +10,33 @@ struct User {
   #[Json.key("e-mail \"1\"")] email: str,
   state: State,
 }
-impl Codable for User {}
+extend User impl Codable
 
 #[Json.upper_snake_case]
 enum State { signed_up, in_trial(i64), #[Json.key("gone")] deleted }
-impl Codable for State {}
+extend State impl Codable
 
 // What is left out does not have to be `Codable`, or an `option` if the type is only written.
 struct Job {
   name: str,
   #[Json.skip] run: fn() -> i64,
 }
-impl Codable for Job {}
+extend Job impl Codable
 
 struct Cache {
   n: i64,
   #[Json.skip] build: option<fn() -> i64>,
 }
-impl Codable for Cache {}
+extend Cache impl Codable
 
 #[Json.pascal_case] struct Pascal { first_name: i64, x: i64, line_2: i64, url: i64 }
-impl Codable for Pascal {}
+extend Pascal impl Codable
 #[Json.kebab_case] struct Kebab { first_name: i64, lineTwo: i64, HTTPPort: i64, _id: i64 }
-impl Codable for Kebab {}
+extend Kebab impl Codable
 #[Json.snake_case] struct Snake { firstName: i64, parseHTTPBody: i64, x2: i64 }
-impl Codable for Snake {}
+extend Snake impl Codable
 #[Json.camel_case] struct Camel { FirstName: i64, second_name_: i64, url2_path: i64 }
-impl Codable for Camel {}
+extend Camel impl Codable
 
 // A key can swap names, or be the name of a field that is left out.
 struct Swapped {
@@ -45,7 +45,7 @@ struct Swapped {
   #[Json.skip] c: option<i64>,
   #[Json.key("c")] d: i64,
 }
-impl Codable for Swapped {}
+extend Swapped impl Codable
 
 fn main() {
   $user := User {

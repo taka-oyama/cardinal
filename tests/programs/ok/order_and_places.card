@@ -4,8 +4,8 @@ struct P { n: i64, xs: arr<i64>, m: map<str, i64> }
 enum E { one(i64, str), two((i64, i64)), none_ }
 trait Area { fn area($self) -> i64
 fn grow!(&@self, $by: i64) }
-impl Area for P { fn area($self) -> i64 { $self.n } fn grow!(&@self, $by: i64) { @self.n += $by } }
-impl Area for i64 { fn area($self) -> i64 { $self * 2 } fn grow!(&@self, $by: i64) { @self = @self + $by } }
+extend P impl Area { fn area($self) -> i64 { $self.n } fn grow!(&@self, $by: i64) { @self.n += $by } }
+extend i64 impl Area { fn area($self) -> i64 { $self * 2 } fn grow!(&@self, $by: i64) { @self = @self + $by } }
 
 fn bump(&@x: i64) -> i64 { @x += 1
 @x }

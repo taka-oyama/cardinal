@@ -1,0 +1,7 @@
+trait Shape { fn area($self) -> f64 }
+struct Square { side: f64 }
+extend Square impl Shape {
+  name: str, //! an `extend` cannot add fields or variants
+  fn area($self) -> f64 { 1.0 }
+}
+fn main() {}
