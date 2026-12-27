@@ -1449,13 +1449,17 @@ impl Parser {
         if self.eat("]") {
             return Ok(ExprKind::Arr(vec![]));
         }
-        let first = self.expr()?;
-        if self.eat(":") {
+        let first = self.arr_item()?;
+        if !first.spread && self.eat(":") {
+            let first = first.expr;
             let mut pairs = vec![(first, self.expr()?)];
             if !self.eat(",") && !self.is("]") {
                 return Err(self.unexpected("`,` or `]`"));
             }
             pairs.extend(self.list("]", |p| {
+                if p.is("..") {
+                    return Err(Diag::new(p.span(), "`..` only merges an `arr`, not a `map`"));
+                }
                 let k = p.expr()?;
                 p.expect(":")?;
                 Ok((k, p.expr()?))
@@ -1466,8 +1470,20 @@ impl Parser {
         if !self.eat(",") && !self.is("]") {
             return Err(self.unexpected("`,` or `]`"));
         }
-        items.extend(self.list("]", Self::expr)?);
+        items.extend(self.list("]", Self::arr_item)?);
         Ok(ExprKind::Arr(items))
+    }
+
+    fn arr_item(&mut self) -> R<ArrItem> {
+        if self.is("...") {
+            return Err(
+                Diag::new(self.span(), "a range without a first number only works in `match`")
+                    .help("two dots merge an `arr` into this one, as in `[1, ..$more]`"),
+            );
+        }
+        let spread = self.eat("..");
+        let expr = self.expr()?;
+        Ok(ArrItem { spread, expr })
     }
 
     /// The value after `return` or `break`, if there is one.

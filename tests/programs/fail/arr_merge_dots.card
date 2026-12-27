@@ -1,0 +1,4 @@
+fn main() {
+  $a := [2, 3]
+  print([1, ...$a]) //! a range without a first number only works in `match`
+} //! two dots merge an `arr` into this one, as in `[1, ..$more]`

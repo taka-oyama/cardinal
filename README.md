@@ -38,6 +38,7 @@ Building needs a C compiler, for the memory allocator [mimalloc](https://github.
 
 - Comments, `//` to the end of the line and `/* */`, which can hold others
 - `bool`, `i8` to `i128`, `u8` to `u128`, `f32`, `f64`, `char`, `str`, `arr` and an insertion-ordered `map`
+- `[1, ..$a]` puts the items of one `arr` into another
 - Numbers can end in their type, as in `5u8` or `2.5f32`, and `_` groups digits, as in `1_000_000`
 - Numbers in hex and binary, `0xff` and `0b1010`, and `to_hex` and `to_binary` to show one that way
 - `'a'` is a `char`, and looping over a `str` gives them

@@ -217,6 +217,13 @@ pub fn text(v: &Value) -> &str {
     v.text().expect("checked: this is a str")
 }
 
+fn items(v: &Value) -> &[Value] {
+    match v {
+        Value::Arr(items) => items,
+        _ => unreachable!("checked: this is an arr"),
+    }
+}
+
 fn number(v: usize) -> Value {
     Value::Int(IntTy::U64, v as i64)
 }
@@ -415,6 +422,11 @@ impl Vm<'_> {
                 Value::arr(v[a..b].to_vec())
             }
             (ToSeq, [v]) => Value::Seq(Rc::new(Seq::Items(v.clone()))),
+            (Merge, arrs) => {
+                let mut out = Vec::with_capacity(arrs.iter().map(|a| items(a).len()).sum());
+                arrs.iter().for_each(|a| out.extend_from_slice(items(a)));
+                Value::arr(out)
+            }
             (Join, [Value::Arr(a), sep]) => {
                 let mut s = String::new();
                 for (i, v) in a.iter().enumerate() {

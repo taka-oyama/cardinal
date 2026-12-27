@@ -1,0 +1,4 @@
+fn main() {
+  $m := ["a": 1]
+  print(["b": 2, ..$m]) //! `..` only merges an `arr`, not a `map`
+}

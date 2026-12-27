@@ -213,6 +213,13 @@ pub struct Arg {
     pub expr: Expr,
 }
 
+/// An item of `[..]`, or with `..` in front all the items of another `arr`.
+#[derive(Clone, Debug)]
+pub struct ArrItem {
+    pub spread: bool,
+    pub expr: Expr,
+}
+
 #[derive(Clone, Debug)]
 pub enum Piece {
     Lit(String),
@@ -296,7 +303,7 @@ pub enum ExprKind {
     /// A bare name: a constant, a function or a variant such as `none`. In front of a
     /// `.`, it can also be a type or a module, which only the checker can tell.
     Name(String),
-    Arr(Vec<Expr>),
+    Arr(Vec<ArrItem>),
     Tuple(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
     Struct(Ident, Vec<(Ident, Expr)>),

@@ -2000,7 +2000,7 @@ impl<'a> Checker<'a> {
         (s, Ty::Adt(id, args))
     }
 
-    fn arr_lit(&mut self, items: &'a [Expr], want: &Want, span: Span) -> R<(E, Ty)> {
+    fn arr_lit(&mut self, items: &'a [ast::ArrItem], want: &Want, span: Span) -> R<(E, Ty)> {
         let t = match want {
             Want::Ty(t) => match self.shallow(t) {
                 Ty::Arr(t) => (*t).clone(),
@@ -2008,11 +2008,25 @@ impl<'a> Checker<'a> {
             },
             _ => self.fresh(VarKind::Any, span),
         };
-        let mut out = Vec::new();
-        for i in items {
-            out.push(self.expr(i, &Want::Ty(t.clone()))?.0);
+        let ty = Ty::Arr(t.clone().into());
+        let mut parts = Vec::new();
+        for run in items.chunk_by(|a, b| !a.spread && !b.spread) {
+            if let [ast::ArrItem { spread: true, expr }] = run {
+                parts.push(self.expr(expr, &Want::Ty(ty.clone()))?.0);
+                continue;
+            }
+            let run = run.iter().map(|i| Ok(self.expr(&i.expr, &Want::Ty(t.clone()))?.0));
+            parts.push(E::Arr(run.collect::<R<_>>()?));
         }
-        Ok((E::Arr(out), Ty::Arr(t.into())))
+        // A built-in takes only so many arguments.
+        while parts.len() > 1 {
+            let mut rest = parts.into_iter().peekable();
+            parts = vec![];
+            while rest.peek().is_some() {
+                parts.push(E::Builtin(ir::Builtin::Merge, rest.by_ref().take(100).collect(), span));
+            }
+        }
+        Ok((parts.pop().unwrap_or(E::Arr(vec![])), ty))
     }
 
     fn tuple_lit(&mut self, parts: &'a [Expr], want: &Want) -> R<(E, Ty)> {

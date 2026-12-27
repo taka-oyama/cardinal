@@ -255,6 +255,8 @@ pub enum Builtin {
     ArrContains,
     ArrSlice,
     ToSeq,
+    /// The items of all its arguments.
+    Merge,
     SortByKeys,
     Join,
     Push,

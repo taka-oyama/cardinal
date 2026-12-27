@@ -1,0 +1,4 @@
+fn main() {
+  $a := ["x"]
+  print([1, ..$a]) //! expected `arr<integer>`, found `arr<str>`
+}
