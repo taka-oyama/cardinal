@@ -36,6 +36,8 @@ Cardinal uses the memory allocator [mimalloc](https://github.com/microsoft/mimal
 cargo build --release --no-default-features
 ```
 
+[`docs/spec.md`](docs/spec.md) describes the whole language.
+
 [`examples`](examples) holds short programs. `cargo test` runs them, together with those in [`tests/programs`](tests/programs), and compares their output.
 
 ## What works

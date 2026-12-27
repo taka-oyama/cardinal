@@ -1,0 +1,1321 @@
+# The Cardinal language
+
+This is the reference for Cardinal 0.1. It describes the language as the interpreter in this repository runs it, not how the interpreter works. The language is still changing, and a change to it should change this file too.
+
+In the examples, `//> text` is a line that the program prints, and `//! text` is part of the error it stops with. Examples without a `main` function show statements that would stand in one.
+
+1. [Programs](#1-programs)
+2. [Lexical structure](#2-lexical-structure)
+3. [Types](#3-types)
+4. [Variables](#4-variables)
+5. [Values and references](#5-values-and-references)
+6. [Expressions](#6-expressions)
+7. [Control flow](#7-control-flow)
+8. [Patterns](#8-patterns)
+9. [Functions](#9-functions)
+10. [Closures](#10-closures)
+11. [Structs, enums and `impl`](#11-structs-enums-and-impl)
+12. [Traits and generics](#12-traits-and-generics)
+13. [Errors](#13-errors)
+14. [Sequences](#14-sequences)
+15. [Constants](#15-constants)
+16. [Modules](#16-modules)
+17. [Attributes and reflection](#17-attributes-and-reflection)
+18. [JSON](#18-json)
+19. [Tests](#19-tests)
+20. [Built-in functions and methods](#20-built-in-functions-and-methods)
+21. [Grammar](#21-grammar)
+
+## 1. Programs
+
+A program is a file that ends in `.card`, together with the modules it uses. The whole program is checked before any of it runs, so a type error anywhere means that nothing runs.
+
+```
+fn main() {
+  print("hello")   //> hello
+}
+```
+
+A file holds, in this order:
+
+1. an optional `mod` line, which says which module the file is in
+2. any number of `use` lines
+3. items: `fn`, `struct`, `enum`, `trait`, `impl`, `const` and `test`
+
+Items can stand in any order and refer to each other freely.
+
+A program starts at `main`, which takes no parameters and returns either nothing or a `result`. If it returns `err(..)`, the program stops with an error that shows it.
+
+A program that stops with an error writes it to standard error and ends with exit code 1. Otherwise the exit code is 0.
+
+| Command | What it does |
+| --- | --- |
+| `cardinal file.card`, `cardinal run file.card` | Checks and runs a program |
+| `cardinal check file.card` | Only checks it |
+| `cardinal test [path ..]` | Runs the [tests](#19-tests) in files and folders, by default in the current folder |
+
+## 2. Lexical structure
+
+Source text is UTF-8.
+
+### Comments
+
+`//` starts a comment that goes to the end of the line. `/*` starts one that goes to the matching `*/`, and such comments can hold others.
+
+### Newlines
+
+A newline ends a statement, and so does `;`. A newline does not end it:
+
+- inside `(..)` or `[..]`, or between the braces of a struct value
+- before a line that starts with `.`, `and`, `or` or `is`
+- after an operator that still needs its right side
+
+```
+$total := 1 +
+  2
+$name := "ana"
+  .to_upper()
+print($"{$name} {$total}")   //> ANA 3
+```
+
+A line that starts with any other operator is a new statement. A `/* */` comment that goes over several lines counts as a newline.
+
+### Names
+
+A name starts with a letter or `_`, followed by letters, digits and `_`. Letters can be from any script. Variables have a sigil in front: `$name` if immutable and `@name` if mutable.
+
+The name of a function or method can end in `!` or `?`, which [says something about it](#names-that-end-in--or-).
+
+These words are reserved:
+
+```text
+and as break const continue else enum false fn for if impl in is loop
+match not or return struct trait true try while yield
+```
+
+`mod`, `use`, `pub`, `test` and `deferred` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
+
+Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
+
+### Numbers
+
+| Form | Examples |
+| --- | --- |
+| Decimal integer | `42`, `1_000_000` |
+| Hex, binary, octal | `0xff`, `0b1010`, `0o17` |
+| Decimal number | `1.5`, `1e3`, `2.5e-3` |
+| With its type | `5u8`, `0xffu8`, `2.5f32`, `5f32` |
+
+`_` groups digits and has no meaning. A decimal number needs a digit on both sides of the point.
+
+An integer literal without a type takes the integer type that its surroundings ask for, or `i64` if nothing decides. A decimal literal does the same with `f32` and `f64`, and defaults to `f64`. An integer literal is never a decimal number: `$x: f64 = 1` is an error, and `1.0` or `1f64` is right. A literal that does not fit its type is an error.
+
+### Characters
+
+A `char` is written in single quotes: `'a'`, `'\n'`, `'字'`. It holds exactly one Unicode scalar value.
+
+### Strings
+
+There are four kinds:
+
+| | One line | Several lines |
+| --- | --- | --- |
+| With escapes | `"text"` | `"""` |
+| Literal, without escapes | `` `text` `` | ` ``` ` |
+
+The escapes, in strings and in `char`s, are `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\{`, `\}` and `\u{1f600}`.
+
+In a string over several lines, the text starts on the line after the opening quotes, and the closing quotes stand on a line of their own. The whitespace in front of the closing quotes is removed from every line. A line that is not empty and has less than that is an error. The last newline is not part of the text.
+
+```
+$text := """
+    <p>
+      hi
+    </p>
+    """
+print($text)
+//> <p>
+//>   hi
+//> </p>
+```
+
+A `$` in front of any kind of string lets it hold code in braces. The number of `$` is the number of braces needed around the code, which leaves shorter runs of braces as text. Without a `$`, braces are always text.
+
+```
+$name := "Ana"
+print("{$name}")                    //> {$name}
+print($"{$name} has {1 + 1}")       //> Ana has 2
+print($$`{"name": "{{$name}}"}`)    //> {"name": "Ana"}
+```
+
+The code is one expression of any type, and is shown as `print` shows it.
+
+## 3. Types
+
+| Type | Values |
+| --- | --- |
+| `nothing` | Only `nothing`, what a function without a result gives |
+| `bool` | `true` and `false` |
+| `i8` `i16` `i32` `i64` `i128` | Signed integers |
+| `u8` `u16` `u32` `u64` `u128` | Unsigned integers |
+| `f32` `f64` | IEEE 754 decimal numbers |
+| `char` | One Unicode scalar value |
+| `str` | Text |
+| `uuid` | A UUID |
+| `arr<T>` | A list of items of one type |
+| `map<K, V>` | Keys with values, in the order in which the keys were added |
+| `(A, B)`, `(A, B, C)`, .. | A tuple of two or more parts |
+| `fn(A, B) -> C` | A function or closure |
+| `option<T>` | `some(value)` or `none` |
+| `result<T, E>` | `ok(value)` or `err(error)` |
+| `seq<T>` | A lazy [sequence](#14-sequences) |
+
+Programs add their own with [`struct` and `enum`](#11-structs-enums-and-impl). A type can contain itself, as in `enum Tree { leaf, node(Tree, Tree) }`.
+
+Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<i64> = []`.
+
+There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly.
+
+### Equality, order and keys
+
+| Type | `==` | `<` and `sort!` | Key of a `map` |
+| --- | --- | --- | --- |
+| Integers, `bool`, `char`, `str`, `uuid` | yes | yes | yes |
+| `f32`, `f64` | yes | yes | no |
+| `nothing` | yes | no | no |
+| `arr`, tuples | if the items have it | if the items have it | if the items have it |
+| `map` | if the values have it | no | no |
+| Structs, enums, `option`, `result` | if all they hold have it | with an `impl` of [`Sortable`](#sortable) | if all they hold have it |
+| Functions, `seq` | no | no | no |
+
+`arr`s and tuples are ordered part by part, and a shorter `arr` comes before a longer one that starts with it. `char` and `str` go by the numbers of their characters. `false` comes before `true`. Two `map`s are equal if they have the same keys and values, in any order.
+
+NaN is not equal to anything, itself included. `sort!` puts it last.
+
+### `str`
+
+A `str` is UTF-8 text. It is measured in three ways:
+
+```
+$s := "e\u{301}!"                 // an `e`, a combining accent and a `!`
+print($s.len())                   //> 3
+print($s.byte_len())              //> 4
+print($s.graphemes().count())     //> 2
+```
+
+`len` counts `char`s, `byte_len` counts bytes, and `graphemes` gives the letters that a reader sees. `slice` and loops go by `char`s. A `str` cannot be indexed with `[..]`.
+
+### `arr`
+
+`[1, 2, 3]` makes an `arr`. `..` in front of an item puts all items of another `arr` in its place:
+
+```
+$more := [2, 3]
+print([1, ..$more, 4])   //> [1, 2, 3, 4]
+```
+
+`$xs[i]` is an item, counted from 0. The index can be of any integer type. An index that is negative or too large stops the program, and `$xs.get(i)` gives an `option` instead.
+
+### `map`
+
+`["a": 1, "b": 2]` makes a `map` and `[:]` an empty one. If a key is given twice, the last value counts.
+
+```
+@ages := ["ana": 30]
+@ages["bo"] = 40            // adds a key, or changes its value
+@ages["ana"] += 1
+print(@ages)                //> ["ana": 31, "bo": 40]
+print(@ages.get("cy"))      //> none
+```
+
+Reading a missing key with `[..]` stops the program, also in `@m["x"] += 1`. Changing a value keeps the place of its key. A key that is removed and added again goes to the end.
+
+### Tuples
+
+`(1, "a")` has the type `(i64, str)`. Its parts are `$t.0`, `$t.1` and so on. A tuple has at least two parts: `(1)` is just `1`, and `(1,)` is an error. Tuples have no methods and cannot implement traits.
+
+## 4. Variables
+
+`:=` declares a variable, and so does `=` after a written type.
+
+```
+$limit := 10              // immutable
+@count: u8 = 0            // mutable, with a type
+@count += 1
+($low, @high) := (1, 9)   // takes a value apart
+@high = $limit
+print((@count, $low, @high))   //> (1, 1, 10)
+```
+
+The sigil is part of how a variable is written everywhere, so reading `@count` as `$count` is an error.
+
+Immutability is deep: with `$p`, neither `$p.name = ..` nor `$p.tags.push!(..)` is allowed.
+
+A variable lives until the end of its block. An inner block can declare the same name again, which hides the outer one. In one scope a name can only be declared once, whichever sigil it has.
+
+The pattern on the left must fit every value of the type. `_` skips a part.
+
+### Assignment
+
+`=` changes a mutable variable or a part of one. `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=` and `^=` combine it with an operator. Several places can be assigned at once, which reads all values first:
+
+```
+@a := 1
+@b := 2
+(@a, @b) = (@b, @a)
+print((@a, @b))   //> (2, 1)
+```
+
+The value on the right is worked out before the indices on the left. An assignment gives `nothing`.
+
+`_ = value` works out a value and drops it.
+
+## 5. Values and references
+
+Assigning, passing, returning and storing all copy the value. A copy never changes when the original does:
+
+```
+struct Team { names: arr<str> }
+
+fn main() {
+  @a := Team { names: ["Ana"] }
+  $b := @a
+  @a.names.push!("Bo")
+  print(@a.names)   //> ["Ana", "Bo"]
+  print($b.names)   //> ["Ana"]
+}
+```
+
+The interpreter shares the memory of copies until one of them changes, so copying a large value is cheap.
+
+`&` passes a reference instead. It stands both in the parameter and in the argument:
+
+| Parameter | Takes | The function can |
+| --- | --- | --- |
+| `$x: T` | a value | read its copy |
+| `@x: T` | a value | change its copy |
+| `&$x: T` | `&$v`, `&@v` or `&CONSTANT` | read the caller's value |
+| `&@x: T` | `&@v` | change the caller's value |
+
+```
+fn double!(&@n: i64) { @n *= 2 }
+
+fn main() {
+  @xs := [1, 2]
+  double!(&@xs[1])
+  print(@xs)   //> [1, 4]
+}
+```
+
+A reference points to a variable, or to a field, part, item or map value of one. It cannot point to a temporary value.
+
+References last for one call or one loop. They cannot be stored in a variable, a field or an `arr`, and cannot be returned, so there are no lifetimes to write.
+
+Two rules keep them apart:
+
+- A call cannot take two references to the same or overlapping places if it can change one of them. `swap(&@p.x, &@p.y)` is fine and `swap(&@a, &@a)` is not. Where this depends on an index, it is checked when the call runs.
+- While a `for &@x in &@xs` loop runs, its body cannot use `@xs` other than through `@x`.
+
+For the receiver of a method, the `&` is not written: `@xs.push!(3)` passes `@xs` by reference if the method asks for it.
+
+## 6. Expressions
+
+Operands and arguments are worked out from left to right.
+
+### Precedence
+
+From loosest to tightest:
+
+| Operators | Notes |
+| --- | --- |
+| `or` | Only runs its right side if the left is `false` |
+| `and` | Only runs its right side if the left is `true` |
+| `not` | Covers a whole comparison: `not $a == $b` is `not ($a == $b)` |
+| `==` `!=` `<` `<=` `>` `>=` `is` | Cannot be chained |
+| `...` `..<` | Ranges |
+| `\|` | |
+| `^` | |
+| `&` | |
+| `<<` `>>` | |
+| `+` `-` | |
+| `*` `/` `%` | |
+| `-x` | |
+| `as` | |
+| `try` `try?` `try!` | |
+| `f(..)` `.name` `[..]` | |
+
+Binary operators group to the left. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u8` is an error, as it negates a `u8`.
+
+### Arithmetic
+
+`+`, `-`, `*`, `/` and `%` take two numbers of the same type. `+` also joins two `str`s.
+
+Integer division drops the fraction, and `%` has the sign of the left side:
+
+```
+print((7 / 2, -7 / 2, -7 % 3))   //> (3, -3, -1)
+```
+
+Integer math only wraps in an [`unchecked`](#unchecked). A result that does not fit its type stops the program, and so does a division by zero:
+
+```
+$x: i32 = 2147483647
+print($x + 1)   //! the result does not fit in `i32`
+```
+
+Decimal math follows IEEE 754, and gives `inf` and `NaN` rather than an error.
+
+`&`, `|`, `^`, `<<` and `>>` take integers. `<<` drops the bits that do not fit, and `>>` keeps the sign of signed numbers. A shift by a negative number, or by as many bits as the type has or more, stops the program. The count can be of another integer type.
+
+### `checked`
+
+`checked(..)` gives an `option`: `none` if math in it overflows, and otherwise `some` with the value. `checked { .. }` does the same for a block.
+
+```
+fn total($prices: arr<u32>) -> option<u32> {
+  checked {
+    @sum := 0u32
+    for $p in $prices { @sum += $p }
+    @sum
+  }
+}
+
+fn main() {
+  print(total([1, 2]))                 //> some(3)
+  print(total([4_000_000_000, 1_000_000_000]))   //> none
+}
+```
+
+It covers `+`, `-`, `*`, `/`, `%`, negation, `as`, `abs` and `pow` that are written inside it. It does not cover:
+
+- math in functions and closures, even if they are called or written inside it
+- other errors, such as a division by zero or a bad index, which still stop the program
+
+What the code changed before the overflow stays changed. A `checked` without any math that could overflow is an error.
+
+### `unchecked`
+
+`unchecked(..)` and `unchecked { .. }` make integer math wrap instead: bits that do not fit are dropped. They give the value itself, not an `option`.
+
+```
+$max := 255u8
+print(unchecked($max + 1))      //> 0
+print(unchecked(300 as u8))     //> 44
+@hash := 5381u32
+unchecked { for $c in "cardinal" { @hash = @hash * 33 + $c as u32 } }
+print(@hash)                    //> 355647715
+```
+
+It covers `+`, `-`, `*`, `/`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, and a decimal number or `char` that does not fit in an `as`, still stop the program.
+
+If a `checked` and an `unchecked` are inside each other, the inner one counts. An `unchecked` without any math that could overflow is an error. Neither can be used in a constant.
+
+### Conversions
+
+`value as type` converts between number types, and between integers and `char`. A value that does not fit stops the program.
+
+| From | To | How |
+| --- | --- | --- |
+| Integer | Integer | Must fit |
+| Integer | `f32`, `f64` | Rounds to the nearest |
+| `f32`, `f64` | Integer | Drops the fraction, and the rest must fit |
+| `f32`, `f64` | `f32`, `f64` | Rounds to the nearest, or to `inf` if it is too large for an `f32` |
+| `char` | Integer | The number of the character, which must fit |
+| Integer | `char` | Must be the number of a character |
+
+```
+print((3.99 as i64, 'a' as u8, 98 as char))   //> (3, 97, 'b')
+print(300 as u8)                              //! 300 does not fit in `u8`
+```
+
+To turn a value into text, put it in a string: `$"{$n}"`. To read text, use [`parse`](#str-1).
+
+### `is`
+
+`value is pattern` tells whether a value fits a [pattern](#8-patterns). It gives a `bool` and works wherever one does.
+
+```
+$found := some(5)
+if $found is some($n) and $n > 3 { print($n) }   //> 5
+print(not $found is none)                        //> true
+```
+
+The variables of the pattern can be used after a following `and`, and in the block of the `if` or `while` whose condition it is. In the guard of a `match` arm, they can be used in the rest of the arm. They cannot be used in an `else` or afterwards.
+
+A pattern that fits every value is an error here. To compare with a variable, use `==`.
+
+### Blocks
+
+`{ .. }` runs its statements and gives the value of the last one, if that is an expression, and otherwise `nothing`. Variables declared in it end with it.
+
+A `result` or a `seq` that a statement gives and nothing uses is an error. Handle it, or write `_ = ..`. Other unused values are dropped.
+
+## 7. Control flow
+
+Conditions are `bool`. No other type counts as true or false.
+
+### `if`
+
+```
+$score := 72
+$grade := if $score >= 90 { "A" } else if $score >= 70 { "B" } else { "C" }
+print($grade)   //> B
+```
+
+If its value is used, an `if` needs an `else`, and all branches have the same type. There is no `? :`.
+
+### `match`
+
+`match` runs the first arm whose pattern fits. Arms are separated by commas or newlines, and can have a guard after `if`.
+
+```
+$n := -3
+print(match $n {
+  0 => "zero",
+  $x if $x % 2 == 0 => "even",
+  1... | ...-1 => "odd",
+  _ => "never",
+})   //> odd
+```
+
+The arms must cover every value, which is checked before the program runs. Arms with a guard do not count towards that. Integer ranges that together cover every number of the type need no `_`.
+
+### Loops
+
+| Form | Runs |
+| --- | --- |
+| `loop { .. }` | Until a `break` |
+| `while condition { .. }` | As long as the condition holds |
+| `for pattern in value { .. }` | Once for each item |
+
+`for` takes an `arr`, a `map`, a `str` (which gives `char`s) or a `seq`, which includes ranges:
+
+```
+for $x in ["a", "b"] { print($x) }
+//> a
+//> b
+for ($key, $value) in ["one": 1] { print($"{$key} {$value}") }   //> one 1
+for ($i, $c) in "hé".to_seq().enumerate() { print($"{$i}{$c}") }
+//> 0h
+//> 1é
+for $i in 0..<2 { print($i) }
+//> 0
+//> 1
+```
+
+This goes through the value as it was when the loop started. With `&` on both sides, the loop goes through the items by reference. Then `&@` can change them, and `&$` only reads them. For a `map`, only the value can be a reference:
+
+```
+@xs := [1, 2]
+for &@x in &@xs { @x *= 10 }
+print(@xs)   //> [10, 20]
+@ages := ["ana": 30]
+for ($name, &@age) in &@ages { @age += 1 }
+print(@ages)   //> ["ana": 31]
+```
+
+`break` ends the innermost loop and `continue` goes on with its next round. A label names a loop around them:
+
+```
+'rows: for $a in 1...3 {
+  for $b in 1...3 {
+    if $b == 2 { continue 'rows }
+    if $a == 3 { break 'rows }
+    print($"{$a} {$b}")
+  }
+}
+//> 1 1
+//> 2 1
+```
+
+`break value` gives a `loop` its value. `while` and `for` give `nothing`, as they can end without a `break`.
+
+```
+@n := 1
+$power := loop {
+  @n *= 2
+  if @n > 100 { break @n }
+}
+print($power)   //> 128
+```
+
+`return`, `break` and `continue` are expressions that never finish, so they fit wherever a value of any type is expected.
+
+## 8. Patterns
+
+Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in parameters.
+
+| Pattern | Fits |
+| --- | --- |
+| `_` | Everything |
+| `$x`, `@x` | Everything, and declares the variable with a copy |
+| `5`, `-5u8`, `'a'`, `"text"`, `true` | That value |
+| `1...5`, `1..<5` | A range of integers, `char`s or decimal numbers |
+| `5...`, `...5`, `..<5` | A range that is open at one end |
+| `(p, q)` | A tuple whose parts fit |
+| `name`, `name(p, q)` | A variant whose values fit |
+| `Shape.name(p)` | The same, with the enum written out |
+| `p \| q` | Either one. These cannot declare variables |
+
+A decimal number alone cannot be a pattern, so use a range or a guard. Structs have no patterns. The type of the value is known, so the enum in front of a variant can always be left out:
+
+```
+enum Shape { circle(f64), rect(f64, f64), empty }
+
+fn area($s: Shape) -> f64 {
+  match $s {
+    circle($r) => 3.14 * $r * $r,
+    rect($w, $h) => $w * $h,
+    Shape.empty => 0.0,
+  }
+}
+
+fn main() {
+  print(area(Shape.rect(2.0, 5.0)))   //> 10.0
+}
+```
+
+In `:=`, `for` and parameters the pattern must fit every value of its type.
+
+## 9. Functions
+
+```
+fn add($a: i64, $b: i64) -> i64 { $a + $b }
+
+fn greet($name: str) { print($"hi {$name}") }
+
+fn sum(($a, $b): (i64, i64)) -> i64 { $a + $b }   // takes a tuple apart
+
+fn main() {
+  greet("Ana")          //> hi Ana
+  print(add(1, 2))      //> 3
+  print(sum((3, 4)))    //> 7
+}
+```
+
+The value of the body is the result, and `return` leaves early. Without a `->`, a function returns `nothing`.
+
+The type of a parameter is always written, and a parameter can be [a value or a reference](#5-values-and-references). There are no default values, named arguments or overloads.
+
+A function is a value too, of a type such as `fn(i64, i64) -> i64`. Built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&@Player)`, `fn(&$arr<i64>) -> u64`.
+
+Calls that are nested too deeply stop the program with a stack overflow error.
+
+### Names that end in `!` or `?`
+
+| Name | Meaning | Checked |
+| --- | --- | --- |
+| `sort!` | Changes something it is given | It must have a `&@` parameter |
+| `empty?` | Answers a question | It must return `bool` |
+
+The mark is part of the name and is written in calls as well. It is optional: a function that changes its argument may leave out the `!`.
+
+## 10. Closures
+
+A closure is a function without a name. It has a short and a full form:
+
+```
+$double := fn($x: i64) -> i64 { $x * 2 }
+$triple := |$x: i64| $x * 3
+print(($double(2), $triple(2)))                       //> (4, 6)
+print([1, 2].map(|$x| $x + 1))                        //> [2, 3]
+print([(1, "a")].map(|($n, $s)| $"{$s}{$n}"))         //> ["a1"]
+```
+
+The short form infers its types, or takes them after a `:`. `|| ..` has no parameters. With a `->`, its body must be a block. `return` and `try` leave the closure, not the function around it.
+
+A function in a field needs parentheses to be called: `($route.handler)("x")`.
+
+A closure cannot call itself, as its variable does not exist yet inside it.
+
+### Immediate and deferred
+
+What a closure can do with the variables around it depends on where it goes.
+
+- **Immediate.** Passed straight to a parameter of a type `fn(..)`, it only runs during that call. It uses the variables themselves and can change them.
+- **Deferred.** In all other places, and always if it uses `yield`, it may run later. It gets its own copy of the variables when it is made, and cannot change them.
+
+```
+fn each($xs: arr<i64>, $f: fn(i64)) { for $x in $xs { $f($x) } }
+
+fn main() {
+  @sum := 0
+  each([1, 2, 3], |$x| @sum += $x)
+  print(@sum)         //> 6
+
+  $show := || @sum    // a copy
+  @sum = 100
+  print($show())      //> 6
+}
+```
+
+A function that receives an immediate closure can only call it or pass it on in the same way. To store or return it, or to use it in a `seq`, the parameter is marked `deferred`:
+
+```
+fn twice($f: deferred fn(i64) -> i64) -> fn(i64) -> i64 { |$x| $f($f($x)) }
+
+fn main() {
+  print(twice(|$x| $x * 3)(2))   //> 18
+}
+```
+
+Only parameters can be marked. Functions in variables, fields, `arr`s and results are always deferred.
+
+If an immediate closure changes a variable, no other argument of the same call can use that variable, the receiver included.
+
+## 11. Structs, enums and `impl`
+
+```
+struct Player { name: str, hp: i64 }
+
+enum Event { quit, moved(i64, i64), said(str) }
+
+impl Player {
+  const MAX_HP: i64 = 100
+
+  fn new($name: str) -> self { self { name: $name, hp: self.MAX_HP } }
+  fn hurt!(&@self, $by: i64) { @self.hp -= $by }
+  fn dead?($self) -> bool { $self.hp <= 0 }
+}
+
+fn main() {
+  @ana := Player.new("Ana")
+  @ana.hurt!(30)
+  print(@ana)                  //> Player { name: "Ana", hp: 70 }
+  print(@ana.dead?())          //> false
+  print(Event.moved(1, 2))     //> moved(1, 2)
+}
+```
+
+A struct value names all fields, in any order. In the condition of an `if` or `while`, the value of a `match` and what a `for` goes through, it needs parentheses around it, as the `{` would start the block.
+
+A variant holds any number of values without names. It is made with its enum in front, as in `Event.quit`. Only `some`, `none`, `ok` and `err` need none.
+
+An `impl` holds the methods and [constants](#15-constants) of a struct or enum. There can be several for a type. In an `impl` or a `trait`:
+
+- `self` is the type, as in `-> self`, `self { .. }` and `self.MAX_HP`
+- `$self`, `@self`, `&$self` or `&@self` is the value, as the first parameter of a method
+
+A function without a `self` parameter is called on the type, `Player.new("Ana")`, and one with it on a value, `@ana.dead?()`.
+
+## 12. Traits and generics
+
+A trait lists methods. It can give them a body, which a type can replace.
+
+```
+trait Shape {
+  fn area($self) -> f64
+  fn describe($self) -> str { $"area {$self.area()}" }
+}
+
+struct Square { side: f64 }
+
+impl Shape for Square {
+  fn area($self) -> f64 { $self.side * $self.side }
+}
+
+fn largest<T: Shape>($shapes: arr<T>) -> f64 {
+  $shapes.fold(0.0, |$max, $s| $max.max($s.area()))
+}
+
+fn main() {
+  $squares := [Square { side: 1.0 }, Square { side: 2.0 }]
+  print(largest($squares))         //> 4.0
+  print($squares[0].describe())    //> area 1.0
+}
+```
+
+Every method of a trait takes `self`. A trait is not a type, so there are no values of "any `Shape`". A type can implement a trait once.
+
+Traits can also be implemented for the built-in types, `option` and `result`, but not for tuples, functions or `nothing`. This is the only way to give `i64`, `str`, `arr` and the like more methods.
+
+If a type has a method of its own and one from a trait with the same name, its own is called. If two traits both give it one, the call is an error.
+
+### Type parameters
+
+Functions, structs, enums and `impl`s can have type parameters, with bounds after a `:` that are joined with `+`:
+
+```
+struct Stack<T> { items: arr<T> }
+
+impl<T> Stack<T> {
+  fn new() -> self { self { items: [] } }
+  fn push!(&@self, $x: T) { @self.items.push!($x) }
+}
+
+fn index<K: Hash, V>($pairs: arr<(K, V)>) -> map<K, V> {
+  @out: map<K, V> = [:]
+  for ($k, $v) in $pairs { @out[$k] = $v }
+  @out
+}
+
+fn main() {
+  @s := Stack.new()
+  @s.push!("a")
+  print(@s)                             //> Stack { items: ["a"] }
+  print(index([(1, "a"), (2, "b")]))    //> [1: "a", 2: "b"]
+}
+```
+
+Type arguments are inferred, or written in the call: `index<u8, str>(..)`.
+
+Generic code is checked once, and can only do what its bounds allow. Besides traits, these can be bounds:
+
+| Bound | Allows |
+| --- | --- |
+| `Eq` | `==` and `!=`, and `contains?` |
+| `Hash` | Use as the key of a `map`, and `==` |
+| `Sortable` | `<` and the like, `sort!`, and `==` |
+| `Codable` | `Json.encode` |
+
+`Eq` and `Hash` are not implemented by hand. [The table above](#equality-order-and-keys) says which types have them.
+
+An `impl` covers every version of a generic type, so `impl Shape for arr<i64>` is not possible, but `impl<T: Shape> Shape for arr<T>` is.
+
+### `Sortable`
+
+`impl Sortable<T> for ..` gives a struct or enum an order. Its one method, `order`, returns what to go by, and the lowest comes first. `T` is any type that has an order.
+
+```
+struct Player { name: str, score: i64 }
+
+impl Sortable<(i64, str)> for Player {
+  fn order($self) -> (i64, str) { (-$self.score, $self.name) }   // the best score first
+}
+
+fn main() {
+  @players := [Player { name: "Bo", score: 1 }, Player { name: "Ana", score: 9 }]
+  @players.sort!()
+  print(@players[0].name)             //> Ana
+  print(@players[0] < @players[1])    //> true
+}
+```
+
+`<`, `<=`, `>`, `>=`, `sort!` and `sort_by!` all go by it. `==` does not: it still compares all fields. The type must have `==` as well.
+
+A type has one order. For another one, use `sort_by!`. As a bound, `Sortable` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
+
+## 13. Errors
+
+Cardinal has two kinds.
+
+### Errors as values
+
+A function that can fail returns a `result<T, E>`, or an `option<T>` if there is nothing to say about why. `E` can be any type. A function that only succeeds or fails returns `result<nothing, E>` and ends in `ok(nothing)`.
+
+| Form | With a value | With `err($e)` or `none` |
+| --- | --- | --- |
+| `try f()` | Gives it | Returns the `err($e)` or `none` from the function |
+| `try? f()` | Gives `some` of it | Gives `none` |
+| `try! f()` | Gives it | Stops the program |
+
+```
+fn port($text: str) -> result<u16, str> {
+  $port := try $text.parse<u16>()
+  if $port < 1024 { return err($"port {$port} is reserved") }
+  ok($port)
+}
+
+fn main() {
+  print(port("8080"))      //> ok(8080)
+  print(port("80"))        //> err("port 80 is reserved")
+  print(try? port("x"))    //> none
+  match port("80") {
+    ok($p) => print($p),
+    err($e) => print($"failed: {$e}"),   //> failed: port 80 is reserved
+  }
+}
+```
+
+`try` on a `result` needs a function that returns a `result` with the same error type, and on an `option` one that returns an `option`. There is no automatic conversion between error types, so use `map_err`. `try?` only takes a `result`.
+
+### Errors that stop the program
+
+A mistake in the program stops it, with a message and the line that caused it. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. A program cannot catch these. Only a [test](#19-tests) can check for them.
+
+## 14. Sequences
+
+A `seq<T>` gives its items one at a time, and only makes those that are asked for. A function that uses `yield` returns one:
+
+```
+fn naturals() -> seq<i64> {
+  @n := 0
+  loop {
+    yield @n
+    @n += 1
+  }
+}
+
+fn main() {
+  $squares := naturals().map(|$n| $n * $n).filter(|$n| $n % 2 == 1)
+  print($squares.take(3).to_arr())   //> [1, 9, 25]
+}
+```
+
+Calling such a function runs none of its code. Each loop over the `seq`, and each method that goes through it, starts the code again from the beginning. A plain `return` ends the `seq`.
+
+As a `seq` can outlive the call, a function that uses `yield` cannot have `&` parameters, and its function parameters must be `deferred`.
+
+### Ranges
+
+| Range | Gives |
+| --- | --- |
+| `1...5` | 1 to 5 |
+| `1..<5` | 1 to 4 |
+| `1...` | 1 and on, without an end |
+
+A range is a `seq` of integers or of `char`s. If the end is below the start, it is empty. A range without an end stops the program with an error when it has to go past the largest number of its type.
+
+```
+print((1...4).map(|$x| $x * 10).to_arr())   //> [10, 20, 30, 40]
+print(('a'...'e').to_arr().join(""))        //> abcde
+```
+
+## 15. Constants
+
+```
+const MAX_SIZE: i64 = 5 * 2
+const PORTS: map<str, u16> = ["http": 80, "https": 443]
+
+struct Player { hp: i64 }
+impl Player { const FULL: self = self { hp: MAX_SIZE } }
+
+fn main() {
+  print(PORTS["http"])   //> 80
+  print(Player.FULL)     //> Player { hp: 10 }
+}
+```
+
+The type is always written. Names are in capitals with `_` between words, and any other spelling is an error.
+
+The value can be of any type, and can use operators, `if`, `match` and other constants, also ones further down. It cannot call functions or methods. An error in the value, such as an overflow, stops the program when it starts.
+
+A constant in an `impl` belongs to the type and always has it, or `self`, in front. In a generic type it cannot depend on the type parameters.
+
+Constants cannot change. They can be passed to a `&$` parameter as `&PORTS`, and a copy in an `@` variable can change.
+
+## 16. Modules
+
+The first line of a file can say which module it is in. The module `shop.cart` is in the file `shop/cart.card`, in files directly in the folder `shop/cart`, or in both. Module paths start from the folder of the file that runs. If that file is in a module itself, they start where the path of its module does.
+
+```
+// shop/cart.card
+mod shop.cart
+
+pub struct Cart { pub name: str, cents: i64 }
+
+impl Cart {
+  pub fn new($name: str) -> self { self { name: $name, cents: 0 } }
+  pub fn add!(&@self, $cents: i64) { @self.cents += $cents }
+  pub fn total($self) -> i64 { $self.cents }
+}
+
+// main.card
+use shop.cart
+use shop.cart.Cart
+
+fn main() {
+  @cart := Cart.new("mine")
+  @cart.add!(5)
+  print(@cart.total())               //> 5
+  print(cart.Cart.new("x").name)     //> x
+}
+```
+
+A file in one of these places without that `mod` line is left out. A file without a `mod` line is a program of its own.
+
+`use` brings names into one file:
+
+| Form | Brings in |
+| --- | --- |
+| `use shop.cart` | The module, so that `cart.Cart` works |
+| `use shop.cart.Cart` | The name `Cart` |
+| `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
+
+There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
+
+### `pub`
+
+Everything is private to its module unless it has `pub` in front. That goes for functions, structs, enums, traits, constants, fields, and the methods and constants in an `impl`.
+
+- All files of a module see its private names. Modules inside it do not.
+- Variants are as visible as their enum, and trait methods as their trait.
+- A struct with a private field can only be made with `Name { .. }` in its own module.
+- Implementations of traits have no `pub` and hold everywhere.
+
+## 17. Attributes and reflection
+
+An attribute is a value attached to a struct, an enum, a field or a variant. Any struct or enum can be one, and it is written like a constant value. A struct without fields can stand there by its name.
+
+`Type.of($value)` or `Type.of<User>()` reads them, along with names and fields:
+
+```
+struct Label { text: str }
+struct Secret {}
+
+#[Label { text: "people" }]
+struct User {
+  #[Label { text: "full name" }] name: str,
+  #[Secret] password: str,
+}
+
+fn describe<T>($value: T) -> arr<str> {
+  @out: arr<str> = []
+  for $field in Type.of($value).fields {
+    if $field.attribute<Secret>() is some(_) { continue }
+    $label := $field.attribute<Label>().map(|$l| $l.text).unwrap_or($field.name)
+    @out.push!($"{$label}: {$field.get<str>($value).unwrap_or("?")}")
+  }
+  @out
+}
+
+fn main() {
+  print(Type.of<User>().attribute<Label>())                      //> some(Label { text: "people" })
+  print(describe(User { name: "Ana", password: "x" }))    //> ["full name: Ana"]
+}
+```
+
+Several attributes go in one `#[A, B]` or in several `#[..]`.
+
+| Type | Fields | Methods |
+| --- | --- | --- |
+| `Type` | `name: str`, `fields: arr<Type.Field>`, `variants: arr<Type.Variant>` | `attribute<A>()`, `attributes<A>()`, `variant_of($value) -> option<Type.Variant>` |
+| `Type.Field` | `name: str`, `type_name: str`, `public: bool` | `attribute<A>()`, `attributes<A>()`, `get<T>($value) -> option<T>` |
+| `Type.Variant` | `name: str`, `fields: arr<Type.Field>` | `attribute<A>()`, `attributes<A>()` |
+
+- `attribute<A>()` gives the first attribute of the type `A` as an `option`, and `attributes<A>()` gives all as an `arr`.
+- `get<T>` gives `none` if the field is not a `T`, or belongs to another variant than the value's.
+- The fields of a variant are named `"0"`, `"1"` and so on.
+- Types other than structs and enums only have a name, such as `"i64"`, `"arr"` or `"tuple"`.
+- Reading a private field of another module with `get` stops the program.
+- `Type.of<T>()` does not work if `T` is a type parameter. `Type.of($value)` does, and then shows a field's type as it is declared, such as `arr<T>`.
+
+## 18. JSON
+
+`Json.encode($value)` gives a `str`, and `Json.decode<T>($text)` gives a `result<T, str>`. They take types that are `Codable`:
+
+```
+struct User { id: i64, name: str, nick: option<str> }
+impl Codable for User {}
+
+fn main() {
+  print(Json.encode(User { id: 1, name: "Ana", nick: none }))
+  //> {"id":1,"name":"Ana","nick":null}
+  print(Json.decode<User>(`{"name": "Bo", "id": 2, "more": true}`))
+  //> ok(User { id: 2, name: "Bo", nick: none })
+  print(Json.decode<User>(`{"id": "x"}`))
+  //> err("id: expected a number, found a string (line 1, column 8)")
+}
+```
+
+| Cardinal | JSON |
+| --- | --- |
+| Numbers, `bool`, `str` | The same |
+| `char`, `uuid` | A string |
+| `none`, `nothing` | `null` |
+| `some(x)` | `x` |
+| `arr`, tuples | An array |
+| `map`, structs | An object |
+| Variant without values | `"open"` |
+| Variant with one value | `{"sent": "Oslo"}` |
+| Variant with several | `{"box": [2, 3]}` |
+
+- NaN and infinite numbers are written as `null`.
+- The keys of a `map` can be text, `char`s, integers, `bool`s, `uuid`s, or types that are written as one of these.
+- When reading, a missing field is an error unless it is an `option`, which is `none` then. Unknown fields are skipped. If a key comes twice, the last one counts.
+- `result`, `seq` and functions cannot be written.
+- `Json.decode<T>` does not work if `T` is a type parameter.
+
+### `Codable`
+
+Structs and enums are only `Codable` if they say so. `impl Codable for User {}` goes by the fields or variants, which must all be `Codable`. If the type has private fields, this can only be written in its own module.
+
+`impl Codable<T> for ..` writes the value as a `T` instead, which must be `Codable` itself:
+
+```
+struct Celsius { degrees: f64 }
+
+impl Codable<str> for Celsius {
+  fn encode($self) -> str { $"{$self.degrees}C" }
+  fn decode($text: str) -> result<self, str> {
+    match $text.replace("C", "").parse<f64>() {
+      ok($d) => ok(self { degrees: $d }),
+      err(_) => err($"{$text} is not a temperature"),
+    }
+  }
+}
+
+fn main() {
+  print(Json.encode([Celsius { degrees: 20.5 }]))    //> ["20.5C"]
+  print(Json.decode<Celsius>(`"warm"`))
+  //> err("warm is not a temperature (line 1, column 1)")
+}
+```
+
+### Keys
+
+The attributes of the built-in enum `Json` change the names in the JSON of an `impl Codable for .. {}`:
+
+| Attribute | On | Effect |
+| --- | --- | --- |
+| `Json.key("id")` | A field or variant | Uses this name |
+| `Json.skip` | A field | Leaves it out. To be decoded, the field must be an `option` |
+| `Json.camel_case`, `Json.pascal_case`, `Json.snake_case`, `Json.upper_snake_case`, `Json.kebab_case` | A struct or enum | Changes all its names, except those with a `Json.key` |
+
+```
+#[Json.camel_case]
+struct User {
+  #[Json.key("ID")] id: i64,
+  first_name: str,
+  #[Json.skip] password: option<str>,
+}
+impl Codable for User {}
+
+fn main() {
+  print(Json.encode(User { id: 1, first_name: "Ana", password: some("x") }))
+  //> {"ID":1,"firstName":"Ana"}
+}
+```
+
+A case only covers the type it is written on, not the types inside it.
+
+## 19. Tests
+
+A test stands at the top level of a file. `cardinal test` runs it, and a normal run only checks it.
+
+```
+fn half($n: i64) -> i64 {
+  assert($n % 2 == 0, $"{$n} is odd")
+  $n / 2
+}
+
+test("halves a number") {
+  assert(half(4) == 2)
+  assert(panics?(half(3), "assertion failed: 3 is odd"))
+}
+
+fn main() {
+  print(half(8))   //> 4
+}
+```
+
+`assert(condition)` stops the program or test if the condition is `false`. For a comparison, the error shows both sides. A second argument is a message, which is only worked out if it is needed. `assert` works in all code, not only in tests.
+
+`panics?(code)` tells whether the code stops with an error. With a second argument, the error must have exactly that message. What the code changed is undone if it stops. It only works in a `test` block.
+
+- A test ends at its first error, and the others still run. Each starts afresh.
+- Names are one line of text, and unique in their file.
+- Given a folder, `cardinal test` runs all `.card` files in it and in the folders inside, except hidden folders. A file needs no `main` for this.
+- Its exit code is 1 if a test fails or a file cannot be checked.
+
+## 20. Built-in functions and methods
+
+### Functions
+
+| Function | |
+| --- | --- |
+| `print($x)` | Writes a value of any type and a newline to standard output |
+| `read_line() -> option<str>` | Reads a line from standard input, without its newline. `none` at the end |
+| `panic($message: str)` | Stops the program |
+| `assert(condition, message)` | See [tests](#19-tests) |
+| `checked(..)`, `unchecked(..)` | See [`checked`](#checked) and [`unchecked`](#unchecked) |
+| `uuid.v4() -> uuid` | A random UUID |
+| `uuid.v7() -> uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
+
+`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, and sequences other than ranges, shown as `seq(..)`.
+
+In the tables below, methods that end in `!` change the value they are called on.
+
+### Numbers
+
+| Method | On | |
+| --- | --- | --- |
+| `min($x)`, `max($x)` | All | The smaller or larger of the two |
+| `abs()` | Signed and decimal | |
+| `pow($n)` | All | `$n` is a `u32` for integers, and the number's own type for decimals |
+| `sqrt()`, `floor()`, `ceil()` | Decimal | |
+| `round()` | Decimal | Halves go away from zero |
+| `nan?()` | Decimal | |
+| `wrapping_add($x)`, `wrapping_sub($x)`, `wrapping_mul($x)` | Integers | Drops the bits that do not fit |
+| `checked_add($x)`, `checked_sub($x)`, `checked_mul($x)` | Integers | An `option`, `none` on overflow |
+| `to_hex()`, `to_binary()` | Integers | A `str` without a prefix. Negative numbers show their bits |
+
+### `char`
+
+| Method | |
+| --- | --- |
+| `alphabetic?()`, `alphanumeric?()`, `whitespace?()`, `uppercase?()`, `lowercase?()` | By the rules of Unicode |
+| `digit?()` | `0` to `9` only |
+| `to_upper()`, `to_lower()` | A `char`, unchanged if its other form takes several |
+
+### `str`
+
+Positions and lengths count `char`s and are `u64` in results. As arguments they can be of any integer type.
+
+| Method | |
+| --- | --- |
+| `len()`, `byte_len()` | |
+| `empty?()` | |
+| `graphemes() -> seq<str>` | The letters that a reader sees |
+| `to_seq() -> seq<char>` | |
+| `contains?($s)`, `starts_with?($s)`, `ends_with?($s)` | |
+| `to_upper()`, `to_lower()`, `trim()` | |
+| `split($by: str) -> arr<str>` | With `""`, one `str` for each `char` |
+| `replace($old, $new)` | Replaces all of them |
+| `slice($start, $end)` | Leaves out the `char` at `$end` |
+| `parse<T>() -> result<T, str>` | Reads a number, `bool`, `char` or `uuid`. The whole text must fit |
+| `push!($c: char)` | |
+
+### `arr<T>`
+
+| Method | |
+| --- | --- |
+| `len()`, `empty?()` | |
+| `get($i) -> option<T>` | |
+| `contains?($x)` | |
+| `slice($start, $end)` | Leaves out the item at `$end` |
+| `join($between: str) -> str` | For `str` and `char` |
+| `to_seq() -> seq<T>` | |
+| `enumerate() -> seq<(u64, T)>` | Each item with its position |
+| `map($f)`, `filter($f)` | An `arr` |
+| `fold($start, $f)` | `$f` takes the value so far and an item |
+| `find($f) -> option<T>` | |
+| `any?($f)`, `all?($f)` | |
+| `push!($x)`, `pop!() -> option<T>` | At the end |
+| `insert!($i, $x)`, `remove!($i) -> T` | A bad position stops the program |
+| `sort!()`, `sort_by!($key)` | The lowest first. Equal items keep their order |
+| `reverse!()`, `clear!()` | |
+
+### `map<K, V>`
+
+| Method | |
+| --- | --- |
+| `len()`, `empty?()` | |
+| `get($key) -> option<V>` | |
+| `contains_key?($key)` | |
+| `keys() -> arr<K>`, `values() -> arr<V>` | |
+| `enumerate() -> seq<(u64, (K, V))>` | |
+| `filter($f)` | `$f` takes a key and a value |
+| `map_values($f)` | |
+| `remove!($key) -> option<V>` | |
+| `clear!()` | |
+
+### `seq<T>`
+
+| Method | |
+| --- | --- |
+| `map($f)`, `filter($f)`, `take($n)`, `skip($n)`, `take_while($f)`, `enumerate()` | Another `seq`, still lazy |
+| `flat_map($f)` | `$f` gives a `seq` for each item, and all are joined |
+| `to_arr()`, `count()`, `fold($start, $f)`, `all?($f)` | Go through all items, or for `all?` until one does not fit |
+| `first()`, `find($f)`, `any?($f)` | Stop at the first item that fits |
+
+### `option<T>`
+
+| Method | |
+| --- | --- |
+| `some?()`, `none?()` | |
+| `unwrap()`, `expect($message)` | Stops the program on `none` |
+| `unwrap_or($x)`, `unwrap_or_else($f)` | |
+| `or($other)` | Itself, or the other `option` if it is `none` |
+| `map($f)`, `and_then($f)` | `$f` gives a value, or an `option` |
+| `ok_or($error) -> result<T, E>` | |
+
+### `result<T, E>`
+
+| Method | |
+| --- | --- |
+| `ok?()`, `err?()` | |
+| `unwrap()`, `expect($message)` | Stops the program on `err` |
+| `unwrap_or($x)`, `unwrap_or_else($f)` | `$f` takes the error |
+| `map($f)`, `map_err($f)`, `and_then($f)` | |
+| `ok() -> option<T>`, `err() -> option<E>` | |
+
+## 21. Grammar
+
+`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name` or `@name`, `NL` a newline or `;`, and `LABEL` a name after a `'`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
+
+```ebnf
+file        = [ "mod" path NL ] { use NL } { item } ;
+use         = "use" path [ "as" NAME ]
+            | "use" path "." "{" ( NAME [ "as" NAME ] ) % "," "}" ;
+path        = NAME { "." NAME } ;
+
+item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
+            | [ "pub" ] function | [ "pub" ] trait | [ "pub" ] const
+            | impl | test ;
+attributes  = { "#[" expr % "," "]" } ;
+struct      = "struct" NAME [ generics ] "{" field % "," "}" ;
+field       = attributes [ "pub" ] NAME ":" type ;
+enum        = "enum" NAME [ generics ] "{" variant % "," "}" ;
+variant     = attributes NAME [ "(" type % "," ")" ] ;
+trait       = "trait" NAME "{" { signature [ block ] } "}" ;
+impl        = "impl" [ generics ] [ path [ "<" type ">" ] "for" ] type
+              "{" { [ "pub" ] ( function | const ) } "}" ;
+const       = "const" NAME ":" type "=" expr NL ;
+test        = "test" "(" STRING ")" block ;
+function    = signature block ;
+signature   = "fn" NAME [ "!" | "?" ] [ generics ] "(" param % "," ")" [ "->" type ] ;
+generics    = "<" ( NAME [ ":" path { "+" path } ] ) % "," ">" ;
+param       = [ "&" ] ( "$self" | "@self" )
+            | [ "&" ] VAR ":" param_type
+            | pattern ":" param_type ;
+param_type  = [ "deferred" ] type ;
+
+type        = path [ "<" type % "," ">" ]
+            | "(" type "," type % "," ")"
+            | "fn" "(" fn_param % "," ")" [ "->" type ] ;
+fn_param    = param_type | "&" ( "$" | "@" ) type ;
+
+block       = "{" { statement NL } "}" ;
+statement   = pattern ":=" expr
+            | pattern ":" type "=" expr
+            | assignment ;
+assignment  = expr [ ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" ) expr ]
+            | "_" "=" expr ;
+
+expr        = and { "or" and } ;
+and         = not { "and" not } ;
+not         = "not" not | comparison ;
+comparison  = range [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) range | "is" pattern ] ;
+range       = bit_or [ "..." [ bit_or ] | "..<" bit_or ] ;
+bit_or      = bit_xor { "|" bit_xor } ;
+bit_xor     = bit_and { "^" bit_and } ;
+bit_and     = shift { "&" shift } ;
+shift       = sum { ( "<<" | ">>" ) sum } ;
+sum         = product { ( "+" | "-" ) product } ;
+product     = unary { ( "*" | "/" | "%" ) unary } ;
+unary       = "-" unary | tried { "as" NAME } ;
+tried       = ( "try" | "try?" | "try!" ) tried | postfix ;
+postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
+                      | "." DIGITS | "[" expr "]" | arguments } ;
+type_args   = "<" type % "," ">" ;
+arguments   = "(" ( [ "&" ] expr ) % "," ")" ;
+
+primary     = NUMBER | CHAR | STRING | "true" | "false" | VAR
+            | NAME [ "!" | "?" ] [ type_args ] [ arguments ]
+            | path "{" ( NAME ":" expr ) % "," "}"
+            | "(" expr ")" | "(" expr "," expr % "," ")"
+            | "[" ( [ ".." ] expr ) % "," "]"
+            | "[" ":" "]" | "[" ( expr ":" expr ) % "," "]"
+            | block | ( "checked" | "unchecked" ) block | if | match | loop | closure
+            | "return" [ expr ] | "yield" expr
+            | "break" [ LABEL ] [ expr ] | "continue" [ LABEL ] ;
+if          = "if" expr block [ "else" ( if | block ) ] ;
+match       = "match" expr "{" { pattern [ "if" expr ] "=>" assignment ( "," | NL ) } "}" ;
+loop        = [ LABEL ":" ] ( "loop" block | "while" expr block
+                            | "for" loop_pattern "in" [ "&" ] expr block ) ;
+loop_pattern = [ "&" ] VAR | "(" pattern "," "&" VAR ")" | pattern ;
+closure     = "fn" "(" param % "," ")" [ "->" type ] block
+            | "|" short_param % "," "|" ( assignment | "->" type block ) ;
+short_param = ( [ "&" ] VAR | pattern ) [ ":" param_type ] ;
+
+pattern     = simple { "|" simple } ;
+simple      = "_" | VAR | "true" | "false" | STRING | number
+            | end ( "..." [ end ] | "..<" end ) | ( "..." | "..<" ) end
+            | path [ "(" pattern % "," ")" ]
+            | "(" pattern "," pattern % "," ")" ;
+end         = number ;
+number      = [ "-" ] NUMBER | CHAR ;
+```
+
+The grammar leaves out some rules that the text gives, such as which patterns can stand where and that a struct value needs parentheses in the head of an `if`.
