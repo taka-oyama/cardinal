@@ -1,0 +1,5 @@
+enum Block { card(title: str, page: i64 = 1), divider, sent(str) }
+fn main() {
+  $t := "A"
+  print(Block.card(title: &$t)) //! a reference cannot be stored; pass the value
+}

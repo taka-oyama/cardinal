@@ -243,6 +243,8 @@ pub struct Variant {
     pub attributes: Vec<Expr>,
     pub name: Ident,
     pub types: Vec<TypeExpr>,
+    /// A function without a body that has its fields as parameters, if they have names.
+    pub make: Option<Box<Fn>>,
 }
 
 #[derive(Clone, Debug)]
@@ -359,7 +361,9 @@ pub enum PatKind {
         /// Whether it is written `.name`.
         dot: bool,
         name: Ident,
-        args: Vec<Pat>,
+        /// Each with the field it is for, in `name: pattern`. Those in braces, as in `{ $x }`, have
+        /// the name of their variable.
+        args: Vec<(Option<Ident>, Pat)>,
     },
     Tuple(Vec<Pat>),
     Or(Vec<Pat>),

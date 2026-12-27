@@ -1,0 +1,3 @@
+enum Tree { leaf, node(next: Tree = .node()) }
+const FIRST: Tree = .node() //! a constant cannot use the default of `next`
+fn main() {}

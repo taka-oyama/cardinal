@@ -25,6 +25,7 @@ use std::cell::RefCell;
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
+use std::slice::from_ref;
 use std::time::Instant;
 use tokio::sync::oneshot;
 use unicode_segmentation::UnicodeSegmentation;
@@ -1591,13 +1592,14 @@ impl<'m> Vm<'m> {
     }
 
     /// Calls a function with one value, above the registers of the running one.
-    pub fn call_with(&mut self, func: u32, v: &Value, span: Span) -> R<Value> {
+    /// Calls a function that takes its arguments by value.
+    pub fn call_with(&mut self, func: u32, args: &[Value], span: Span) -> R<Value> {
         self.check_stack(span)?;
         let f = self.frames.last().expect("a function runs");
         let new = f.base + f.code.regs;
         let code = &self.module.fns[func as usize];
         self.reserve(new + code.regs, span)?;
-        self.stack[new] = v.clone();
+        self.stack[new..new + args.len()].clone_from_slice(args);
         self.run_at(code, new)
     }
 
@@ -1610,7 +1612,7 @@ impl<'m> Vm<'m> {
             Value::Tuple(parts) => Value::Tuple(Rc::new(self.keys(parts, span)?)),
             _ => {
                 let order = self.implementation(SORTABLE, 0, v);
-                let by = self.call_with(order, v, span)?;
+                let by = self.call_with(order, from_ref(v), span)?;
                 // It may be sorted by something that has an `order` as well.
                 self.key(&by, span)?
             }

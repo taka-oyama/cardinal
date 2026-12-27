@@ -1,0 +1,2 @@
+enum Block { card(page: i64 = 1, title: str) } //! this field needs a default, because one before it has one
+fn main() {}

@@ -131,7 +131,10 @@ impl Vm<'_> {
         if adt.is_enum {
             for (v, (name, attributes)) in members() {
                 let parts = types[v].iter().enumerate();
-                let parts = parts.map(|(i, (_, t))| field(&i.to_string(), vec![], t, true, remember(v, i, false)));
+                let parts = parts.map(|(i, (_, t))| {
+                    let name = adt.fields[v].names.get(i).cloned().unwrap_or_else(|| i.to_string());
+                    field(&name, vec![], t, true, remember(v, i, false))
+                });
                 let parts = vec![
                     Value::str(name),
                     Value::arr(values(attributes)),

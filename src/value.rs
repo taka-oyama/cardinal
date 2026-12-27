@@ -391,10 +391,18 @@ impl Value {
             Value::Fn(_) => out.push_str("fn(..)"),
             Value::Iter(_) => unreachable!("only loops have these"),
             Value::Enum(id, variant, payload) => {
-                out.push_str(&prog.adts[*id as usize].names[*variant as usize]);
+                let adt = &prog.adts[*id as usize];
+                out.push_str(&adt.names[*variant as usize]);
                 if let Some(p) = payload {
+                    let names = &adt.fields[*variant as usize].names;
                     out.push('(');
-                    list(p, out);
+                    if names.is_empty() {
+                        list(p, out);
+                    }
+                    for (i, (name, v)) in names.iter().zip(p.iter()).enumerate() {
+                        write!(out, "{}{name}: ", if i > 0 { ", " } else { "" }).unwrap();
+                        v.show(prog, false, out);
+                    }
                     out.push(')');
                 }
             }

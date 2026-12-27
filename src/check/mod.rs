@@ -119,6 +119,9 @@ struct Adt {
     member_attributes: Vec<Vec<Attribute>>,
     /// What each field or variant is called in JSON, unless it is left out.
     keys: Vec<Option<String>>,
+    /// The fields of each variant, and the function that makes it from them, if they have names.
+    fields: Vec<ir::Named>,
+    makers: Vec<Option<u32>>,
 }
 
 #[derive(Clone)]
@@ -196,6 +199,8 @@ struct Job<'a> {
     methods: Vec<(u32, u32)>,
     /// Only works out the default of this parameter, from the ones before it.
     default_of: Option<usize>,
+    /// Has no body and makes this variant of an enum from its parameters.
+    makes: Option<(u32, u32)>,
 }
 
 pub struct Checker<'a> {
@@ -233,6 +238,8 @@ pub struct Checker<'a> {
     /// The code of those that are checked, and how many slots it needs.
     const_code: Vec<(ir::Expr, u32)>,
     jobs: Vec<Job<'a>>,
+    /// The defaults that are being checked as constants, by the function that uses them and their place.
+    fixing: Vec<(u32, usize)>,
     pool: Vec<Value>,
     new_forms: Vec<forms::NewForm>,
     shapes: Vec<ir::Shape>,
@@ -290,6 +297,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         type_consts: HashMap::new(),
         const_code: vec![],
         jobs: vec![],
+        fixing: vec![],
         pool: vec![],
         new_forms: vec![],
         shapes: vec![],
@@ -380,6 +388,7 @@ fn adt_info(a: Adt) -> ir::AdtInfo {
         module: a.module,
         attributes: ids(a.attributes),
         member_attributes: a.member_attributes.into_iter().map(ids).collect(),
+        fields: a.fields,
     }
 }
 
@@ -440,6 +449,8 @@ impl<'a> Checker<'a> {
                         attributes: vec![],
                         member_attributes: vec![],
                         keys: vec![],
+                        fields: vec![],
+                        makers: vec![],
                     });
                 }
                 Item::Trait { public, name, .. } => {
@@ -498,17 +509,32 @@ impl<'a> Checker<'a> {
                 Item::Enum { name, variants, .. } => {
                     let id = self.adt_names[&self.own(&name.name)];
                     let mut out: Vec<(String, Vec<Ty>)> = Vec::new();
-                    for ast::Variant { name: v, types, .. } in variants {
+                    let (mut fields, mut makers) = (vec![], vec![]);
+                    for ast::Variant {
+                        name: v, types, make, ..
+                    } in variants
+                    {
                         if out.iter().any(|(n, _)| *n == v.name) {
                             return err(v.span, format!("variant `{}` is declared twice", v.name));
                         }
-                        let tys = types.iter().map(|t| self.lower(t, &scopes[&id])).collect::<R<_>>()?;
+                        let tys = types
+                            .iter()
+                            .map(|t| self.lower(t, &scopes[&id]))
+                            .collect::<R<Vec<_>>>()?;
+                        fields.push(make.as_ref().map_or_else(Default::default, |f| ir::Named {
+                            names: f.params.iter().map(|p| p.name.name.clone()).collect(),
+                            keys: vec![],
+                            optional: f.params.iter().map(|p| p.default.is_some()).collect(),
+                        }));
+                        let of = (id, out.len() as u32);
+                        makers.push(make.as_ref().map(|f| self.add_maker(f, of, &tys, &scopes[&id])));
                         out.push((v.name.clone(), tys));
                     }
                     if out.len() > u16::MAX as usize {
                         return err(name.span, "an enum can have at most 65535 variants");
                     }
-                    self.adts[id as usize].kind = AdtKind::Enum(out);
+                    let adt = &mut self.adts[id as usize];
+                    (adt.kind, adt.fields, adt.makers) = (AdtKind::Enum(out), fields, makers);
                 }
                 Item::Trait { name, fns, .. } => self.declare_trait(name, fns)?,
                 _ => {}
@@ -623,7 +649,30 @@ impl<'a> Checker<'a> {
             scope,
             methods: vec![],
             default_of: None,
+            makes: None,
         });
+        fid
+    }
+
+    /// Adds the function that makes a variant from its fields, which have these types.
+    fn add_maker(&mut self, f: &'a ast::Fn, of: (u32, u32), tys: &[Ty], scope: &Scope) -> u32 {
+        let params = self.adts[of.0 as usize].params.clone();
+        let sig = Sig {
+            name: f.name.name.clone(),
+            outer: params.len(),
+            params,
+            unnamed: 0,
+            has_self: false,
+            inputs: f.params.iter().map(|p| p.mode).zip(tys.iter().cloned()).collect(),
+            ret: scope["self"].clone(),
+            named: f
+                .params
+                .iter()
+                .map(|p| (p.name.name.clone(), p.default.is_some()))
+                .collect(),
+        };
+        let fid = self.add_fn(sig, f, scope.clone());
+        self.jobs.last_mut().expect("just added").makes = Some(of);
         fid
     }
 

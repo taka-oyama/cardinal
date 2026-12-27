@@ -570,6 +570,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `5...`, `...5`, `..<5` | A range that is open at one end |
 | `(p, q)` | A tuple whose parts fit |
 | `.name`, `.name(p, q)` | A variant whose values fit |
+| `.name(x: p)`, `.name { $x, $y }` | A variant whose [fields with these names](#fields-with-names) fit |
 | `name(p)` | The same, without the `.` |
 | `Shape.name(p)` | The same, with the enum written out |
 | `p \| q` | Either one. These cannot declare variables |
@@ -648,7 +649,7 @@ An argument is named after its parameter, without the `$` or `@`. Any parameter 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the modules [`time`](#time) and [`http`](#http). Other built-in ones, variants and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of the modules [`time`](#time) and [`http`](#http). So do variants whose [fields have names](#fields-with-names). Other built-in functions and functions in a variable do not.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -743,7 +744,7 @@ fn main() {
 
 A struct value names all fields, in any order. In the condition of an `if` or `while`, the value of a `match` and what a `for` goes through, it needs parentheses around it, as the `{` would start the block.
 
-A variant holds any number of values without names. It is made with its enum in front, as in `Event.quit`, or [without it](#short-variants) where the enum is known. Only `some`, `none`, `ok` and `err` need neither the enum nor a `.`.
+A variant holds any number of values, which can [have names](#fields-with-names). It is made with its enum in front, as in `Event.quit`, or [without it](#short-variants) where the enum is known. Only `some`, `none`, `ok` and `err` need neither the enum nor a `.`.
 
 The end of the line ends a field or a variant. Several on one line have a `,` between them:
 
@@ -770,6 +771,57 @@ The methods and [constants](#15-constants) of a type stand inside of it, after a
 A function without a `self` parameter is called on the type, `Player.new("Ana")`, and one with it on a value, `@ana.dead?()`.
 
 This is the only place for them. The first line of a type can name [traits](#12-traits-and-generics), and only through a trait can a type [get methods from outside](#extend).
+
+### Fields with names
+
+A variant can name what it holds, and give defaults:
+
+```
+enum Block {
+  card(title: str, page: i64 = 1)
+  divider
+}
+
+fn main() {
+  print(Block.card(title: "Intro", page: 3))   //> card(title: "Intro", page: 3)
+  print(Block.card("Intro"))                   //> card(title: "Intro", page: 1)
+}
+```
+
+It names all of its fields or none. Making one follows the rules for [defaults and named arguments](#defaults-and-named-arguments), and a default uses the fields before its own with a `$`, as in `rect(width: f64, height: f64 = $width)`. A [constant](#15-constants) can only leave out a field whose default could be a constant itself.
+
+A pattern goes by position or by name:
+
+```
+enum Move { step(x: i64, y: i64), jump(height: i64), stay }
+
+fn describe($m: Move) -> str {
+  match $m {
+    .step(x: 0, y: 0) => "nowhere"
+    .step(y: 0) => "sideways"
+    .step { $x, $y } if $x == $y => $"diagonal, {$x}"
+    .step($x, $y) => $"by {$x} and {$y}"
+    .jump(height: 1...3) => "a small jump"
+    .jump => "a jump"
+    .stay => "no move"
+  }
+}
+
+fn main() {
+  print(describe(.step(2, 0)))     //> sideways
+  print(describe(.step(2, 2)))     //> diagonal, 2
+  print(describe(.jump(5)))        //> a jump
+
+  $m := Move.step(3, 4)
+  if $m is .step { $x, $y } { print($x + $y) }    //> 7
+}
+```
+
+- By position, as in `.step($x, $y)`, it has a pattern for every field.
+- By name, as in `.step(y: 0)`, it has them in any order and can leave fields out. Those can hold anything. Without any fields, `.jump` fits every `jump`.
+- Braces hold variables with the names of the fields: `.step { $x, @y }` is short for `.step(x: $x, y: @y)`. In the head of an `if`, `while` or `match`, they belong to the pattern if a block, `and` or `or` follows them.
+
+There is no `$m.x`, as `$m` may be another variant.
 
 ### Short variants
 
@@ -1380,7 +1432,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 
 - `attribute<A>()` gives the first attribute of the type `A` as an `option`, and `attributes<A>()` gives all as an `arr`.
 - `get<T>` gives `none` if the field is not a `T`, or belongs to another variant than the value's.
-- The fields of a variant are named `"0"`, `"1"` and so on.
+- The fields of a variant are named `"0"`, `"1"` and so on, unless they have [names](#fields-with-names).
 - Types other than structs and enums only have a name, such as `"i64"`, `"arr"` or `"tuple"`.
 - Reading a private field of another module with `get` stops the program.
 - `Type.of<T>()` does not work if `T` is a type parameter. `Type.of($value)` does, and then shows a field's type as it is declared, such as `arr<T>`.
@@ -1413,10 +1465,11 @@ fn main() {
 | Variant without values | `"open"` |
 | Variant with one value | `{"sent": "Oslo"}` |
 | Variant with several | `{"box": [2, 3]}` |
+| Variant with named fields | `{"card": {"title": "Intro", "page": 3}}` |
 
 - NaN and infinite numbers are written as `null`.
 - The keys of a `map` can be text, `char`s, integers, `bool`s, `uuid`s, or types that are written as one of these.
-- When reading, a missing field is an error unless it is an `option`, which is `none` then. Unknown fields are skipped. If a key comes twice, the last one counts.
+- When reading, a missing field is an error unless it is an `option`, which is `none` then. A field of a variant that has a default gets that. Unknown fields are skipped. If a key comes twice, the last one counts.
 - `result`, `seq` and functions cannot be written.
 
 `T` can be a type parameter as well, with the bound `Codable`. If the type is known from how the result is used, it can be left out:
@@ -1471,7 +1524,7 @@ The attributes of the built-in enum `Json` change the names in the JSON of a typ
 | --- | --- | --- |
 | `Json.key("id")` | A field or variant | Uses this name |
 | `Json.skip` | A field | Leaves it out. To be decoded, the field must be an `option` |
-| `Json.camel_case`, `Json.pascal_case`, `Json.snake_case`, `Json.upper_snake_case`, `Json.kebab_case` | A struct or enum | Changes all its names, except those with a `Json.key` |
+| `Json.camel_case`, `Json.pascal_case`, `Json.snake_case`, `Json.upper_snake_case`, `Json.kebab_case` | A struct or enum | Changes all its names, also those of the fields in variants, except those with a `Json.key` |
 
 ```
 #[Json.camel_case]
@@ -1969,7 +2022,7 @@ attributes  = { "#[" expr % "," "]" } ;
 struct      = "struct" NAME [ generics ] [ traits ] "{" { field ( "," | NL ) } { member } "}" ;
 field       = attributes [ "pub" ] NAME ":" type ;
 enum        = "enum" NAME [ generics ] [ traits ] "{" { variant ( "," | NL ) } { member } "}" ;
-variant     = attributes NAME [ "(" type % "," ")" ] ;
+variant     = attributes NAME [ "(" ( type % "," | ( NAME ":" type [ "=" expr ] ) % "," ) ")" ] ;
 member      = [ "pub" ] ( function | const ) ;
 traits      = "impl" trait_name { "," trait_name } ;
 trait       = "trait" NAME "{" { signature [ block ] } "}" ;
@@ -2036,7 +2089,7 @@ short_param = ( [ "&" ] VAR | pattern ) [ ":" param_type ] ;
 pattern     = simple { "|" simple } ;
 simple      = "_" | VAR | "true" | "false" | STRING | number
             | end ( "..." [ end ] | "..<" end ) | ( "..." | "..<" ) end
-            | ( path | "." NAME ) [ "(" pattern % "," ")" ]
+            | ( path | "." NAME ) [ "(" ( pattern % "," | ( NAME ":" pattern ) % "," ) ")" | "{" VAR % "," "}" ]
             | "(" pattern "," pattern % "," ")" ;
 end         = number ;
 number      = [ "-" ] NUMBER | CHAR ;

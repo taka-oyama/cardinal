@@ -12,6 +12,7 @@ use crate::value::{OrdMap, Value};
 use crate::vm::{Fail, Vm};
 use std::fmt::Write;
 use std::rc::Rc;
+use std::slice::from_ref;
 
 /// How deeply arrays and objects can be nested in a text.
 const MAX_DEPTH: u32 = 1000;
@@ -78,33 +79,22 @@ impl Vm<'_> {
             }
             Value::Struct(id, _) | Value::Enum(id, ..) => {
                 if let Some(fns) = self.prog.impls.get(&(CODABLE, Head::Adt(*id))) {
-                    let form = self.call_with(fns[0], v, span)?;
+                    let form = self.call_with(fns[0], from_ref(v), span)?;
                     return self.write_json(&form, out, span);
                 }
                 // Only a field can be left out.
                 let keys = &self.prog.adts[*id as usize].keys;
                 let variant = |i: &u16| keys[*i as usize].as_deref().unwrap_or_default();
                 match v {
-                    Value::Struct(_, fields) => {
-                        out.push('{');
-                        let mut first = true;
-                        for (key, v) in keys.iter().zip(fields.iter()) {
-                            let Some(key) = key else { continue };
-                            if !std::mem::take(&mut first) {
-                                out.push(',');
-                            }
-                            write_text(key, out);
-                            out.push(':');
-                            self.write_json(v, out, span)?;
-                        }
-                        out.push('}');
-                    }
+                    Value::Struct(_, fields) => self.write_fields(keys, fields, out, span)?,
                     Value::Enum(_, i, None) => write_text(variant(i), out),
                     Value::Enum(_, i, Some(values)) => {
                         out.push('{');
                         write_text(variant(i), out);
                         out.push(':');
+                        let named = &self.prog.adts[*id as usize].fields[*i as usize].keys;
                         match &values[..] {
+                            _ if !named.is_empty() => self.write_fields(named, values, out, span)?,
                             [v] => self.write_json(v, out, span)?,
                             _ => self.write_list(values, out, span)?,
                         }
@@ -115,6 +105,29 @@ impl Vm<'_> {
             }
             Value::Seq(_) | Value::Fn(_) | Value::Iter(_) => unreachable!("checked: this is `Codable`"),
         }
+        Ok(())
+    }
+
+    /// Writes an object. What has no key is left out.
+    fn write_fields(
+        &mut self,
+        keys: &[Option<String>],
+        fields: &[Value],
+        out: &mut String,
+        span: Span,
+    ) -> Result<(), Fail> {
+        out.push('{');
+        let mut first = true;
+        for (key, v) in keys.iter().zip(fields) {
+            let Some(key) = key else { continue };
+            if !std::mem::take(&mut first) {
+                out.push(',');
+            }
+            write_text(key, out);
+            out.push(':');
+            self.write_json(v, out, span)?;
+        }
+        out.push('}');
         Ok(())
     }
 
@@ -475,25 +488,8 @@ impl Vm<'_> {
                 Value::Map(Rc::new(m))
             }
             Shape::Struct(id, shapes) => {
-                let keys = &prog.adts[*id as usize].keys;
-                let mut fields: Vec<Option<Value>> = vec![None; keys.len()];
-                r.object(|r, key, _| {
-                    let Some(i) = find(keys, &key) else {
-                        return r.skip();
-                    };
-                    let v = self.read(r, shapes[i], span);
-                    fields[i] = Some(v.map_err(|e| e.inside(|| format!(".{key}")))?);
-                    Ok(())
-                })?;
-                let mut out = Vec::with_capacity(fields.len());
-                for (i, f) in fields.into_iter().enumerate() {
-                    out.push(match (f, &keys[i], &prog.shapes[shapes[i] as usize]) {
-                        (Some(v), ..) => v,
-                        (None, None, _) | (None, _, Shape::Option(_)) => builtins::option(None),
-                        (None, Some(key), _) => return bad(start, format!("the field `{key}` is missing")),
-                    });
-                }
-                Value::Struct(*id, Rc::new(out))
+                let fields = self.read_fields(r, &prog.adts[*id as usize].keys, shapes, &[], span)?;
+                Value::Struct(*id, Rc::new(fields))
             }
             shape @ Shape::Enum(id, variants) => {
                 if r.peek() == b'"' {
@@ -509,13 +505,19 @@ impl Vm<'_> {
                     if value.is_some() {
                         return bad(at, "expected one variant, found another one");
                     }
-                    let read = match &variants[i][..] {
+                    let (shapes, make) = &variants[i];
+                    let named = &prog.adts[*id as usize].fields[i];
+                    let read = match &shapes[..] {
                         [] => return bad(at, format!("`{key}` has no value, so it is written as \"{key}\"")),
+                        _ if !named.keys.is_empty() => self.read_fields(r, &named.keys, shapes, &named.optional, span),
                         [one] => self.read(r, *one, span).map(|v| vec![v]),
                         parts => self.read_parts(r, parts, span),
                     };
                     let read = read.map_err(|e| e.inside(|| format!(".{key}")))?;
-                    value = Some(Value::Enum(*id, i as u16, Some(Rc::new(read))));
+                    value = Some(match make {
+                        Some(make) => self.call_with(*make, &read, span).map_err(Stop::Fail)?,
+                        None => Value::Enum(*id, i as u16, Some(Rc::new(read))),
+                    });
                     Ok(())
                 })?;
                 match value {
@@ -530,6 +532,39 @@ impl Vm<'_> {
                 self.own_decode(*decode, &form, start, span)?
             }
         })
+    }
+
+    /// Reads an object with these keys. A missing field that is `optional` is `nothing`, for the function
+    /// that gives it its default.
+    fn read_fields(
+        &mut self,
+        r: &mut Reader,
+        keys: &[Option<String>],
+        shapes: &[u32],
+        optional: &[bool],
+        span: Span,
+    ) -> R<Vec<Value>> {
+        r.peek();
+        let start = r.at;
+        let mut fields: Vec<Option<Value>> = vec![None; keys.len()];
+        r.object(|r, key, _| {
+            let Some(i) = find(keys, &key) else {
+                return r.skip();
+            };
+            let v = self.read(r, shapes[i], span);
+            fields[i] = Some(v.map_err(|e| e.inside(|| format!(".{key}")))?);
+            Ok(())
+        })?;
+        let mut out = Vec::with_capacity(fields.len());
+        for (i, f) in fields.into_iter().enumerate() {
+            out.push(match (f, &keys[i], &self.prog.shapes[shapes[i] as usize]) {
+                (Some(v), ..) => v,
+                _ if optional.get(i) == Some(&true) => Value::Unit,
+                (None, None, _) | (None, _, Shape::Option(_)) => builtins::option(None),
+                (None, Some(key), _) => return bad(start, format!("the field `{key}` is missing")),
+            });
+        }
+        Ok(out)
     }
 
     /// Reads an array that must have one item for each shape.
@@ -591,7 +626,7 @@ impl Vm<'_> {
             Shape::Enum(id, variants) => {
                 let keys = &self.prog.adts[*id as usize].keys;
                 match find(keys, &s) {
-                    Some(i) if variants[i].is_empty() => Value::Enum(*id, i as u16, None),
+                    Some(i) if variants[i].0.is_empty() => Value::Enum(*id, i as u16, None),
                     Some(_) => return bad(at, format!("`{s}` needs a value, as in {{\"{s}\": ..}}")),
                     None => return found(&one_of(keys)),
                 }
@@ -606,7 +641,7 @@ impl Vm<'_> {
 
     /// Calls the `decode` of a type.
     fn own_decode(&mut self, decode: u32, form: &Value, at: usize, span: Span) -> R<Value> {
-        match self.call_with(decode, form, span).map_err(Stop::Fail)? {
+        match self.call_with(decode, from_ref(form), span).map_err(Stop::Fail)? {
             Value::Enum(RESULT, variant, Some(v)) => match &v[0] {
                 v if variant as u32 == OK => Ok(v.clone()),
                 msg => bad(at, builtins::text(msg)),

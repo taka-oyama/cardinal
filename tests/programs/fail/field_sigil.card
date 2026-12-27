@@ -1,0 +1,2 @@
+enum Block { card($title: str) } //! write `title: ..`
+fn main() {}

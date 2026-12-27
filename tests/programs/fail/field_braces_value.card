@@ -1,0 +1,4 @@
+enum Block { card(title: str, page: i64 = 1), divider, sent(str) }
+fn main() {
+  print(Block.card { title: "A" }) //! write `Block.card(title: ..)`
+}

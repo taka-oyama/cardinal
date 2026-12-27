@@ -71,10 +71,20 @@ impl<'a> Checker<'a> {
             let own = self.attributes(own);
             let names: Vec<&ast::Ident> = members.iter().map(|(name, _)| *name).collect();
             let members: Vec<_> = members.iter().map(|(_, a)| self.attributes(a)).collect();
-            let keys = self.json_keys(id, &own, &names, &members).unwrap_or_else(|d| {
+            let (keys, case) = self.json_keys(id, &own, &names, &members).unwrap_or_else(|d| {
                 self.diags.push(d);
-                names.iter().map(|n| Some(n.name.clone())).collect()
+                (names.iter().map(|n| Some(n.name.clone())).collect(), None)
             });
+            for (i, name) in names.iter().enumerate().take(self.adts[id as usize].fields.len()) {
+                let fields = &self.adts[id as usize].fields[i].names;
+                let keys: Vec<Option<String>> = fields.iter().map(|f| Some(in_json(f, case))).collect();
+                if let Some(second) = (0..keys.len()).find(|n| keys[..*n].contains(&keys[*n])) {
+                    let first = keys.iter().position(|k| *k == keys[second]).expect("found above");
+                    self.diags
+                        .push(same_key(&fields[first], &fields[second], &keys[first], name.span));
+                }
+                self.adts[id as usize].fields[i].keys = keys;
+            }
             let adt = &mut self.adts[id as usize];
             (adt.attributes, adt.member_attributes, adt.keys) = (own, members, keys);
         }
@@ -108,14 +118,15 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The names of the fields or variants in JSON. One that is left out has none.
+    /// The names of the fields or variants in JSON, and the case for all others in the type. One that is
+    /// left out has none.
     fn json_keys(
         &self,
         id: u32,
         own: &[Attribute],
         names: &[&ast::Ident],
         members: &[Vec<Attribute>],
-    ) -> R<Vec<Option<String>>> {
+    ) -> R<(Vec<Option<String>>, Option<Case>)> {
         let adt = &self.adts[id as usize];
         let is_enum = matches!(adt.kind, AdtKind::Enum(_));
         let of_json = |a: &&Attribute| a.adt == JSON;
@@ -153,20 +164,13 @@ impl<'a> Checker<'a> {
                     return err(a.span, format!("`{}` has two attributes of `Json`", name.name));
                 }
             }
-            let key = given.unwrap_or_else(|| {
-                Some(match case {
-                    Some(case) => in_case(&name.name, case),
-                    None => name.name.clone(),
-                })
-            });
+            let key = given.unwrap_or_else(|| Some(in_json(&name.name, case)));
             if let Some(i) = keys.iter().position(|k| key.is_some() && *k == key) {
-                let (key, other) = (key.unwrap_or_default(), &names[i].name);
-                let msg = format!("`{other}` and `{}` have the same key in JSON, `{key}`", name.name);
-                return err(name.span, msg);
+                return Err(same_key(&names[i].name, &name.name, &key, name.span));
             }
             keys.push(key);
         }
-        Ok(keys)
+        Ok((keys, case))
     }
 
     /// Refuses an attribute of `Json` that would do nothing.
@@ -222,6 +226,18 @@ impl<'a> Checker<'a> {
             _ => None,
         }
     }
+}
+
+fn same_key(one: &str, other: &str, key: &Option<String>, span: Span) -> Diag {
+    let key = key.as_deref().unwrap_or_default();
+    Diag::new(
+        span,
+        format!("`{one}` and `{other}` have the same key in JSON, `{key}`"),
+    )
+}
+
+fn in_json(name: &str, case: Option<Case>) -> String {
+    case.map_or_else(|| name.into(), |case| in_case(name, case))
 }
 
 /// A name in another case. Its words start at each `_` and at capitals.

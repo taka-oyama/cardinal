@@ -56,9 +56,18 @@ fn map_args(t: &Ty, f: &mut dyn FnMut(&Ty) -> Ty) -> Ty {
 
 /// Whether a type depends on a type parameter.
 pub(super) fn has_param(t: &Ty) -> bool {
-    let mut found = matches!(t, Ty::Param(_));
+    has(t, &|t| matches!(t, Ty::Param(_)))
+}
+
+/// Whether nothing in this type is left open, by a type parameter or by inference.
+pub(super) fn is_closed(t: &Ty) -> bool {
+    !has(t, &|t| matches!(t, Ty::Param(_) | Ty::Var(_)))
+}
+
+fn has(t: &Ty, what: &dyn Fn(&Ty) -> bool) -> bool {
+    let mut found = what(t);
     map_args(t, &mut |a| {
-        found |= has_param(a);
+        found |= has(a, what);
         a.clone()
     });
     found

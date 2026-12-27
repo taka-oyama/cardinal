@@ -1,0 +1,2 @@
+enum Block { card(pub title: str) } //! the fields of a variant can be used wherever its enum can
+fn main() {}

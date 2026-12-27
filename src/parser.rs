@@ -123,6 +123,23 @@ fn no_last(op: Span) -> Diag {
     Diag::new(op, "`..<` needs a last number").help("write `...` for a range without an end")
 }
 
+/// Checks that no parameter without a default follows one that has it. `what` is what they are called.
+fn defaults_last(params: &[Param], what: &str) -> R<()> {
+    let first = params.iter().position(|p| p.default.is_some());
+    match params
+        .iter()
+        .skip(first.unwrap_or(params.len()))
+        .find(|p| p.default.is_none())
+    {
+        Some(p) => Err(Diag::new(
+            p.name.span,
+            format!("this {what} needs a default, because one before it has one"),
+        )
+        .help(format!("put the {what}s without a default first"))),
+        None => Ok(()),
+    }
+}
+
 impl Parser {
     fn new(toks: Vec<Token>) -> Parser {
         Parser {
@@ -448,11 +465,16 @@ impl Parser {
                             .help(format!("remove this, and write `pub enum {}`", name.name)));
                     }
                     let name = p.ident("a variant name")?;
-                    let types = if p.eat("(") { p.list(")", Self::ty)? } else { vec![] };
+                    let (types, make) = if p.eat("(") {
+                        p.variant_fields(&name)?
+                    } else {
+                        (vec![], None)
+                    };
                     Ok(Variant {
                         attributes,
                         name,
                         types,
+                        make,
                     })
                 })?;
                 Ok(Item::Enum {
@@ -663,6 +685,68 @@ impl Parser {
             body: Some(body),
             yields: false,
         })
+    }
+
+    /// What a variant holds, after its `(`: only types, or fields with a name.
+    fn variant_fields(&mut self, variant: &Ident) -> R<(Vec<TypeExpr>, Option<Box<Fn>>)> {
+        let mode = Mode {
+            by_ref: false,
+            mutable: false,
+            immediate: false,
+        };
+        let fields = self.list(")", |p| {
+            if p.is_word("pub") && matches!(p.peek_at(1), Tok::Ident(_)) {
+                return Err(
+                    Diag::new(p.span(), "the fields of a variant can be used wherever its enum can")
+                        .help("remove this"),
+                );
+            }
+            if let (Tok::Var { name, .. }, Tok::Punct(":")) = (p.peek(), p.peek_at(1)) {
+                return Err(Diag::new(p.span(), "a field has no `$` or `@`").help(format!("write `{name}: ..`")));
+            }
+            let name = p.arg_name();
+            let ty = p.ty()?;
+            if name.is_none() && p.is("=") {
+                return Err(Diag::new(p.span(), "only a field with a name can have a default")
+                    .help(format!("write `{}(name: {ty} = ..)`", variant.name)));
+            }
+            let default = p.default_value(&mode)?;
+            Ok((name, ty, default))
+        })?;
+        let types = fields.iter().map(|(_, ty, _)| ty.clone()).collect();
+        if fields.iter().all(|(name, ..)| name.is_none()) {
+            return Ok((types, None));
+        }
+        let mut params: Vec<Param> = Vec::new();
+        for (name, ty, default) in fields {
+            let Some(name) = name else {
+                return Err(Diag::new(ty.span, "a variant names all of its fields or none")
+                    .help(format!("give this one a name, as in `name: {ty}`")));
+            };
+            if params.iter().any(|p| p.name.name == name.name) {
+                return Err(Diag::new(name.span, format!("field `{}` is declared twice", name.name)));
+            }
+            params.push(Param {
+                name,
+                pat: None,
+                mode,
+                ty,
+                default,
+            });
+        }
+        defaults_last(&params, "field")?;
+        let make = Fn {
+            attributes: vec![],
+            public: false,
+            name: variant.clone(),
+            generics: vec![],
+            self_mode: None,
+            params,
+            ret: None,
+            body: None,
+            yields: false,
+        };
+        Ok((types, Some(Box::new(make))))
     }
 
     /// What follows the name of a struct or enum: its traits, and in the `{ .. }` its fields or variants
@@ -902,18 +986,7 @@ impl Parser {
             .into_iter()
             .flatten()
             .collect::<Vec<_>>();
-        let first = params.iter().position(|p| p.default.is_some());
-        if let Some(p) = params
-            .iter()
-            .skip(first.unwrap_or(params.len()))
-            .find(|p| p.default.is_none())
-        {
-            return Err(Diag::new(
-                p.name.span,
-                "this parameter needs a default, because one before it has one",
-            )
-            .help("put the parameters without a default first"));
-        }
+        defaults_last(&params, "parameter")?;
         let ret = if self.eat("->") { Some(self.ty()?) } else { None };
         self.yields = false;
         let body = if body_optional && !self.is("{") {
@@ -1949,7 +2022,8 @@ impl Parser {
                 _ => return Err(Diag::new(self.prev_span(), "expected a variable after `&`")),
             },
             Tok::Punct("(") => {
-                let mut parts = self.parts("a pattern", Self::pattern)?;
+                let in_parens = self.in_parens;
+                let mut parts = self.context(in_parens, false, |p| p.parts("a pattern", Self::pattern))?;
                 if parts.len() == 1 {
                     parts.remove(0).kind
                 } else {
@@ -1999,11 +2073,78 @@ impl Parser {
     fn variant_pattern(&mut self, enum_: Option<Ident>, dot: bool, name: Ident) -> R<PatKind> {
         let args = if self.continues("(") {
             self.bump();
-            self.list(")", Self::pattern)?
+            let in_parens = self.in_parens;
+            let args: Vec<(Option<Ident>, Pat)> =
+                self.context(in_parens, false, |p| p.list(")", |p| Ok((p.arg_name(), p.pattern()?))))?;
+            let named = args.iter().filter(|(field, _)| field.is_some()).count();
+            if let Some((_, p)) = args.iter().find(|(field, _)| field.is_none())
+                && named > 0
+            {
+                return Err(
+                    Diag::new(p.span, "a pattern goes by the names of the fields or by their order")
+                        .help("name this one as well, as in `name: $name`"),
+                );
+            }
+            args
+        } else if self.continues("{") && (!self.in_head || self.braces_in_head()) {
+            self.bump();
+            self.list("}", |p| p.field_variable(&name))?
         } else {
             vec![]
         };
         Ok(PatKind::Variant { enum_, dot, name, args })
+    }
+
+    /// `$x` in the braces of `.move { $x, $y }`, which is short for `x: $x`.
+    fn field_variable(&mut self, variant: &Ident) -> R<(Option<Ident>, Pat)> {
+        let t = self.bump();
+        let span = t.span;
+        match t.tok {
+            Tok::Var { name, mutable } if self.is(":") => {
+                let sigil = if mutable { '@' } else { '$' };
+                Err(Diag::new(span, "a field has no `$` or `@`").help(format!(
+                    "write `.{}({name}: ..)`, or only `{sigil}{name}` for a variable with its name",
+                    variant.name
+                )))
+            }
+            Tok::Var { name, mutable } => {
+                let field = Ident {
+                    name: name.clone(),
+                    span,
+                };
+                let kind = PatKind::Var { name, mutable };
+                Ok((Some(field), Pat { kind, span }))
+            }
+            Tok::Ident(name) if self.is(":") => Err(Diag::new(
+                span,
+                "the braces of a pattern only hold variables with the names of fields",
+            )
+            .help(format!("write `.{}({name}: ..)` with parentheses", variant.name))),
+            Tok::Ident(name) if name != "_" => {
+                Err(Diag::new(span, "a variable has a `$` or `@`")
+                    .help(format!("write `${name}` for the field `{name}`")))
+            }
+            tok => Err(Diag::new(
+                span,
+                format!("expected a variable such as `$name`, found {}", describe(&tok)),
+            )),
+        }
+    }
+
+    /// Whether the `{` at the cursor belongs to a pattern and not to the block after a condition. If it
+    /// holds only names, the block still has to follow it.
+    fn braces_in_head(&self) -> bool {
+        let rest = &self.toks[self.pos + 1..];
+        let names = rest
+            .iter()
+            .take_while(|t| matches!(t.tok, Tok::Var { .. } | Tok::Ident(_) | Tok::Punct(",")));
+        let mut after = rest[names.count()..].iter();
+        after.next().is_some_and(|t| t.tok == Tok::Punct("}"))
+            && after.next().is_some_and(|t| match t.tok {
+                Tok::Punct("{") => !t.nl,
+                Tok::Kw("and" | "or") => true,
+                _ => false,
+            })
     }
 
     /// A number or a `char`, or a range of them with one or both ends.

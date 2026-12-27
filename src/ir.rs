@@ -49,8 +49,9 @@ pub enum Shape {
     Tuple(Vec<u32>),
     /// The type and its fields.
     Struct(u32, Vec<u32>),
-    /// The type and the values of its variants.
-    Enum(u32, Vec<Vec<u32>>),
+    /// The type, and for each variant its values and the function that fills in its defaults, if it
+    /// has some.
+    Enum(u32, Vec<(Vec<u32>, Option<u32>)>),
     /// Another shape, and the function that turns it into the value or an error.
     As(u32, u32),
 }
@@ -94,6 +95,18 @@ pub struct AdtInfo {
     pub attributes: Vec<(u32, u32)>,
     /// Those of each field or variant.
     pub member_attributes: Vec<Vec<(u32, u32)>>,
+    /// The fields of each variant.
+    pub fields: Vec<Named>,
+}
+
+/// The fields of a variant. All of this is empty if they have no names.
+#[derive(Clone, Default)]
+pub struct Named {
+    pub names: Vec<String>,
+    /// What these are called in JSON. None of them is left out.
+    pub keys: Vec<Option<String>>,
+    /// Whether they have a default.
+    pub optional: Vec<bool>,
 }
 
 /// What `Type.of` tells about.

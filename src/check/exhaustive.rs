@@ -145,7 +145,13 @@ impl Checker<'_> {
                         } else {
                             format!("{}.{name}", adt.name)
                         };
-                        if n > 0 {
+                        // Fields with names can be left out.
+                        let names = &adt.fields[i].names;
+                        if !names.is_empty() {
+                            let given = names.iter().zip(w).filter(|(_, w)| w != "_");
+                            w = given.map(|(f, w)| format!("{f}: {w}")).collect();
+                        }
+                        if !w.is_empty() {
                             head += &format!("({})", w.join(", "));
                         }
                         return Some([vec![head], tail].concat());

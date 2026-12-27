@@ -1,0 +1,8 @@
+enum Block { card(title: str, page: i64 = 1), divider, sent(str) }
+fn main() {
+  $b := Block.divider
+  match $b {
+    .card(page: 1, page: 2) => print("one") //! `page` is given twice
+    _ => print("other")
+  }
+}

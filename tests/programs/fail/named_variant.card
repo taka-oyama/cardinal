@@ -1,4 +1,0 @@
-enum Event { moved(i64) }
-fn main() {
-  print(Event.moved(x: 1)) //! the arguments of `moved` have no names
-}

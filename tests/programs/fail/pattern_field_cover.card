@@ -1,0 +1,8 @@
+enum Block { card(title: str, page: i64), divider }
+fn main() {
+  $b := Block.divider
+  match $b { //! `Block.card(page: 1...)`
+    .card(page: ...0) => print("one")
+    .divider => print("---")
+  }
+}

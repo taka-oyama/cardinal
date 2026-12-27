@@ -287,22 +287,33 @@ impl Versions<'_, '_> {
         Ok(())
     }
 
-    /// A shape may be read with a `decode` that needs a version.
+    /// A shape may be read with a `decode` that needs a version, or with defaults that do.
     fn shape(&mut self, place: usize) -> R<()> {
-        let Shape::As(form, decode) = self.c.shapes[place] else {
-            return Ok(());
+        let mut shape = self.c.shapes[place].clone();
+        let fns: Vec<&mut u32> = match &mut shape {
+            Shape::As(_, decode) => vec![decode],
+            Shape::Enum(_, variants) => variants.iter_mut().filter_map(|(_, make)| make.as_mut()).collect(),
+            _ => return Ok(()),
         };
-        if self.needs[decode as usize].is_none() {
-            return Ok(());
+        for f in fns {
+            if self.needs[*f as usize].is_none() {
+                continue;
+            }
+            let ids = &self.c.shape_ids;
+            let (t, _, span) = ids
+                .iter()
+                .find(|(_, i, _)| *i as usize == place)
+                .expect("made for a type");
+            let types = match self.c.shapes[place] {
+                Shape::Enum(id, _) => {
+                    let params = &self.c.adts[id as usize].params;
+                    params.iter().copied().zip(type_args(t)).collect()
+                }
+                _ => self.c.owner_types(CODABLE, t),
+            };
+            *f = self.version(*f, &types, *span, &[])?;
         }
-        let ids = &self.c.shape_ids;
-        let (t, _, span) = ids
-            .iter()
-            .find(|(_, i, _)| *i as usize == place)
-            .expect("made for a type");
-        let (types, span) = (self.c.owner_types(CODABLE, t), *span);
-        let new = self.version(decode, &types, span, &[])?;
-        self.c.shapes[place] = Shape::As(form, new);
+        self.c.shapes[place] = shape;
         Ok(())
     }
 

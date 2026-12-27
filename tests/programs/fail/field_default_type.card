@@ -1,0 +1,2 @@
+enum Block { card(page: i64 = "1") } //! expected `i64`, found `str`
+fn main() {}

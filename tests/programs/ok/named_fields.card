@@ -1,0 +1,115 @@
+// Fields of variants with names, in all the ways to make and match them.
+enum Block {
+  card(title: str, page: i64 = 1)
+  divider
+}
+
+enum Move {
+  step(x: i64, y: i64)
+  jump(i64, i64)
+  rest(
+    hours: i64 = 8,
+    until: i64 = $hours + 1,
+  )
+}
+
+enum Page<T> {
+  full(items: arr<T>, next: option<T> = none)
+  counted(items: arr<T>, count: u64 = $items.len())
+}
+
+enum Tree { leaf, node(value: i64, left: Tree = .leaf, right: Tree = .leaf) }
+
+enum Amount<T: Number> { of(value: T, more: T = 1) }
+
+enum Handler { on(name: str, run: fn(i64) -> i64 = |$x| $x * 2) }
+
+struct Count { n: i64 }
+
+const FIRST: Block = .card("First")
+const SECOND: Block = Block.card(page: 2, title: "Second")
+const EMPTY: Page<i64> = .full([])
+const TREE: Tree = .node(1, right: .node(2))
+
+fn say($b: Block) -> str {
+  match $b {
+    .card(page: 1) => "page one"
+    .card(title: $t, page: 2 | 3) => $"{$t}, soon"
+    .card($t, $p) => $"{$t}, page {$p}"
+    .divider => "---"
+  }
+}
+
+fn go($m: Move) -> str {
+  match $m {
+    .step { $x, $y } if $x == $y => $"diagonal {$x}"
+    Move.step { $y } => $"to {$y}"
+    jump($a, 0) => $"a {$a}"
+    .jump(_, $b) => $"b {$b}"
+    .rest { $until } if $until > 20 => "long"
+    .rest => "rest"
+  }
+}
+
+fn loud($n: i64) -> i64 {
+  print($"arg {$n}")
+  $n
+}
+
+fn sum($t: Tree) -> i64 {
+  match $t {
+    .leaf => 0
+    .node { $value, $left, $right } => $value + sum($left) + sum($right)
+  }
+}
+
+fn wrap<T>($items: arr<T>) -> Page<T> { .counted(count: 9, items: $items) }
+
+fn next<T: Number>($x: T) -> Amount<T> { .of($x) }
+
+fn main() {
+  $a := Block.card(title: "Intro", page: 3)
+  print($a)                       //> card(title: "Intro", page: 3)
+  print(Block.card("Intro"))      //> card(title: "Intro", page: 1)
+  print($a == .card(page: 3, title: "Intro"))   //> true
+  print([FIRST, SECOND])          //> [card(title: "First", page: 1), card(title: "Second", page: 2)]
+  print(EMPTY)                    //> full(items: [], next: none)
+  print(sum(TREE))                //> 3
+  print([say($a), say(.card("A")), say(.card("B", 9)), say(.divider)])
+  //> ["Intro, soon", "page one", "B, page 9", "---"]
+  print([go(.step(1, 1)), go(.step(y: 1, x: 2)), go(.jump(1, 0)), go(.jump(0, 1))])
+  //> ["diagonal 1", "to 1", "a 1", "b 1"]
+  print([go(.rest()), go(.rest(until: 30)), go(.rest(20))])   //> ["rest", "long", "long"]
+
+  // As in a call, what is written first is worked out first.
+  print(Move.step(y: loud(1), x: loud(2)))
+  //> arg 1
+  //> arg 2
+  //> step(x: 2, y: 1)
+
+  print(Page.counted(["a", "b"]))    //> counted(items: ["a", "b"], count: 2)
+  print(wrap([true]))                //> counted(items: [true], count: 9)
+  print((next(1u8), next(2.5)))      //> (of(value: 1, more: 1), of(value: 2.5, more: 1.0))
+  if Handler.on("twice") is .on(run: $run) { print($run(4)) }   //> 8
+
+  // Braces in the head of an `if` or a `while`, in front of its block.
+  @m := Move.step(3, 4)
+  if @m is .step { $x, $y } { print($x + $y) }              //> 7
+  if @m is .step { $x } and $x == 3 { print("three") }      //> three
+  if @m is (.step { $x, $y }) { print($x * $y) }            //> 12
+  while @m is .step { $x, @y } and @y > $x {
+    @y -= 1
+    @m = .step($x, @y)
+  }
+  print(@m)                          //> step(x: 3, y: 3)
+  $x := 5
+  print(if @m is .step { $x } else { 0 })                   //> 5
+  print(if @m is .rest { 0 } else if @m is .step { $x } else { 1 })   //> 5
+  $is := @m is .step { $x }
+  print($is)                         //> true
+  match (1, @m) {
+    (1, .step { $x,
+                $y }) => print($x - $y)                     //> 0
+    _ => print("other")
+  }
+}

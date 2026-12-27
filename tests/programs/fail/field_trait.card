@@ -1,0 +1,3 @@
+trait Prints { fn show($self) -> str }
+enum Block { card(what: Prints) } //! `Prints` is a trait, not a type
+fn main() {}

@@ -1,0 +1,2 @@
+enum Block { card(page: i64 = $last, last: i64 = 1) } //! unknown variable `$last`
+fn main() {}

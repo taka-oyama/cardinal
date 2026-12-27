@@ -186,6 +186,18 @@ fn no_names(what: &str, args: &[ast::Arg]) -> R<()> {
     }
 }
 
+/// Where the field with this name is in a variant. There are no `fields` if they have no names.
+fn field_at(variant: &str, fields: &[String], name: &ast::Ident) -> R<usize> {
+    if fields.is_empty() {
+        return Err(Diag::new(name.span, format!("what `{variant}` holds has no names")).help("go by position instead"));
+    }
+    fields.iter().position(|f| *f == name.name).ok_or_else(|| {
+        let names: Vec<String> = fields.iter().map(|f| format!("`{f}`")).collect();
+        Diag::new(name.span, format!("`{variant}` has no field `{}`", name.name))
+            .help(format!("it has {}", names.join(", ")))
+    })
+}
+
 fn wrong_count(name: &str, least: usize, most: usize, got: usize, span: Span) -> Diag {
     let s = if most == 1 { "" } else { "s" };
     let takes = if least == most {
@@ -363,8 +375,14 @@ impl<'a> Checker<'a> {
         } else {
             Want::Ty(sig.ret.clone())
         };
-        let body = job.func.body.as_ref().expect("only functions with a body are queued");
-        let (body, _) = self.block(body, &want)?;
+        let body = match (job.makes, &job.func.body) {
+            (Some((id, v)), _) => {
+                let fields = 0..sig.inputs.len() as u32;
+                E::Variant(id, v, fields.map(|slot| self.load_fn(slot).0).collect())
+            }
+            (None, Some(body)) => self.block(body, &want)?.0,
+            (None, None) => unreachable!("only functions with a body are queued"),
+        };
         let body = after(parts, body);
         self.finish()?;
         Ok(ir::Func {
@@ -1545,13 +1563,31 @@ impl<'a> Checker<'a> {
                 };
                 let s: Subst = adt.params.iter().copied().zip(targs.iter().cloned()).collect();
                 let payload: Vec<Ty> = variants[i].1.iter().map(|t| subst(t, &s)).collect();
-                if payload.len() != args.len() {
+                let fields = adt.fields[i].names.clone();
+                // By name, or without any, fields that have names can be left out.
+                let by_name = !fields.is_empty() && args.iter().all(|(field, _)| field.is_some());
+                if payload.len() != args.len() && !by_name && args.iter().all(|(field, _)| field.is_none()) {
                     let msg = format!("`{}` holds {} value(s), found {}", name.name, payload.len(), args.len());
-                    return err(p.span, msg);
+                    let d = Diag::new(p.span, msg);
+                    return Err(match fields.first() {
+                        Some(f) => d.help(format!(
+                            "to leave some out, go by their names, as in `.{}({f}: ${f})`",
+                            name.name
+                        )),
+                        None => d,
+                    });
                 }
-                let mut parts = Vec::new();
-                for (a, t) in args.iter().zip(&payload) {
-                    parts.push(self.pattern(a, t, in_or)?);
+                let mut parts = vec![(ir::Pat::Wild, Cover::Any); payload.len()];
+                let mut given = HashSet::new();
+                for (i, (field, a)) in args.iter().enumerate() {
+                    let i = match field {
+                        Some(f) => field_at(&name.name, &fields, f)?,
+                        None => i,
+                    };
+                    if let Some(f) = field.as_ref().filter(|_| !given.insert(i)) {
+                        return err(f.span, format!("`{}` is given twice", f.name));
+                    }
+                    parts[i] = self.pattern(a, &payload[i], in_or)?;
                 }
                 let (pats, covers) = parts.into_iter().unzip();
                 (ir::Pat::Variant(i as u32, pats), Cover::Variant(i as u32, covers))
@@ -2400,6 +2436,15 @@ impl<'a> Checker<'a> {
         want: &Want,
         span: Span,
     ) -> R<(E, Ty)> {
+        if let Some((enum_, v)) = name.name.rsplit_once('.')
+            && let Some(id) = self.find_adt(enum_)
+            && let Some(i) = self.variant_named(id, v)
+        {
+            let first = self.adts[id as usize].fields[i as usize].names.first();
+            let field = first.map_or(String::new(), |f| format!("{f}: "));
+            return Err(Diag::new(name.span, format!("`{v}` is a variant, not a struct"))
+                .help(format!("write `{}({field}..)`", name.name)));
+        }
         let id = self.adt_named(name)?;
         let AdtKind::Struct(decl) = &self.adts[id as usize].kind else {
             return err(
@@ -2560,13 +2605,37 @@ impl<'a> Checker<'a> {
             unreachable!("found by name")
         };
         let (name, payload) = variants[v as usize].clone();
-        no_names(&name, args)?;
+        let fields = self.adts[id as usize].fields[v as usize].names.clone();
+        for n in args.iter().filter_map(|a| a.name.as_ref()) {
+            field_at(&name, &fields, n)?;
+        }
+        if let Some(a) = args.iter().find(|a| a.by_ref) {
+            return err(a.expr.span, "a reference cannot be stored; pass the value");
+        }
         let (s, ty) = self.new_adt(id, span);
         if let Want::Ty(t) = want
             && matches!(self.shallow(t), Ty::Adt(other, _) if other == id)
         {
             // Short variants and closures in it need to know the type arguments.
             self.unify(&ty, t);
+        }
+        if let Some(make) = self.adts[id as usize].makers[v as usize] {
+            let sig = self.fns[make as usize].clone();
+            let (given, order) = self.match_args(&sig, payload.len(), args, span)?;
+            if self.cx.f.fixed.is_none() && !(order.is_sorted() && order.len() == payload.len()) {
+                let call = self.args(&sig, &s, None, args, span)?;
+                return Ok((E::Call(make, Box::new(call)), ty));
+            }
+            let mut out = vec![E::Unit; payload.len()];
+            for i in order {
+                let a = given[i].expect("it is in the order");
+                out[i] = self.expr(&a.expr, &Want::Ty(subst(&payload[i], &s)))?.0;
+            }
+            // Constants call no functions, so what is left out must be a constant as well.
+            for i in (0..payload.len()).filter(|i| given[*i].is_none()) {
+                out[i] = E::Const(self.fixed_default(make, i, &s, span)?);
+            }
+            return Ok((E::Variant(id, v, out), ty));
         }
         if args.len() != payload.len() {
             return err(
@@ -2576,12 +2645,45 @@ impl<'a> Checker<'a> {
         }
         let mut out = Vec::new();
         for (a, t) in args.iter().zip(&payload) {
-            if a.by_ref {
-                return err(a.expr.span, "a reference cannot be stored; pass the value");
-            }
             out.push(self.expr(&a.expr, &Want::Ty(subst(t, &s)))?.0);
         }
         Ok((E::Variant(id, v, out), ty))
+    }
+
+    /// The default of field `i` of a variant as a constant, for another constant that leaves it out.
+    /// `make` is the function that makes the variant, and `s` has what its type parameters are here.
+    fn fixed_default(&mut self, make: u32, i: usize, s: &Subst, span: Span) -> R<u32> {
+        let job = self
+            .jobs
+            .iter()
+            .find(|j| j.fid == make)
+            .expect("bodies are checked later");
+        let (file, func) = (job.file, job.func);
+        let mut scope = job.scope.clone();
+        for t in scope.values_mut() {
+            *t = self.apply(&subst(t, s));
+        }
+        let ty = self.apply(&subst(&self.fns[make as usize].inputs[i].1, s));
+        let name = &func.params[i].name.name;
+        let known = scope.values().all(infer::is_closed);
+        // A default can make the same variant again.
+        if known && !self.fixing.contains(&(make, i)) {
+            self.fixing.push((make, i));
+            let value = func.params[i].default.as_ref().expect("a call can leave it out");
+            let made = self.fixed(file, scope, "a constant", |c| {
+                let (e, _) = c.expr(value, &Want::Ty(ty.clone()))?;
+                c.finish()?;
+                Ok((e, ty))
+            });
+            self.fixing.pop();
+            if let Ok((code, _)) = made {
+                return Ok(code);
+            }
+        }
+        Err(
+            Diag::new(span, format!("a constant cannot use the default of `{name}`"))
+                .help(format!("give it here, as in `{name}: ..`")),
+        )
     }
 
     fn call(

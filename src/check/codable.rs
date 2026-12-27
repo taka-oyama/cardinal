@@ -217,7 +217,12 @@ impl<'a> Checker<'a> {
                     match &self.adts[*id as usize].kind {
                         AdtKind::Struct(_) => Shape::Struct(*id, values.collect()),
                         AdtKind::Enum(variants) => {
-                            let variants = variants.iter().map(|(_, ts)| values.by_ref().take(ts.len()).collect());
+                            let adt = &self.adts[*id as usize];
+                            let variants = variants.iter().enumerate().map(|(i, (_, ts))| {
+                                let has_defaults = adt.fields[i].optional.contains(&true);
+                                let make = adt.makers[i].filter(|_| has_defaults);
+                                (values.by_ref().take(ts.len()).collect(), make)
+                            });
                             Shape::Enum(*id, variants.collect())
                         }
                     }
