@@ -1606,6 +1606,10 @@ impl Parser {
         let fits = self.pattern().is_ok();
         let end = self.pos;
         (self.pos, self.depth) = (pos, depth);
+        // This is an error, which says more as the one of an arm.
+        if !fits && self.toks[end].tok == Tok::Punct("{") {
+            return true;
+        }
         if !fits || self.toks[end].tok != Tok::Kw("if") {
             return fits && self.toks[end].tok == Tok::Punct("=>");
         }
@@ -2022,8 +2026,7 @@ impl Parser {
                 _ => return Err(Diag::new(self.prev_span(), "expected a variable after `&`")),
             },
             Tok::Punct("(") => {
-                let in_parens = self.in_parens;
-                let mut parts = self.context(in_parens, false, |p| p.parts("a pattern", Self::pattern))?;
+                let mut parts = self.parts("a pattern", Self::pattern)?;
                 if parts.len() == 1 {
                     parts.remove(0).kind
                 } else {
@@ -2073,9 +2076,7 @@ impl Parser {
     fn variant_pattern(&mut self, enum_: Option<Ident>, dot: bool, name: Ident) -> R<PatKind> {
         let args = if self.continues("(") {
             self.bump();
-            let in_parens = self.in_parens;
-            let args: Vec<(Option<Ident>, Pat)> =
-                self.context(in_parens, false, |p| p.list(")", |p| Ok((p.arg_name(), p.pattern()?))))?;
+            let args = self.list(")", |p| Ok((p.arg_name(), p.pattern()?)))?;
             let named = args.iter().filter(|(field, _)| field.is_some()).count();
             if let Some((_, p)) = args.iter().find(|(field, _)| field.is_none())
                 && named > 0
@@ -2086,65 +2087,35 @@ impl Parser {
                 );
             }
             args
-        } else if self.continues("{") && (!self.in_head || self.braces_in_head()) {
-            self.bump();
-            self.list("}", |p| p.field_variable(&name))?
+        } else if !self.in_head && self.continues("{") {
+            return Err(self.no_braces(&name));
         } else {
             vec![]
         };
         Ok(PatKind::Variant { enum_, dot, name, args })
     }
 
-    /// `$x` in the braces of `.move { $x, $y }`, which is short for `x: $x`.
-    fn field_variable(&mut self, variant: &Ident) -> R<(Option<Ident>, Pat)> {
-        let t = self.bump();
-        let span = t.span;
-        match t.tok {
-            Tok::Var { name, mutable } if self.is(":") => {
-                let sigil = if mutable { '@' } else { '$' };
-                Err(Diag::new(span, "a field has no `$` or `@`").help(format!(
-                    "write `.{}({name}: ..)`, or only `{sigil}{name}` for a variable with its name",
-                    variant.name
-                )))
-            }
-            Tok::Var { name, mutable } => {
-                let field = Ident {
-                    name: name.clone(),
-                    span,
-                };
-                let kind = PatKind::Var { name, mutable };
-                Ok((Some(field), Pat { kind, span }))
-            }
-            Tok::Ident(name) if self.is(":") => Err(Diag::new(
-                span,
-                "the braces of a pattern only hold variables with the names of fields",
-            )
-            .help(format!("write `.{}({name}: ..)` with parentheses", variant.name))),
-            Tok::Ident(name) if name != "_" => {
-                Err(Diag::new(span, "a variable has a `$` or `@`")
-                    .help(format!("write `${name}` for the field `{name}`")))
-            }
-            tok => Err(Diag::new(
-                span,
-                format!("expected a variable such as `$name`, found {}", describe(&tok)),
-            )),
+    /// The error for `.move { $x, $y }`, with the cursor at the `{`.
+    fn no_braces(&self, variant: &Ident) -> Diag {
+        let inside = self.toks[self.pos + 1..].iter().map(|t| &t.tok);
+        let inside: Vec<&Tok> = inside
+            .take_while(|t| !matches!(t, Tok::Punct("}") | Tok::Eof))
+            .collect();
+        let mut parts = Vec::new();
+        for t in inside.iter().filter(|t| ***t != Tok::Punct(",")) {
+            parts.push(match t {
+                Tok::Var { name, mutable } => format!("{}{name}", if *mutable { '@' } else { '$' }),
+                _ => {
+                    parts = vec!["..".into()];
+                    break;
+                }
+            });
         }
-    }
-
-    /// Whether the `{` at the cursor belongs to a pattern and not to the block after a condition. If it
-    /// holds only names, the block still has to follow it.
-    fn braces_in_head(&self) -> bool {
-        let rest = &self.toks[self.pos + 1..];
-        let names = rest
-            .iter()
-            .take_while(|t| matches!(t.tok, Tok::Var { .. } | Tok::Ident(_) | Tok::Punct(",")));
-        let mut after = rest[names.count()..].iter();
-        after.next().is_some_and(|t| t.tok == Tok::Punct("}"))
-            && after.next().is_some_and(|t| match t.tok {
-                Tok::Punct("{") => !t.nl,
-                Tok::Kw("and" | "or") => true,
-                _ => false,
-            })
+        Diag::new(self.span(), "the pattern of a variant has no braces").help(format!(
+            "write `.{}({})`",
+            variant.name,
+            parts.join(", ")
+        ))
     }
 
     /// A number or a `char`, or a range of them with one or both ends.

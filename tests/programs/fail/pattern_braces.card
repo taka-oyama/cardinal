@@ -1,0 +1,9 @@
+enum Move { step(x: i64, y: i64), stay }
+fn main() {
+  $m := Move.stay
+  match $m {
+    .stay => print("no")
+    .step { $x, @y } if $x == @y => print($x) //! write `.step($x, @y)`
+    _ => print("other")
+  }
+}

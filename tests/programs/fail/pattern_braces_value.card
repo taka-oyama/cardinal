@@ -1,8 +1,5 @@
-enum Block { card(title: str, page: i64 = 1), divider, sent(str) }
+enum Move { step(x: i64, y: i64), stay }
 fn main() {
-  $b := Block.divider
-  match $b {
-    .card { page: 1 } => print("one") //! write `.card(page: ..)` with parentheses
-    _ => print("other")
-  }
+  $m := Move.stay
+  print($m is .step { x: 1 }) //! write `.step(..)`
 }

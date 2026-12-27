@@ -361,8 +361,7 @@ pub enum PatKind {
         /// Whether it is written `.name`.
         dot: bool,
         name: Ident,
-        /// Each with the field it is for, in `name: pattern`. Those in braces, as in `{ $x }`, have
-        /// the name of their variable.
+        /// Each with the field it is for, in `name: pattern`.
         args: Vec<(Option<Ident>, Pat)>,
     },
     Tuple(Vec<Pat>),

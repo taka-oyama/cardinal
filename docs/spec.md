@@ -570,7 +570,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `5...`, `...5`, `..<5` | A range that is open at one end |
 | `(p, q)` | A tuple whose parts fit |
 | `.name`, `.name(p, q)` | A variant whose values fit |
-| `.name(x: p)`, `.name { $x, $y }` | A variant whose [fields with these names](#fields-with-names) fit |
+| `.name(x: p)` | A variant whose [fields with these names](#fields-with-names) fit |
 | `name(p)` | The same, without the `.` |
 | `Shape.name(p)` | The same, with the enum written out |
 | `p \| q` | Either one. These cannot declare variables |
@@ -799,7 +799,7 @@ fn describe($m: Move) -> str {
   match $m {
     .step(x: 0, y: 0) => "nowhere"
     .step(y: 0) => "sideways"
-    .step { $x, $y } if $x == $y => $"diagonal, {$x}"
+    .step($x, $y) if $x == $y => $"diagonal, {$x}"
     .step($x, $y) => $"by {$x} and {$y}"
     .jump(height: 1...3) => "a small jump"
     .jump => "a jump"
@@ -813,13 +813,12 @@ fn main() {
   print(describe(.jump(5)))        //> a jump
 
   $m := Move.step(3, 4)
-  if $m is .step { $x, $y } { print($x + $y) }    //> 7
+  if $m is .step(x: $x) { print($x) }    //> 3
 }
 ```
 
 - By position, as in `.step($x, $y)`, it has a pattern for every field.
 - By name, as in `.step(y: 0)`, it has them in any order and can leave fields out. Those can hold anything. Without any fields, `.jump` fits every `jump`.
-- Braces hold variables with the names of the fields: `.step { $x, @y }` is short for `.step(x: $x, y: @y)`. In the head of an `if`, `while` or `match`, they belong to the pattern if a block, `and` or `or` follows them.
 
 There is no `$m.x`, as `$m` may be another variant.
 
@@ -2089,7 +2088,7 @@ short_param = ( [ "&" ] VAR | pattern ) [ ":" param_type ] ;
 pattern     = simple { "|" simple } ;
 simple      = "_" | VAR | "true" | "false" | STRING | number
             | end ( "..." [ end ] | "..<" end ) | ( "..." | "..<" ) end
-            | ( path | "." NAME ) [ "(" ( pattern % "," | ( NAME ":" pattern ) % "," ) ")" | "{" VAR % "," "}" ]
+            | ( path | "." NAME ) [ "(" ( pattern % "," | ( NAME ":" pattern ) % "," ) ")" ]
             | "(" pattern "," pattern % "," ")" ;
 end         = number ;
 number      = [ "-" ] NUMBER | CHAR ;
