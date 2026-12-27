@@ -52,6 +52,8 @@ const ORDERED: Bound = Bound::Trait(SORTABLE);
 const ANY_INT: Bound = Bound::Trait(INT);
 /// Is `f32` or `f64`.
 const ANY_FLOAT: Bound = Bound::Trait(FLOAT);
+/// Is one of either.
+const ANY_NUM: Bound = Bound::Trait(NUMBER);
 
 /// Something a type must turn out to support once inference is done.
 #[derive(Clone, Copy, Debug)]
@@ -918,6 +920,9 @@ impl<'a> Checker<'a> {
         }
         if tid == FLOAT {
             return err(*span, "only the built-in types `f32` and `f64` are a `Float`");
+        }
+        if tid == NUMBER {
+            return err(*span, "only the built-in number types are a `Number`");
         }
         if self.impls.contains_key(&(tid, head)) {
             return err(*span, format!("`{type_}` already implements `{name}`"));

@@ -119,6 +119,10 @@ impl Checker<'_> {
                 Cover::Variant(..) | Cover::Tuple(_) | Cover::Bool(_) | Cover::Ints(..)
             )
         });
+        let rest_of = |c: &Self| {
+            let w = c.missing(narrow(0, &|_| None), rest)?;
+            Some([vec!["_".to_string()], w].concat())
+        };
         match &ty {
             Ty::Adt(id, args) if listed => {
                 let adt = &self.adts[*id as usize];
@@ -158,6 +162,8 @@ impl Checker<'_> {
                 let tail = w.split_off(parts.len());
                 Some([vec![format!("({})", w.join(", "))], tail].concat())
             }
+            // Ranges of whole numbers do not cover what is between them in a decimal type.
+            Ty::Param(_) if !self.is_int(&ty) => rest_of(self),
             Ty::Int(_) | Ty::Var(_) | Ty::Param(_) if listed => {
                 let (start, end) = Cut::around(&ty);
                 let mut cuts = vec![start, end];
@@ -194,10 +200,7 @@ impl Checker<'_> {
                 let w = self.missing(sub, rest)?;
                 Some([vec![b.to_string()], w].concat())
             }),
-            _ => {
-                let w = self.missing(narrow(0, &|_| None), rest)?;
-                Some([vec!["_".to_string()], w].concat())
-            }
+            _ => rest_of(self),
         }
     }
 }

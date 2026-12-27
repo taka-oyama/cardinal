@@ -1,0 +1,6 @@
+fn sign<T: Number>($x: T) -> T {
+  $y := 5
+  $z := match $y { ..<0 => 1, 0... => 2 }    //! `T` cannot be used where an integer is needed
+  $x + $y
+}
+fn main() { print(sign(1)) }

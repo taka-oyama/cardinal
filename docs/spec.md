@@ -189,7 +189,7 @@ Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type
 
 Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<i64> = []`.
 
-There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Int`](#int-and-float), and both decimal types with `Float`.
+There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Int`](#int-float-and-number), both decimal types with `Float`, and all of them with `Number`.
 
 ### Equality, order and keys
 
@@ -1019,8 +1019,9 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Hash` | Use as the key of a `map`, and `==` |
 | `Sortable` | `<` and the like, `sort!`, and `==` |
 | `Codable` | `Json.encode` and `Json.decode` |
-| `Int` | Everything that all integer types can do, see [below](#int-and-float) |
+| `Int` | Everything that all integer types can do, see [below](#int-float-and-number) |
 | `Float` | Everything that `f32` and `f64` can do |
+| `Number` | Everything that all number types can do |
 
 `Eq` and `Hash` are not implemented by hand. [The table above](#equality-order-and-keys) says which types have them.
 
@@ -1066,7 +1067,7 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Sortable`, `Codable`, [`Int` and `Float`](#int-and-float), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codable>`. A trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)`. A function that answers [requests](#http) needs types such as `i64`.
+This works for every trait, also `Sortable`, `Codable`, [`Int`, `Float` and `Number`](#int-float-and-number), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codable>`. A trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)`. A function that answers [requests](#http) needs types such as `i64`.
 
 ### `Sortable`
 
@@ -1092,9 +1093,9 @@ fn main() {
 
 A type has one order. For another one, use `sort_by!`. As a bound, `Sortable` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
 
-### `Int` and `Float`
+### `Int`, `Float` and `Number`
 
-`Int` is a built-in trait that `i8` to `i128` and `u8` to `u128` share, and `Float` is one that `f32` and `f64` share. Programs cannot give them to other types.
+`Int` is a built-in trait that `i8` to `i128` and `u8` to `u128` share, and `Float` is one that `f32` and `f64` share. `Number` covers all twelve. Programs cannot give them to other types.
 
 ```
 fn sum<T: Int>($xs: arr<T>) -> T {
@@ -1138,9 +1139,28 @@ fn main() {
 }
 ```
 
-No type is both, so `<T: Int + Float>` is an error. Generic code with `Int` or `Float` runs as fast as code that names the type.
+A `T: Number` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Sortable` and `Codable` allow. It has no negation and no bit operators, and cannot be an index, a range or the key of a `map`. If nothing else decides `T`, it is `i64`. An `Int` or a `Float` can be passed on as a `Number`, but not the other way round:
 
-Like other traits, both can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
+```
+fn sum<T: Number>($xs: arr<T>) -> T {
+  @sum: T = 0
+  for $x in $xs { @sum += $x }
+  @sum
+}
+
+fn half($x: Number) -> str { $"{$x / 2}" }
+
+fn main() {
+  print((sum([1, 2]), sum([0.5, 1.0])))    //> (3, 1.5)
+  print((half(7), half(7.0)))              //> ("3", "3.5")
+}
+```
+
+A whole number in the code can be a `T: Number` if it fits in every integer type, so from 0 to 127. In a decimal type, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Number` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
+
+No type is both an `Int` and a `Float`, so `<T: Int + Float>` is an error. Generic code with these traits runs as fast as code that names the type.
+
+Like other traits, all three can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
 
 ```
 fn hex($x: Int) -> str { $"0x{$x.to_hex()}" }

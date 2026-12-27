@@ -8,6 +8,8 @@ use std::rc::Rc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum VarKind {
     Any,
+    /// Any number type, `i64` if nothing else decides.
+    Number,
     /// An integer literal: any integer type, `i64` if nothing else decides.
     Int,
     /// A decimal literal: `f32` or `f64`, `f64` if nothing else decides.
@@ -118,7 +120,7 @@ impl Checker<'_> {
         if var.bound.is_none() {
             var.bound = match var.kind {
                 VarKind::Any => None,
-                VarKind::Int => Some(Ty::Int(IntTy::I64)),
+                VarKind::Int | VarKind::Number => Some(Ty::Int(IntTy::I64)),
                 VarKind::Float => Some(Ty::F64),
             };
         }
@@ -142,6 +144,8 @@ impl Checker<'_> {
                     let (from, to) = match (kind, other) {
                         (VarKind::Any, _) => (*v, *w),
                         (_, VarKind::Any) => (*w, *v),
+                        (VarKind::Number, _) => (*v, *w),
+                        (_, VarKind::Number) => (*w, *v),
                         _ if kind == other => (*v, *w),
                         _ => return false,
                     };
@@ -150,7 +154,10 @@ impl Checker<'_> {
                 }
                 let fits = match kind {
                     VarKind::Any => !self.occurs(*v, t),
-                    VarKind::Int => self.is_int(t),
+                    VarKind::Number => self.is_num(t),
+                    // An integer literal can be a `Number` too. What has to be an integer says so
+                    // with a `Need`.
+                    VarKind::Int => self.is_int(t) || self.is_num(t) && !self.is_float(t),
                     VarKind::Float => self.is_float(t),
                 };
                 if fits {
@@ -180,12 +187,13 @@ impl Checker<'_> {
             span,
             format!("expected `{}`, found `{}`", self.show(&want), self.show(&got)),
         );
-        let is_num = |t: &Ty| self.is_int(t) || self.is_float(t);
+        let is_num = |t: &Ty| self.is_num(t);
         // The bound that a number without a known type needs.
         let bound_of = |t: &Ty| match t {
             Ty::Var(v) => match self.cx.vars[*v as usize].kind {
                 VarKind::Int => Some("Int"),
                 VarKind::Float => Some("Float"),
+                VarKind::Number => Some("Number"),
                 VarKind::Any => None,
             },
             _ => None,
@@ -214,8 +222,11 @@ impl Checker<'_> {
             && let Some(bound) = bound_of(other)
         {
             // One that is a number already is of the other kind.
-            if !is_num(&Ty::Param(*p)) {
+            let param = Ty::Param(*p);
+            if !is_num(&param) {
                 d = self.add_bound(d, *p, bound);
+            } else if !self.is_int(&param) && !self.is_float(&param) {
+                d = d.help("its type may be an integer; a whole number from 0 to 127 fits every type");
             }
         } else if is_num(&want) && is_num(&got) {
             d = d.help(format!("convert it with `as {}`", self.show(&want)));
@@ -241,6 +252,7 @@ impl Checker<'_> {
             let kind = match Ty::Param(*p) {
                 t if self.is_int(&t) => VarKind::Int,
                 t if self.is_float(&t) => VarKind::Float,
+                t if self.is_num(&t) => VarKind::Number,
                 _ => VarKind::Any,
             };
             let v = self.fresh(kind, span);
@@ -276,21 +288,24 @@ impl Checker<'_> {
         }
     }
 
+    /// Whether it is a number type, or a type parameter that stands for one.
+    pub(super) fn is_num(&self, t: &Ty) -> bool {
+        self.is_int(t)
+            || self.is_float(t)
+            || matches!(t, Ty::Param(p) if self.params[*p as usize].bounds.contains(&ANY_NUM))
+    }
+
     /// How to give a type parameter another bound. The `self` of a trait can have none.
     pub(super) fn bound_help(&self, param: u32, bound: &str) -> Option<String> {
         let p = &self.params[param as usize];
         match p.name.as_str() {
             "self" => None,
+            // An `Int` or a `Float` is a `Number` already.
+            "Number" if p.unnamed && matches!(bound, "Int" | "Float") => {
+                Some(format!("write `{bound}`, or take a type parameter: `<T: {bound}>`"))
+            }
             name if p.unnamed => Some(format!("take a type parameter: `<T: {name} + {bound}>`")),
             name => Some(format!("add a bound: `<{name}: {bound}>`")),
-        }
-    }
-
-    /// The help for a type parameter that needs to be a number.
-    pub(super) fn number_bound(&self, d: Diag, param: u32) -> Diag {
-        match self.bound_help(param, "Int") {
-            Some(help) => d.help(format!("{help}, or `Float` for decimals")),
-            None => d,
         }
     }
 
@@ -303,7 +318,7 @@ impl Checker<'_> {
 
     pub(super) fn require(&self, t: &Ty, need: Need, span: Span) -> R<()> {
         let is_int = self.is_int(t);
-        let is_num = is_int || self.is_float(t);
+        let is_num = self.is_num(t);
         let (ok, what) = match need {
             _ if *t == Ty::Never => return Ok(()),
             Need::Bound(b) => {
@@ -360,7 +375,7 @@ impl Checker<'_> {
                 Some(help) => d.help(help),
                 None => d,
             },
-            (Need::Negate, Ty::Param(_)) if is_int => {
+            (Need::Negate, Ty::Param(_)) if is_num => {
                 d.help("its type may be unsigned; `0 - $x` works if the result fits")
             }
             // What is a number already is a `Float` that needs to be an integer.
@@ -370,12 +385,15 @@ impl Checker<'_> {
                         "Int"
                     }
                     Need::Negate => "Float",
-                    _ => return Err(self.number_bound(d, *p)),
+                    _ => "Number",
                 };
                 self.add_bound(d, *p, bound)
             }
             // No `Float` can be a key.
-            (Need::Bound(Bound::Hash), t) if self.is_float(t) => d,
+            (Need::Bound(Bound::Hash), t) if is_num => match self.is_float(t) {
+                true => d,
+                false => d.help("decimal numbers cannot be one; use `Int`"),
+            },
             (Need::Bound(b), Ty::Param(p)) => self.add_bound(d, *p, &format!("{b:?}")),
             _ => d,
         })
@@ -409,7 +427,7 @@ impl Checker<'_> {
     pub(super) fn has_own_order(&self, t: &Ty) -> bool {
         match self.shallow(t) {
             Ty::Adt(..) | Ty::Map(..) => true,
-            t @ Ty::Param(_) => !self.is_int(&t) && !self.is_float(&t),
+            t @ Ty::Param(_) => !self.is_num(&t),
             Ty::Arr(e) => self.has_own_order(&e),
             Ty::Tuple(parts) => parts.iter().any(|t| self.has_own_order(t)),
             Ty::Var(v) => self.cx.vars[v as usize].kind == VarKind::Any,
@@ -436,11 +454,15 @@ impl Checker<'_> {
             let of_num = matches!(b, Bound::Eq | ORDERED | Bound::Trait(CODABLE));
             return bounds.contains(&b)
                 || b == Bound::Eq && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash))
-                || (of_num || b == Bound::Hash) && bounds.contains(&ANY_INT)
-                || of_num && bounds.contains(&ANY_FLOAT);
+                || (of_num || b == Bound::Hash) && self.is_int(t)
+                || (of_num || b == ANY_NUM) && self.is_num(t);
         }
-        if matches!(b, ANY_INT | ANY_FLOAT) {
-            return *t == Ty::Never || if b == ANY_INT { self.is_int(t) } else { self.is_float(t) };
+        match b {
+            _ if *t == Ty::Never => {}
+            ANY_INT => return self.is_int(t),
+            ANY_FLOAT => return self.is_float(t),
+            ANY_NUM => return self.is_num(t),
+            _ => {}
         }
         let codable = b == Bound::Trait(CODABLE);
         let built_in = match t {
@@ -535,6 +557,7 @@ impl Checker<'_> {
             Ty::Var(v) => match self.cx.vars.get(*v as usize).map(|v| v.kind) {
                 Some(VarKind::Int) => "integer".into(),
                 Some(VarKind::Float) => "decimal".into(),
+                Some(VarKind::Number) => "number".into(),
                 _ => "_".into(),
             },
         }

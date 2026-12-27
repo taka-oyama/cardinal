@@ -152,6 +152,9 @@ trait Int {}
 // What `f32` and `f64` have in common, in the same way.
 trait Float {}
 
+// What all of these have in common.
+trait Number {}
+
 // Only here can an `extend` stand without a trait, as nothing declares these two types.
 extend<T> arr<T> {
   fn enumerate($self) -> seq<(u64, T)> { $self.to_seq().enumerate() }

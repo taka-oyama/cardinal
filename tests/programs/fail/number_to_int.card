@@ -1,0 +1,4 @@
+fn hex($x: Int) -> str { $x.to_hex() }
+fn show($x: Number) -> str { hex($x) }    //! `Number` does not implement `Int`
+//! write `Int`, or take a type parameter: `<T: Int>`
+fn main() { print(show(1)) }

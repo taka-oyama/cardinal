@@ -1,0 +1,2 @@
+fn at<T: Number>($i: T) -> i64 { [1, 2][$i] }    //! `T` cannot be used where an integer is needed
+fn main() { print(at(1)) }

@@ -105,6 +105,9 @@ impl Lit {
     pub(super) fn value(self, ty: &Ty) -> Option<Value> {
         Some(match (self, ty) {
             (Lit::Int { neg, value }, Ty::Int(it)) => Value::int(*it, it.join_parts(neg, value)?),
+            // For a `Number`, where only small ones are allowed.
+            (Lit::Int { neg: false, value }, Ty::F32) => Value::F32(value as f32),
+            (Lit::Int { neg: false, value }, Ty::F64) => Value::F64(value as f64),
             (Lit::Float(f), Ty::F32) if (f as f32).is_finite() => Value::F32(f as f32),
             (Lit::Float(f), Ty::F64) if f.is_finite() => Value::F64(f),
             (Lit::Float(_), _) => return None,
@@ -600,11 +603,14 @@ impl<'a> Checker<'a> {
                             .help("take it as a parameter, or use `f64`"),
                     );
                 }
-                if self.is_int(&t) && !lit.fits_all(false) {
+                if !self.is_float(&t) && !lit.fits_all(false) {
                     let d = Diag::new(span, "this number does not fit in every integer type");
                     return Err(d.help(match &self.params[p as usize] {
                         p if p.unnamed => {
-                            "0 to 127 do; for others, write `<T: Int>` and put `as T` after the number".into()
+                            format!(
+                                "0 to 127 do; for others, write `<T: {}>` and put `as T` after the number",
+                                p.name
+                            )
                         }
                         p => format!(
                             "0 to 127 do; `as {}` after another one stops the program if it does not fit",
@@ -1420,6 +1426,10 @@ impl<'a> Checker<'a> {
                 (ir::Pat::Bind(slot), Cover::Any)
             }
             PatKind::Int { value, neg, ty: own } => {
+                // Whether the patterns cover every case would change if this became a `Number` later.
+                if let Ty::Var(_) = self.shallow(ty) {
+                    self.need(ty, Need::Int, p.span);
+                }
                 let t = self.number_pat(own.as_ref(), VarKind::Int, ty, p.span)?;
                 (
                     ir::Pat::Lit(self.lit(
@@ -1680,12 +1690,12 @@ impl<'a> Checker<'a> {
                 let to_ty = self.lower_here(to)?;
                 let need = match to_ty {
                     _ if self.is_int(&to_ty) => Need::Code,
-                    _ if self.is_float(&to_ty) => Need::Number,
+                    _ if self.is_num(&to_ty) => Need::Number,
                     Ty::Char => Need::Int,
                     _ => {
                         let d = Diag::new(to.span, "`as` only converts to number types and `char`");
                         return Err(match to_ty {
-                            Ty::Param(p) => self.number_bound(d, p),
+                            Ty::Param(p) => self.add_bound(d, p, "Number"),
                             _ => d,
                         });
                     }
@@ -2730,7 +2740,7 @@ impl<'a> Checker<'a> {
     fn finish_overflows(&mut self) -> R<()> {
         for (math, wraps, span) in std::mem::take(&mut self.cx.overflows) {
             let types: Vec<Ty> = math.iter().map(|t| self.apply(t)).collect();
-            if !types.iter().any(|t| self.is_int(t) || *t == Ty::Char) {
+            if !(types.iter()).any(|t| self.is_num(t) && !self.is_float(t) || *t == Ty::Char) {
                 let float = types.iter().find(|t| self.is_float(t));
                 return Err(Diag::new(span, "nothing here can overflow").help(match float {
                     Some(t) => format!("math on `{}` gives `inf` instead", self.show(t)),

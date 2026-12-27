@@ -233,8 +233,8 @@ impl Checker<'_> {
                 }
             }
 
-            (t, "min") if self.is_int(t) || self.is_float(t) => get(B::Min, vec![recv.clone()], recv.clone()),
-            (t, "max") if self.is_int(t) || self.is_float(t) => get(B::Max, vec![recv.clone()], recv.clone()),
+            (t, "min") if self.is_num(t) => get(B::Min, vec![recv.clone()], recv.clone()),
+            (t, "max") if self.is_num(t) => get(B::Max, vec![recv.clone()], recv.clone()),
             (Ty::Int(i), "abs") if i.signed() => get(B::Abs, vec![], recv.clone()),
             (t, "pow") if self.is_int(t) => get(B::Pow, vec![Ty::Int(IntTy::U32)], recv.clone()),
             (t, "wrapping_add") if self.is_int(t) => get(B::WrappingAdd, vec![recv.clone()], recv.clone()),
