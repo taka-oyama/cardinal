@@ -1,0 +1,5 @@
+struct P { n: i64 }
+fn main() {
+  $p := P { n: 1 }
+  print(Type.of($p).fields[0].get<str>($p).unwrap()) //! unwrap on none
+}

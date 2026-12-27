@@ -423,9 +423,13 @@ impl Vm<'_> {
             }
             (ToSeq, [v]) => Value::Seq(Rc::new(Seq::Items(v.clone()))),
             (TypeOf(place), [v]) => self.type_of(place, v),
-            (Attribute(adt), [v]) => option(self.attributes(v, adt).next()),
-            (Attributes(adt), [v]) => Value::arr(self.attributes(v, adt).collect()),
-            (FieldGet(asked), [f, v, module]) => self.field_get(f, v, asked, text(module), span)?,
+            (Attribute(adt), [v]) => option(self.attribute(v, adt)),
+            (Attributes(adt), [v]) => self.all_attributes(v, adt),
+            (FieldGet(asked), [f, v, module]) => option(self.field_get(f, v, asked, text(module), span)?),
+            (FieldUnwrap(asked, at), [f, v, module]) => match self.field_get(f, v, asked, text(module), span)? {
+                Some(v) => v,
+                None => return panic(at, "unwrap on none"),
+            },
             (VariantOf, [t, v]) => self.variant_of(t, v, span)?,
 
             (Merge, arrs) => {

@@ -15,12 +15,12 @@ use crate::ast::BinOp;
 use crate::builtins;
 use crate::bytecode::*;
 use crate::ir::{Builtin, Pat, Program};
+use crate::reflect::KnownField;
 use crate::source::{Diag, Span};
 use crate::types::*;
 use crate::uuid;
 use crate::value::{FnVal, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
@@ -95,7 +95,9 @@ fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
         impls: [None; IMPLS],
         native_base: native_sp(),
         uuids: uuid::V7::default(),
-        known_types: HashMap::new(),
+        known_types: vec![None; module.prog.types.len()],
+        known_fields: vec![],
+        no_items: Value::arr(vec![]),
         text: String::new(),
     };
     for c in &module.consts {
@@ -154,8 +156,12 @@ pub struct Vm<'m> {
     /// Where the thread's stack was at the start.
     native_base: usize,
     pub uuids: uuid::V7,
-    /// What `Type.of` has given, by its place.
-    pub known_types: HashMap<u32, Value>,
+    /// What `Type.of` has given, by its place in the types of the program.
+    pub known_types: Vec<Option<Value>>,
+    /// The fields in it. A `Type.Field` holds its place here.
+    pub known_fields: Vec<KnownField>,
+    /// An `arr` without items, for all fields without attributes.
+    pub no_items: Value,
     /// Where `Format` makes its text.
     text: String,
 }

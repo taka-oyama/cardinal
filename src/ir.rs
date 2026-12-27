@@ -266,6 +266,8 @@ pub enum Builtin {
     Attributes(u32),
     /// The place in `asked`. Its last argument is the module that asks.
     FieldGet(u32),
+    /// `get` and then `unwrap`, without making an `option` in between. The span is that of `unwrap`.
+    FieldUnwrap(u32, Span),
     VariantOf,
     // str, arr and map
     Len,

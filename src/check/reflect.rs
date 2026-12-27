@@ -156,9 +156,13 @@ impl<'a> Checker<'a> {
             );
         }
         if name.name == "get" {
-            self.asked.push(t.clone());
+            let known = self.asked.iter().position(|a| *a == t);
+            let asked = known.unwrap_or(self.asked.len()) as u32;
+            if known.is_none() {
+                self.asked.push(t.clone());
+            }
             return Ok(Some(TypeMethod {
-                builtin: B::FieldGet(self.asked.len() as u32 - 1),
+                builtin: B::FieldGet(asked),
                 args: vec![self.fresh(VarKind::Any, span)],
                 needs_module: true,
                 ret: builtins::option(t),

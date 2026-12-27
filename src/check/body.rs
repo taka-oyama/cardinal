@@ -2525,7 +2525,7 @@ impl<'a> Checker<'a> {
     ) -> R<(E, Ty)> {
         self.not_in_const(span)?;
         let recv_span = recv.span;
-        let recv = self.operand(recv)?;
+        let mut recv = self.operand(recv)?;
         let (Operand::Place(PlaceInfo { ty, .. }) | Operand::Value(_, ty, _)) = &recv;
         let ty = ty.clone();
         let ty = self.known(&ty, recv_span)?;
@@ -2545,6 +2545,17 @@ impl<'a> Checker<'a> {
                 out.push(self.pooled(Value::str(self.prefix())));
             }
             return Ok((E::Builtin(m.builtin, out, span), m.ret));
+        }
+        // `$field.get<T>($x).unwrap()` is common, and faster without an `option` in between.
+        if let Ty::Adt(OPTION, inner) = &ty
+            && name.name == "unwrap"
+            && targs.is_empty()
+            && args.is_empty()
+            && let Operand::Value(E::Builtin(b, ..), ..) = &mut recv
+            && let ir::Builtin::FieldGet(asked) = *b
+        {
+            *b = ir::Builtin::FieldUnwrap(asked, span);
+            return Ok((self.by_value(recv, recv_span)?.0, inner[0].clone()));
         }
         let mut tys = Vec::new();
         if matches!(ty, Ty::Str) && name.name == "parse" {
