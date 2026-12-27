@@ -1,0 +1,2 @@
+fn low($x: Sortable<i64>) -> bool { true }    //! `Sortable` takes 0 type arguments, found 1
+fn main() { print(low(1)) }

@@ -1,0 +1,5 @@
+trait Prints { fn show($self) -> str }
+extend i64 impl Prints { fn show($self) -> str { "i" } }
+fn pair($a: Prints, $b: Prints) -> u64 { [$a, $b].len() }    //! expected `Prints`, found `Prints`
+//! each `Prints` can be another type; for one type, write `<T: Prints>` and use `T` for both
+fn main() { print(pair(1, 2)) }

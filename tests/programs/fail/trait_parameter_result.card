@@ -1,0 +1,5 @@
+trait Prints { fn show($self) -> str }
+extend i64 impl Prints { fn show($self) -> str { "i" } }
+fn one() -> Prints { 1 }    //! `Prints` is a trait, not a type
+//! take a type parameter: `<T: Prints>`
+fn main() { print(one().show()) }

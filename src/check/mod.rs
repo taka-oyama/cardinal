@@ -70,7 +70,7 @@ enum Need {
 struct ParamInfo {
     name: String,
     bounds: Vec<Bound>,
-    /// Whether it stands for an `Integer` that is written as the type of a parameter.
+    /// Whether it stands for a trait that is written as the type of a parameter, and has its name.
     unnamed: bool,
 }
 
@@ -247,7 +247,7 @@ pub struct Checker<'a> {
     asked: Vec<Ty>,
     /// Bounds that written types must meet, checked once all impls are known.
     type_needs: Vec<(Ty, Bound, Span)>,
-    /// The type parameters for each `Integer` in the type that is being lowered, if it can have some.
+    /// The type parameters for each trait in the type that is being lowered, if it can have some.
     unnamed: Option<Vec<u32>>,
     routes: routes::Routes,
     cx: FnCx,
@@ -678,7 +678,7 @@ impl<'a> Checker<'a> {
     /// Turns a written type into a type and notes the bounds it must meet.
     fn lower(&mut self, t: &TypeExpr, scope: &Scope) -> R<Ty> {
         if let Some(f) = &t.func {
-            // The function would have to take every integer type, so an `Integer` is no type here.
+            // The function would have to take every type with the trait, so a trait is no type here.
             self.unnamed = None;
             let params = f.params.iter().map(|(m, t)| Ok((*m, self.lower(t, scope)?)));
             let params = params.collect::<R<Vec<_>>>()?;
@@ -743,23 +743,20 @@ impl<'a> Checker<'a> {
             }
             return Ok(Ty::Adt(id, args.into()));
         }
-        let trait_ = self.look(&self.trait_names, &t.name);
-        if trait_ == Some(INTEGER)
-            && let Some(unnamed) = &mut self.unnamed
-        {
+        if let Some(trait_) = self.look(&self.trait_names, &t.name) {
+            let Some(unnamed) = &mut self.unnamed else {
+                return err(t.span, format!("`{}` is a trait, not a type", t.name))
+                    .map_err(|d| d.help(format!("take a type parameter: `<T: {}>`", t.name)));
+            };
             count(0)?;
             let id = self.params.len() as u32;
             unnamed.push(id);
             self.params.push(ParamInfo {
                 name: t.name.clone(),
-                bounds: vec![ANY_INT],
+                bounds: vec![Bound::Trait(trait_)],
                 unnamed: true,
             });
             return Ok(Ty::Param(id));
-        }
-        if trait_.is_some() {
-            return err(t.span, format!("`{}` is a trait, not a type", t.name))
-                .map_err(|d| d.help(format!("take a type parameter: `<T: {}>`", t.name)));
         }
         Err(self.no_such("type", &t.name, t.span))
     }

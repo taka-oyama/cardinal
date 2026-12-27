@@ -865,7 +865,7 @@ fn main() {
 }
 ```
 
-Every method of a trait takes `self`. A trait is not a type, so there are no values of "any `Shape`". A type can implement a trait once.
+Every method of a trait takes `self`. A trait is not a type, so there are no values of "any `Shape`", but it can stand for one [in a parameter](#traits-as-the-type-of-a-parameter). A type can implement a trait once.
 
 ### `extend`
 
@@ -1035,6 +1035,38 @@ fn main() {
 }
 ```
 
+### Traits as the type of a parameter
+
+A trait can be the type of a parameter, or a part of it as in `arr<Shape>`. This is short for a type parameter without a name:
+
+```
+trait Shape { fn area($self) -> f64 }
+
+struct Square impl Shape {
+  side: f64
+  fn area($self) -> f64 { $self.side * $self.side }
+}
+
+struct Circle impl Shape {
+  radius: f64
+  fn area($self) -> f64 { 3.0 * $self.radius * $self.radius }
+}
+
+fn show($shape: Shape) -> str { $"area {$shape.area()}" }
+fn larger?($a: Shape, $b: Shape) -> bool { $a.area() > $b.area() }
+
+fn main() {
+  $square := Square { side: 2.0 }
+  $circle := Circle { radius: 1.0 }
+  print(show($square))                //> area 4.0
+  print(larger?($square, $circle))    //> true
+}
+```
+
+So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
+
+This works for every trait, also `Sortable`, `Codable` and [`Integer`](#integer), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codable>`. A trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)`. A function that answers [requests](#http) needs types such as `i64`.
+
 ### `Sortable`
 
 `impl Sortable<T>` gives a struct or enum an order. Its one method, `order`, returns what to go by, and the lowest comes first. `T` is any type that has an order.
@@ -1090,7 +1122,7 @@ fn main() {
 }
 ```
 
-`Integer` can also be the type of a parameter, or a part of it as in `arr<Integer>`. This is short for a type parameter without a name:
+Like other traits, `Integer` can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
 
 ```
 fn hex($x: Integer) -> str { $"0x{$x.to_hex()}" }
@@ -1108,8 +1140,6 @@ fn add($a: Integer, $b: Integer) -> str { $"{$a + $b}" }   //! expected `Integer
 
 fn main() { print(add(1, 2)) }
 ```
-
-It cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Integer)`. No other trait can be the type of a parameter. A function that answers [requests](#http) needs a type such as `i64`.
 
 The method `order` or `encode` of a generic type cannot make a `T`, with a number in the code or with `as T`. It can convert to a type such as `i128` first.
 

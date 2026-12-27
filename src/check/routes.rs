@@ -100,8 +100,8 @@ impl<'a> Checker<'a> {
         let unnamed = |t: &Ty| infer::a_param(t).is_some();
         if let Some((p, _)) = f.params.iter().zip(&sig.inputs).find(|(_, (_, t))| unnamed(t)) {
             return Err(
-                Diag::new(p.ty.span, "a function with a route needs to know which integer type")
-                    .help("write one, such as `i64`"),
+                Diag::new(p.ty.span, "a function with a route needs to know the type of this")
+                    .help("write a type such as `i64`, not a trait"),
             );
         }
         let mut params = Vec::new();

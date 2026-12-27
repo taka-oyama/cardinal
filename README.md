@@ -73,7 +73,8 @@ cargo build --release --no-default-features
   `extend str impl Slug { .. }` gives a type a trait from outside, and `Draws.show($card)` says whose `show` is meant
 - `struct Player impl Sortable<i64>`, with its one method, `pub fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions
   with `<T: Sortable>` take its values. The type can be any that has an order, as in `Sortable<(i64, str)>`
-- `fn sum<T: Integer>($xs: arr<T>) -> T` takes every integer type, from `i8` to `u128`, and so does `fn hex($x: Integer) -> str`
+- `fn sum<T: Integer>($xs: arr<T>) -> T` takes every integer type, from `i8` to `u128`
+- `fn show($shape: Shape) -> str` takes any type with the trait `Shape`, as a short form of `fn show<T: Shape>($shape: T) -> str`
 - `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable` on their first line, which goes by the
   fields, or `impl Codable<str>`, with an `encode` and a `decode` of its own
 - Attributes such as `#[Json.key("id")]` on structs, enums, fields, variants and functions. They are values of any struct or enum, so

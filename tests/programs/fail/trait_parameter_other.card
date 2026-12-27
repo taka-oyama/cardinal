@@ -1,0 +1,6 @@
+trait Prints { fn show($self) -> str }
+extend i64 impl Prints { fn show($self) -> str { "i" } }
+fn json($x: Codable) -> str { show($x) }    //! `Codable` does not implement `Prints`
+//! take a type parameter: `<T: Codable + Prints>`
+fn show($x: Prints) -> str { $x.show() }
+fn main() { print(json(1)) }

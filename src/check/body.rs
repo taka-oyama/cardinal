@@ -1676,7 +1676,7 @@ impl<'a> Checker<'a> {
                     _ => {
                         let d = Diag::new(to.span, "`as` only converts to number types and `char`");
                         return Err(match to_ty {
-                            Ty::Param(p) => d.help(self.add_integer(p)),
+                            Ty::Param(p) => self.add_bound(d, p, "Integer"),
                             _ => d,
                         });
                     }

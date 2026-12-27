@@ -71,10 +71,7 @@ impl<'a> Checker<'a> {
             )),
             Ty::Map(_, v) => self.codable_help(v),
             Ty::Tuple(parts) => self.codable_help(parts.iter().find(missing)?),
-            Ty::Param(p) => {
-                let name = &self.params[*p as usize].name;
-                Some(format!("add a bound: `<{name}: Codable>`"))
-            }
+            Ty::Param(p) => self.bound_help(*p, "Codable"),
             Ty::Adt(SEQ, _) => Some("collect the items with `to_arr()`".into()),
             Ty::Adt(id, args) => {
                 if *id > SEQ && !self.impls.contains_key(&(CODABLE, Head::Adt(*id))) {

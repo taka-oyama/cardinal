@@ -190,18 +190,22 @@ impl Checker<'_> {
             d = d.help("a decimal literal needs a point, as in `1.0`");
         } else if let Ty::Param(p) = want
             && self.params[p as usize].unnamed
-            && is_num(&got)
+            && !int_lit(&got)
         {
+            let name = &self.params[p as usize].name;
             d = d.help(match got {
-                Ty::Param(p) if self.params[p as usize].unnamed => {
-                    "each `Integer` can be another type; for one type, write `<T: Integer>` and use `T` for both"
+                Ty::Param(q) if self.params[q as usize].unnamed && self.params[q as usize].name == *name => {
+                    format!("each `{name}` can be another type; for one type, write `<T: {name}>` and use `T` for both")
                 }
-                _ => "write `<T: Integer>` and use `T` in its place, to convert this with `as T`",
+                _ if self.is_int(&want) && is_num(&got) => {
+                    "write `<T: Integer>` and use `T` in its place, to convert this with `as T`".into()
+                }
+                _ => format!("`{name}` is one type here, which each call of the function picks"),
             });
         } else if let (Ty::Param(p), other) | (other, Ty::Param(p)) = (&want, &got)
             && int_lit(other)
         {
-            d = d.help(self.add_integer(*p));
+            d = self.add_bound(d, *p, "Integer");
         } else if is_num(&want) && is_num(&got) {
             d = d.help(format!("convert it with `as {}`", self.show(&want)));
         } else if (&want, &got) == (&Ty::Str, &Ty::Char) {
@@ -251,9 +255,21 @@ impl Checker<'_> {
         }
     }
 
-    /// The help for a type parameter that is used as a number.
-    pub(super) fn add_integer(&self, param: u32) -> String {
-        format!("add a bound: `<{}: Integer>`", self.params[param as usize].name)
+    /// How to give a type parameter another bound. The `self` of a trait can have none.
+    pub(super) fn bound_help(&self, param: u32, bound: &str) -> Option<String> {
+        let p = &self.params[param as usize];
+        match p.name.as_str() {
+            "self" => None,
+            name if p.unnamed => Some(format!("take a type parameter: `<T: {name} + {bound}>`")),
+            name => Some(format!("add a bound: `<{name}: {bound}>`")),
+        }
+    }
+
+    pub(super) fn add_bound(&self, d: Diag, param: u32, bound: &str) -> Diag {
+        match self.bound_help(param, bound) {
+            Some(help) => d.help(help),
+            None => d,
+        }
     }
 
     pub(super) fn require(&self, t: &Ty, need: Need, span: Span) -> R<()> {
@@ -274,7 +290,7 @@ impl Checker<'_> {
                         let name = &self.traits[id as usize].name;
                         let d = Diag::new(span, format!("`{}` does not implement `{name}`", self.show(t)));
                         return Err(match t {
-                            Ty::Param(p) if b == ANY_INT => d.help(self.add_integer(*p)),
+                            Ty::Param(p) => self.add_bound(d, *p, name),
                             _ => d,
                         });
                     }
@@ -321,11 +337,8 @@ impl Checker<'_> {
             (Need::Negate, Ty::Param(_)) if is_int => {
                 d.help("its type may be unsigned; `0 - $x` works if the result fits")
             }
-            (Need::Arith(_) | Need::Int | Need::Code | Need::Number, Ty::Param(p)) => d.help(self.add_integer(*p)),
-            (Need::Bound(b), Ty::Param(p)) => {
-                let name = &self.params[*p as usize].name;
-                d.help(format!("add a bound: `<{name}: {b:?}>`"))
-            }
+            (Need::Arith(_) | Need::Int | Need::Code | Need::Number, Ty::Param(p)) => self.add_bound(d, *p, "Integer"),
+            (Need::Bound(b), Ty::Param(p)) => self.add_bound(d, *p, &format!("{b:?}")),
             _ => d,
         })
     }
@@ -336,10 +349,7 @@ impl Checker<'_> {
         match t {
             Ty::Arr(e) => self.order_help(e),
             Ty::Tuple(parts) => self.order_help(parts.iter().find(|t| !ordered(t))?),
-            Ty::Param(p) => {
-                let name = &self.params[*p as usize].name;
-                Some(format!("add a bound: `<{name}: Sortable>`"))
-            }
+            Ty::Param(p) => self.bound_help(*p, "Sortable"),
             Ty::Adt(id, args) if *id > SEQ => {
                 if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
                     return Some(format!(

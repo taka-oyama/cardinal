@@ -1,3 +1,0 @@
-trait Prints { fn show($self) -> str }
-fn show($x: Prints) -> str { $x.show() }    //! `Prints` is a trait, not a type
-fn main() { print("a") }
