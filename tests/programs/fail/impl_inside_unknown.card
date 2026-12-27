@@ -1,0 +1,2 @@
+struct P { n: i64, impl Show { fn show($self) -> str { "" } } } //! unknown trait `Show`
+fn main() {}

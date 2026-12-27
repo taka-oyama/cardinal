@@ -1,16 +1,21 @@
 // `Sortable<T>` gives a type an order: `order` returns what to sort by, and the lowest comes first.
 // Numbers, text and tuples of them have an order already.
 
-struct Player { name: str, score: i64 }
+struct Player {
+  name: str,
+  score: i64,
 
-impl Sortable<i64> for Player {
-  fn order($self) -> i64 { -$self.score }           // the best score first
+  impl Sortable<i64> {
+    fn order($self) -> i64 { -$self.score }           // the best score first
+  }
 }
 
-enum Size { small, medium, large }
+enum Size {
+  small, medium, large,
 
-impl Sortable<i64> for Size {
-  fn order($self) -> i64 { match $self { small => 1, medium => 2, large => 3 } }
+  impl Sortable<i64> {
+    fn order($self) -> i64 { match $self { small => 1, medium => 2, large => 3 } }
+  }
 }
 
 // Sorted by the number in front, and then by the whole name.
@@ -18,10 +23,10 @@ struct File {
   name: str,
 
   fn number($self) -> u64 { $self.name.split(".")[0].parse<u64>().unwrap_or(0) }
-}
 
-impl Sortable<(u64, str)> for File {
-  fn order($self) -> (u64, str) { ($self.number(), $self.name) }
+  impl Sortable<(u64, str)> {
+    fn order($self) -> (u64, str) { ($self.number(), $self.name) }
+  }
 }
 
 struct Version { major: u64, minor: u64 }

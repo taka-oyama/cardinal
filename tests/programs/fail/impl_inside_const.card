@@ -1,0 +1,2 @@
+struct P { n: i64, impl Codable { const A: i64 = 1 } } //! a trait has no constants
+fn main() {} //! put this next to the `impl`, not in it

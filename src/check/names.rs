@@ -100,6 +100,16 @@ impl Checker<'_> {
             .help(format!("write `pub {code}` there to use it from other modules"))
     }
 
+    /// The `impl` that a type lacks, and where it goes, for the help of an error.
+    pub(super) fn impl_for(&self, id: u32, trait_: &str, body: &str) -> String {
+        let adt = &self.adts[id as usize];
+        if self.is_built_in(&adt.module) {
+            format!("`impl {trait_} for {} {body}`", adt.shown)
+        } else {
+            format!("`impl {trait_} {body}` inside `{}`", adt.shown)
+        }
+    }
+
     /// Whether the module whose names start with `prefix` comes with the interpreter.
     pub(super) fn is_built_in(&self, prefix: &str) -> bool {
         self.names.iter().any(|n| n.built_in && n.prefix == prefix)

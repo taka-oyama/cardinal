@@ -1,0 +1,71 @@
+// `impl Trait { .. }` in a type is the same as `impl Trait for Type { .. }` outside of it.
+trait Shape {
+  fn area($self) -> f64
+  fn name($self, $prefix: str = "a ") -> str { $"{$prefix}shape of {$self.area()}" }
+  fn grow!(&@self, $by: f64) {}
+}
+
+struct Square {
+  side: f64,
+
+  impl Codable {}
+  fn new($side: f64) -> self { self { side: $side } }
+
+  impl Shape {
+    fn area($self) -> f64 { $self.side * $self.side }
+    fn grow!(&@self, $by: f64) { @self.side += $by }
+  }
+
+  impl Sortable<f64> { fn order($self) -> f64 { $self.area() } }
+  const UNIT: self = self { side: 1.0 }
+}
+
+enum Level {
+  low, high
+
+  impl Codable<i64> {
+    fn encode($self) -> i64 { if $self is .low { 1 } else { 2 } }
+    fn decode($n: i64) -> result<self, str> {
+      match $n { 1 => ok(.low), 2 => ok(.high), _ => err($"no level {$n}") }
+    }
+  }
+  impl Sortable<i64> { fn order($self) -> i64 { $self.encode() } }
+  impl Same { fn same($self) -> self { $self } }
+}
+
+trait Same { fn same($self) -> self }
+
+// It has the type parameters of its type, with their bounds.
+struct Pair<A: Codable, B: Sortable + Codable> {
+  a: A,
+  b: B
+
+  impl Codable {}
+  impl Sortable<(B, u64)> { fn order($self) -> (B, u64) { ($self.b, Json.encode($self.a).len()) } }
+  impl Same { fn same($self) -> self { self { a: $self.a, b: $self.b } } }
+}
+
+struct Page<T> { items: arr<T>, impl Same { fn same($self) -> self { $self } } }
+
+// Bounds that the type itself does not have need the form outside.
+impl<T: Codable> Codable for Page<T> {}
+
+fn total<T: Shape>($shapes: arr<T>) -> f64 { $shapes.fold(0.0, |$sum, $s| $sum + $s.area()) }
+
+fn main() {
+  @s := Square.new(3.0)
+  @s.grow!(1.0)
+  print(@s.name())                                                 //> a shape of 16.0
+  print(@s.name(prefix: ""))                                       //> shape of 16.0
+  print(total([@s, Square.UNIT]))                                  //> 17.0
+  print(Square.UNIT < @s)                                          //> true
+  print(Json.encode([@s]))                                         //> [{"side":4.0}]
+  print(Json.encode([Level.low, .high]))                           //> [1,2]
+  print(Json.decode<arr<Level>>("[2, 3]"))                         //> err("[1]: no level 3 (line 1, column 5)")
+  print(Level.low < Level.high.same())                             //> true
+  @pairs := [Pair { a: "xy", b: 2 }, Pair { a: "x", b: 2 }, Pair { a: "xyz", b: 1 }]
+  @pairs.sort!()
+  print(@pairs.map(|$p| $p.same().a))                              //> ["xyz", "x", "xy"]
+  print(Json.encode(@pairs[0]))                                    //> {"a":"xyz","b":1}
+  print(Json.encode(Page { items: [1, 2] }.same()))                //> {"items":[1,2]}
+}

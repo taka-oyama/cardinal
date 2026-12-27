@@ -1,4 +1,4 @@
 struct Q { n: i64 }
 struct P { q: Q }
 impl Sortable<(i64, Q)> for P { fn order($self) -> (i64, Q) { (1, $self.q) } } //! `(i64, Q)` cannot be ordered
-fn main() {} //! write `impl Sortable<i64> for Q`
+fn main() {} //! write `impl Sortable<i64> { .. }` inside `Q`

@@ -1,6 +1,6 @@
 enum Color {
   red,
   const FIRST: self = self.red
-  blue(i64) //! the variants of a type come before its methods and constants
+  blue(i64) //! the variants of a type come first
 }
 fn main() {}

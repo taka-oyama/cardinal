@@ -1,6 +1,6 @@
 struct Post {
   title: str,
-  fn a($self) -> i64 { 1 }, //! no `,` goes after a method or a constant
+  fn a($self) -> i64 { 1 }, //! no `,` goes after a method
   fn b($self) -> i64 { 1 }
 }
 fn main() {}

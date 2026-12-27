@@ -1,0 +1,6 @@
+struct Post {
+  title: str,
+
+  impl Sortable<str> for Post { fn order($self) -> str { $self.title } } //! an `impl` inside a type is always for that type
+}
+fn main() {} //! remove the `for` and the type after it

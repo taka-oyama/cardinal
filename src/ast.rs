@@ -150,14 +150,13 @@ pub enum Item {
         name: Ident,
         fns: Vec<Fn>,
     },
-    /// Without a trait only in the prelude, for the types that no file declares.
+    /// An `impl` outside of the type. `members` is the one trait it is for.
     Impl {
         generics: Vec<Generic>,
-        trait_: Option<Ident>,
-        /// The type in `Codable<str>`.
-        form: Option<TypeExpr>,
         target: TypeExpr,
         members: Members,
+        /// Without a trait. Only the prelude has these, for the types that no file declares.
+        plain: bool,
     },
     Fn(Fn),
     /// `test("name") { .. }`, as a function whose name is the text.
@@ -165,11 +164,24 @@ pub enum Item {
     Const(Const),
 }
 
-/// The constants and methods of a type.
+/// What a type has besides its fields or variants.
 #[derive(Clone, Debug, Default)]
 pub struct Members {
     pub consts: Vec<Const>,
     pub fns: Vec<Fn>,
+    pub impls: Vec<Impl>,
+}
+
+/// `impl Sortable<i64> { .. }` in a type, or `impl Sortable<i64> for Player { .. }` outside of it.
+#[derive(Clone, Debug)]
+pub struct Impl {
+    pub trait_: Ident,
+    /// The type in `Codable<str>`.
+    pub form: Option<TypeExpr>,
+    pub fns: Vec<Fn>,
+    /// Where it says which type it is for, or the trait if it stands in the type.
+    pub span: Span,
+    pub inside: bool,
 }
 
 #[derive(Clone, Debug)]

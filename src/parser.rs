@@ -64,6 +64,8 @@ enum Owner<'a> {
     Trait,
     /// In the `impl` of a trait for this type.
     TraitFor(&'a str),
+    /// In the `impl` of a trait inside of the type.
+    TraitInside,
 }
 
 /// Whether the `}` of a block ends this, so that as a statement it goes on no further.
@@ -87,8 +89,31 @@ fn describe(t: &Tok) -> String {
     }
 }
 
+/// Takes `Sortable<i64>` apart, which stands after `impl`.
+fn trait_and_form(mut t: TypeExpr) -> R<(Ident, Option<TypeExpr>)> {
+    let takes_form = matches!(t.name.as_str(), "Sortable" | "Codable");
+    let form = if t.args.len() == 1 && takes_form {
+        t.args.pop()
+    } else {
+        None
+    };
+    if !t.args.is_empty() {
+        return Err(if takes_form {
+            Diag::new(t.span, format!("`{}` takes one type", t.name))
+                .help(format!("put several into a tuple: `{}<(..)>`", t.name))
+        } else {
+            Diag::new(t.span, "traits do not take type arguments")
+        });
+    }
+    let trait_ = Ident {
+        name: t.name,
+        span: t.span,
+    };
+    Ok((trait_, form))
+}
+
 fn no_attributes(span: Span) -> Diag {
-    Diag::new(span, "a method or a constant cannot have attributes")
+    Diag::new(span, "a method, a constant or an `impl` cannot have attributes")
         .help("only a function outside of types and traits can")
 }
 
@@ -440,40 +465,33 @@ impl Parser {
             "impl" => {
                 self.bump();
                 let generics = self.generics()?;
-                let mut first = self.ty()?;
-                let mut form = None;
-                let (trait_, target) = if self.eat("for") {
-                    let takes_form = matches!(first.name.as_str(), "Sortable" | "Codable");
-                    if first.args.len() == 1 && takes_form {
-                        form = first.args.pop();
-                    } else if !first.args.is_empty() {
-                        return Err(if takes_form {
-                            Diag::new(first.span, format!("`{}` takes one type", first.name))
-                                .help(format!("put several into a tuple: `{}<(..)>`", first.name))
-                        } else {
-                            Diag::new(first.span, "traits do not take type arguments")
-                        });
-                    }
-                    (
-                        Some(Ident {
-                            name: first.name,
-                            span: first.span,
-                        }),
-                        self.ty()?,
-                    )
-                } else {
-                    (None, first)
-                };
-                let members = self.members(&match &trait_ {
-                    Some(_) => Owner::TraitFor(&target.name),
-                    None => Owner::Type("fields or variants"),
-                })?;
-                Ok(Item::Impl {
-                    generics,
+                let first = self.ty()?;
+                if !self.eat("for") {
+                    return Ok(Item::Impl {
+                        generics,
+                        members: self.members(&Owner::Type("fields or variants"))?,
+                        target: first,
+                        plain: true,
+                    });
+                }
+                let (trait_, form) = trait_and_form(first)?;
+                let target = self.ty()?;
+                let members = self.members(&Owner::TraitFor(&target.name))?;
+                let impl_ = Impl {
                     trait_,
                     form,
+                    fns: members.fns,
+                    span: target.span,
+                    inside: false,
+                };
+                Ok(Item::Impl {
+                    generics,
                     target,
-                    members,
+                    members: Members {
+                        impls: vec![impl_],
+                        ..Members::default()
+                    },
+                    plain: false,
                 })
             }
             "const" => Ok(Item::Const(self.constant(public)?)),
@@ -534,7 +552,7 @@ impl Parser {
         let ty = self.ty()?;
         self.expect("=")?;
         let value = self.expr()?;
-        self.no_comma()?;
+        self.no_comma("a constant")?;
         self.end_of_stmt()?;
         Ok(Const {
             public,
@@ -587,30 +605,28 @@ impl Parser {
         })
     }
 
-    /// The `{ .. }` of a struct or enum: its fields or variants, and then its constants and methods.
+    /// The `{ .. }` of a struct or enum: its fields or variants, and then its other members.
     /// `what` names the first ones, and `part` parses one of them after its attributes.
     fn type_body<T>(&mut self, what: &str, mut part: impl FnMut(&mut Self, Vec<Expr>) -> R<T>) -> R<(Vec<T>, Members)> {
         self.expect("{")?;
         let mut parts = Vec::new();
         while !self.is("}") && !self.at_member() {
-            self.no_impl()?;
             let attributes = self.attributes()?;
             if let Some(first) = attributes.first().filter(|_| self.at_member()) {
                 return Err(no_attributes(first.span));
             }
             parts.push(part(self, attributes)?);
             if !self.eat(",") && !self.is("}") && !self.at_member() {
-                self.no_impl()?;
                 return Err(self.unexpected("`,` or `}`"));
             }
         }
         Ok((parts, self.rest_of_members(&Owner::Type(what))?))
     }
 
-    /// Whether a method or a constant is next.
+    /// Whether a method, a constant or an `impl` is next.
     fn at_member(&self) -> bool {
         let word = self.peek_at(usize::from(self.is_word("pub")));
-        matches!(word, Tok::Kw("fn" | "const"))
+        matches!(word, Tok::Kw("fn" | "const" | "impl"))
     }
 
     fn members(&mut self, of: &Owner) -> R<Members> {
@@ -618,7 +634,7 @@ impl Parser {
         self.rest_of_members(of)
     }
 
-    /// Constants and methods up to the `}`, which it consumes.
+    /// Constants, methods and `impl`s up to the `}`, which it consumes.
     fn rest_of_members(&mut self, of: &Owner) -> R<Members> {
         let mut out = Members::default();
         while !self.eat("}") {
@@ -627,17 +643,21 @@ impl Parser {
                 && !self.at_member()
                 && matches!(self.peek(), Tok::Ident(_))
             {
-                return Err(Diag::new(
-                    self.span(),
-                    format!("the {what} of a type come before its methods and constants"),
-                )
-                .help("move this up, in front of the first of them"));
+                return Err(Diag::new(self.span(), format!("the {what} of a type come first"))
+                    .help("move this up, in front of all methods, constants and `impl`s"));
             }
             if let Some(first) = attributes.first() {
                 return Err(no_attributes(first.span));
             }
-            self.no_impl()?;
             let public = self.public()?;
+            if self.is("impl") && matches!(of, Owner::Type(_)) {
+                if public {
+                    self.after_pub()?;
+                }
+                out.impls.push(self.impl_inside()?);
+                self.no_comma("an `impl`")?;
+                continue;
+            }
             if public && !matches!(of, Owner::Type(_)) {
                 return Err(Diag::new(
                     self.prev_span(),
@@ -648,10 +668,14 @@ impl Parser {
             if !self.is("const") {
                 if !self.is("fn") {
                     let in_type = matches!(of, Owner::Type(_));
-                    return Err(self.unexpected(if in_type { "`fn`, `const` or `}`" } else { "`fn` or `}`" }));
+                    return Err(self.unexpected(if in_type {
+                        "`fn`, `const`, `impl` or `}`"
+                    } else {
+                        "`fn` or `}`"
+                    }));
                 }
                 out.fns.push(self.func(public, matches!(of, Owner::Trait))?);
-                self.no_comma()?;
+                self.no_comma("a method")?;
                 continue;
             }
             let help = match of {
@@ -660,6 +684,7 @@ impl Parser {
                     continue;
                 }
                 Owner::TraitFor(type_) => format!("put this where `{type_}` is declared, next to its methods"),
+                Owner::TraitInside => "put this next to the `impl`, not in it".into(),
                 Owner::Trait => "declare a method that gives the value, or put this in a type".into(),
             };
             return Err(Diag::new(self.span(), "a trait has no constants").help(help));
@@ -667,21 +692,37 @@ impl Parser {
         Ok(out)
     }
 
-    /// Checks that no `impl` stands inside of a type.
-    fn no_impl(&self) -> R<()> {
-        if self.is("impl") {
-            return Err(Diag::new(
-                self.span(),
-                "an `impl` goes after the type, not inside of it",
-            ));
+    /// `impl Sortable<i64> { .. }` inside of a type.
+    fn impl_inside(&mut self) -> R<Impl> {
+        self.bump();
+        if self.is("<") {
+            return Err(
+                Diag::new(self.span(), "an `impl` inside a type has no type parameters of its own")
+                    .help("remove them, as those of the type can be used in it"),
+            );
         }
-        Ok(())
+        let first = self.ty()?;
+        let span = first.span;
+        if self.is("for") {
+            return Err(
+                Diag::new(self.span(), "an `impl` inside a type is always for that type")
+                    .help("remove the `for` and the type after it"),
+            );
+        }
+        let (trait_, form) = trait_and_form(first)?;
+        Ok(Impl {
+            trait_,
+            form,
+            fns: self.members(&Owner::TraitInside)?.fns,
+            span,
+            inside: true,
+        })
     }
 
-    /// Checks that no `,` follows a method or a constant.
-    fn no_comma(&self) -> R<()> {
+    /// Checks that no `,` follows this member of a type.
+    fn no_comma(&self, member: &str) -> R<()> {
         if self.is(",") {
-            return Err(Diag::new(self.span(), "no `,` goes after a method or a constant").help("remove it"));
+            return Err(Diag::new(self.span(), format!("no `,` goes after {member}")).help("remove it"));
         }
         Ok(())
     }

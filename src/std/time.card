@@ -79,13 +79,13 @@ pub struct Instant {
       err($why) => panic($why),
     }
   }
-}
 
-impl Sortable<i128> for Instant { fn order($self) -> i128 { $self.nanos } }
+  impl Sortable<i128> { fn order($self) -> i128 { $self.nanos } }
 
-impl Codable<str> for Instant {
-  fn encode($self) -> str { $"{$self}" }
-  fn decode($text: str) -> result<self, str> { self.parse($text) }
+  impl Codable<str> {
+    fn encode($self) -> str { $"{$self}" }
+    fn decode($text: str) -> result<self, str> { self.parse($text) }
+  }
 }
 
 fn floor_div($a: i128, $b: i128) -> i64 {
@@ -123,9 +123,9 @@ pub struct Duration {
   pub fn sub($self, $duration: self) -> self { self { nanos: $self.nanos - $duration.nanos } }
   pub fn mul($self, $n: i64) -> self { self { nanos: $self.nanos * $n as i128 } }
   pub fn div($self, $n: i64) -> self { self { nanos: $self.nanos / $n as i128 } }
-}
 
-impl Sortable<i128> for Duration { fn order($self) -> i128 { $self.nanos } }
+  impl Sortable<i128> { fn order($self) -> i128 { $self.nanos } }
+}
 
 // Measures how long something takes, in nanoseconds of a clock that never goes back. While it runs,
 // `base` is what that clock showed when the watch was at zero, and otherwise what it has measured.
@@ -158,9 +158,11 @@ pub struct Stopwatch {
   }
 }
 
-pub enum Weekday { monday, tuesday, wednesday, thursday, friday, saturday, sunday }
+pub enum Weekday {
+  monday, tuesday, wednesday, thursday, friday, saturday, sunday,
 
-impl Codable for Weekday {}
+  impl Codable {}
+}
 
 // A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`. There are days for all
 // instants, and one more at each end, as the first and the last one can be on that day in some
@@ -231,13 +233,13 @@ pub struct Date {
     $time := try __time($hour, $minute, $second, $nanosecond)
     __shown($zone.name, $self.days as i128 * DAY + $time as i128).map(|$t| DateTime.from($t))
   }
-}
 
-impl Sortable<i64> for Date { fn order($self) -> i64 { $self.days } }
+  impl Sortable<i64> { fn order($self) -> i64 { $self.days } }
 
-impl Codable<str> for Date {
-  fn encode($self) -> str { $"{$self}" }
-  fn decode($text: str) -> result<self, str> { self.parse($text) }
+  impl Codable<str> {
+    fn encode($self) -> str { $"{$self}" }
+    fn decode($text: str) -> result<self, str> { self.parse($text) }
+  }
 }
 
 // The rules for what clocks show in one place, by their usual name. The interpreter shows it as
@@ -255,11 +257,11 @@ pub struct TimeZone {
   pub fn name($self) -> str { $self.name }
   // How far its clocks are ahead of UTC at that time.
   pub fn offset($self, $instant: Instant) -> Duration { $instant.to_zone($self).offset() }
-}
 
-impl Codable<str> for TimeZone {
-  fn encode($self) -> str { $self.name }
-  fn decode($text: str) -> result<self, str> { self.new($text) }
+  impl Codable<str> {
+    fn encode($self) -> str { $self.name }
+    fn decode($text: str) -> result<self, str> { self.new($text) }
+  }
 }
 
 // A point in time as the clocks of a time zone show it. `offset` is how many seconds they are
@@ -372,13 +374,13 @@ pub struct DateTime {
   pub fn add_days($self, $n: i64) -> self { $self.checked_add_days($n).unwrap_or_else(|| panic(FAR)) }
   pub fn add_months($self, $n: i64) -> self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR)) }
   pub fn add_years($self, $n: i64) -> self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR)) }
-}
 
-impl Sortable<i128> for DateTime { fn order($self) -> i128 { $self.nanos } }
+  impl Sortable<i128> { fn order($self) -> i128 { $self.nanos } }
 
-impl Codable<str> for DateTime {
-  fn encode($self) -> str { $"{$self}" }
-  fn decode($text: str) -> result<self, str> { self.parse($text) }
+  impl Codable<str> {
+    fn encode($self) -> str { $"{$self}" }
+    fn decode($text: str) -> result<self, str> { self.parse($text) }
+  }
 }
 
 // The days and times of one time zone.

@@ -86,7 +86,10 @@ impl<'a> Checker<'a> {
                         AdtKind::Struct(_) => "fields",
                         AdtKind::Enum(_) => "variants",
                     };
-                    return Some(format!("write `impl Codable for {} {{}}` to go by its {by}", adt.shown));
+                    return Some(format!(
+                        "write {} to go by its {by}",
+                        self.impl_for(*id, "Codable", "{}")
+                    ));
                 }
                 self.codable_help(args.iter().find(missing)?)
             }

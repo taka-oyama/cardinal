@@ -1,0 +1,6 @@
+enum E {
+  a,
+  impl Codable {}, //! no `,` goes after an `impl`
+  impl Sortable<i64> { fn order($self) -> i64 { 1 } }
+}
+fn main() {}

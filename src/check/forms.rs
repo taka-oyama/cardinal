@@ -21,45 +21,34 @@ struct Wanted {
 }
 
 impl<'a> Checker<'a> {
-    /// Checks `impl Sortable<..> for ..` and `impl Codable<..> for ..`. `form` is the type between
-    /// the `<` and the `>`.
-    pub(super) fn declare_form(
-        &mut self,
-        tid: u32,
-        (ty, params): (&Ty, Vec<u32>),
-        form: Option<&TypeExpr>,
-        target: &TypeExpr,
-        fns: &'a [ast::Fn],
-        scope: &Scope,
-    ) -> R<()> {
+    /// Checks `impl Sortable<..>` and `impl Codable<..>`.
+    pub(super) fn declare_form(&mut self, tid: u32, owner: &Owner, impl_: &'a ast::Impl) -> R<()> {
+        let Owner { name, ty, head, .. } = owner;
+        let (head, span) = (*head, impl_.span);
         let sorts = tid == SORTABLE;
-        let trait_name = self.traits[tid as usize].name.clone();
-        let head = ty.head().expect("an `impl` is for a type with a head");
+        let trait_name = &impl_.trait_.name;
         if sorts && !matches!(head, Head::Adt(_) | Head::Map) {
-            return err(target.span, format!("`{}` has an order already", target.name));
+            return err(span, format!("`{name}` has an order already"));
         }
         if !sorts && !matches!(head, Head::Adt(_)) {
-            return err(target.span, format!("`{}` is `Codable` already", target.name));
+            return err(span, format!("`{name}` is `Codable` already"));
         }
         if !sorts && matches!(head, Head::Adt(id) if id <= SEQ) {
-            return err(target.span, "only structs and enums can implement `Codable`");
+            return err(span, "only structs and enums can implement `Codable`");
         }
         if self.impls.contains_key(&(tid, head)) {
-            return err(
-                target.span,
-                format!("`{}` already implements `{trait_name}`", target.name),
-            );
+            return err(span, format!("`{name}` already implements `{trait_name}`"));
         }
-        let Some(form) = form else {
-            if sorts || !fns.is_empty() {
-                return Err(self.no_form(tid, ty, target, fns, scope));
+        let Some(form) = &impl_.form else {
+            if sorts || !impl_.fns.is_empty() {
+                return Err(self.no_form(tid, owner, impl_));
             }
-            self.can_show_fields(ty, target.span)?;
-            self.add_form(tid, ty, params, None, target.span);
+            self.can_show_fields(ty, span)?;
+            self.add_form(tid, owner, None, span);
             return Ok(());
         };
 
-        let form_ty = self.lower(form, scope)?;
+        let form_ty = self.lower(form, owner.scope)?;
         self.type_needs.push((form_ty.clone(), Bound::Trait(tid), form.span));
         let first = Wanted {
             name: if sorts { "order" } else { "encode" },
@@ -74,32 +63,25 @@ impl<'a> Checker<'a> {
                 gives: builtins::result(ty.clone(), Ty::Str),
             });
         }
-        let fids = self.form_fns(&trait_name, &wanted, (head, &params), target, fns, scope)?;
+        let fids = self.form_fns(&wanted, owner, impl_)?;
         self.impl_fns.insert((tid, head), fids);
-        self.add_form(tid, ty, params, Some(form_ty), form.span);
+        self.add_form(tid, owner, Some(form_ty), form.span);
         Ok(())
     }
 
-    fn add_form(&mut self, tid: u32, ty: &Ty, arg_params: Vec<u32>, form: Option<Ty>, span: Span) {
-        let head = ty.head().expect("an `impl` is for a type with a head");
-        self.impls.insert((tid, head), Impl { arg_params, form });
-        let ty = ty.clone();
+    fn add_form(&mut self, tid: u32, owner: &Owner, form: Option<Ty>, span: Span) {
+        let arg_params = owner.arg_params.clone();
+        self.impls.insert((tid, owner.head), Impl { arg_params, form });
+        let ty = owner.ty.clone();
         self.new_forms.push(NewForm { tid, ty, span });
     }
 
     /// The functions of the `impl`, in the order in which they are wanted. They can be called like
     /// other methods.
-    fn form_fns(
-        &mut self,
-        trait_name: &str,
-        wanted: &[Wanted],
-        (head, params): (Head, &[u32]),
-        target: &TypeExpr,
-        fns: &'a [ast::Fn],
-        scope: &Scope,
-    ) -> R<Vec<u32>> {
+    fn form_fns(&mut self, wanted: &[Wanted], owner: &Owner, impl_: &'a ast::Impl) -> R<Vec<u32>> {
+        let trait_name = &impl_.trait_.name;
         let mut fids = vec![None; wanted.len()];
-        for f in fns {
+        for f in &impl_.fns {
             let name = &f.name.name;
             let Some(i) = wanted.iter().position(|w| w.name == name) else {
                 let names: Vec<String> = wanted.iter().map(|w| format!("`{}`", w.name)).collect();
@@ -109,7 +91,7 @@ impl<'a> Checker<'a> {
                 );
             };
             let want = &wanted[i];
-            let (sig, scope) = self.sig(f, params, scope)?;
+            let (sig, scope) = self.sig(f, &owner.params, owner.scope)?;
             let plain = sig.params.len() == sig.outer && sig.inputs.iter().all(|(m, _)| !m.by_ref);
             let takes = match (&want.takes, &sig.inputs[..]) {
                 (None, [_]) => sig.has_self,
@@ -122,10 +104,10 @@ impl<'a> Checker<'a> {
                         .help(format!("it must be `{}`", self.show_wanted(want))),
                 );
             }
-            let key = (head, name.clone());
-            let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, name).is_some());
+            let key = (owner.head, name.clone());
+            let is_variant = matches!(owner.head, Head::Adt(id) if self.variant_named(id, name).is_some());
             if self.methods.contains_key(&key) || is_variant && !sig.has_self {
-                return err(f.name.span, format!("`{name}` already exists on `{}`", target.name));
+                return err(f.name.span, format!("`{name}` already exists on `{}`", owner.name));
             }
             let fid = self.add_fn(sig, f, scope);
             self.methods.insert(key, fid);
@@ -133,7 +115,7 @@ impl<'a> Checker<'a> {
         }
         let found = fids.iter().zip(wanted).map(|(fid, want)| {
             fid.ok_or_else(|| {
-                Diag::new(target.span, format!("this `impl` is missing `{}`", want.name))
+                Diag::new(impl_.span, format!("this `impl` is missing `{}`", want.name))
                     .help(format!("add `{}`", self.show_wanted(want)))
             })
         });
@@ -150,20 +132,26 @@ impl<'a> Checker<'a> {
 
     /// The error for an `impl` that does not name the other type. It takes a guess from what the
     /// function gives.
-    fn no_form(&mut self, tid: u32, ty: &Ty, target: &TypeExpr, fns: &[ast::Fn], scope: &Scope) -> Diag {
+    fn no_form(&mut self, tid: u32, owner: &Owner, impl_: &ast::Impl) -> Diag {
         let (name, what, usual) = match tid {
             SORTABLE => ("order", "sorted by", "i64"),
             _ => ("encode", "written as", "str"),
         };
+        let fns = &impl_.fns;
         let gives = fns.iter().find(|f| f.name.name == name).and_then(|f| f.ret.as_ref());
-        let form = match gives.map(|t| self.lower(t, scope)) {
+        let form = match gives.map(|t| self.lower(t, owner.scope)) {
             Some(Ok(t)) => self.show(&t),
             _ => usual.into(),
         };
-        let (shown, trait_name) = (self.show(ty), &self.traits[tid as usize].name);
-        let span = fns.first().map_or(target.span, |f| f.name.span);
+        let (shown, trait_name) = (self.show(&owner.ty), &impl_.trait_.name);
+        let span = fns.first().map_or(impl_.span, |f| f.name.span);
+        let place = if impl_.inside {
+            "".into()
+        } else {
+            format!(" for {shown}")
+        };
         Diag::new(span, format!("this `impl` does not say what `{shown}` is {what}"))
-            .help(format!("write `impl {trait_name}<{form}> for {shown}`"))
+            .help(format!("write `impl {trait_name}<{form}>{place}`"))
     }
 
     /// Only the module of a type may decide to show its private fields.

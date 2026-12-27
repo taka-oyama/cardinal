@@ -297,10 +297,10 @@ impl Checker<'_> {
                 Some(format!("add a bound: `<{name}: Sortable>`"))
             }
             Ty::Adt(id, args) if *id > SEQ => {
-                let name = &self.adts[*id as usize].shown;
                 if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
                     return Some(format!(
-                        "write `impl Sortable<i64> for {name}` with `fn order($self) -> i64`, or with another type"
+                        "write {} with `fn order($self) -> i64`, or with another type",
+                        self.impl_for(*id, "Sortable<i64>", "{ .. }")
                     ));
                 }
                 if !self.satisfies(t, Bound::Eq, &mut vec![]) {

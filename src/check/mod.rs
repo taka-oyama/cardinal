@@ -146,6 +146,18 @@ struct Impl {
     form: Option<Ty>,
 }
 
+/// A type that gets methods, constants and traits.
+struct Owner<'t> {
+    name: &'t str,
+    ty: Ty,
+    head: Head,
+    params: Vec<u32>,
+    /// The same ones, in the order of its type arguments.
+    arg_params: Vec<u32>,
+    /// Those by their names, and `self`.
+    scope: &'t Scope,
+}
+
 struct Job<'a> {
     file: usize,
     fid: u32,
@@ -454,7 +466,15 @@ impl<'a> Checker<'a> {
                 Item::Struct { name, members, .. } | Item::Enum { name, members, .. } => {
                     let id = self.adt_names[&self.own(&name.name)];
                     let params = self.adts[id as usize].params.clone();
-                    self.declare_members(Head::Adt(id), &name.name, &params, &scopes[&id], members)?
+                    let owner = Owner {
+                        name: &name.name,
+                        ty: scopes[&id]["self"].clone(),
+                        head: Head::Adt(id),
+                        arg_params: params.clone(),
+                        params,
+                        scope: &scopes[&id],
+                    };
+                    self.declare_members(&owner, members)?
                 }
                 Item::Fn(f) => {
                     let full = self.own(&f.name.name);
@@ -501,14 +521,10 @@ impl<'a> Checker<'a> {
                 }
                 Item::Impl {
                     generics,
-                    trait_,
-                    form,
                     target,
                     members,
-                } => {
-                    let trait_ = trait_.as_ref().map(|t| (t, form.as_ref()));
-                    self.declare_impl(generics, trait_, target, members)?
-                }
+                    plain,
+                } => self.declare_impl(generics, target, members, *plain)?,
                 _ => {}
             }
         }
@@ -759,9 +775,9 @@ impl<'a> Checker<'a> {
     fn declare_impl(
         &mut self,
         generics: &[Generic],
-        trait_: Option<(&ast::Ident, Option<&TypeExpr>)>,
         target: &TypeExpr,
         members: &'a ast::Members,
+        plain: bool,
     ) -> R<()> {
         let mut scope = Scope::new();
         let params = self.generics(generics, &mut scope)?;
@@ -785,17 +801,26 @@ impl<'a> Checker<'a> {
             return err(target.span, "a type parameter of this `impl` is not used in its type");
         }
         scope.insert("self".into(), ty.clone());
-
-        let Some((trait_, form)) = trait_ else {
-            if self.file != PRELUDE {
-                let d = self.needs_trait(head, target);
-                // Its methods still count, so that using them is no error too.
-                self.diags.push(d);
-            }
-            return self.declare_members(head, &target.name, &params, &scope, members);
+        if plain && self.file != PRELUDE {
+            // Its methods still count, so that using them is no error too.
+            let d = self.needs_trait(head, target);
+            self.diags.push(d);
+        }
+        let owner = Owner {
+            name: &target.name,
+            ty,
+            head,
+            params,
+            arg_params,
+            scope: &scope,
         };
-        let fns = &members.fns;
+        self.declare_members(&owner, members)
+    }
 
+    /// Checks that a type has what a trait asks for.
+    fn implement(&mut self, owner: &Owner, impl_: &'a ast::Impl) -> R<()> {
+        let ast::Impl { trait_, fns, .. } = impl_;
+        let (name, head) = (owner.name, owner.head);
         let Some(tid) = self.look(&self.trait_names, &trait_.name) else {
             return Err(self.no_such("trait", &trait_.name, trait_.span));
         };
@@ -810,14 +835,12 @@ impl<'a> Checker<'a> {
             }));
         }
         if matches!(tid, SORTABLE | CODABLE) {
-            return self.declare_form(tid, (&ty, arg_params), form, target, fns, &scope);
+            return self.declare_form(tid, owner, impl_);
         }
         if self.impls.contains_key(&(tid, head)) {
-            return err(
-                target.span,
-                format!("`{}` already implements `{}`", target.name, trait_.name),
-            );
+            return err(impl_.span, format!("`{name}` already implements `{}`", trait_.name));
         }
+        let arg_params = owner.arg_params.clone();
         self.impls.insert((tid, head), Impl { arg_params, form: None });
         let mut found: HashMap<&str, u32> = HashMap::new();
         for f in fns {
@@ -829,8 +852,8 @@ impl<'a> Checker<'a> {
                 );
             };
             let want = trait_info.methods[m].0.clone();
-            let (sig, scope) = self.sig(f, &params, &scope)?;
-            if !self.sig_matches(&want, &sig, self.traits[tid as usize].self_param, &ty) {
+            let (sig, scope) = self.sig(f, &owner.params, owner.scope)?;
+            if !self.sig_matches(&want, &sig, self.traits[tid as usize].self_param, &owner.ty) {
                 let help = format!("the trait declares {}", self.show_sig(&want));
                 return Err(Diag::new(f.name.span, format!("`{}` does not match its trait", f.name.name)).help(help));
             }
@@ -844,7 +867,7 @@ impl<'a> Checker<'a> {
         for (m, default) in &self.traits[tid as usize].methods {
             match found.get(m.name.as_str()).copied().or(*default) {
                 Some(fid) => fids.push(fid),
-                None => return err(target.span, format!("this `impl` is missing method `{}`", m.name)),
+                None => return err(impl_.span, format!("this `impl` is missing method `{}`", m.name)),
             }
         }
         self.impl_fns.insert((tid, head), fids);
@@ -874,15 +897,9 @@ impl<'a> Checker<'a> {
             .help("declare a trait and write `impl Trait for ..`")
     }
 
-    /// Adds the constants and methods of a type. `scope` holds its type parameters and `self`.
-    fn declare_members(
-        &mut self,
-        head: Head,
-        name: &str,
-        params: &[u32],
-        scope: &Scope,
-        members: &'a ast::Members,
-    ) -> R<()> {
+    /// Adds the constants and methods of a type, and the traits it implements.
+    fn declare_members(&mut self, owner: &Owner, members: &'a ast::Members) -> R<()> {
+        let (name, head) = (owner.name, owner.head);
         for c in &members.consts {
             let Head::Adt(id) = head else {
                 return err(c.name.span, "a built-in type cannot have more constants");
@@ -894,7 +911,7 @@ impl<'a> Checker<'a> {
             {
                 return err(c.name.span, format!("`{}` already exists on `{name}`", key.1));
             }
-            let c = self.add_const(c, scope.clone());
+            let c = self.add_const(c, owner.scope.clone());
             self.type_consts.insert(key, c);
         }
         for f in &members.fns {
@@ -905,7 +922,7 @@ impl<'a> Checker<'a> {
             if self.methods.contains_key(&key) || is_const || is_variant && f.self_mode.is_none() {
                 return err(f.name.span, format!("`{}` already exists on `{name}`", key.1));
             }
-            let (sig, scope) = self.sig(f, params, scope)?;
+            let (sig, scope) = self.sig(f, &owner.params, owner.scope)?;
             let fid = self.add_fn(sig, f, scope);
             // Everything in the prelude can be used.
             if !f.public && self.file != PRELUDE {
@@ -913,7 +930,7 @@ impl<'a> Checker<'a> {
             }
             self.methods.insert(key, fid);
         }
-        Ok(())
+        members.impls.iter().try_for_each(|i| self.implement(owner, i))
     }
 
     fn sig_matches(&self, want: &Sig, got: &Sig, self_param: u32, self_ty: &Ty) -> bool {

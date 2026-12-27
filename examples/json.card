@@ -1,23 +1,30 @@
 // `Codable` says how a struct or an enum is written down. `Json` turns it into text and back.
 
 // Goes by the fields.
-struct Order { id: i64, status: Status, total: Money, note: option<str> }
-impl Codable for Order {}
+struct Order {
+  id: i64,
+  status: Status,
+  total: Money,
+  note: option<str>,
+
+  impl Codable {}
+}
 
 // Goes by the names of the variants.
-enum Status { open, sent(str) }
-impl Codable for Status {}
+enum Status { open, sent(str), impl Codable {} }
 
 // Is written as a `str`, by functions of its own.
-struct Money { cents: i64 }
+struct Money {
+  cents: i64,
 
-impl Codable<str> for Money {
-  fn encode($self) -> str { $"{$self.cents / 100}.{$self.cents % 100 / 10}{$self.cents % 10}" }
+  impl Codable<str> {
+    fn encode($self) -> str { $"{$self.cents / 100}.{$self.cents % 100 / 10}{$self.cents % 10}" }
 
-  fn decode($value: str) -> result<Money, str> {
-    match $value.replace(".", "").parse<i64>() {
-      ok($cents) => ok(Money { cents: $cents }),
-      err(_) => err($"`{$value}` is not an amount of money"),
+    fn decode($value: str) -> result<Money, str> {
+      match $value.replace(".", "").parse<i64>() {
+        ok($cents) => ok(Money { cents: $cents }),
+        err(_) => err($"`{$value}` is not an amount of money"),
+      }
     }
   }
 }
