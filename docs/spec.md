@@ -2,7 +2,7 @@
 
 This is the reference for Cardinal 0.1. It describes the language as the interpreter in this repository runs it, not how the interpreter works. The language is still changing, and a change to it should change this file too.
 
-In the examples, `//> text` is a line that the program prints, and `//! text` is part of the error it stops with. Examples without a `main` function show statements that would stand in one.
+In the examples, `//> text` is a line that the program prints, and `//! text` is part of the error it stops with. Examples without a `main` function show statements that would stand in one. `cargo test` runs all of them.
 
 1. [Programs](#1-programs)
 2. [Lexical structure](#2-lexical-structure)

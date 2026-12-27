@@ -1,10 +1,46 @@
-//! Runs the programs in `tests/programs` and the examples.
+//! Runs the programs in `tests/programs`, the examples and the code in `docs/spec.md`.
 //!
 //! `//> text` is a line the program must print, in order. `//! text` is part of
 //! the error it must stop with; a program without one must succeed.
 
 use std::path::Path;
 use std::process::Command;
+
+/// Runs the program at `path`, whose text is `text`, and says what is wrong if it does not do what it should.
+fn failure(path: &Path, text: &str) -> Option<String> {
+    let marked = |mark: &str| -> Vec<String> {
+        text.lines()
+            .filter_map(|l| l.split_once(mark))
+            .map(|(_, s)| s.to_string())
+            .collect()
+    };
+    let (want, errors) = (marked("//> "), marked("//! "));
+    if want.is_empty() && errors.is_empty() {
+        return Some("it expects nothing\n".into());
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_cardinal")).arg(path).output().unwrap();
+    let (stdout, stderr) = (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    );
+    // An error repeats the source line, whose own `//!` mark must not count as a match.
+    let shown: Vec<&str> = stderr.lines().map(|l| l.split("//! ").next().unwrap_or(l)).collect();
+    let shown = shown.join("\n");
+    let ok = stdout.lines().eq(want.iter().map(String::as_str))
+        && errors.iter().all(|e| shown.contains(e.as_str()))
+        && out.status.code() == Some(!errors.is_empty() as i32);
+    (!ok).then(|| format!("-- stdout\n{stdout}-- stderr\n{stderr}"))
+}
+
+fn no_failures(count: usize, failures: Vec<String>) {
+    assert!(count > 0);
+    assert!(
+        failures.is_empty(),
+        "{} of {count} failed\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
 
 fn run_dir(dir: &str) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
@@ -21,44 +57,10 @@ fn run_dir(dir: &str) {
         if text.starts_with("mod ") && !text.contains("//! ") {
             continue;
         }
-        let marked = |mark: &str| -> Vec<String> {
-            text.lines()
-                .filter_map(|l| l.split_once(mark))
-                .map(|(_, s)| s.to_string())
-                .collect()
-        };
-        let (want, errors) = (marked("//> "), marked("//! "));
-        assert!(
-            !want.is_empty() || !errors.is_empty(),
-            "{} expects nothing",
-            path.display()
-        );
-        let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
-            .arg(&path)
-            .output()
-            .unwrap();
-        let (stdout, stderr) = (
-            String::from_utf8(out.stdout).unwrap(),
-            String::from_utf8(out.stderr).unwrap(),
-        );
-        // An error repeats the source line, whose own `//!` mark must not count as a match.
-        let shown: Vec<&str> = stderr.lines().map(|l| l.split("//! ").next().unwrap_or(l)).collect();
-        let shown = shown.join("\n");
         count += 1;
-        let ok = stdout.lines().eq(want.iter().map(String::as_str))
-            && errors.iter().all(|e| shown.contains(e.as_str()))
-            && out.status.code() == Some(!errors.is_empty() as i32);
-        if !ok {
-            failures.push(format!("== {}\n-- stdout\n{stdout}-- stderr\n{stderr}", path.display()));
-        }
+        failures.extend(failure(&path, &text).map(|f| format!("== {}\n{f}", path.display())));
     }
-    assert!(count > 0);
-    assert!(
-        failures.is_empty(),
-        "{} of {count} failed\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
+    no_failures(count, failures);
 }
 
 #[test]
@@ -80,6 +82,55 @@ fn programs_in_several_files() {
 #[test]
 fn examples() {
     run_dir("examples");
+}
+
+/// Runs the code blocks in `docs/spec.md` that name no language. One without a `main` holds statements
+/// of it, and a line such as `// shop/cart.card` starts another file.
+#[test]
+fn spec() {
+    let spec = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/spec.md")).unwrap();
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("spec");
+    let mut failures = Vec::new();
+    let mut count = 0;
+    let mut lines = spec.lines().enumerate();
+    while let Some((i, fence)) = lines.next() {
+        if !fence.starts_with("```") {
+            continue;
+        }
+        let block: Vec<&str> = lines.by_ref().map(|(_, l)| l).take_while(|l| *l != "```").collect();
+        if fence != "```" {
+            continue;
+        }
+        let mut files = vec![("main.card", String::new())];
+        for line in &block {
+            match line.strip_prefix("// ").filter(|name| name.ends_with(".card")) {
+                Some(name) => files.push((name, String::new())),
+                None => files.last_mut().unwrap().1 += &format!("{line}\n"),
+            }
+        }
+        if files.len() > 1 {
+            files.remove(0);
+        } else if !files[0].1.contains("fn main()") {
+            files[0].1 = format!("fn main() {{\n{}}}\n", files[0].1);
+        }
+        let dir = root.join(format!("line_{}", i + 1));
+        for (name, text) in &files {
+            let path = dir.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let (_, main) = files.iter().find(|(name, _)| *name == "main.card").unwrap();
+        count += 1;
+        failures.extend(failure(&dir.join("main.card"), main).map(|f| format!("== docs/spec.md:{}\n{f}", i + 1)));
+        // Running a program leaves out its tests.
+        if main.contains("\ntest(") {
+            let (out, errors, ok) = run_tests(&[dir.to_str().unwrap()]);
+            if !ok {
+                failures.push(format!("== docs/spec.md:{}\n{out}{errors}", i + 1));
+            }
+        }
+    }
+    no_failures(count, failures);
 }
 
 /// Runs `cardinal test` on these paths, and gives its output, its errors and whether it succeeded.

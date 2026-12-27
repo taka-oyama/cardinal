@@ -38,7 +38,7 @@ cargo build --release --no-default-features
 
 [`docs/spec.md`](docs/spec.md) describes the whole language.
 
-[`examples`](examples) holds short programs. `cargo test` runs them, together with those in [`tests/programs`](tests/programs), and compares their output.
+[`examples`](examples) holds short programs. `cargo test` runs them, together with those in [`tests/programs`](tests/programs) and the code in the spec, and compares their output.
 
 ## What works
 
