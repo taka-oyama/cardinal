@@ -84,6 +84,7 @@ impl<'a> Checker<'a> {
                     }
                     let by = match adt.kind {
                         AdtKind::Struct(_) => "fields",
+                        AdtKind::Enum(_) if adt.backing.is_some() => "values",
                         AdtKind::Enum(_) => "variants",
                     };
                     return Some(format!("write {} to go by its {by}", self.impl_for(*id, "Codable", "")));
@@ -206,6 +207,10 @@ impl<'a> Checker<'a> {
                 Some(form) => {
                     let decode = self.impl_fns[&(CODABLE, Head::Adt(*id))][1];
                     Shape::As(self.shape(&form, depth + 1, span)?, decode)
+                }
+                None if self.adts[*id as usize].backing.is_some() => {
+                    let backing = self.adts[*id as usize].backing.clone().expect("just seen");
+                    Shape::Valued(*id, self.shape(&backing, depth + 1, span)?)
                 }
                 None => {
                     let mut values = self.contents(t);

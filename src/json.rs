@@ -82,6 +82,9 @@ impl Vm<'_> {
                     let form = self.call_with(fns[0], from_ref(v), span)?;
                     return self.write_json(&form, out, span);
                 }
+                if let (Value::Enum(_, i, _), values @ [_, ..]) = (v, &self.prog.adts[*id as usize].values[..]) {
+                    return self.write_json(&values[*i as usize], out, span);
+                }
                 // Only a field can be left out.
                 let keys = &self.prog.adts[*id as usize].keys;
                 let variant = |i: &u16| keys[*i as usize].as_deref().unwrap_or_default();
@@ -525,6 +528,10 @@ impl Vm<'_> {
                     None => return bad(start, format!("expected {}, found an empty object", one_of(keys))),
                 }
             }
+            Shape::Valued(id, form) => {
+                let value = self.read(r, *form, span)?;
+                self.variant_for(*id, &value, start)?
+            }
             Shape::As(form, decode) => {
                 r.deeper(start)?;
                 let form = self.read(r, *form, span)?;
@@ -631,11 +638,30 @@ impl Vm<'_> {
                     None => return found(&one_of(keys)),
                 }
             }
+            Shape::Valued(id, form) => {
+                let value = self.read_text(&self.prog.shapes[*form as usize], s, at, span)?;
+                self.variant_for(*id, &value, at)?
+            }
             Shape::As(form, decode) => {
                 let form = self.read_text(&self.prog.shapes[*form as usize], s, at, span)?;
                 self.own_decode(*decode, &form, at, span)?
             }
             _ => Value::str(s),
+        })
+    }
+
+    /// The variant that stands for a value.
+    fn variant_for(&self, id: u32, value: &Value, at: usize) -> R<Value> {
+        let adt = &self.prog.adts[id as usize];
+        let show = |v: &Value, plain| {
+            let mut out = String::new();
+            v.show(self.prog, plain, &mut out);
+            out
+        };
+        adt.by_value.get(value).cloned().ok_or_else(|| {
+            let all: Vec<_> = adt.values.iter().map(|v| Some(show(v, true))).collect();
+            let msg = format!("expected {}, found {}", one_of(&all), show(value, false));
+            Stop::Bad(msg, at, vec![])
         })
     }
 

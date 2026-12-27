@@ -1,0 +1,5 @@
+enum Status: i64 {
+  open = 1
+  fn value($self) -> i64 { 2 } //! `value` already exists on `Status`
+}
+fn main() {}

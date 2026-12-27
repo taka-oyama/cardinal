@@ -1,0 +1,2 @@
+enum Color { red = "r" } //! write it after the name, as in `enum Color: str`
+fn main() {}

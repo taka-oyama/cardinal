@@ -381,7 +381,7 @@ impl<'a> Checker<'a> {
                 E::Variant(id, v, fields.map(|slot| self.load_fn(slot).0).collect())
             }
             (None, Some(body)) => self.block(body, &want)?.0,
-            (None, None) => unreachable!("only functions with a body are queued"),
+            (None, None) => self.value_fn(job),
         };
         let body = after(parts, body);
         self.finish()?;
@@ -594,6 +594,11 @@ impl<'a> Checker<'a> {
                 ),
             );
         }
+        self.typed_value(ty, value)
+    }
+
+    /// Checks a value of a known type that nothing else belongs to.
+    pub(super) fn typed_value(&mut self, ty: Ty, value: &'a Expr) -> R<(E, Ty)> {
         let (e, _) = self.expr(value, &Want::Ty(ty.clone()))?;
         self.finish()?;
         Ok((e, ty))

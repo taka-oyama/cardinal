@@ -868,6 +868,49 @@ fn main() {
 
 Only variants can be this short, not constants or functions of the type. `.some(5)` and `.none` work too. The enum itself does not have to be named in the file, so a program can write `order.ship(.fast)` with only `use order`.
 
+### Enums backed by values
+
+An enum can give each of its variants a value, such as the number that a database or another program uses for it. The type of the values stands after the name, and is `str` or any integer type:
+
+```
+enum Status: i64 {
+  ok = 200
+  not_found = 404
+
+  fn failed?($self) -> bool { $self.value() >= 400 }
+}
+
+enum Color: str { red = "r", blue = "b" }
+
+fn main() {
+  $status := Status.not_found
+  print($status)                         //> not_found
+  print($status.value())                 //> 404
+  print($status.failed?())               //> true
+  print(Status.from(200))                //> some(ok)
+  print(Status.from(999))                //> none
+  print(Color.from("b") == some(.blue))  //> true
+}
+```
+
+- `value()` gives the value of a variant. `from(..)` is called on the type and gives an `option` with the variant for a value.
+- Every variant has a value of its own, which is a literal or a constant that is one. No two can have the same.
+- The variants cannot hold anything, as `card(str)` does in other enums.
+- The type can have traits after it, as in `enum Status: i64 impl Codable`, which makes [JSON](#18-json) use the values.
+
+A variant is never turned into its value, or the other way round, unless the program says so:
+
+```
+enum Status: i64 { ok = 200, not_found = 404 }
+
+fn main() {
+  $status := Status.ok
+  print($status == 200)   //! expected `Status`, found `integer`
+}
+```
+
+Write `$status == .ok` or `$status.value() == 200` there.
+
 ## 12. Traits and generics
 
 A trait lists methods. It can give them a body, which a type can replace. A struct or enum names its traits on its first line, after `impl` and with a `,` between them. Their methods stand among its others:
@@ -1464,6 +1507,7 @@ fn main() {
 | Variant without values | `"open"` |
 | Variant with one value | `{"sent": "Oslo"}` |
 | Variant with several | `{"box": [2, 3]}` |
+| Variant of an enum [backed by values](#enums-backed-by-values) | Its value, `404` or `"r"` |
 | Variant with named fields | `{"card": {"title": "Intro", "page": 3}}` |
 
 - NaN and infinite numbers are written as `null`.
@@ -1491,7 +1535,7 @@ fn main() {
 
 ### `Codable`
 
-Structs and enums are only `Codable` if they say so. `impl Codable` goes by the fields or variants, which must all be `Codable`. For a type with private fields, `extend User impl Codable` can only be written in the type's own module. A type that goes by its fields cannot have methods called `encode` or `decode`.
+Structs and enums are only `Codable` if they say so. `impl Codable` goes by the fields or variants, which must all be `Codable`, or by the values of an enum that is [backed by them](#enums-backed-by-values). For a type with private fields, `extend User impl Codable` can only be written in the type's own module. A type that goes by its fields cannot have methods called `encode` or `decode`.
 
 `impl Codable<T>` writes the value as a `T` instead, which must be `Codable` itself:
 
@@ -1524,6 +1568,8 @@ The attributes of the built-in enum `Json` change the names in the JSON of a typ
 | `Json.key("id")` | A field or variant | Uses this name |
 | `Json.skip` | A field | Leaves it out. To be decoded, the field must be an `option` |
 | `Json.camel_case`, `Json.pascal_case`, `Json.snake_case`, `Json.upper_snake_case`, `Json.kebab_case` | A struct or enum | Changes all its names, also those of the fields in variants, except those with a `Json.key` |
+
+An enum that is backed by values does not write its names, so none of these can be on it.
 
 ```
 #[Json.camel_case]
@@ -1952,7 +1998,7 @@ What a parameter gets depends on its type and its name. All of this is checked b
 | Another name, of a type that is text | What follows the `?`, as in `?limit=5`. An `option` can be missing, an `arr` takes all values of a name that is given several times, and any other needs a default or is required |
 | Another name, of any other `Codable` type | The body, read as JSON. There can only be one, and none for `get`. With a default, the body can be empty |
 
-Types that are text are `str`, `char`, `bool`, `uuid`, numbers, enums without values and types that are written as one of these, such as `time.Date`.
+Types that are text are `str`, `char`, `bool`, `uuid`, numbers, enums whose variants hold nothing and types that are written as one of these, such as `time.Date`.
 
 | Function gives | Client gets |
 | --- | --- |
@@ -2020,8 +2066,8 @@ item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
 attributes  = { "#[" expr % "," "]" } ;
 struct      = "struct" NAME [ generics ] [ traits ] "{" { field ( "," | NL ) } { member } "}" ;
 field       = attributes [ "pub" ] NAME ":" type ;
-enum        = "enum" NAME [ generics ] [ traits ] "{" { variant ( "," | NL ) } { member } "}" ;
-variant     = attributes NAME [ "(" ( type % "," | ( NAME ":" type [ "=" expr ] ) % "," ) ")" ] ;
+enum        = "enum" NAME [ generics ] [ ":" type ] [ traits ] "{" { variant ( "," | NL ) } { member } "}" ;
+variant     = attributes NAME [ "(" ( type % "," | ( NAME ":" type [ "=" expr ] ) % "," ) ")" | "=" expr ] ;
 member      = [ "pub" ] ( function | const ) ;
 traits      = "impl" trait_name { "," trait_name } ;
 trait       = "trait" NAME "{" { signature [ block ] } "}" ;

@@ -14,6 +14,7 @@ mod infer;
 mod names;
 mod reflect;
 mod routes;
+mod values;
 mod versions;
 
 use crate::ast::{self, Generic, Item, Mode, TypeExpr};
@@ -122,6 +123,9 @@ struct Adt {
     /// The fields of each variant, and the function that makes it from them, if they have names.
     fields: Vec<ir::Named>,
     makers: Vec<Option<u32>>,
+    /// The type of what the variants stand for, if they have values.
+    backing: Option<Ty>,
+    values: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -323,6 +327,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         return Err(c.diags);
     }
     c.check_consts();
+    c.check_values(files);
     c.check_attributes(files);
     if let Err(d) = c.check_forms() {
         c.diags.push(d);
@@ -350,7 +355,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
     let fns = c.make_versions(fns).map_err(|d| vec![d])?;
     let first_adt_type = c.add_all_types();
     Ok(ir::Program {
-        adts: c.adts.into_iter().map(adt_info).collect(),
+        adts: (0..).zip(c.adts).map(|(id, a)| adt_info(id, a)).collect(),
         fns,
         impls: c.impl_fns,
         consts: c.const_code,
@@ -371,7 +376,7 @@ fn default_method(name: &str, param: usize) -> String {
     format!("{name}.{param}")
 }
 
-fn adt_info(a: Adt) -> ir::AdtInfo {
+fn adt_info(id: u32, a: Adt) -> ir::AdtInfo {
     let is_enum = matches!(a.kind, AdtKind::Enum(_));
     let names: Vec<String> = match a.kind {
         AdtKind::Struct(fields) => fields.into_iter().map(|(n, _)| n).collect(),
@@ -389,6 +394,8 @@ fn adt_info(a: Adt) -> ir::AdtInfo {
         attributes: ids(a.attributes),
         member_attributes: a.member_attributes.into_iter().map(ids).collect(),
         fields: a.fields,
+        by_value: values::by_value(id, &a.values),
+        values: a.values,
     }
 }
 
@@ -451,6 +458,8 @@ impl<'a> Checker<'a> {
                         keys: vec![],
                         fields: vec![],
                         makers: vec![],
+                        backing: None,
+                        values: vec![],
                     });
                 }
                 Item::Trait { public, name, .. } => {
@@ -506,8 +515,16 @@ impl<'a> Checker<'a> {
                     adt.private = private.collect();
                     adt.kind = AdtKind::Struct(out);
                 }
-                Item::Enum { name, variants, .. } => {
+                Item::Enum {
+                    name,
+                    backing,
+                    variants,
+                    ..
+                } => {
                     let id = self.adt_names[&self.own(&name.name)];
+                    if let Some(ty) = backing {
+                        self.adts[id as usize].backing = Some(self.lower(ty, &scopes[&id])?);
+                    }
                     let mut out: Vec<(String, Vec<Ty>)> = Vec::new();
                     let (mut fields, mut makers) = (vec![], vec![]);
                     for ast::Variant {

@@ -1,0 +1,2 @@
+enum Status: i64 { open = "a" } //! expected `i64`, found `str`
+fn main() {}

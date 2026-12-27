@@ -143,6 +143,9 @@ pub enum Item {
         public: bool,
         name: Ident,
         generics: Vec<Generic>,
+        /// The type of the values that its variants stand for, as in `enum Status: i64`. Its members
+        /// then hold `value` and `from`, which have no body.
+        backing: Option<TypeExpr>,
         variants: Vec<Variant>,
         members: Members,
     },
@@ -245,6 +248,8 @@ pub struct Variant {
     pub types: Vec<TypeExpr>,
     /// A function without a body that has its fields as parameters, if they have names.
     pub make: Option<Box<Fn>>,
+    /// What it stands for, which every variant has if the enum has a `backing`, and no other.
+    pub value: Option<Expr>,
 }
 
 #[derive(Clone, Debug)]

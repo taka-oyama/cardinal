@@ -553,6 +553,8 @@ impl Vm<'_> {
                 Some(v) => v,
                 None => return panic(at, "unwrap on none"),
             },
+            (ValueOf(id), [Value::Enum(_, i, _)]) => self.prog.adts[id as usize].values[*i as usize].clone(),
+            (FromValue(id), [v]) => option(self.prog.adts[id as usize].by_value.get(v).cloned()),
             (VariantOf, [t, v]) => self.variant_of(t, v, span)?,
 
             (Merge, arrs) => {

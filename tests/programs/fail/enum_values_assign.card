@@ -1,0 +1,4 @@
+enum Color: str { red = "r" }
+fn main() {
+  $s: str = Color.red //! `.value()` gives the value of a variant
+}

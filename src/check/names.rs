@@ -109,7 +109,11 @@ impl Checker<'_> {
             AdtKind::Struct(_) => "struct",
             AdtKind::Enum(_) => "enum",
         };
-        format!("`{word} {} impl {trait_}{body}`", adt.shown)
+        let backing = match &adt.backing {
+            Some(t) if word == "enum" => format!(": {}", self.show(t)),
+            _ => String::new(),
+        };
+        format!("`{word} {}{backing} impl {trait_}{body}`", adt.shown)
     }
 
     /// Whether the module whose names start with `prefix` comes with the interpreter.

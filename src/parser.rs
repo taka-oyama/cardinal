@@ -7,6 +7,7 @@
 use crate::ast::*;
 use crate::lexer::{StrPart, Tok, Token, lex};
 use crate::source::{Diag, Span};
+use crate::types::IntTy;
 
 type R<T> = Result<T, Diag>;
 
@@ -458,30 +459,44 @@ impl Parser {
                 self.bump();
                 let name = self.path("an enum name")?;
                 let generics = self.generics()?;
-                let head = format!("enum {}{}", name.name, show_generics(&generics));
-                let (variants, members) = self.type_body("variants", head, |p, attributes| {
+                let mut head = format!("enum {}{}", name.name, show_generics(&generics));
+                let backing = self.backing()?;
+                if let Some(ty) = &backing {
+                    head += &format!(": {ty}");
+                }
+                let (variants, mut members) = self.type_body("variants", head, |p, attributes| {
                     if p.is_word("pub") && matches!(p.peek_at(1), Tok::Ident(_)) {
                         return Err(Diag::new(p.span(), "a variant can be used wherever its enum can")
                             .help(format!("remove this, and write `pub enum {}`", name.name)));
                     }
-                    let name = p.ident("a variant name")?;
-                    let (types, make) = if p.eat("(") {
-                        p.variant_fields(&name)?
-                    } else {
-                        (vec![], None)
+                    let variant = p.ident("a variant name")?;
+                    let (types, make) = match &backing {
+                        Some(ty) if p.is("(") => {
+                            let msg = format!("`{}` stands for a value, so it cannot hold others", variant.name);
+                            return Err(Diag::new(p.span(), msg)
+                                .help(format!("remove this, or the `: {ty}` after `{}`", name.name)));
+                        }
+                        None if p.eat("(") => p.variant_fields(&variant)?,
+                        _ => (vec![], None),
                     };
+                    let value = p.variant_value(&name, backing.as_ref(), &variant)?;
                     Ok(Variant {
                         attributes,
-                        name,
+                        name: variant,
                         types,
                         make,
+                        value,
                     })
                 })?;
+                if let Some(ty) = &backing {
+                    add_value_fns(&name, ty, &variants, &mut members)?;
+                }
                 Ok(Item::Enum {
                     attributes,
                     public,
                     name,
                     generics,
+                    backing,
                     variants,
                     members,
                 })
@@ -685,6 +700,49 @@ impl Parser {
             body: Some(body),
             yields: false,
         })
+    }
+
+    /// The type of what the variants of an enum stand for, if a `:` is next.
+    fn backing(&mut self) -> R<Option<TypeExpr>> {
+        if !self.eat(":") {
+            return Ok(None);
+        }
+        let ty = self.ty()?;
+        if ty.name == "str" || IntTy::ALL.iter().any(|t| t.name() == ty.name) {
+            return Ok(Some(ty));
+        }
+        Err(Diag::new(
+            ty.span,
+            format!("an enum is backed by `str` or an integer type, not by `{ty}`"),
+        )
+        .help("write it as in `enum Status: i64 { .. }`; traits go after `impl`"))
+    }
+
+    /// What a variant stands for, as in `not_found = 404`. All of them say it if the enum has a `backing`.
+    fn variant_value(&mut self, enum_: &Ident, backing: Option<&TypeExpr>, variant: &Ident) -> R<Option<Expr>> {
+        match backing {
+            Some(_) if self.eat("=") => Ok(Some(self.expr()?)),
+            Some(ty) => {
+                let value = if ty.name == "str" { "\"..\"" } else { "1" };
+                Err(Diag::new(
+                    variant.span,
+                    format!("`{}` needs a value, like all in this enum", variant.name),
+                )
+                .help(format!("write it as in `{} = {value}`", variant.name)))
+            }
+            None if self.is("=") => {
+                let ty = match self.peek_at(1) {
+                    Tok::Str(_) => "str",
+                    _ => "i64",
+                };
+                Err(Diag::new(
+                    self.span(),
+                    format!("`{}` does not say what type its values have", enum_.name),
+                )
+                .help(format!("write it after the name, as in `enum {}: {ty}`", enum_.name)))
+            }
+            None => Ok(None),
+        }
     }
 
     /// What a variant holds, after its `(`: only types, or fields with a name.
@@ -2171,4 +2229,57 @@ impl Parser {
             span: start.to(self.prev_span()),
         })
     }
+}
+
+/// Adds what every enum backed by values has: `value($self)`, and `from($value)`, which gives an `option`.
+fn add_value_fns(enum_: &Ident, ty: &TypeExpr, variants: &[Variant], members: &mut Members) -> R<()> {
+    let names = members.fns.iter().map(|f| &f.name);
+    let names = names.chain(members.consts.iter().map(|c| &c.name));
+    // A method can share the name of a variant, as only the method stands after a value.
+    let mut names = names.chain(variants.iter().map(|v| &v.name).filter(|n| n.name == "from"));
+    if let Some(n) = names.find(|n| matches!(n.name.as_str(), "value" | "from")) {
+        return Err(
+            Diag::new(n.span, format!("`{}` already exists on `{}`", n.name, enum_.name))
+                .help("an enum backed by values has `value()` and `from(..)`, so this needs another name"),
+        );
+    }
+    let mode = Mode {
+        by_ref: false,
+        mutable: false,
+        immediate: false,
+    };
+    let named = |name: &str| Ident {
+        name: name.into(),
+        span: enum_.span,
+    };
+    let type_ = |name: &str, args| TypeExpr {
+        name: name.into(),
+        args,
+        func: None,
+        span: enum_.span,
+    };
+    let add = |name, self_mode, params, ret| Fn {
+        attributes: vec![],
+        public: true,
+        name: named(name),
+        generics: vec![],
+        self_mode,
+        params,
+        ret: Some(ret),
+        body: None,
+        yields: false,
+    };
+    let value = Param {
+        name: named("value"),
+        pat: None,
+        mode,
+        ty: ty.clone(),
+        default: None,
+    };
+    let found = type_("option", vec![type_("self", vec![])]);
+    members
+        .fns
+        .push(add("value", Some((mode, enum_.span)), vec![], ty.clone()));
+    members.fns.push(add("from", None, vec![value], found));
+    Ok(())
 }

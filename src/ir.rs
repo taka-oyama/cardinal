@@ -4,7 +4,7 @@ use crate::ast::BinOp;
 use crate::http::Http;
 use crate::source::Span;
 use crate::types::{Head, IntTy, Ty};
-use crate::value::Value;
+use crate::value::{OrdMap, Value};
 use std::collections::HashMap;
 
 pub struct Program {
@@ -52,6 +52,8 @@ pub enum Shape {
     /// The type, and for each variant its values and the function that fills in its defaults, if it
     /// has some.
     Enum(u32, Vec<(Vec<u32>, Option<u32>)>),
+    /// An enum that is written as its values, and how to read one of those.
+    Valued(u32, u32),
     /// Another shape, and the function that turns it into the value or an error.
     As(u32, u32),
 }
@@ -97,6 +99,9 @@ pub struct AdtInfo {
     pub member_attributes: Vec<Vec<(u32, u32)>>,
     /// The fields of each variant.
     pub fields: Vec<Named>,
+    /// What the variants stand for, if they have values, and the variant for each of these.
+    pub values: Vec<Value>,
+    pub by_value: OrdMap,
 }
 
 /// The fields of a variant. All of this is empty if they have no names.
@@ -364,6 +369,11 @@ pub enum Builtin {
     /// `get` and then `unwrap`, without making an `option` in between. The span is that of `unwrap`.
     FieldUnwrap(u32, Span),
     VariantOf,
+    // The struct or enum of these is an enum with values
+    /// The value of a variant.
+    ValueOf(u32),
+    /// The variant for a value, as an `option`.
+    FromValue(u32),
     // str, arr and map
     Len,
     IsEmpty,

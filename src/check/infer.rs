@@ -213,6 +213,8 @@ impl Checker<'_> {
         };
         if decimal && matches!(got, Ty::Var(_)) {
             d = d.help("a decimal literal needs a point, as in `1.0`");
+        } else if let Some(help) = self.value_help(&want, &got).or_else(|| self.value_help(&got, &want)) {
+            d = d.help(help);
         } else if let Ty::Param(p) = want
             && self.params[p as usize].unnamed
             && bound_of(&got).is_none()
@@ -376,6 +378,9 @@ impl Checker<'_> {
                 Some(help) => d.help(help),
                 None => d,
             },
+            (Need::Code | Need::Number, Ty::Adt(id, _)) if self.adts[*id as usize].backing.is_some() => {
+                d.help("`.value()` gives the value of a variant")
+            }
             (Need::Bound(ORDERED), _) => match self.order_help(t) {
                 Some(help) => d.help(help),
                 None => d,

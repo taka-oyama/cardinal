@@ -1,0 +1,3 @@
+trait Named {}
+enum Status: Named { open } //! traits go after `impl`
+fn main() {}

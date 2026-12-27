@@ -182,7 +182,7 @@ impl<'a> Checker<'a> {
                     .help(format!("write {}", self.impl_for(id, "Codable", ""))),
             );
         };
-        match &imp.form {
+        match imp.form.as_ref().or(adt.backing.as_ref()) {
             Some(form) => {
                 let msg = format!(
                     "this does nothing, as `{}` is written as `{}`",

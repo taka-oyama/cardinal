@@ -1,0 +1,98 @@
+// Enums whose variants stand for values.
+use http
+use http.{Request, Route}
+
+const GONE: i64 = 410
+
+trait HasValue { fn value($self) -> i64 }
+trait Named { fn value($self) -> str }
+
+enum Status: i64 impl Codable, HasValue {
+  ok = 200
+  not_found = 404
+  gone = GONE, odd = self.ODD
+
+  const ODD: i64 = -1
+
+  fn failed?($self) -> bool { $self.value() >= 400 }
+}
+
+enum Color: str impl Codable { red = "r", blue = "b", none = "" }
+
+// With and without a line of its own, and with names that methods and built-in variants have.
+enum Small: u8 { value = 0, some = 0xff }
+extend Small impl Named { fn value($self) -> str { $"small {$self.value()}" } }
+enum Wide: u128 impl Codable { top = 340282366920938463463374607431768211455, low = 0 }
+enum Lone: i64 {}
+enum Tagged<T: Codable>: str { a = "x" }
+
+// Its own way to be written goes before its values.
+enum Level: i64 impl Codable<str> {
+  low = 1, high = 2
+
+  pub fn encode($self) -> str { $"level {$self.value()}" }
+  pub fn decode($text: str) -> result<self, str> {
+    match $text.replace("level ", "").parse<i64>() {
+      ok($n) => match self.from($n) { some($l) => ok($l), none => err("no such level") }
+      err($e) => err($e)
+    }
+  }
+}
+
+// More than a map keeps in one list.
+enum Many: i64 {
+  a = 10, b = 20, c = 30, d = 40, e = 50, f = 60, g = 70, h = 80, i = 90, j = 100, k = 110, l = 120
+  m = 130, n = 140, o = 150, p = 160, q = 170, r = 180, s = 190, t = 200
+}
+
+struct Item impl Codable { status: Status, color: option<Color>, by: map<Status, Color> }
+
+fn shown($x: HasValue) -> i64 { $x.value() }
+fn read<T: Codable>($text: str) -> result<T, str> { Json.decode<T>($text) }
+
+#[Route.get("/items/{status}")]
+fn items($status: Status, $color: Color = .red) -> (Status, Color) { ($status, $color) }
+
+fn main() {
+  print(Status.not_found)                  //> not_found
+  print(Status.not_found.value())          //> 404
+  print((Status.gone.value(), Status.odd.value()))    //> (410, -1)
+  print((Status.from(404), Status.from(-1), Status.from(999)))    //> (some(not_found), some(odd), none)
+  print(Status.from(value: 200))           //> some(ok)
+  print((Status.ok.failed?(), Status.gone.failed?()))    //> (false, true)
+  print(shown(Status.gone))                //> 410
+  print(Named.value(Small.some))           //> small 255
+
+  $s: Status = .ok
+  print(match $s { ok => "a", .not_found => "b", Status.gone | .odd => "c" })    //> a
+  print($s == .ok and $s is .ok)           //> true
+
+  print((Small.value.value(), Small.some.value(), Small.from(255)))    //> (0, 255, some(some))
+  print(Wide.from(Wide.top.value()))       //> some(top)
+  print(Lone.from(1))                      //> none
+  $tagged: Tagged<i64> = .a
+  print($tagged.value())                   //> x
+  print(["r", "z", ""].map(|$c| Color.from($c)))    //> [some(red), none, some(none)]
+  print((0...210).filter(|$n| Many.from($n).some?()).to_arr().len())    //> 20
+  print((Many.from(200), Many.t.value()))  //> (some(t), 200)
+
+  $item := Item { status: .ok, color: some(.blue), by: [.gone: .red] }
+  $text := Json.encode($item)
+  print($text)                             //> {"status":200,"color":"b","by":{"410":"r"}}
+  print(read<Item>($text) == ok($item))    //> true
+  print(Json.encode([Wide.top, .low]))     //> [340282366920938463463374607431768211455,0]
+  print(Json.decode<Wide>("0"))            //> ok(low)
+  print(Json.decode<Status>("999"))
+  //> err("expected `200`, `404`, `410` or `-1`, found 999 (line 1, column 1)")
+  print(Json.decode<arr<Color>>(`["r", "x"]`))
+  //> err("[1]: expected `r`, `b` or ``, found \"x\" (line 1, column 7)")
+  print(Json.decode<Status>(`"ok"`))
+  //> err("expected a number, found a string (line 1, column 1)")
+  print(Json.decode<map<Status, i64>>(`{"5": 1}`))
+  //> err("expected `200`, `404`, `410` or `-1`, found 5 (line 1, column 2)")
+  print(Json.encode(Level.high))           //> "level 2"
+  print(Json.decode<Level>(`"level 1"`))   //> ok(low)
+
+  print(http.handle(Request.get("/items/404?color=b")).body)    //> [404,"b"]
+  print(http.handle(Request.get("/items/ok")).status)           //> 400
+}
