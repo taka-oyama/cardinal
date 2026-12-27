@@ -1,5 +1,4 @@
-use time.{Instant, TimeZone}
+use time.{DateTime, Duration}
 fn main() {
-  $last := try! Instant.parse("9999-12-31T23:59:59Z")
-  print($last.to_zone(try! TimeZone.new("Asia/Tokyo"))) //! the year must be from 0 to 9999
+  print(DateTime.max().add(Duration.from_nanos(1))) //! the year in UTC must be from 0 to 9999
 }

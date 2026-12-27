@@ -1,4 +1,4 @@
 use time.Instant
 fn main() {
-  print(Instant.from_epoch_secs(253_402_300_800)) //! the year of an instant must be from 0 to 9999
+  print(Instant.from_epoch_secs(253_402_300_800)) //! the year in UTC must be from 0 to 9999
 }

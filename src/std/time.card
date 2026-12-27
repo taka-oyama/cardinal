@@ -2,12 +2,23 @@ mod time
 
 const DAY: i128 = 86_400_000_000_000
 
+// The years 0 to 9999 in UTC, in nanoseconds since 1970.
+const FIRST: i128 = -62_167_219_200_000_000_000
+const LAST: i128 = 253_402_300_799_999_999_999
+const FAR: str = "the year in UTC must be from 0 to 9999"
+
+// The same length, or one that is long enough to leave these years from anywhere in them. Math
+// with it cannot overflow.
+fn limited($duration: Duration) -> i128 { $duration.nanos.max(FIRST - LAST).min(LAST - FIRST) }
+
 // A point in time, in nanoseconds since 1970 in UTC. Its year is from 0 to 9999, so that it can
 // always be written as RFC 3339 has it, `2026-12-27T12:00:00Z`. The interpreter shows it like that.
 pub struct Instant { nanos: i128 }
 
 impl Instant {
   pub const EPOCH: self = self { nanos: 0 }
+  pub const MIN: self = self { nanos: FIRST }
+  pub const MAX: self = self { nanos: LAST }
 
   pub fn now() -> self { self { nanos: __now() } }
   pub fn parse($text: str) -> result<self, str> { __parse_instant($text).map(|$n| self { nanos: $n }) }
@@ -17,8 +28,8 @@ impl Instant {
   pub fn from_epoch_nanos($n: i128) -> self { self.at($n) }
 
   fn at($nanos: i128) -> self {
-    if $nanos is -62_167_219_200_000_000_000..<253_402_300_800_000_000_000 { return self { nanos: $nanos } }
-    panic("the year of an instant must be from 0 to 9999")
+    if $nanos < FIRST or $nanos > LAST { panic(FAR) }
+    self { nanos: $nanos }
   }
 
   // All round down, also before 1970.
@@ -27,8 +38,25 @@ impl Instant {
   pub fn to_epoch_micros($self) -> i64 { floor_div($self.nanos, 1_000) }
   pub fn to_epoch_nanos($self) -> i128 { $self.nanos }
 
-  pub fn add($self, $duration: Duration) -> self { self.at($self.nanos + $duration.nanos) }
-  pub fn sub($self, $duration: Duration) -> self { self.at($self.nanos - $duration.nanos) }
+  // `none` if the year would not be one from 0 to 9999, for which `add` stops the program.
+  pub fn checked_add($self, $duration: Duration) -> option<self> {
+    self.checked($self.nanos + limited($duration))
+  }
+  pub fn checked_sub($self, $duration: Duration) -> option<self> {
+    self.checked($self.nanos - limited($duration))
+  }
+  fn checked($nanos: i128) -> option<self> {
+    if $nanos < FIRST or $nanos > LAST { none } else { some(self { nanos: $nanos }) }
+  }
+  // `MIN` or `MAX` then.
+  pub fn saturating_add($self, $duration: Duration) -> self {
+    self { nanos: ($self.nanos + limited($duration)).max(FIRST).min(LAST) }
+  }
+  pub fn saturating_sub($self, $duration: Duration) -> self {
+    self { nanos: ($self.nanos - limited($duration)).max(FIRST).min(LAST) }
+  }
+  pub fn add($self, $duration: Duration) -> self { self.at($self.nanos + limited($duration)) }
+  pub fn sub($self, $duration: Duration) -> self { self.at($self.nanos - limited($duration)) }
   // Negative if `$other` is the later one.
   pub fn since($self, $other: self) -> Duration { Duration { nanos: $self.nanos - $other.nanos } }
 
@@ -120,7 +148,9 @@ pub enum Weekday { monday, tuesday, wednesday, thursday, friday, saturday, sunda
 
 impl Codable for Weekday {}
 
-// A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`.
+// A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`. Its year is from 0 to
+// 9999. The day before and the day after these exist too, as an instant that is close to them can
+// be on that day in its time zone.
 pub struct Date { days: i64 }
 
 impl Date {
@@ -129,9 +159,8 @@ impl Date {
   }
   pub fn parse($text: str) -> result<self, str> { __parse_date($text).map(|$n| self { days: $n }) }
 
-  fn on($days: i64) -> self {
-    if $days is -719_528..<2_932_897 { return self { days: $days } }
-    panic("the year of a date must be from 0 to 9999")
+  fn checked($days: i64) -> option<self> {
+    if $days < -719_529 or $days > 2_932_897 { none } else { some(self { days: $days }) }
   }
 
   pub fn year($self) -> i64 { __date($self.days).0 }
@@ -154,10 +183,17 @@ impl Date {
     }
   }
 
-  pub fn add_days($self, $n: i64) -> self { self.on($self.days + $n) }
+  // `none` if the year would not be one from 0 to 9999. No `$n` that is larger than all these
+  // years can stay in them, so the math cannot overflow.
+  pub fn checked_add_days($self, $n: i64) -> option<self> { self.checked($self.days + $n.max(-4_000_000).min(4_000_000)) }
   // The last day of the month, if it is too short.
-  pub fn add_months($self, $n: i64) -> self { self.on(__add_months($self.days, $n)) }
-  pub fn add_years($self, $n: i64) -> self { $self.add_months($n * 12) }
+  pub fn checked_add_months($self, $n: i64) -> option<self> { self.checked(__add_months($self.days, $n)) }
+  pub fn checked_add_years($self, $n: i64) -> option<self> { $self.checked_add_months($n.max(-10_000).min(10_000) * 12) }
+
+  // These stop the program then.
+  pub fn add_days($self, $n: i64) -> self { $self.checked_add_days($n).unwrap_or_else(|| panic("the year of a date must be from 0 to 9999")) }
+  pub fn add_months($self, $n: i64) -> self { $self.checked_add_months($n).unwrap_or_else(|| panic("the year of a date must be from 0 to 9999")) }
+  pub fn add_years($self, $n: i64) -> self { $self.checked_add_years($n).unwrap_or_else(|| panic("the year of a date must be from 0 to 9999")) }
 
   // These count what is complete. They are negative if `$other` is the later one.
   pub fn days_since($self, $other: self) -> i64 { $self.days - $other.days }
@@ -232,6 +268,9 @@ impl DateTime {
     $date.at($hour, $minute, $second, $nanosecond, $zone)
   }
   pub fn now($zone: TimeZone = TimeZone.local()) -> self { Instant.now().to_zone($zone) }
+  // The first and the last one, which are the same points in time in every zone.
+  pub fn min($zone: TimeZone = TimeZone.UTC) -> self { Instant.MIN.to_zone($zone) }
+  pub fn max($zone: TimeZone = TimeZone.UTC) -> self { Instant.MAX.to_zone($zone) }
   pub fn parse($text: str) -> result<self, str> { __parse_zoned($text).map(|$t| self.from($t)) }
 
   fn from($t: (i128, i64, str)) -> self { self { nanos: $t.0, offset: $t.1, zone: TimeZone { name: $t.2 } } }
@@ -255,23 +294,48 @@ impl DateTime {
   pub fn to_zone($self, $zone: TimeZone) -> self { $self.instant().to_zone($zone) }
   pub fn instant($self) -> Instant { Instant { nanos: $self.nanos } }
 
+  // These go by the time that passes, and have the limits of `Instant`.
   pub fn add($self, $duration: Duration) -> self { $self.instant().add($duration).to_zone($self.zone) }
   pub fn sub($self, $duration: Duration) -> self { $self.instant().sub($duration).to_zone($self.zone) }
+  pub fn checked_add($self, $duration: Duration) -> option<self> {
+    $self.instant().checked_add($duration).map(|$t| $t.to_zone($self.zone))
+  }
+  pub fn checked_sub($self, $duration: Duration) -> option<self> {
+    $self.instant().checked_sub($duration).map(|$t| $t.to_zone($self.zone))
+  }
+  pub fn saturating_add($self, $duration: Duration) -> self {
+    $self.instant().saturating_add($duration).to_zone($self.zone)
+  }
+  pub fn saturating_sub($self, $duration: Duration) -> self {
+    $self.instant().saturating_sub($duration).to_zone($self.zone)
+  }
   // Negative if `$other` is the later one.
   pub fn since($self, $other: self) -> Duration { $self.instant().since($other.instant()) }
 
   // These keep the time that the clocks show, also if a day has 23 or 25 hours.
-  pub fn add_days($self, $n: i64) -> self { $self.on($self.date().add_days($n)) }
-  pub fn add_months($self, $n: i64) -> self { $self.on($self.date().add_months($n)) }
-  pub fn add_years($self, $n: i64) -> self { $self.on($self.date().add_years($n)) }
-
-  fn on($self, $date: Date) -> self {
-    if $date == $self.date() { return $self }
-    match __shown($self.zone.name, $date.days as i128 * DAY + $self.time() as i128) {
-      ok($t) => self.from($t),
-      err($why) => panic($why),
-    }
+  pub fn checked_add_days($self, $n: i64) -> option<self> { $self.on($self.date().checked_add_days($n)) }
+  pub fn checked_add_months($self, $n: i64) -> option<self> { $self.on($self.date().checked_add_months($n)) }
+  pub fn checked_add_years($self, $n: i64) -> option<self> { $self.on($self.date().checked_add_years($n)) }
+  fn on($self, $date: option<Date>) -> option<self> {
+    $days := match $date { some($d) => $d.days, none => return none }
+    if $days == $self.date().days { return some($self) }
+    __shown($self.zone.name, $days as i128 * DAY + $self.time() as i128).ok().map(|$t| self.from($t))
   }
+
+  fn end($self, $n: i64) -> self { if $n < 0 { self.min($self.zone) } else { self.max($self.zone) } }
+  pub fn saturating_add_days($self, $n: i64) -> self {
+    $self.checked_add_days($n).unwrap_or_else(|| $self.end($n))
+  }
+  pub fn saturating_add_months($self, $n: i64) -> self {
+    $self.checked_add_months($n).unwrap_or_else(|| $self.end($n))
+  }
+  pub fn saturating_add_years($self, $n: i64) -> self {
+    $self.checked_add_years($n).unwrap_or_else(|| $self.end($n))
+  }
+
+  pub fn add_days($self, $n: i64) -> self { $self.checked_add_days($n).unwrap_or_else(|| panic(FAR)) }
+  pub fn add_months($self, $n: i64) -> self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR)) }
+  pub fn add_years($self, $n: i64) -> self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR)) }
 }
 
 impl Sortable<i128> for DateTime { fn order($self) -> i128 { $self.nanos } }

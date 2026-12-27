@@ -4,7 +4,7 @@
 //! A date and a time in a time zone is written as RFC 9557 defines it, which is RFC 3339 with the
 //! name of the zone behind it: `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
 
-use crate::time::{SECOND, in_range, offset_secs, show_date_time, written_date_time, written_offset};
+use crate::time::{LAST, SECOND, in_range, offset_secs, show_date_time, written_date_time, written_offset};
 use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
 use jiff::{Timestamp, ToSpan};
@@ -64,14 +64,14 @@ fn zone(name: &str) -> Result<TimeZone, String> {
     }
 }
 
-/// A point in time in the time zone with this name.
+/// A point in time in the time zone with this name. There, it can be on the day before the year 0
+/// or after the year 9999.
 pub fn at(name: &str, nanos: i128) -> Result<Zoned, String> {
     // The last day of the year 9999 is too late for a `Timestamp`. It is like the day before.
     let secs = nanos.div_euclid(SECOND) as i64;
     let secs = secs.clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
     let offset = zone(name)?.to_offset(Timestamp::from_second(secs).expect("in range"));
     let offset = offset.seconds() as i64;
-    in_range(nanos + offset as i128 * SECOND)?;
     Ok((in_range(nanos)?, offset, name.into()))
 }
 
@@ -80,14 +80,15 @@ pub fn at(name: &str, nanos: i128) -> Result<Zoned, String> {
 pub fn shown(name: &str, local: i128) -> Result<Zoned, String> {
     let (AmbiguousOffset::Unambiguous { offset }
     | AmbiguousOffset::Gap { before: offset, .. }
-    | AmbiguousOffset::Fold { before: offset, .. }) = offsets(name, in_range(local)?)?;
+    | AmbiguousOffset::Fold { before: offset, .. }) = offsets(name, local)?;
     at(name, local - offset.seconds() as i128 * SECOND)
 }
 
 fn offsets(name: &str, local: i128) -> Result<AmbiguousOffset, String> {
     let epoch = DateTime::constant(1970, 1, 1, 0, 0, 0, 0);
-    let local = epoch.checked_add((local.div_euclid(SECOND) as i64).seconds());
-    let local = local.expect("the year is from 0 to 9999");
+    // A `DateTime` ends with the year 9999. The day after it is like that one.
+    let local = epoch.checked_add((local.min(LAST).div_euclid(SECOND) as i64).seconds());
+    let local = local.expect("in range");
     Ok(zone(name)?.to_ambiguous_timestamp(local).offset())
 }
 
@@ -154,6 +155,7 @@ pub fn parse(text: &str) -> Result<Zoned, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::time::FIRST;
 
     fn read(text: &str) -> Result<String, String> {
         parse(text).map(|(nanos, offset, name)| {
@@ -206,6 +208,41 @@ mod tests {
             "2026-03-08T02:30:00-05:00[America/New_York]",
         ] {
             assert!(read(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ends() {
+        for (name, first, last) in [
+            ("UTC", "0000-01-01T00:00:00Z", "9999-12-31T23:59:59.999999999Z"),
+            (
+                "+09:00",
+                "0000-01-01T09:00:00+09:00",
+                "+010000-01-01T08:59:59.999999999+09:00",
+            ),
+            (
+                "-23:59",
+                "-000001-12-31T00:01:00-23:59",
+                "9999-12-31T00:00:59.999999999-23:59",
+            ),
+            (
+                "Asia/Tokyo",
+                "0000-01-01T09:18:59+09:19[Asia/Tokyo]",
+                "+010000-01-01T08:59:59.999999999+09:00[Asia/Tokyo]",
+            ),
+        ] {
+            for (limit, beyond, want) in [(FIRST, -1, first), (LAST, 1, last)] {
+                let (nanos, offset, _) = at(name, limit).unwrap();
+                let mut out = String::new();
+                show(nanos, offset, name, &mut out);
+                assert_eq!(out, want);
+                assert_eq!(parse(want), Ok((nanos, offset, name.into())));
+                assert_eq!(
+                    shown(name, nanos + offset as i128 * SECOND),
+                    Ok((nanos, offset, name.into()))
+                );
+                assert!(at(name, limit + beyond).is_err());
+            }
         }
     }
 

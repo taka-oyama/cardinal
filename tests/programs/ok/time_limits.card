@@ -1,0 +1,58 @@
+// The first and last times of the module `time`, and math that would go beyond them.
+use time.{Date, DateTime, Duration, Instant, TimeZone}
+
+fn zone($name: str) -> TimeZone { try! TimeZone.new($name) }
+
+fn main() {
+  $hour := Duration.from_hours(1)
+  $ages := Duration.from_days(9_223_372_036_854_775_807)
+  $t := try! Instant.parse("2026-12-27T12:00:00Z")
+
+  // An instant.
+  print([Instant.MIN, Instant.MAX])              //> [0000-01-01T00:00:00Z, 9999-12-31T23:59:59.999999999Z]
+  print([$t.checked_add($hour), $t.checked_add($ages), $t.checked_sub($hour), $t.checked_sub($ages)])   //> [some(2026-12-27T13:00:00Z), none, some(2026-12-27T11:00:00Z), none]
+  print([$t.saturating_add($hour), $t.saturating_add($ages), $t.saturating_sub($hour), $t.saturating_sub($ages)])   //> [2026-12-27T13:00:00Z, 9999-12-31T23:59:59.999999999Z, 2026-12-27T11:00:00Z, 0000-01-01T00:00:00Z]
+  print($t.saturating_add(Duration.ZERO.sub($ages)) == Instant.MIN)   //> true
+  print((Instant.MAX.checked_add(Duration.from_nanos(1)), Instant.MAX.checked_add(Duration.ZERO)))   //> (none, some(9999-12-31T23:59:59.999999999Z))
+  print(Instant.MIN.checked_sub(Duration.from_nanos(1)).none?())   //> true
+  print(Instant.MAX.since(Instant.MIN))          //> 3652424d 23h 59m 59.999999999s
+
+  // The ends are the same moments in every zone, so the clocks there can show the day beyond.
+  $tokyo := zone("Asia/Tokyo")
+  $york := zone("America/New_York")
+  print([DateTime.min(), DateTime.max()])        //> [0000-01-01T00:00:00Z, 9999-12-31T23:59:59.999999999Z]
+  print([DateTime.min($tokyo), DateTime.max($tokyo)])   //> [0000-01-01T09:18:59+09:19[Asia/Tokyo], +010000-01-01T08:59:59.999999999+09:00[Asia/Tokyo]]
+  print([DateTime.min($york), DateTime.max($york)])   //> [-000001-12-31T19:03:58-04:56[America/New_York], 9999-12-31T18:59:59.999999999-05:00[America/New_York]]
+  print(DateTime.max($tokyo).instant() == Instant.MAX and DateTime.min($york).instant() == Instant.MIN)   //> true
+  for $zone in [$tokyo, $york, zone("+23:59"), zone("-23:59")] {
+    for $end in [DateTime.min($zone), DateTime.max($zone)] {
+      assert(DateTime.parse($"{$end}").unwrap() == $end)
+      assert(Json.decode<DateTime>(Json.encode($end)).unwrap() == $end)
+      assert(Date.parse($"{$end.date()}").unwrap() == $end.date())
+      assert($end.date().at($end.hour(), $end.minute(), $end.second(), $end.nanosecond(), $zone).unwrap() == $end)
+    }
+  }
+  $last := DateTime.max($tokyo)
+  print(($last.date(), $last.year(), $last.month(), $last.day(), $last.hour(), $last.weekday()))   //> (+010000-01-01, 10000, 1, 1, 8, saturday)
+  print(Date.parse("+010000-01-02"))             //> err("the year must be from 0 to 9999")
+  print(Date.parse("-000000-01-01"))             //> err("expected a date such as 2026-12-27")
+  print(Date.parse("10000-01-01"))               //> err("expected a date such as 2026-12-27")
+  print(DateTime.parse("9999-12-31T23:59:59-05:00"))   //> err("the year in UTC must be from 0 to 9999")
+
+  // A time in a zone.
+  $d := $t.to_zone($tokyo)
+  print([$d.checked_add($hour), $d.checked_add($ages), $d.checked_sub($ages)])   //> [some(2026-12-27T22:00:00+09:00[Asia/Tokyo]), none, none]
+  print($d.saturating_add($ages) == $last and $d.saturating_sub($ages) == DateTime.min($tokyo))   //> true
+  print([$d.checked_add_days(1), $d.checked_add_months(1), $d.checked_add_years(1)])   //> [some(2026-12-28T21:00:00+09:00[Asia/Tokyo]), some(2027-01-27T21:00:00+09:00[Asia/Tokyo]), some(2027-12-27T21:00:00+09:00[Asia/Tokyo])]
+  print([$d.checked_add_days(4_000_000), $d.checked_add_months(-100_000), $d.checked_add_years(7_974)])   //> [none, none, none]
+  print($d.saturating_add_days(1))               //> 2026-12-28T21:00:00+09:00[Asia/Tokyo]
+  print($d.saturating_add_days(9_223_372_036_854_775_807) == $last)   //> true
+  print($d.saturating_add_months(9_223_372_036_854_775_807) == $last)   //> true
+  print($d.saturating_add_years(-9_223_372_036_854_775_807) == DateTime.min($tokyo))   //> true
+  print($d.add_years(7_973))                     //> 9999-12-27T21:00:00+09:00[Asia/Tokyo]
+
+  // A day.
+  $day := $d.date()
+  print([$day.checked_add_days(5), $day.checked_add_months(2), $day.checked_add_years(-2_026), $day.checked_add_years(-2_027)])   //> [some(2027-01-01), some(2027-02-27), some(0000-12-27), none]
+  print($day.checked_add_days(-9_223_372_036_854_775_807))   //> none
+}

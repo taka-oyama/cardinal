@@ -10,6 +10,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const SECOND: i128 = 1_000_000_000;
 const DAY: i64 = 86_400;
 
+/// The first and the last nanosecond of the years 0 to 9999 in UTC.
+pub const FIRST: i128 = -62_167_219_200 * SECOND;
+pub const LAST: i128 = 253_402_300_800 * SECOND - 1;
+
 /// The time now, since 1970 in UTC.
 pub fn now() -> i128 {
     match SystemTime::now().duration_since(UNIX_EPOCH) {
@@ -39,9 +43,10 @@ pub fn date(days: i64) -> (i64, i64, i64) {
     (year, month, day_of_year - (153 * from_march + 2) / 5 + 1)
 }
 
-/// The days from 1970-01-01 to a date that may not exist.
+/// The days from 1970-01-01 to a date that may not exist. The day before the year 0 and the one
+/// after 9999 do, as a point in time close to them can be on these days in its time zone.
 pub fn day(year: i64, month: i64, day: i64) -> Result<i64, String> {
-    if !(0..=9999).contains(&year) {
+    if !(0..=9999).contains(&year) && ![(-1, 12, 31), (10_000, 1, 1)].contains(&(year, month, day)) {
         return Err("the year must be from 0 to 9999".into());
     }
     if !(1..=12).contains(&month) || !(1..=days_in(year, month)).contains(&day) {
@@ -79,10 +84,15 @@ pub fn add_months(from: i64, months: i64) -> i64 {
     days(year, month, day.min(days_in(year, month)))
 }
 
-/// Shows a date as in `2026-12-27`.
+/// Shows a date as in `2026-12-27`. Other years than those from 0 to 9999 are written as
+/// `+010000` and `-000001`, as JavaScript does, and Java can read that too.
 pub fn show_date(days: i64, out: &mut String) {
     let (year, month, day) = date(days);
-    write!(out, "{year:04}-{month:02}-{day:02}").unwrap();
+    match year {
+        0..=9999 => write!(out, "{year:04}").unwrap(),
+        _ => write!(out, "{year:+07}").unwrap(),
+    }
+    write!(out, "-{month:02}-{day:02}").unwrap();
 }
 
 /// Shows a date and a time as in `2026-12-27T12:00:00.250`. The fraction has 3, 6 or 9 digits,
@@ -146,10 +156,9 @@ pub fn offset_secs(sign: i64, h: i64, m: i64) -> Result<i64, String> {
 
 /// Nanoseconds since 1970, if the year is one that can be written.
 pub fn in_range(nanos: i128) -> Result<i128, String> {
-    let day = nanos.div_euclid(DAY as i128 * SECOND) as i64;
-    match (days(0, 1, 1)..days(10_000, 1, 1)).contains(&day) {
+    match (FIRST..=LAST).contains(&nanos) {
         true => Ok(nanos),
-        false => Err("the year must be from 0 to 9999".into()),
+        false => Err("the year in UTC must be from 0 to 9999".into()),
     }
 }
 
@@ -170,7 +179,12 @@ impl Written {
 }
 
 fn written_date(rest: &mut &[u8]) -> Option<(i64, i64, i64)> {
-    Some((number(rest, 4)?, part(rest, b"-")?, part(rest, b"-")?))
+    let year = match one_of(rest, b"+-") {
+        Some(b'+') => number(rest, 6)?,
+        Some(_) => Some(-number(rest, 6)?).filter(|y| *y != 0)?,
+        None => number(rest, 4)?,
+    };
+    Some((year, part(rest, b"-")?, part(rest, b"-")?))
 }
 
 pub fn written_date_time(rest: &mut &[u8], short: bool) -> Option<Written> {
