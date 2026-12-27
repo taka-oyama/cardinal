@@ -5,7 +5,7 @@ use crate::ir::{Builtin as B, CharKind};
 use infer::VarKind;
 
 pub(super) fn is_function(name: &str) -> bool {
-    matches!(name, "print" | "panic" | "assert" | "panics?" | "read_line" | "type_of")
+    matches!(name, "print" | "panic" | "assert" | "panics?" | "read_line")
 }
 
 /// Built-in functions, `nothing`, `self`, and the variants of `option` and `result`, which are used without
@@ -20,7 +20,6 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         "Some" | "None" | "Ok" | "Err" | "Option" | "Result" | "Self" => {
             d.help(format!("write `{}`", name.to_lowercase()))
         }
-        "typeof" => d.help("write `type_of`"),
         "JSON" | "json" => d.help("write `Json`"),
         "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
         _ => d,

@@ -1,2 +1,2 @@
-fn f<T>() -> str { type_of<T>().name } //! only the caller knows `T`
-fn main() { print(f<i64>()) } //! pass a value of it: `type_of($value)`
+fn f<T>() -> str { Type.of<T>().name } //! only the caller knows `T`
+fn main() { print(f<i64>()) } //! pass a value of it: `Type.of($value)`

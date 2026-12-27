@@ -1580,7 +1580,8 @@ impl<'a> Checker<'a> {
             return self.name(&full, span);
         }
         let of_json = path.name == "Json" && matches!(name.name.as_str(), "encode" | "decode");
-        if of_json || self.type_fn(path, name)?.is_some() {
+        let is_fn = of_json || path.name == "Type" && name.name == "of";
+        if is_fn || self.type_fn(path, name)?.is_some() {
             return Err(Diag::new(span, format!("`{full}` is a function")).help(format!("call it, as in `{full}()`")));
         }
         let id = self.adt_in_path(path)?;
@@ -2191,6 +2192,9 @@ impl<'a> Checker<'a> {
             if t.name == "Json" && self.variant_named(JSON, &name.name).is_none() {
                 return self.json(name, targs, args, span);
             }
+            if t.name == "Type" {
+                return self.type_of(name, targs, args, span);
+            }
             if let Some((b, ty)) = self.type_fn(t, name)? {
                 self.not_in_const(span)?;
                 self.arg_count(&name.name, 0, args.len(), span)?;
@@ -2208,8 +2212,7 @@ impl<'a> Checker<'a> {
                 return self.call_value(f, &t, full, None, args, name.span, span);
             }
             let Some(&fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) else {
-                let d = Diag::new(name.span, format!("`{}` has no function `{}`", t.name, name.name));
-                return Err(if id == TYPE { d.help("write `type_of`") } else { d });
+                return err(name.span, format!("`{}` has no function `{}`", t.name, name.name));
             };
             self.reach_fn(fid, name.span)?;
             if self.fns[fid as usize].has_self {
@@ -2230,9 +2233,6 @@ impl<'a> Checker<'a> {
             return self.variant(id, v, args, span);
         }
         self.not_in_const(span)?;
-        if name.name == "type_of" {
-            return self.type_of(targs, args, span);
-        }
         if name.name == "assert" {
             let (cond, msg) = self.assertion(name, args, "a condition and a message", &Want::Ty(Ty::Bool), span)?;
             return Ok((E::Assert(cond, msg, span), Ty::Unit));

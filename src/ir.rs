@@ -16,7 +16,7 @@ pub struct Program {
     pub pool: Vec<Value>,
     /// What `Json.decode` makes. They refer to each other by index.
     pub shapes: Vec<Shape>,
-    /// What `type_of` tells about.
+    /// What `Type.of` tells about.
     pub types: Vec<TypeInfo>,
     /// Where the structs and enums start in them, for a value whose type only the run can tell.
     pub first_adt_type: u32,
@@ -77,7 +77,7 @@ pub struct AdtInfo {
     pub member_attributes: Vec<Vec<(u32, u32)>>,
 }
 
-/// What `type_of` tells about.
+/// What `Type.of` tells about.
 pub enum TypeInfo {
     /// The type of the value that it is called with.
     OfValue,

@@ -1,1 +1,1 @@
-fn main() { print(type_of<i64>() == type_of<i64>()) } //! `Type` cannot be compared
+fn main() { print(Type.of<i64>() == Type.of<i64>()) } //! `Type` cannot be compared
