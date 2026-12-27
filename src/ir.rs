@@ -106,6 +106,7 @@ pub enum TypeInfo {
     Adt(u32, Vec<Vec<(Ty, String)>>),
 }
 
+#[derive(Clone)]
 pub struct Func {
     /// Whether a call gives a `seq` that runs the body when looped over.
     pub generator: bool,
@@ -171,6 +172,8 @@ pub struct Call {
     pub check_overlap: bool,
     /// Whether only the run can tell if an argument is left out, see `Expr::Default`.
     pub maybe_left_out: bool,
+    /// What the type parameters are, for `check::versions`.
+    pub types: Option<u32>,
     pub span: Span,
 }
 

@@ -1,0 +1,132 @@
+// `Json.decode<T>` where `T` is a type parameter.
+struct Post impl Codable { id: i64, title: str }
+struct User impl Codable { name: str }
+
+fn load<T: Codable>($text: str) -> result<T, str> { Json.decode<T>($text) }
+
+// The type can also come from what the value is used for.
+fn load_or<T: Codable>($text: str, $other: T) -> T { Json.decode($text).unwrap_or($other) }
+
+// Through other generic functions, with types made of `T`.
+fn load_all<T: Codable>($text: str) -> result<arr<T>, str> { load<arr<T>>($text) }
+fn both<A: Codable, B: Codable>($a: str, $b: str) -> result<(B, A), str> { ok((try load<B>($b), try load<A>($a))) }
+
+// Two functions that call each other.
+fn even<T: Codable>($texts: arr<str>, $at: u64) -> arr<T> {
+  if $at >= $texts.len() { return [] }
+  [try! load<T>($texts[$at]), ..odd<T>($texts, $at + 1)]
+}
+fn odd<T: Codable>($texts: arr<str>, $at: u64) -> arr<T> {
+  if $at >= $texts.len() { [] } else { even<T>($texts, $at + 1) }
+}
+
+// In closures, also in one inside another, and in a `seq`.
+fn load_each<T: Codable>($texts: arr<str>) -> arr<option<T>> {
+  $texts.map(|$t| Json.decode<T>($t).ok())
+}
+fn loader<T: Codable>($start: str) -> fn(str) -> arr<result<T, str>> {
+  |$text| $text.split(",").map(|$t| load<T>($start + $t))
+}
+fn lines<T: Codable>($text: str) -> seq<T> {
+  for $line in $text.split("\n") { yield try! Json.decode<T>($line) }
+}
+
+// In the default of a parameter.
+fn start<T: Codable>($text: str, $value: T = try! load<T>($text)) -> T { $value }
+
+// In methods of a generic type, with a type parameter of their own too.
+struct Store<T: Codable> {
+  texts: arr<str>
+
+  fn add!(&@self, $value: T) { @self.texts.push!(Json.encode($value)) }
+  fn get($self, $i: u64) -> T { try! Json.decode<T>($self.texts[$i]) }
+  fn with<U: Codable>($self, $i: u64, $other: str) -> (T, U) { ($self.get($i), try! load<U>($other)) }
+  fn read($text: str) -> result<T, str> { load<T>($text) }
+}
+
+// In methods of traits: the type parameter of a method, and that of the type.
+trait Source {
+  fn text($self) -> str
+  fn read<T: Codable>($self) -> result<T, str> { Json.decode<T>($self.text()) }
+  fn read_or<T: Codable>($self, $other: T, $again: T = $self.read<T>().unwrap_or($other)) -> T { $again }
+}
+struct File impl Source { body: str, fn text($self) -> str { $self.body } }
+struct Twice impl Source {
+  body: str
+  fn text($self) -> str { $self.body }
+  fn read<U: Codable>($self) -> result<U, str> { Json.decode<U>($"[{$self.body},{$self.body}]") }
+}
+extend str impl Source { fn text($self) -> str { $self } }
+fn read_from<S: Source, T: Codable>($s: S) -> result<T, str> { $s.read<T>() }
+
+trait Refill { fn refill($self, $text: str) -> self }
+struct Box<T> { value: T }
+extend<T: Codable> Box<T> impl Refill {
+  fn refill($self, $text: str) -> self { self { value: load<T>($text).unwrap_or($self.value) } }
+}
+extend i64 impl Refill { fn refill($self, $text: str) -> self { $self + 1 } }
+fn refill_all<R: Refill>($all: arr<R>, $text: str) -> arr<R> { $all.map(|$r| Refill.refill($r, $text)) }
+
+// In a `decode` of a type's own.
+struct Wrapped<T> { inner: T }
+extend<T: Codable> Wrapped<T> impl Codable<str> {
+  pub fn encode($self) -> str { Json.encode($self.inner) }
+  pub fn decode($text: str) -> result<Wrapped<T>, str> { ok(Wrapped { inner: try load<T>($text) }) }
+}
+
+const LOAD: fn(str) -> result<Post, str> = load
+
+fn main() {
+  $post := `{"id": 1, "title": "Hi"}`
+  print(load<Post>($post))                      //> ok(Post { id: 1, title: "Hi" })
+  print(load<User>($post))                      //> err("the field `name` is missing (line 1, column 1)")
+  print(load<i64>("12"))                        //> ok(12)
+  $user: result<User, str> = load(`{"name": "Ana"}`)
+  print($user)                                  //> ok(User { name: "Ana" })
+  print(load_or("x", 1.5))                      //> 1.5
+  print(load_or("2", 1.5))                      //> 2.0
+  print(load_all<Post>($"[{$post}]"))           //> ok([Post { id: 1, title: "Hi" }])
+  print(both<i64, str>("1", `"b"`))             //> ok(("b", 1))
+  print(even<u8>(["1", "2", "3"], 0))           //> [1, 3]
+  print(even<str>([`"a"`], 0))                  //> ["a"]
+  print(load_each<bool>(["true", "1"]))         //> [some(true), none]
+  print(loader<i64>("1")("2,3"))                //> [ok(12), ok(13)]
+  print(loader<str>(`"`)(`a"`))                 //> [ok("a")]
+  for $x in lines<option<i64>>("1\nnull") { print($x) }
+  //> some(1)
+  //> none
+  print(start<i64>("7"))                        //> 7
+  print(start("7", "own"))                      //> own
+
+  @posts: Store<Post> = Store { texts: [] }
+  @posts.add!(Post { id: 2, title: "Two" })
+  print(@posts.get(0).title)                    //> Two
+  print(@posts.with<bool>(0, "true"))           //> (Post { id: 2, title: "Two" }, true)
+  $n: result<i64, str> = Store.read("5")
+  print($n)                                     //> ok(5)
+
+  $file := File { body: "3" }
+  print($file.read<i64>())                      //> ok(3)
+  print($file.read<f64>())                      //> ok(3.0)
+  print($file.read_or("no"))                    //> no
+  print($file.read_or(0))                       //> 3
+  print(Twice { body: "3" }.read<arr<i64>>())   //> ok([3, 3])
+  print(Twice { body: "3" }.read_or([0]))       //> [3, 3]
+  print("4".read<i64>())                        //> ok(4)
+  print(read_from<Twice, (u8, u8)>(Twice { body: "3" }))    //> ok((3, 3))
+  print(read_from<str, u8>("300"))              //> err("300 does not fit in `u8` (line 1, column 1)")
+  print(refill_all([Box { value: 1 }], "9"))    //> [Box { value: 9 }]
+  print(refill_all([Box { value: "a" }], "9"))  //> [Box { value: "a" }]
+  print(refill_all([1, 2], "9"))                //> [2, 3]
+
+  $wrapped := Json.encode([Wrapped { inner: 1 }])
+  print($wrapped)                               //> ["1"]
+  print(Json.decode<arr<Wrapped<i64>>>($wrapped))           //> ok([Wrapped { inner: 1 }])
+  print(load<Wrapped<Wrapped<bool>>>(`"\"true\""`))         //> ok(Wrapped { inner: Wrapped { inner: true } })
+
+  $f: fn(str) -> result<u8, str> = load
+  print($f("8"))                                //> ok(8)
+  $numbers: arr<result<arr<u8>, str>> = ["[1]", "2"].map(load_all)
+  print($numbers[0])                            //> ok([1])
+  print(LOAD($post))                            //> ok(Post { id: 1, title: "Hi" })
+}

@@ -1,3 +1,0 @@
-fn f<T: Codable>($s: str) -> result<T, str> { Json.decode<T>($s) } //! `Json.decode` has to know the type, and only the caller knows `T`
-fn main() { $x: result<i64, str> = f("1")
-  print($x) } //! decode where the type is known

@@ -537,7 +537,7 @@ fn places(e: &mut Expr, f: &mut dyn FnMut(&mut Place, bool)) {
 }
 
 /// Goes through the expressions right inside another one.
-fn children(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
+pub fn children(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
     places(e, &mut |p, _| {
         for s in &mut p.steps {
             if let Step::Index(e, _) = s {

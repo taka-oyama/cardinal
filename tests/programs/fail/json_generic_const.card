@@ -1,0 +1,5 @@
+struct Row<T: Codable> {
+  row: T
+  const VALID: fn(str) -> bool = |$text| Json.decode<T>($text).ok?() //! so it cannot decode a `T`
+}
+fn main() { print(Row.VALID("1")) }

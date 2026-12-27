@@ -1018,7 +1018,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Eq` | `==` and `!=`, and `contains?` |
 | `Hash` | Use as the key of a `map`, and `==` |
 | `Sortable` | `<` and the like, `sort!`, and `==` |
-| `Codable` | `Json.encode` |
+| `Codable` | `Json.encode` and `Json.decode` |
 
 `Eq` and `Hash` are not implemented by hand. [The table above](#equality-order-and-keys) says which types have them.
 
@@ -1294,7 +1294,24 @@ fn main() {
 - The keys of a `map` can be text, `char`s, integers, `bool`s, `uuid`s, or types that are written as one of these.
 - When reading, a missing field is an error unless it is an `option`, which is `none` then. Unknown fields are skipped. If a key comes twice, the last one counts.
 - `result`, `seq` and functions cannot be written.
-- `Json.decode<T>` does not work if `T` is a type parameter.
+
+`T` can be a type parameter as well, with the bound `Codable`. If the type is known from how the result is used, it can be left out:
+
+```
+struct User impl Codable { name: str }
+
+fn load<T: Codable>($text: str, $other: T) -> T {
+  Json.decode($text).unwrap_or($other)
+}
+
+fn main() {
+  print(load(`{"name": "Ana"}`, User { name: "nobody" }))    //> User { name: "Ana" }
+  print(load("?", 1))                                        //> 1
+}
+```
+
+- The type has to be known before the program runs. So a generic function that decodes a `T` cannot call itself with ever larger types, such as `arr<T>`.
+- The methods `order` and `encode` of a generic type cannot decode a `T`.
 
 ### `Codable`
 

@@ -1,7 +1,8 @@
 //! Checks a whole program and lowers it to `ir`.
 //!
 //! Declarations are collected first, then every function body is checked on its
-//! own. Generic code is checked once against its bounds and runs unspecialised.
+//! own. Generic code is checked once against its bounds and runs unspecialised, except for what
+//! `versions` makes.
 
 mod attributes;
 mod body;
@@ -13,6 +14,7 @@ mod infer;
 mod names;
 mod reflect;
 mod routes;
+mod versions;
 
 use crate::ast::{self, Generic, Item, Mode, TypeExpr};
 use crate::ir;
@@ -23,6 +25,7 @@ use attributes::Attribute;
 use body::FnCx;
 use names::Names;
 use std::collections::{HashMap, HashSet};
+use std::mem::take;
 
 type R<T> = Result<T, Diag>;
 /// Places in the list of files.
@@ -223,7 +226,14 @@ pub struct Checker<'a> {
     pool: Vec<Value>,
     new_forms: Vec<forms::NewForm>,
     shapes: Vec<ir::Shape>,
-    shape_ids: Vec<(Ty, u32)>,
+    /// Where the shape of each type is, and what needs it.
+    shape_ids: Vec<(Ty, u32, Span)>,
+    /// The calls of `Json.decode` whose type has a type parameter, by the place of their shape.
+    open_decodes: HashMap<u32, (Ty, Span)>,
+    /// The types in the calls of generic functions.
+    uses: Vec<versions::Used>,
+    /// The literals that are generic functions, with the place in `uses`.
+    fn_values: HashMap<u32, (u32, u32)>,
     types: Vec<ir::TypeInfo>,
     /// The types that `get` of a field is called with.
     asked: Vec<Ty>,
@@ -270,6 +280,9 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         new_forms: vec![],
         shapes: vec![],
         shape_ids: vec![],
+        open_decodes: HashMap::new(),
+        uses: vec![],
+        fn_values: HashMap::new(),
         types: vec![],
         asked: vec![],
         type_needs: vec![],
@@ -294,7 +307,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
     }
     c.check_routes(files);
     let mut bodies: Vec<Option<ir::Func>> = c.fns.iter().map(|_| None).collect();
-    for job in std::mem::take(&mut c.jobs) {
+    for job in take(&mut c.jobs) {
         match c.check_fn(&job) {
             Ok(f) => bodies[job.fid as usize] = Some(f),
             Err(d) => c.diags.push(d),
@@ -308,14 +321,13 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         return Err(c.diags);
     }
     let http = c.finish_routes(&mut bodies);
+    let fns = bodies.into_iter().map(|b| b.expect("every function has a body"));
+    let fns = fns.chain(take(&mut c.closures)).collect();
+    let fns = c.make_versions(fns).map_err(|d| vec![d])?;
     let first_adt_type = c.add_all_types();
     Ok(ir::Program {
         adts: c.adts.into_iter().map(adt_info).collect(),
-        fns: bodies
-            .into_iter()
-            .map(|b| b.expect("every function has a body"))
-            .chain(c.closures)
-            .collect(),
+        fns,
         impls: c.impl_fns,
         consts: c.const_code,
         pool: c.pool,
@@ -362,6 +374,7 @@ fn call_of(span: Span) -> ir::Call {
         order: vec![],
         check_overlap: false,
         maybe_left_out: false,
+        types: None,
         span,
     }
 }
@@ -559,7 +572,7 @@ impl<'a> Checker<'a> {
                 self.declare_extend(generics, target, members)?;
             }
         }
-        for (ty, bound, span) in std::mem::take(&mut self.type_needs) {
+        for (ty, bound, span) in take(&mut self.type_needs) {
             self.require(&ty, Need::Bound(bound), span)?;
         }
         Ok(())

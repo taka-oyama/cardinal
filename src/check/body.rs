@@ -16,6 +16,8 @@ pub(super) struct FnCx {
     /// The shapes that `Json.decode` needs, by the type it makes.
     pub decodes: Vec<(u32, Ty, Span)>,
     pub reflected: Vec<reflect::Reflected>,
+    /// The places of its calls of generic functions in `Checker::uses`.
+    pub uses: Vec<u32>,
     /// The types of the math in each `checked` and `unchecked`.
     overflows: Vec<(Vec<Ty>, bool, Span)>,
     types: Scope,
@@ -360,8 +362,9 @@ impl<'a> Checker<'a> {
 
     /// The default that a trait gives parameter number `i` of its method `m`, if it does. It comes
     /// from a method of its own, which takes the parameters before that one.
-    fn trait_default(&self, tid: u32, m: u32, i: usize, sig: &Sig, span: Span) -> Option<E> {
-        let methods = &self.traits[tid as usize].methods;
+    fn trait_default(&mut self, tid: u32, m: u32, i: usize, sig: &Sig, span: Span) -> Option<E> {
+        let info = &self.traits[tid as usize];
+        let methods = &info.methods;
         let of = &methods[m as usize].0;
         if !of.named.get(i).is_some_and(|(_, optional)| *optional) {
             return None;
@@ -381,8 +384,14 @@ impl<'a> Checker<'a> {
                 false => ir::Arg::Value(E::Load(place)),
             }
         });
+        let args = args.collect();
+        // What the type parameters of the trait's method are here.
+        let own = sig.params[sig.outer..].iter().map(|p| Ty::Param(*p));
+        let mut types: Subst = of.params[of.outer..].iter().copied().zip(own).collect();
+        types.insert(info.self_param, sig.inputs[0].1.clone());
         let call = ir::Call {
-            args: args.collect(),
+            args,
+            types: self.used(&types, span),
             ..call_of(span)
         };
         Some(E::TraitCall(
@@ -575,6 +584,7 @@ impl<'a> Checker<'a> {
         }
         self.finish_overflows()?;
         self.finish_types()?;
+        self.finish_uses();
         self.finish_decodes()
     }
 
@@ -598,6 +608,16 @@ impl<'a> Checker<'a> {
     /// A pooled zero of `ty`, which tells the interpreter the type to convert to.
     pub(super) fn zero(&mut self, ty: &Ty, span: Span) -> u32 {
         self.lit(ty.clone(), Lit::Zero, span)
+    }
+
+    /// A function without captures as a value.
+    pub(super) fn fn_value(&mut self, func: u32) -> E {
+        let f = FnVal {
+            func,
+            captures: vec![],
+            refs: vec![],
+        };
+        self.pooled(Value::Fn(f.into()))
     }
 
     pub(super) fn pooled(&mut self, v: Value) -> E {
@@ -1778,12 +1798,11 @@ impl<'a> Checker<'a> {
             let s = self.instantiate(&sig.params, span);
             let params = sig.inputs.iter().map(|(m, t)| (caller_mode(*m), subst(t, &s)));
             let ty = Ty::Fn(params.collect(), subst(&sig.ret, &s).into());
-            let f = FnVal {
-                func: fid,
-                captures: vec![],
-                refs: vec![],
-            };
-            return Ok((self.pooled(Value::Fn(f.into())), ty));
+            let value = self.fn_value(fid);
+            if let (E::Lit(l), Some(types)) = (&value, self.used(&s, span)) {
+                self.fn_values.insert(*l, (fid, types));
+            }
+            return Ok((value, ty));
         }
         if self.is_module(n) {
             return Err(Diag::new(span, format!("`{n}` is a module, not a value"))
@@ -2988,6 +3007,7 @@ impl<'a> Checker<'a> {
             order,
             check_overlap,
             maybe_left_out: false,
+            types: self.used(s, span),
             span,
         })
     }
@@ -3274,6 +3294,7 @@ impl<'a> Checker<'a> {
         self.unify(&subst(&sig.inputs[0].1, &s), &t);
         let call = ir::Call {
             args: vec![ir::Arg::Value(value)],
+            types: self.used(&s, span),
             ..call_of(span)
         };
         Ok((E::Call(fid, Box::new(call)), subst(&sig.ret, &s)))

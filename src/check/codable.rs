@@ -150,13 +150,13 @@ impl<'a> Checker<'a> {
     pub(super) fn finish_decodes(&mut self) -> R<()> {
         for (place, t, span) in std::mem::take(&mut self.cx.decodes) {
             let t = self.apply(&t);
-            if let Some(p) = infer::a_param(&t) {
-                let name = &self.params[p as usize].name;
-                let msg = format!("`Json.decode` has to know the type, and only the caller knows `{name}`");
-                return Err(Diag::new(span, msg).help("decode where the type is known, and pass the value on"));
+            if infer::a_param(&t).is_some() {
+                self.open_decodes.insert(place, (t, span));
+                continue;
             }
             let shape = self.shape(&t, 0, span)?;
             self.shapes[place as usize] = self.shapes[shape as usize].clone();
+            self.shape_ids.push((t, place, span));
         }
         Ok(())
     }
@@ -181,7 +181,7 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn shape(&mut self, t: &Ty, depth: u32, span: Span) -> R<u32> {
-        if let Some((_, i)) = self.shape_ids.iter().find(|(other, _)| other == t) {
+        if let Some((_, i, _)) = self.shape_ids.iter().find(|(other, ..)| other == t) {
             return Ok(*i);
         }
         if depth > 200 {
@@ -189,7 +189,7 @@ impl<'a> Checker<'a> {
         }
         let place = self.shapes.len() as u32;
         self.shapes.push(Shape::Unit);
-        self.shape_ids.push((t.clone(), place));
+        self.shape_ids.push((t.clone(), place, span));
         let mut of = |t: &Ty| self.shape(t, depth + 1, span);
         let shape = match t {
             Ty::Unit => Shape::Unit,

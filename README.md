@@ -111,7 +111,6 @@ cargo build --release --no-default-features
 
 - Files, and networking other than an HTTP server: no HTTP client, HTTPS or websockets
 - Dates in other forms than `2026-12-27`
-- `Json.decode<T>` where `T` is a type parameter
 
 ## How it works
 
@@ -122,6 +121,7 @@ cargo build --release --no-default-features
 | `src/json.rs` | Writes values as JSON and reads them |
 | `src/reflect.rs` | Tells programs about their types, for `Type.of` |
 | `src/check/` | Checks types, generics and references, and resolves names |
+| `src/check/versions.rs` | Makes a version of a generic function for each type, where `Json.decode<T>` needs it |
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
 | `src/vm.rs`, `src/builtins.rs` | Run the bytecode |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
