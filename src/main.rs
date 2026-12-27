@@ -6,6 +6,7 @@ mod bytecode;
 mod check;
 mod compile;
 mod hash;
+mod inline;
 mod ir;
 mod json;
 mod lexer;
@@ -123,7 +124,8 @@ fn run(path: &str) -> Result<(), Vec<String>> {
     let Some(program) = load(path, false)? else {
         return Ok(());
     };
-    let prog = check(&program, true)?;
+    let mut prog = check(&program, true)?;
+    inline::inline(&mut prog);
     let sources = program.sources;
     drop(program.files);
     let code = compile::compile(&prog).map_err(|d| vec![sources.render("error", &d)])?;
@@ -164,7 +166,7 @@ fn test(paths: &[String]) -> bool {
             Ok(Some(program)) => check(&program, false).map(|prog| (program.sources, prog)),
             Err(errors) => Err(errors),
         };
-        let (sources, prog) = match checked {
+        let (sources, mut prog) = match checked {
             Ok(p) => p,
             Err(mut errors) => {
                 broken += 1;
@@ -173,6 +175,7 @@ fn test(paths: &[String]) -> bool {
                 continue;
             }
         };
+        inline::inline(&mut prog);
         let code = match compile::compile(&prog) {
             Ok(code) => code,
             Err(d) => {

@@ -77,6 +77,8 @@ enum Scope {
     },
     /// Code whose errors are caught.
     Catch,
+    /// The code of a function that was put in its place. Its value goes to `dst`.
+    Inline { end: Label, dst: Reg, temps: usize },
 }
 
 /// What an overflow does, which the innermost `checked` or `unchecked` around the code says.
@@ -209,18 +211,9 @@ impl<'p> Compiler<'p> {
     /// Whether the value surely holds nothing that others could share.
     fn plain(&self, e: &Expr) -> bool {
         match e {
-            Expr::Unit
-            | Expr::Not(_)
-            | Expr::And(..)
-            | Expr::Or(..)
-            | Expr::Is(..)
-            | Expr::Compare(..)
-            | Expr::Neg(..)
-            | Expr::Cast(..) => true,
             Expr::Lit(i) => self.prog.pool[*i as usize].is_plain(),
-            Expr::Binary(op, ..) => *op != BinOp::Add,
-            Expr::Builtin(b, ..) => matches!(b, Builtin::Len | Builtin::IsEmpty | Builtin::ByteLen),
-            _ => false,
+            Expr::Inline(i) => self.plain(&i.body),
+            _ => gives_plain(e),
         }
     }
 
@@ -315,6 +308,11 @@ impl<'p> Compiler<'p> {
                 if self.prog.pool[*i as usize] == Value::Bool(when) {
                     self.jump(to);
                 }
+            }
+            Expr::Inline(i) if !i.returns && i.clear.is_empty() => {
+                let around = self.start_inline(i);
+                self.cond(&i.body, when, to);
+                self.overflow = around;
             }
             _ => {
                 let reg = self.operand(e, &[]);
@@ -669,6 +667,23 @@ impl<'p> Compiler<'p> {
         self.top = top;
     }
 
+    /// Sets the parameters of a function that was put in its place. What an overflow does around it
+    /// does not go for its code.
+    fn start_inline(&mut self, i: &'p ir::Inline) -> Overflow {
+        for (slot, e) in &i.lets {
+            self.into(e, *slot as Reg);
+        }
+        let inside = if i.wraps { Overflow::Wraps } else { Overflow::Stops };
+        replace(&mut self.overflow, inside)
+    }
+
+    fn end_inline(&mut self, i: &ir::Inline, around: Overflow) {
+        self.overflow = around;
+        for slot in &i.clear {
+            self.op(Op::Clear { reg: *slot as Reg });
+        }
+    }
+
     fn copy_from(&mut self, dst: Reg, path: Path) {
         if path.steps.is_empty() {
             self.op(Op::Copy { dst, src: path.root });
@@ -702,7 +717,7 @@ impl<'p> Compiler<'p> {
         for i in (from..self.scopes.len()).rev() {
             match &self.scopes[i] {
                 Scope::Catch => self.op(Op::Uncatch),
-                Scope::Loop { moved: None, .. } => {}
+                Scope::Loop { moved: None, .. } | Scope::Inline { .. } => {}
                 Scope::Loop {
                     moved: Some((at, var, path)),
                     ..
@@ -728,7 +743,36 @@ impl<'p> Compiler<'p> {
         loops.nth(n as usize).expect("checked: there is such a loop").0
     }
 
+    /// Which scope is that of the innermost function that was put in its place.
+    fn inline_at(&self) -> Option<usize> {
+        self.scopes.iter().rposition(|s| matches!(s, Scope::Inline { .. }))
+    }
+
+    /// Leaves the function that was put in its place with the scope `at`, whose value is set.
+    fn leave_inline(&mut self, at: usize) {
+        let Scope::Inline { end, temps, .. } = self.scopes[at] else {
+            unreachable!("found by `inline_at`")
+        };
+        for r in temps..self.top {
+            self.op(Op::Clear { reg: r as Reg });
+        }
+        self.jump(end);
+    }
+
     fn return_value(&mut self, e: &'p Expr) {
+        if let Some(at) = self.inline_at() {
+            let Scope::Inline { dst, .. } = self.scopes[at] else {
+                unreachable!("found by `inline_at`")
+            };
+            if self.must_undo(at) {
+                let v = self.fresh(e);
+                self.leave(at);
+                self.op(Op::Take { dst, src: v });
+            } else {
+                self.into(e, dst);
+            }
+            return self.leave_inline(at);
+        }
         let src = if self.must_undo(0) {
             self.fresh(e)
         } else {
@@ -761,6 +805,11 @@ impl<'p> Compiler<'p> {
             }
             Expr::Match(v, arms) => self.arms(v, arms, |c, e| c.tail(e)),
             Expr::Return(e) => self.tail(e),
+            Expr::Inline(i) => {
+                let around = self.start_inline(i);
+                self.tail(&i.body);
+                self.overflow = around;
+            }
             Expr::Unchecked(e) => {
                 let around = replace(&mut self.overflow, Overflow::Wraps);
                 self.tail(e);
@@ -784,7 +833,9 @@ impl<'p> Compiler<'p> {
             Expr::Unit | Expr::Lit(_) => {}
             Expr::Block(es) => es.iter().for_each(|e| self.effect(e)),
             Expr::Drop(e) => match &**e {
-                e @ (Expr::Block(_) | Expr::If(..) | Expr::Match(..) | Expr::Unchecked(_)) => self.effect(e),
+                e @ (Expr::Block(_) | Expr::If(..) | Expr::Match(..) | Expr::Unchecked(_) | Expr::Inline(_)) => {
+                    self.effect(e)
+                }
                 e => {
                     let t = self.fresh(e);
                     self.done_with(t, e);
@@ -810,6 +861,11 @@ impl<'p> Compiler<'p> {
                 self.overflow = around;
             }
             Expr::Let(slot, e) => self.into(e, *slot as Reg),
+            Expr::Inline(i) if !i.returns => {
+                let around = self.start_inline(i);
+                self.effect(&i.body);
+                self.end_inline(i, around);
+            }
             Expr::Default(slot, e) => {
                 let given = self.label();
                 self.op(Op::JumpGiven {
@@ -955,7 +1011,7 @@ impl<'p> Compiler<'p> {
                 // The temporaries of loops inside that one.
                 let inner = self.scopes[to + 1..].iter().find_map(|s| match s {
                     Scope::Loop { temps, .. } => Some(*temps),
-                    Scope::Catch => None,
+                    Scope::Catch | Scope::Inline { .. } => None,
                 });
                 for r in inner.unwrap_or(top)..top {
                     self.op(Op::Clear { reg: r as Reg });
@@ -1199,6 +1255,20 @@ impl<'p> Compiler<'p> {
             Expr::Load(p) if p.steps.is_empty() && p.slot == dst as u32 => {}
             Expr::Load(p) => self.load(p, dst),
             Expr::Call(f, call) => self.call(Callee::Func(*f), call, dst),
+            Expr::Inline(i) => {
+                let around = self.start_inline(i);
+                if i.returns {
+                    let end = self.label();
+                    let temps = self.top;
+                    self.scopes.push(Scope::Inline { end, dst, temps });
+                    self.into(&i.body, dst);
+                    self.scopes.pop();
+                    self.place(end);
+                } else {
+                    self.into(&i.body, dst);
+                }
+                self.end_inline(i, around);
+            }
             Expr::CallValue(f, call) => {
                 let args: Vec<&Expr> = call.args.iter().flat_map(parts_of_arg).collect();
                 let r = self.operand(f, &args);
@@ -1495,6 +1565,24 @@ impl<'p> Compiler<'p> {
                     src,
                     to: good.0 as u32,
                 });
+                if let Some(at) = self.inline_at() {
+                    let Scope::Inline { dst, .. } = self.scopes[at] else {
+                        unreachable!("found by `inline_at`")
+                    };
+                    if self.must_undo(at) && !self.is_temp(src) {
+                        let t = self.temp();
+                        self.put(t, src);
+                        self.leave(at);
+                        self.put(dst, t);
+                    } else {
+                        self.leave(at);
+                        self.put(dst, src);
+                    }
+                    self.leave_inline(at);
+                    self.place(good);
+                    self.top = top;
+                    return;
+                }
                 let undo = self.must_undo(0);
                 let v = if undo && !self.is_temp(src) {
                     let t = self.temp();
@@ -1543,6 +1631,25 @@ fn compare_int(op: BinOp, when: bool, a: Reg, n: i32, to: u32) -> Op {
         BinOp::Gt => Op::JumpGtInt { when, a, n, to },
         BinOp::Ge => Op::JumpGeInt { when, a, n, to },
         _ => unreachable!("this is not a comparison"),
+    }
+}
+
+/// Whether an expression has a type whose values hold nothing that others could share. `false`
+/// if that is not clear.
+pub fn gives_plain(e: &Expr) -> bool {
+    match e {
+        Expr::Unit
+        | Expr::Not(_)
+        | Expr::And(..)
+        | Expr::Or(..)
+        | Expr::Is(..)
+        | Expr::Compare(..)
+        | Expr::Neg(..)
+        | Expr::Cast(..) => true,
+        Expr::Binary(op, ..) => *op != BinOp::Add,
+        Expr::Builtin(b, ..) => matches!(b, Builtin::Len | Builtin::IsEmpty | Builtin::ByteLen),
+        Expr::Inline(i) => !i.returns && gives_plain(&i.body),
+        _ => false,
     }
 }
 
@@ -1604,13 +1711,18 @@ fn changes_nothing(e: &Expr, left: &mut u32) -> bool {
         | Expr::Unchecked(a)
         | Expr::Cast(a, ..)
         | Expr::Field(a, _) => changes_nothing(a, left),
-        Expr::Builtin(_, es, _) | Expr::Arr(es) | Expr::Tuple(es) => es.iter().all(|e| changes_nothing(e, left)),
+        Expr::Builtin(_, es, _) | Expr::Arr(es) | Expr::Tuple(es) | Expr::Block(es) => {
+            es.iter().all(|e| changes_nothing(e, left))
+        }
+        // What it sets are its own variables.
+        Expr::Inline(i) => i.lets.iter().all(|(_, e)| changes_nothing(e, left)) && changes_nothing(&i.body, left),
+        Expr::Let(_, e) => changes_nothing(e, left),
         _ => false,
     }
 }
 
 /// Finds the variables that change after they are declared.
-struct Changed<'c>(&'c mut Vec<bool>);
+pub struct Changed<'c>(pub &'c mut Vec<bool>);
 
 impl Changed<'_> {
     fn place(&mut self, p: &Place, changes: bool) {
@@ -1626,7 +1738,7 @@ impl Changed<'_> {
         }
     }
 
-    fn call(&mut self, c: &Call) {
+    pub fn call(&mut self, c: &Call) {
         for a in &c.args {
             match a {
                 Arg::Value(e) => self.expr(e),
@@ -1635,8 +1747,12 @@ impl Changed<'_> {
         }
     }
 
-    fn expr(&mut self, e: &Expr) {
+    pub fn expr(&mut self, e: &Expr) {
         match e {
+            Expr::Inline(i) => {
+                i.lets.iter().for_each(|(_, e)| self.expr(e));
+                self.expr(&i.body);
+            }
             Expr::Unit | Expr::Lit(_) | Expr::Const(_) | Expr::Continue(_) => {}
             Expr::Load(p) => self.place(p, false),
             Expr::Interp(pieces) => {

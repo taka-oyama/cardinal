@@ -108,30 +108,32 @@ pub struct Func {
     pub generator: bool,
     /// A closure in an `unchecked`.
     pub wraps: bool,
+    /// Whether it is the program's own, and not from the prelude.
+    pub user: bool,
     pub slots: u32,
     pub body: Expr,
 }
 
 /// Somewhere a value lives: a variable and the way into it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Place {
     pub slot: u32,
     pub steps: Vec<Step>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Step {
     Field(u32),
     Index(Expr, Span),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Arg {
     Value(Expr),
     Ref { place: Place, mutable: bool },
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Pat {
     Wild,
     Bind(u32),
@@ -144,20 +146,20 @@ pub enum Pat {
 }
 
 /// Where the parts of a tuple go in `(@a, @b) = ..`.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Dest {
     Place(Place),
     Parts(Vec<Dest>),
     Skip,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Piece {
     Lit(String),
     Expr(Expr),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Call {
     pub args: Vec<Arg>,
     /// The order in which they are worked out, if it is another one.
@@ -167,7 +169,7 @@ pub struct Call {
     pub span: Span,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Capture {
     /// The slot outside the closure, and the one inside.
     pub from: u32,
@@ -176,7 +178,7 @@ pub struct Capture {
     pub by_ref: bool,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct For {
     /// What is looped over.
     pub span: Span,
@@ -185,8 +187,22 @@ pub struct For {
     pub body: Expr,
 }
 
-#[derive(Debug)]
+/// A call of a function whose code is put in its place, see `inline`.
+#[derive(Clone, Debug)]
+pub struct Inline {
+    /// Its parameters, in the order in which they are worked out.
+    pub lets: Vec<(u32, Expr)>,
+    pub body: Expr,
+    /// Variables to empty in the end, so that what they hold is not shared for longer than needed.
+    pub clear: Vec<u32>,
+    pub wraps: bool,
+    /// Whether it has a `return` or a `try`, which only leave this code.
+    pub returns: bool,
+}
+
+#[derive(Clone, Debug, Default)]
 pub enum Expr {
+    #[default]
     Unit,
     Lit(u32),
     Const(u32),
@@ -200,6 +216,7 @@ pub enum Expr {
     Field(Box<Expr>, u32),
     Index(Box<Expr>, Box<Expr>, Span),
     Call(u32, Box<Call>),
+    Inline(Box<Inline>),
     /// Gives the parameter in this slot its default, if the call left it out. It is `Unit` then,
     /// which no other argument is, unless its type has no other value.
     Default(u32, Box<Expr>),

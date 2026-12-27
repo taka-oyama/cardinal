@@ -294,6 +294,7 @@ impl<'a> Checker<'a> {
             return Ok(ir::Func {
                 generator: false,
                 wraps: false,
+                user: job.func.name.span.start >= self.user_start,
                 slots: self.cx.f.locals.len() as u32,
                 body: after(parts, value),
             });
@@ -323,6 +324,7 @@ impl<'a> Checker<'a> {
         Ok(ir::Func {
             generator: job.func.yields,
             wraps: false,
+            user: job.func.name.span.start >= self.user_start,
             slots: self.cx.f.locals.len() as u32,
             body,
         })
@@ -1119,6 +1121,7 @@ impl<'a> Checker<'a> {
         self.closures.push(ir::Func {
             generator: c.yields,
             wraps: frame.wraps,
+            user: span.start >= self.user_start,
             slots: frame.locals.len() as u32,
             body,
         });
