@@ -45,6 +45,14 @@ pub struct Code<'p> {
     pub pats: Vec<&'p Pat>,
 }
 
+/// What to tell about how large a value is.
+#[derive(Clone, Copy, Debug)]
+pub enum Size {
+    Len,
+    IsEmpty,
+    ByteLen,
+}
+
 /// Somewhere a value lives: a variable and the way into it.
 #[derive(Clone, Debug)]
 pub struct Path {
@@ -425,6 +433,11 @@ pub enum Op {
     /// Stops the program if two references that are passed to a call overlap.
     Overlap {
         refs: u32,
+    },
+    Size {
+        what: Size,
+        dst: Reg,
+        src: Reg,
     },
     Builtin {
         count: u8,

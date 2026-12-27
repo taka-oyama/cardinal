@@ -1,6 +1,7 @@
 //! Operators and built-in functions at run time.
 
 use crate::ast::BinOp;
+use crate::bytecode::Size;
 use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
 use crate::types::*;
@@ -10,6 +11,41 @@ use crate::vm::{Fail, Vm, index, panic};
 use std::io::BufRead;
 use std::mem::take;
 use std::rc::Rc;
+
+macro_rules! float_op {
+    ($op:expr, $a:expr, $b:expr) => {
+        match $op {
+            BinOp::Add => $a + $b,
+            BinOp::Sub => $a - $b,
+            BinOp::Mul => $a * $b,
+            BinOp::Div => $a / $b,
+            _ => $a % $b,
+        }
+    };
+}
+
+/// An operation on two integers of the same type, of up to 64 bits, or `None` if the result does
+/// not fit.
+#[inline(always)]
+pub fn quick(op: BinOp, t: IntTy, x: i64, y: i64) -> Option<i64> {
+    macro_rules! checked {
+        ($x:expr, $y:expr) => {
+            match op {
+                BinOp::Add => $x.checked_add($y),
+                BinOp::Sub => $x.checked_sub($y),
+                BinOp::Mul => $x.checked_mul($y),
+                BinOp::Div => $x.checked_div($y),
+                BinOp::Rem => $x.checked_rem($y),
+                _ => None,
+            }
+        };
+    }
+    if t == IntTy::U64 {
+        checked!((x as u64), y as u64).map(|r| r as i64)
+    } else {
+        checked!(x, y).filter(|r| t.holds(*r))
+    }
+}
 
 #[inline]
 pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
@@ -77,18 +113,6 @@ fn int_op(op: BinOp, t: IntTy, a: i128, b: i128) -> Option<i128> {
         _ => a.checked_rem(b),
     }?;
     (t.wrap(r) == r).then_some(r)
-}
-
-macro_rules! float_op {
-    ($op:expr, $a:expr, $b:expr) => {
-        match $op {
-            BinOp::Add => $a + $b,
-            BinOp::Sub => $a - $b,
-            BinOp::Mul => $a * $b,
-            BinOp::Div => $a / $b,
-            _ => $a % $b,
-        }
-    };
 }
 
 pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
@@ -221,6 +245,21 @@ fn items(v: &Value) -> &[Value] {
     match v {
         Value::Arr(items) => items,
         _ => unreachable!("checked: this is an arr"),
+    }
+}
+
+/// `len`, `empty?` and `byte_len`, which have an operation of their own.
+#[inline]
+pub fn size(what: Size, v: &Value) -> Value {
+    let n = match (what, v) {
+        (_, Value::Arr(a)) => a.len(),
+        (_, Value::Map(m)) => m.len(),
+        (Size::Len, v) => text(v).chars().count(),
+        (_, v) => text(v).len(),
+    };
+    match what {
+        Size::IsEmpty => Value::Bool(n == 0),
+        _ => number(n),
     }
 }
 
@@ -364,19 +403,6 @@ impl Vm<'_> {
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),
             (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),
 
-            (Len, [v]) => number(match v {
-                Value::Short(_) | Value::Str(_) => text(v).chars().count(),
-                Value::Arr(a) => a.len(),
-                Value::Map(m) => m.len(),
-                _ => unreachable!("checked: this has a length"),
-            }),
-            (IsEmpty, [v]) => Value::Bool(match v {
-                Value::Short(_) | Value::Str(_) => text(v).is_empty(),
-                Value::Arr(a) => a.is_empty(),
-                Value::Map(m) => m.len() == 0,
-                _ => unreachable!("checked: this has a length"),
-            }),
-
             (StrContains, [s, t]) => Value::Bool(text(s).contains(text(t))),
             (StartsWith, [s, t]) => Value::Bool(text(s).starts_with(text(t))),
             (EndsWith, [s, t]) => Value::Bool(text(s).ends_with(text(t))),
@@ -451,7 +477,6 @@ impl Vm<'_> {
                 Value::str(s)
             }
 
-            (ByteLen, [s]) => number(text(s).len()),
             (MapGet, [Value::Map(m), k]) => option(m.get(k).cloned()),
             (ContainsKey, [Value::Map(m), k]) => Value::Bool(m.get(k).is_some()),
             (Keys, [Value::Map(m)]) => Value::arr(m.iter().map(|(k, _)| k.clone()).collect()),

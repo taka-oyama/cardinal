@@ -78,7 +78,12 @@ impl IntTy {
     /// Whether `v` is a number of this type, which has up to 64 bits and is not `u64`.
     #[inline]
     pub fn holds(self, v: i64) -> bool {
-        self == I64 || self.wrap(v as i128) == v as i128
+        let bits = self.bits();
+        if self.signed() {
+            v << (64 - bits) >> (64 - bits) == v
+        } else {
+            v as u64 >> bits == 0
+        }
     }
 
     /// The bits of a stored value, without the ones that only extend its sign.

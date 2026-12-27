@@ -428,34 +428,59 @@ impl<'m> Vm<'m> {
             };
         }
         macro_rules! arith {
-            ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {{
-                let v = match (get!($a), get!($b)) {
-                    (Value::Int(IntTy::I64, $x), Value::Int(_, $y)) => $int.map(|n| Value::Int(IntTy::I64, n)),
-                    (Value::F64(x), Value::F64(y)) => Some(Value::F64(x $sign y)),
-                    _ => None,
-                };
-                match v {
-                    Some(v) => set!($dst, v),
-                    None => self.operator(BinOp::$op, base, code, [$dst, $a, $b], span!())?,
+            ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {
+                'done: {
+                    match (get!($a), get!($b)) {
+                        (Value::Int(IntTy::I64, $x), Value::Int(_, $y)) => {
+                            if let Some(n) = $int {
+                                set!($dst, Value::Int(IntTy::I64, n));
+                                break 'done;
+                            }
+                        }
+                        (Value::F64(x), Value::F64(y)) => {
+                            set!($dst, Value::F64(x $sign y));
+                            break 'done;
+                        }
+                        (Value::Int(t, x), Value::Int(_, y)) => {
+                            if let Some(n) = builtins::quick(BinOp::$op, *t, *x, *y) {
+                                set!($dst, Value::Int(*t, n));
+                                break 'done;
+                            }
+                        }
+                        (Value::F32(x), Value::F32(y)) => {
+                            set!($dst, Value::F32(x $sign y));
+                            break 'done;
+                        }
+                        _ => {}
+                    }
+                    self.operator(BinOp::$op, base, code, [$dst, $a, $b], span!())?;
                 }
-            }};
+            };
         }
         macro_rules! arith_int {
-            ($op:ident, $dst:expr, $a:expr, $n:expr, $x:ident, $y:ident, $int:expr) => {{
-                let $y = &($n as i64);
-                let v = match get!($a) {
-                    Value::Int(IntTy::I64, $x) => $int.map(|n| Value::Int(IntTy::I64, n)),
-                    _ => None,
-                };
-                match v {
-                    Some(v) => set!($dst, v),
-                    None => {
-                        let v = with_int(BinOp::$op, get!($a), $n, span!())?;
-                        done!($a);
-                        set!($dst, v);
+            ($op:ident, $dst:expr, $a:expr, $n:expr, $x:ident, $y:ident, $int:expr) => {
+                'done: {
+                    let $y = &($n as i64);
+                    match get!($a) {
+                        Value::Int(IntTy::I64, $x) => {
+                            if let Some(n) = $int {
+                                set!($dst, Value::Int(IntTy::I64, n));
+                                break 'done;
+                            }
+                        }
+                        Value::Int(t, x) => {
+                            if let Some(n) = builtins::quick(BinOp::$op, *t, *x, *$y) {
+                                set!($dst, Value::Int(*t, n));
+                                break 'done;
+                            }
+                        }
+                        _ => {}
                     }
+                    let v = with_int(BinOp::$op, get!($a), $n, span!())?;
+                    done!($a);
+                    set!($dst, v);
                 }
-            }};
+            };
         }
         macro_rules! jump_if {
             ($cond:expr, $to:expr) => {
@@ -792,6 +817,7 @@ impl<'m> Vm<'m> {
                         }
                     }
                 }
+                Op::Size { what, dst, src } => set!(dst, builtins::size(what, get!(src))),
                 Op::Builtin {
                     count,
                     dst,

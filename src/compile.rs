@@ -1287,6 +1287,16 @@ impl<'p> Compiler<'p> {
                     closure: self.code.closures.len() as u32 - 1,
                 });
             }
+            Expr::Builtin(b @ (Builtin::Len | Builtin::IsEmpty | Builtin::ByteLen), es, _) => {
+                let what = match b {
+                    Builtin::Len => Size::Len,
+                    Builtin::IsEmpty => Size::IsEmpty,
+                    _ => Size::ByteLen,
+                };
+                let src = self.operand(&es[0], &[]);
+                self.op(Op::Size { what, dst, src });
+                self.done(src);
+            }
             Expr::Builtin(b, es, span) => {
                 let args = self.builtin_args(es);
                 self.code.builtins.push(*b);
