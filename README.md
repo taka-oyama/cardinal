@@ -50,6 +50,8 @@ cargo build --release --no-default-features
 - `'a'` is a `char`, and looping over a `str` gives them
 - `$s.len()` counts the `char`s of a `str`, `$s.byte_len()` its bytes, and `$s.graphemes()` gives its letters as a reader sees them
 - `uuid`, made with `uuid.v4()`, or with `uuid.v7()` for ids that sort by time, and read with `"..".parse<uuid>()`
+- `use time` gives `time.Instant`, a point in time that reads and writes as `2026-12-27T12:00:00Z`, also in JSON,
+  `time.Duration`, and `time.Stopwatch` for elapsed time
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
 - Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop.Cart` brings in a name
@@ -93,7 +95,7 @@ cargo build --release --no-default-features
 
 ## What is missing
 
-- Files, networking and time
+- Files, networking, and dates and time zones
 - `Json.decode<T>` where `T` is a type parameter
 
 ## How it works
@@ -108,6 +110,7 @@ cargo build --release --no-default-features
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
 | `src/vm.rs`, `src/builtins.rs` | Run the bytecode |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
+| `src/std/time.card`, `src/time.rs` | The module `time` |
 
 ## License
 

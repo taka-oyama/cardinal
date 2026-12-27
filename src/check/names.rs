@@ -11,6 +11,8 @@ pub(super) struct Names {
     /// What comes before the names of its own items.
     prefix: String,
     used: HashMap<String, Used>,
+    /// Whether it comes with the interpreter.
+    built_in: bool,
 }
 
 impl Names {
@@ -83,21 +85,31 @@ fn private_word(item: &Item) -> Option<&'static str> {
     }
 }
 
-/// The error for something that is private to the module whose names start with `prefix`.
-/// `code` is what follows the `pub` that it needs.
-pub(super) fn private(what: &str, prefix: &str, code: &str, span: Span) -> Diag {
-    if prefix.is_empty() {
-        return Diag::new(span, format!("{what} is private to the interpreter"));
-    }
-    let place = match prefix.trim_end_matches('.') {
-        "" => "the file it is in".into(),
-        module => format!("the module `{module}`"),
-    };
-    Diag::new(span, format!("{what} is private to {place}"))
-        .help(format!("write `pub {code}` there to use it from other modules"))
-}
-
 impl Checker<'_> {
+    /// The error for something that is private to the module whose names start with `prefix`.
+    /// `code` is what follows the `pub` that it needs.
+    pub(super) fn private(&self, what: &str, prefix: &str, code: &str, span: Span) -> Diag {
+        if self.is_built_in(prefix) {
+            return Diag::new(span, format!("{what} is private to the interpreter"));
+        }
+        let place = match prefix.trim_end_matches('.') {
+            "" => "the file it is in".into(),
+            module => format!("the module `{module}`"),
+        };
+        Diag::new(span, format!("{what} is private to {place}"))
+            .help(format!("write `pub {code}` there to use it from other modules"))
+    }
+
+    /// Whether the module whose names start with `prefix` comes with the interpreter.
+    pub(super) fn is_built_in(&self, prefix: &str) -> bool {
+        self.names.iter().any(|n| n.built_in && n.prefix == prefix)
+    }
+
+    /// Whether the current file comes with the interpreter.
+    pub(super) fn in_built_in(&self) -> bool {
+        self.names[self.file].built_in
+    }
+
     /// Finds out what each `use` brings in. The files it names are loaded already.
     pub(super) fn resolve_uses(&mut self, files: &[ast::File]) -> R<()> {
         let (mut consts, mut public) = (HashSet::new(), HashSet::new());
@@ -121,8 +133,13 @@ impl Checker<'_> {
                 self.all_names.insert(full);
             }
             self.modules.extend(f.module.iter().map(|n| n.name.clone()));
-            let used = HashMap::new();
-            self.names.push(Names { prefix, used });
+            // Their text is in front of the program's.
+            let first = f.module.as_ref().map(|n| n.span.start);
+            self.names.push(Names {
+                prefix,
+                used: HashMap::new(),
+                built_in: i == PRELUDE || first.is_some_and(|at| at < self.user_start),
+            });
         }
         // A function and a type can share a name, and then also whether they are `pub`.
         self.private.retain(|full, _| !public.contains(full));
@@ -188,7 +205,7 @@ impl Checker<'_> {
         let word = self.private.get(full)?;
         let (module, name) = full.rsplit_once('.')?;
         let prefix = format!("{module}.");
-        (!self.is_inside(&prefix)).then(|| private(&format!("`{name}`"), &prefix, &format!("{word} {name}"), span))
+        (!self.is_inside(&prefix)).then(|| self.private(&format!("`{name}`"), &prefix, &format!("{word} {name}"), span))
     }
 
     /// The full name of this file's own `name`.

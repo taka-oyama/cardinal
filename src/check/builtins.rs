@@ -58,6 +58,15 @@ impl Checker<'_> {
             "print" => (B::Print, vec![None], Ty::Unit),
             "panic" => (B::Panic, vec![Some(Ty::Str)], Ty::Never),
             "read_line" => (B::ReadLine, vec![], option(Ty::Str)),
+            // Only the built-in modules can call these.
+            _ if !self.in_built_in() => return None,
+            "__now" => (B::Now, vec![], Ty::Int(IntTy::I128)),
+            "__clock" => (B::Clock, vec![], Ty::Int(IntTy::I128)),
+            "__parse_instant" => (
+                B::ParseInstant,
+                vec![Some(Ty::Str)],
+                result(Ty::Int(IntTy::I128), Ty::Str),
+            ),
             _ => return None,
         })
     }

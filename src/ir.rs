@@ -60,7 +60,17 @@ pub struct Test {
     pub call: Call,
 }
 
+/// How `print` writes a struct.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Fields,
+    /// As a point in time, or a length of time. The one field holds nanoseconds.
+    Instant,
+    Duration,
+}
+
 pub struct AdtInfo {
+    pub look: Look,
     pub name: String,
     pub is_enum: bool,
     /// Field names of a struct, or variant names of an enum.
@@ -264,6 +274,11 @@ pub enum Builtin {
     Print,
     Panic,
     ReadLine,
+    /// The time since 1970, in nanoseconds.
+    Now,
+    ParseInstant,
+    /// A clock that never goes back, in nanoseconds since the program started.
+    Clock,
     UuidV4,
     UuidV7,
     JsonEncode,

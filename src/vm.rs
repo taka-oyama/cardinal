@@ -24,6 +24,7 @@ use std::cell::RefCell;
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
+use std::time::Instant;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// The size of the thread's stack, and how much of it a program may use. Deeply nested code and
@@ -95,6 +96,7 @@ fn start(module: &Module, code: &Code, out: &mut dyn Write) -> R<Value> {
         impls: [None; IMPLS],
         native_base: native_sp(),
         uuids: uuid::V7::default(),
+        started: Instant::now(),
         known_types: vec![None; module.prog.types.len()],
         known_fields: vec![],
         no_items: Value::arr(vec![]),
@@ -156,6 +158,8 @@ pub struct Vm<'m> {
     /// Where the thread's stack was at the start.
     native_base: usize,
     pub uuids: uuid::V7,
+    /// When the program started.
+    pub started: Instant,
     /// What `Type.of` has given, by its place in the types of the program.
     pub known_types: Vec<Option<Value>>,
     /// The fields in it. A `Type.Field` holds its place here.

@@ -175,7 +175,10 @@ impl<'a> Checker<'a> {
         }
         let place = adt.module.trim_end_matches('.');
         let msg = format!("`{}` has private fields, which this would show", self.show(ty));
-        Err(Diag::new(span, msg).help(format!("write this `impl` in the module `{place}`")))
+        Err(Diag::new(span, msg).help(match self.is_built_in(&adt.module) {
+            true => format!("say what to write, as in `impl Codable<i64> for {}`", adt.shown),
+            false => format!("write this `impl` in the module `{place}`"),
+        }))
     }
 
     /// Checks what every `impl` of the two builds on.

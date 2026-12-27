@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ast::BinOp;
+use crate::ir::Look;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -261,6 +262,10 @@ impl Checker<'_> {
         }
         let d = Diag::new(span, format!("`{}` cannot {what}", self.show(t)));
         Err(match (need, t) {
+            (Need::Arith(op), Ty::Adt(id, _)) => match time_help(op, self.adts[*id as usize].look) {
+                Some(help) => d.help(help),
+                None => d,
+            },
             (Need::Bound(ORDERED), _) => match self.order_help(t) {
                 Some(help) => d.help(help),
                 None => d,
@@ -429,4 +434,18 @@ impl Checker<'_> {
             },
         }
     }
+}
+
+/// The method of a time that does what an operator does for numbers.
+fn time_help(op: BinOp, look: Look) -> Option<&'static str> {
+    Some(match (op, look) {
+        (BinOp::Add, Look::Instant | Look::Duration) => "use its method `add`, as in `$x.add($duration)`",
+        (BinOp::Sub, Look::Instant) => {
+            "use its method `since` for the time between two, or `sub` for an earlier one, as in `$x.sub($duration)`"
+        }
+        (BinOp::Sub, Look::Duration) => "use its method `sub`, as in `$x.sub($duration)`",
+        (BinOp::Mul, Look::Duration) => "use its method `mul`, as in `$x.mul(2)`",
+        (BinOp::Div, Look::Duration) => "use its method `div`, as in `$x.div(2)`",
+        _ => return None,
+    })
 }

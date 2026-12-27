@@ -4,6 +4,7 @@ use crate::ast::BinOp;
 use crate::bytecode::Size;
 use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
+use crate::time;
 use crate::types::*;
 use crate::uuid;
 use crate::value::{Seq, Value};
@@ -262,6 +263,15 @@ fn float_to_int(f: f64, to: IntTy) -> Result<Value, String> {
     Ok(Value::int(to, v))
 }
 
+/// An `ok` or an `err`.
+fn result(r: Result<Value, Value>) -> Value {
+    let (variant, v) = match r {
+        Ok(v) => (OK, v),
+        Err(e) => (ERR, e),
+    };
+    Value::Enum(RESULT, variant as u16, Some(Rc::new(vec![v])))
+}
+
 fn some(v: Value) -> Value {
     Value::Enum(OPTION, SOME as u16, Some(Rc::new(vec![v])))
 }
@@ -323,13 +333,7 @@ fn parse(s: &str, to: &Value) -> Value {
         Value::Uuid(_) => "uuid",
         _ => "bool",
     };
-    match v {
-        Some(v) => Value::Enum(RESULT, OK as u16, Some(Rc::new(vec![v]))),
-        None => {
-            let e = Value::str(format!("{s:?} is not a valid {name}"));
-            Value::Enum(RESULT, ERR as u16, Some(Rc::new(vec![e])))
-        }
-    }
+    result(v.ok_or_else(|| Value::str(format!("{s:?} is not a valid {name}"))))
 }
 
 /// The only item, if there is one alone. `ß` has two capital letters, for example.
@@ -443,6 +447,13 @@ impl Vm<'_> {
                     }
                     Err(e) => return panic(span, format!("cannot read standard input: {e}")),
                 }
+            }
+
+            (Now, _) => Value::int(IntTy::I128, time::now()),
+            (Clock, _) => Value::int(IntTy::I128, self.started.elapsed().as_nanos() as i128),
+            (ParseInstant, [s]) => {
+                let read = time::parse_instant(text(s));
+                result(read.map(|n| Value::int(IntTy::I128, n)).map_err(Value::str))
             }
 
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),

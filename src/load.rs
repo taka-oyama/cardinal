@@ -10,6 +10,9 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// The modules that come with the interpreter, written in Cardinal.
+const BUILT_IN: [(&str, &str); 1] = [("time", include_str!("std/time.card"))];
+
 pub struct Program {
     pub sources: Sources,
     /// The prelude, the file the program starts with, and those it uses.
@@ -19,6 +22,8 @@ pub struct Program {
     path: PathBuf,
     /// The folder that all modules start from.
     root: PathBuf,
+    /// Where the texts of the built-in modules are.
+    built_in: Vec<u32>,
     /// The modules looked for so far, and whether they exist.
     modules: HashMap<String, bool>,
     /// What is in the folders looked at so far.
@@ -52,6 +57,8 @@ impl Program {
         let mut sources = Sources::default();
         let prelude = include_str!("prelude.card");
         let prelude_start = sources.add("<prelude>", prelude);
+        // Errors in what comes before the program are shown where the program calls it.
+        let built_in = BUILT_IN.map(|(name, text)| sources.add(&format!("<{name}>"), text));
         let start = sources.add(path, &text);
         let end = start + text.trim_end().len() as u32;
         let prelude = parser::parse(prelude, prelude_start).expect("the prelude parses");
@@ -68,6 +75,7 @@ impl Program {
             entry: Span { start, end },
             path,
             root,
+            built_in: built_in.into(),
             modules: HashMap::new(),
             folders: HashMap::new(),
             unnamed: vec![],
@@ -145,6 +153,12 @@ impl Program {
             } else if self.exists(&path) && full.is_file() {
                 found |= self.file(at, &full, name, diags);
             }
+        }
+        // One of the program itself hides a built-in one.
+        if !found && let Some(i) = BUILT_IN.iter().position(|(n, _)| *n == name) {
+            let file = parser::parse(BUILT_IN[i].1, self.built_in[i]);
+            self.files.push(file.expect("a built-in module parses"));
+            found = true;
         }
         self.modules.insert(name.into(), found);
         found

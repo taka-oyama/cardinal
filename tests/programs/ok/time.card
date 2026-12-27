@@ -1,0 +1,96 @@
+// The built-in module `time`.
+use time
+use time.{Duration, Instant}
+
+struct Order { id: i64, created_at: time.Instant, sent_at: option<Instant> }
+impl Codable for Order {}
+
+fn age($t: Instant, $now: Instant = Instant.now()) -> Duration { $now.since($t) }
+
+fn wait($for: Duration = Duration.from_secs(30)) -> str { $"wait {$for}" }
+
+fn main() {
+  // Points in time.
+  $t := time.Instant.parse("2026-12-27T12:00:00Z").unwrap()
+  print($t)                                      //> 2026-12-27T12:00:00Z
+  print($"{$t} and {[$t]}")                      //> 2026-12-27T12:00:00Z and [2026-12-27T12:00:00Z]
+  print(Instant.EPOCH)                           //> 1970-01-01T00:00:00Z
+  print(Instant.from_epoch_secs(1))              //> 1970-01-01T00:00:01Z
+  print(Instant.from_epoch_millis(1_500))        //> 1970-01-01T00:00:01.500Z
+  print(Instant.from_epoch_millis(-1))           //> 1969-12-31T23:59:59.999Z
+  print($t.to_epoch_secs())                      //> 1798372800
+  print($t.to_epoch_millis())                    //> 1798372800000
+  print(Instant.from_epoch_millis(-1).to_epoch_secs())   //> -1
+  print(Instant.from_epoch_millis(-1).to_epoch_millis())   //> -1
+  print(Instant.from_epoch_millis(-2_000).to_epoch_secs())   //> -2
+  print(Instant.from_epoch_secs(253_402_300_799))   //> 9999-12-31T23:59:59Z
+  print(Instant.from_epoch_secs(-62_167_219_200))   //> 0000-01-01T00:00:00Z
+
+  // Reading.
+  print(Instant.parse("2026-12-27T21:00:00.25+09:00"))   //> ok(2026-12-27T12:00:00.250Z)
+  print(Instant.parse("2026-02-29T12:00:00Z"))   //> err("there is no day 2026-02-29")
+  print(Instant.parse("yesterday"))              //> err("expected a time such as 2026-12-27T12:00:00Z")
+  print(Instant.parse("2026-12-27T25:00:00Z").ok?())   //> false
+
+  // Now, by the clock of the system.
+  $now := Instant.now()
+  print($now > $t.sub(Duration.from_days(36500)))   //> true
+  print(Instant.parse($"{$now}").unwrap() == $now)   //> true
+  print(age($now) < Duration.from_secs(60))      //> true
+
+  // Lengths of time.
+  $h := Duration.from_hours(1)
+  $later := $t.add($h).add(Duration.from_mins(30))
+  print($later)                                  //> 2026-12-27T13:30:00Z
+  print($later.since($t))                        //> 1h 30m
+  print($t.since($later))                        //> -(1h 30m)
+  print($later.sub($h) > $t)                     //> true
+  print(age($t, $later))                         //> 1h 30m
+  print(Duration.from_days(2).add(Duration.from_millis(1_500)))   //> 2d 1.5s
+  print([Duration.from_millis(250), Duration.from_micros(1_500), Duration.from_nanos(7), Duration.ZERO])   //> [250ms, 1.5ms, 7ns, 0s]
+  $d := Duration.from_secs(100_000)
+  print(($d.to_days(), $d.to_hours(), $d.to_mins(), $d.to_secs()))   //> (1, 27, 1666, 100000)
+  print(($d.to_millis(), $d.to_micros(), $d.to_nanos()))   //> (100000000, 100000000000, 100000000000000)
+  print(Duration.from_millis(1_250).to_secs_f64())   //> 1.25
+  print(Duration.from_millis(-1_999).to_secs())  //> -1
+  print($h.mul(3).div(2))                        //> 1h 30m
+  print($h.sub(Duration.from_hours(3)))          //> -2h
+  print($h == Duration.from_mins(60))            //> true
+  print(wait())                                  //> wait 30s
+  print(wait($h))                                //> wait 1h
+
+  // They can be sorted and be keys.
+  @all := [$later, Instant.EPOCH, $t]
+  @all.sort!()
+  print(@all)                                    //> [1970-01-01T00:00:00Z, 2026-12-27T12:00:00Z, 2026-12-27T13:30:00Z]
+  $names: map<Instant, str> = [$t: "noon"]
+  print($names[$t])                              //> noon
+  print([$h, Duration.ZERO].to_seq().any?(|$x| $x > Duration.ZERO))   //> true
+
+  // JSON.
+  $order := Order { id: 1, created_at: $t, sent_at: none }
+  $text := Json.encode($order)
+  print($text)                                   //> {"id":1,"created_at":"2026-12-27T12:00:00Z","sent_at":null}
+  print(Json.decode<Order>($text).unwrap() == $order)   //> true
+  print(Json.decode<Order>(`{"id": 1, "created_at": "2026-12-27T13:00:00+01:00", "sent_at": "2026-12-28T00:00:00Z"}`))   //> ok(Order { id: 1, created_at: 2026-12-27T12:00:00Z, sent_at: some(2026-12-28T00:00:00Z) })
+  print(Json.decode<Order>(`{"id": 1, "created_at": "today", "sent_at": null}`))   //> err("created_at: expected a time such as 2026-12-27T12:00:00Z (line 1, column 25)")
+
+  // A stopwatch.
+  @w := time.Stopwatch.start()
+  print(@w.running?())                           //> true
+  $a := @w.elapsed()
+  $b := @w.elapsed()
+  print($a >= Duration.ZERO and $b >= $a)        //> true
+  $c := @w.stop!()
+  print($c >= $b and @w.elapsed() == $c and @w.stop!() == $c)   //> true
+  print(@w.running?())                           //> false
+  @w.resume!()
+  @w.resume!()
+  print(@w.running?() and @w.elapsed() >= $c)     //> true
+  $e := @w.elapsed()
+  print(@w.restart!() >= $e)                      //> true
+  print(@w.running?() and @w.elapsed() < Duration.from_secs(60))   //> true
+  @w.stop!()
+  _ = @w.restart!()
+  print(@w.running?())                           //> true
+}

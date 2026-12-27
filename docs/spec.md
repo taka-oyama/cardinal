@@ -1049,6 +1049,8 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
+The module `time` comes with the interpreter, see [`time`](#time). It needs a `use` like any other. If the program has a module of that name itself, `use` means that one.
+
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
 ### `pub`
@@ -1346,6 +1348,67 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `unwrap_or($x)`, `unwrap_or_else($f)` | `$f` takes the error |
 | `map($f)`, `map_err($f)`, `and_then($f)` | |
 | `ok() -> option<T>`, `err() -> option<E>` | |
+
+### `time`
+
+This module comes with the interpreter. `use time` brings it in, or `use time.Instant` one of its types.
+
+```
+use time.{Duration, Instant, Stopwatch}
+
+struct Order { id: i64, created_at: Instant }
+impl Codable for Order {}
+
+fn main() {
+  $t := Instant.parse("2026-12-27T21:00:00+09:00").unwrap()
+  print($t)                                      //> 2026-12-27T12:00:00Z
+  $expires := $t.add(Duration.from_mins(90))
+  print($expires)                                //> 2026-12-27T13:30:00Z
+  print($expires.since($t))                      //> 1h 30m
+  print(Instant.now() > Instant.EPOCH)           //> true
+
+  print(Json.encode(Order { id: 1, created_at: $t }))
+  //> {"id":1,"created_at":"2026-12-27T12:00:00Z"}
+
+  $watch := Stopwatch.start()
+  print($watch.elapsed() < Duration.from_secs(60))    //> true
+}
+```
+
+An `Instant` is a point in time, in nanoseconds and without a time zone. Its year in UTC is from 0 to 9999, and what would leave that range stops the program. Leap seconds are not counted.
+
+| `Instant` | |
+| --- | --- |
+| `Instant.now()` | The time by the clock of the system, which can be set back |
+| `Instant.parse($text) -> result<Instant, str>` | Reads RFC 3339, as in `2026-12-27T12:00:00Z` or `2026-12-27T21:00:00.5+09:00`, with up to 9 decimals |
+| `Instant.from_epoch_secs($n)`, `Instant.from_epoch_millis($n)` | The time that long after 1970 began in UTC, or before it if `$n` is negative |
+| `Instant.EPOCH` | `1970-01-01T00:00:00Z` |
+| `to_epoch_secs()`, `to_epoch_millis() -> i64` | Round down |
+| `add($duration)`, `sub($duration) -> Instant` | |
+| `since($other) -> Duration` | Negative if `$other` is later |
+
+A `Duration` is a length of time, in nanoseconds. It can be negative. A day in it is always 24 hours.
+
+| `Duration` | |
+| --- | --- |
+| `Duration.from_days($n)`, `from_hours`, `from_mins`, `from_secs`, `from_millis`, `from_micros`, `from_nanos` | `$n` is an `i64` |
+| `Duration.ZERO` | |
+| `to_days()`, `to_hours()`, `to_mins()`, `to_secs()`, `to_millis()`, `to_micros()`, `to_nanos() -> i64` | The whole length in that unit, without decimals |
+| `to_secs_f64() -> f64` | |
+| `add($duration)`, `sub($duration)`, `mul($n)`, `div($n) -> Duration` | |
+
+A `Stopwatch` measures elapsed time, with a clock that never goes back.
+
+| `Stopwatch` | |
+| --- | --- |
+| `Stopwatch.start()` | A new one, which runs |
+| `elapsed() -> Duration` | What it has measured so far |
+| `running?()` | |
+| `stop!() -> Duration` | Stops it, and gives what it has measured |
+| `resume!()` | Goes on after a `stop!` |
+| `restart!() -> Duration` | Starts from zero again, and gives what it had measured |
+
+`Instant` and `Duration` have `==`, an order and can be keys of a `map`. They have no `+` or `-`. `print` shows an `Instant` in UTC as RFC 3339 has it, with 0, 3, 6 or 9 decimals, and `Json` writes and reads it as that text. A `Duration` is shown as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`. It is not `Codable`, as there is no usual form for it, but `impl Codable<i64> for Duration` can choose one.
 
 ## 21. Grammar
 

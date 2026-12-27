@@ -416,12 +416,7 @@ impl<'a> Checker<'a> {
         if c.decl.public || self.is_inside(module.prefix()) {
             return Ok(());
         }
-        Err(names::private(
-            &format!("`{name}`"),
-            module.prefix(),
-            &format!("const {name}"),
-            span,
-        ))
+        Err(self.private(&format!("`{name}`"), module.prefix(), &format!("const {name}"), span))
     }
 
     /// Refuses a method that is private to another module.
@@ -429,12 +424,7 @@ impl<'a> Checker<'a> {
         match self.private_fns.get(&fid) {
             Some(module) if !self.is_inside(module) => {
                 let name = &self.fns[fid as usize].name;
-                Err(names::private(
-                    &format!("`{name}`"),
-                    module,
-                    &format!("fn {name}"),
-                    span,
-                ))
+                Err(self.private(&format!("`{name}`"), module, &format!("fn {name}"), span))
             }
             _ => Ok(()),
         }
@@ -447,7 +437,7 @@ impl<'a> Checker<'a> {
             return Ok(());
         }
         let what = format!("the field `{}` of `{}`", name.name, adt.name);
-        Err(names::private(&what, &adt.module, &name.name, name.span))
+        Err(self.private(&what, &adt.module, &name.name, name.span))
     }
 
     /// Where the code of a constant is, and its type. Constants can stand in any order, so one
@@ -1830,6 +1820,7 @@ impl<'a> Checker<'a> {
             Some((_, t)) => self.expr(l, &self.join_want(&Want::Any, t))?,
             None => self.expr(l, &Want::Any)?,
         };
+        self.no_math_with_adt(op, &lt, span)?;
         if matches!(op, BinOp::Shl | BinOp::Shr) {
             let (ri, rt) = self.expr(r, &Want::Any)?;
             self.need(&lt, Need::Arith(op), l.span);
@@ -1860,6 +1851,18 @@ impl<'a> Checker<'a> {
         Ok((E::Binary(op, Box::new(li), Box::new(ri), span), ty))
     }
 
+    /// Structs and enums have no operators but those that compare. This says so before the
+    /// right side is asked to be of the same type.
+    fn no_math_with_adt(&self, op: BinOp, left: &Ty, span: Span) -> R<()> {
+        use BinOp::*;
+        match self.shallow(left) {
+            t @ Ty::Adt(..) if !matches!(op, Eq | Ne | Lt | Le | Gt | Ge | And | Or) => {
+                self.require(&self.apply(&t), Need::Arith(op), span)
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// The places that `(@a, @b) = ..` changes, and their types.
     fn dest(&mut self, e: &'a Expr) -> R<(ir::Dest, Ty)> {
         match &e.kind {
@@ -1883,6 +1886,9 @@ impl<'a> Checker<'a> {
             return Ok((E::AssignParts(dest, Box::new(v)), Ty::Unit));
         }
         let p = self.mutable_place(target, "change")?;
+        if let Some(op) = op {
+            self.no_math_with_adt(op, &p.ty, span)?;
+        }
         let (v, _) = self.expr(value, &Want::Ty(p.ty.clone()))?;
         let v = Box::new(v);
         Ok(match op {
@@ -3053,7 +3059,7 @@ impl<'a> Checker<'a> {
                 let t = &self.traits[hidden[0].0 as usize];
                 let module = t.module.as_deref().unwrap_or_default();
                 let what = format!("`{}` comes from the trait `{}`, which", name.name, t.name);
-                return Err(names::private(&what, module, &format!("trait {}", t.name), name.span));
+                return Err(self.private(&what, module, &format!("trait {}", t.name), name.span));
             }
             [] => {
                 let help = match name.name.as_str() {

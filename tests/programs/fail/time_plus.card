@@ -1,0 +1,6 @@
+use time.{Duration, Instant}
+fn later($t: Instant) { print($t + Duration.from_secs(1)) } //! `Instant` cannot be added
+fn change(&@t: Instant) { @t += Duration.from_secs(1) }     //! use its method `add`, as in `$x.add($duration)`
+fn between($t: Instant) { print($t - $t) }                  //! use its method `since` for the time between two
+fn twice($d: Duration) { print($d * 2) }                    //! use its method `mul`, as in `$x.mul(2)`
+fn main() {}

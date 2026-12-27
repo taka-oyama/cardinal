@@ -1,0 +1,5 @@
+use time.Instant
+fn main() {
+  $t := Instant.EPOCH
+  print($t.nanos) //! the field `nanos` of `Instant` is private to the interpreter
+}

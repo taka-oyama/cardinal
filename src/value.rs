@@ -4,7 +4,8 @@
 //! copy it only when a shared one is changed.
 
 use crate::hash::Keyed;
-use crate::ir::Program;
+use crate::ir::{Look, Program};
+use crate::time;
 use crate::types::{FIELD, Head, IntTy, SEQ, TYPE};
 use crate::uuid;
 use std::cell::{Cell, RefCell};
@@ -355,6 +356,11 @@ impl Value {
             }
             Value::Struct(id, fields) => {
                 let info = &prog.adts[*id as usize];
+                match (info.look, &fields[..]) {
+                    (Look::Instant, [Value::Wide(_, nanos)]) => return time::show_instant(**nanos, out),
+                    (Look::Duration, [Value::Wide(_, nanos)]) => return time::show_duration(**nanos, out),
+                    _ => {}
+                }
                 write!(out, "{} {{", info.name).unwrap();
                 // `place`, their last field, only means something to the interpreter.
                 let hidden = matches!(*id, TYPE | FIELD) as usize;

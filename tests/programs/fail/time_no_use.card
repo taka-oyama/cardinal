@@ -1,0 +1,3 @@
+fn main() {
+  print(time.Instant.now()) //! unknown module `time`
+}

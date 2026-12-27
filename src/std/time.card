@@ -1,0 +1,104 @@
+mod time
+
+// A point in time, in nanoseconds since 1970 in UTC. Its year is from 0 to 9999, so that it can
+// always be written as RFC 3339 has it, `2026-12-27T12:00:00Z`. The interpreter shows it like that.
+pub struct Instant { nanos: i128 }
+
+impl Instant {
+  pub const EPOCH: self = self { nanos: 0 }
+
+  pub fn now() -> self { self { nanos: __now() } }
+  pub fn parse($text: str) -> result<self, str> { __parse_instant($text).map(|$n| self { nanos: $n }) }
+  pub fn from_epoch_secs($n: i64) -> self { self.at($n as i128 * 1_000_000_000) }
+  pub fn from_epoch_millis($n: i64) -> self { self.at($n as i128 * 1_000_000) }
+
+  fn at($nanos: i128) -> self {
+    if $nanos is -62_167_219_200_000_000_000..<253_402_300_800_000_000_000 { return self { nanos: $nanos } }
+    panic("the year of an instant must be from 0 to 9999")
+  }
+
+  // Both round down, also before 1970.
+  pub fn to_epoch_secs($self) -> i64 { floor_div($self.nanos, 1_000_000_000) }
+  pub fn to_epoch_millis($self) -> i64 { floor_div($self.nanos, 1_000_000) }
+
+  pub fn add($self, $time: Duration) -> self { self.at($self.nanos + $time.nanos) }
+  pub fn sub($self, $time: Duration) -> self { self.at($self.nanos - $time.nanos) }
+  // Negative if `$other` is the later one.
+  pub fn since($self, $other: self) -> Duration { Duration { nanos: $self.nanos - $other.nanos } }
+}
+
+impl Sortable<i128> for Instant { fn order($self) -> i128 { $self.nanos } }
+
+impl Codable<str> for Instant {
+  fn encode($self) -> str { $"{$self}" }
+  fn decode($text: str) -> result<self, str> { self.parse($text) }
+}
+
+fn floor_div($a: i128, $b: i128) -> i64 {
+  $down := if $a % $b < 0 { 1 } else { 0 }
+  ($a / $b - $down) as i64
+}
+
+// A length of time, which can be negative. A day is always 24 hours. The interpreter shows it as
+// `1h 30m`.
+pub struct Duration { nanos: i128 }
+
+impl Duration {
+  pub const ZERO: self = self { nanos: 0 }
+
+  pub fn from_days($n: i64) -> self { self.of($n, 86_400_000_000_000) }
+  pub fn from_hours($n: i64) -> self { self.of($n, 3_600_000_000_000) }
+  pub fn from_mins($n: i64) -> self { self.of($n, 60_000_000_000) }
+  pub fn from_secs($n: i64) -> self { self.of($n, 1_000_000_000) }
+  pub fn from_millis($n: i64) -> self { self.of($n, 1_000_000) }
+  pub fn from_micros($n: i64) -> self { self.of($n, 1_000) }
+  pub fn from_nanos($n: i64) -> self { self.of($n, 1) }
+  fn of($n: i64, $unit: i128) -> self { self { nanos: $n as i128 * $unit } }
+
+  // These leave out what is less than one of the unit.
+  pub fn to_days($self) -> i64 { ($self.nanos / 86_400_000_000_000) as i64 }
+  pub fn to_hours($self) -> i64 { ($self.nanos / 3_600_000_000_000) as i64 }
+  pub fn to_mins($self) -> i64 { ($self.nanos / 60_000_000_000) as i64 }
+  pub fn to_secs($self) -> i64 { ($self.nanos / 1_000_000_000) as i64 }
+  pub fn to_millis($self) -> i64 { ($self.nanos / 1_000_000) as i64 }
+  pub fn to_micros($self) -> i64 { ($self.nanos / 1_000) as i64 }
+  pub fn to_nanos($self) -> i64 { $self.nanos as i64 }
+  pub fn to_secs_f64($self) -> f64 { $self.nanos as f64 / 1e9 }
+
+  pub fn add($self, $other: self) -> self { self { nanos: $self.nanos + $other.nanos } }
+  pub fn sub($self, $other: self) -> self { self { nanos: $self.nanos - $other.nanos } }
+  pub fn mul($self, $n: i64) -> self { self { nanos: $self.nanos * $n as i128 } }
+  pub fn div($self, $n: i64) -> self { self { nanos: $self.nanos / $n as i128 } }
+}
+
+impl Sortable<i128> for Duration { fn order($self) -> i128 { $self.nanos } }
+
+// Measures how long something takes, with a clock that never goes back. `since` is when it last
+// went on, by that clock, and `before` what it had measured until then.
+pub struct Stopwatch { before: Duration, since: option<i128> }
+
+impl Stopwatch {
+  pub fn start() -> self { self { before: Duration.ZERO, since: some(__clock()) } }
+
+  pub fn elapsed($self) -> Duration {
+    match $self.since {
+      some($t) => Duration { nanos: $self.before.nanos + __clock() - $t },
+      none => $self.before,
+    }
+  }
+  pub fn running?($self) -> bool { $self.since.some?() }
+
+  pub fn stop!(&@self) -> Duration {
+    @self.before = @self.elapsed()
+    @self.since = none
+    @self.before
+  }
+  pub fn resume!(&@self) { if not @self.running?() { @self.since = some(__clock()) } }
+  // Starts from zero again, and gives what it had measured.
+  pub fn restart!(&@self) -> Duration {
+    $now := __clock()
+    $total := match @self.since { some($t) => @self.before.nanos + $now - $t, none => @self.before.nanos }
+    @self = self { before: Duration.ZERO, since: some($now) }
+    Duration { nanos: $total }
+  }
+}

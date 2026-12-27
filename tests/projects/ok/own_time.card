@@ -1,0 +1,6 @@
+// A module of the program hides the built-in one with its name.
+use time.Instant
+
+fn main() {
+  print(Instant.now())                           //> Instant { frame: 7 }
+}

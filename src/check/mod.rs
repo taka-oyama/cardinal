@@ -95,6 +95,7 @@ struct Adt {
     shown: String,
     params: Vec<u32>,
     kind: AdtKind,
+    look: ir::Look,
     /// What the names of its module start with.
     module: String,
     /// The fields that are not `pub`.
@@ -117,7 +118,7 @@ struct Sig {
     inputs: Vec<(Mode, Ty)>,
     ret: Ty,
     /// What the parameters after `self` are called, and whether a call can leave them out. Empty if
-    /// calls cannot name them, as for the functions of the prelude.
+    /// calls cannot name them, as for the functions that come with the interpreter.
     named: Vec<(String, bool)>,
 }
 
@@ -301,6 +302,7 @@ fn adt_info(a: Adt) -> ir::AdtInfo {
     };
     let ids = |attributes: Vec<Attribute>| attributes.into_iter().map(|a| (a.code, a.adt)).collect();
     ir::AdtInfo {
+        look: a.look,
         name: a.name,
         is_enum,
         private: names.iter().map(|n| a.private.contains(n)).collect(),
@@ -351,6 +353,11 @@ impl<'a> Checker<'a> {
                     let shown = if same { self.own(&name.name) } else { name.name.clone() };
                     self.adts.push(Adt {
                         name: name.name.clone(),
+                        look: match name.name.as_str() {
+                            "Instant" if self.in_built_in() => ir::Look::Instant,
+                            "Duration" if self.in_built_in() => ir::Look::Duration,
+                            _ => ir::Look::Fields,
+                        },
                         shown,
                         params: vec![],
                         kind,
@@ -681,7 +688,7 @@ impl<'a> Checker<'a> {
             .help("write `-> bool`, or drop the `?`"));
         }
         let has_self = f.self_mode.is_some();
-        let names = f.params.iter().filter(|_| self.file != PRELUDE);
+        let names = f.params.iter().filter(|_| !self.in_built_in());
         let named = names.map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         Ok((
             Sig {

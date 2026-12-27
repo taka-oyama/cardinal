@@ -78,6 +78,10 @@ impl<'a> Checker<'a> {
             Ty::Adt(id, args) => {
                 if *id > SEQ && !self.impls.contains_key(&(CODABLE, Head::Adt(*id))) {
                     let adt = &self.adts[*id as usize];
+                    if self.is_built_in(&adt.module) {
+                        let shown = &adt.shown;
+                        return Some(format!("say what to write, as in `impl Codable<i64> for {shown}`"));
+                    }
                     let by = match adt.kind {
                         AdtKind::Struct(_) => "fields",
                         AdtKind::Enum(_) => "variants",
