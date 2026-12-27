@@ -358,6 +358,14 @@ impl<'m> Vm<'m> {
                 regs = unsafe { self.stack.as_mut_ptr().add(base) }
             };
         }
+        /// Makes room for the registers of a function.
+        macro_rules! reserve {
+            ($end:expr) => {
+                if $end > self.stack.len() || self.frames.len() >= MAX_CALLS {
+                    self.grow($end, span!())?;
+                }
+            };
+        }
         /// Remembers where to go on after a call.
         macro_rules! wait {
             () => {
@@ -832,7 +840,7 @@ impl<'m> Vm<'m> {
                 Op::Call { keep, dst, args, func } => {
                     let f = &module.fns[func as usize];
                     let new = base + args as usize;
-                    self.reserve(new + f.regs, span!())?;
+                    reserve!(new + f.regs);
                     wait!();
                     if f.generator {
                         let v = self.seq(func, new);
@@ -852,7 +860,7 @@ impl<'m> Vm<'m> {
                     let func = self.implementation(method.trait_, method.method, get!(args));
                     let f = &module.fns[func as usize];
                     let new = base + args as usize;
-                    self.reserve(new + f.regs, span!())?;
+                    reserve!(new + f.regs);
                     wait!();
                     if f.generator {
                         let v = self.seq(func, new);
@@ -866,10 +874,9 @@ impl<'m> Vm<'m> {
                     let Value::Fn(c) = get!(func) else {
                         unreachable!("checked: this is a function")
                     };
-                    let c = Rc::clone(c);
                     let f = &module.fns[c.func as usize];
                     let new = base + args as usize;
-                    self.reserve(new + f.regs, span!())?;
+                    reserve!(new + f.regs);
                     wait!();
                     for (r, v) in &c.captures {
                         self.stack[new + *r as usize] = copy(v);
@@ -886,7 +893,7 @@ impl<'m> Vm<'m> {
                         let link = if c.refs.is_empty() {
                             Link::None
                         } else {
-                            Link::Closure(c)
+                            Link::Closure(Rc::clone(c))
                         };
                         enter!(f, new, 0, dst, keep, link);
                     }
@@ -968,6 +975,20 @@ impl<'m> Vm<'m> {
                     }
                 }
                 Op::Return { src, top } => {
+                    let f = self.frames.last().expect("a function runs");
+                    // Most calls need nothing else.
+                    if let Link::None = f.link {
+                        let (keep, dst) = (f.keep as Reg, f.dst);
+                        let v = if src < keep { copy(get!(src)) } else { take!(src) };
+                        for r in keep..top {
+                            set!(r, Value::Unit);
+                        }
+                        // SAFETY: there is one, and without a link it owns nothing that must be dropped.
+                        unsafe { self.frames.set_len(self.frames.len() - 1) };
+                        resume!();
+                        set!(dst, v);
+                        continue;
+                    }
                     let f = self.frames.pop().expect("a function runs");
                     let given_back = matches!(f.link, Link::Closure(_));
                     let v = if src < f.keep as Reg || given_back && src < code.slots {
@@ -975,9 +996,7 @@ impl<'m> Vm<'m> {
                     } else {
                         take!(src)
                     };
-                    if !matches!(f.link, Link::None) {
-                        self.unlink(&f);
-                    }
+                    self.unlink(&f);
                     for r in f.keep as Reg..top {
                         set!(r, Value::Unit);
                     }
@@ -1081,8 +1100,19 @@ impl<'m> Vm<'m> {
                         unreachable!("this is the position of the loop")
                     };
                     let i = i as usize;
+                    // Most loops are over an arr.
+                    if let Value::Arr(a) = get!(at) {
+                        if let Some(v) = a.get(i) {
+                            let v = copy(v);
+                            set!(at + 1, Value::Int(IntTy::I64, i as i64 + 1));
+                            set!(var, v);
+                            ip = op_at!(to);
+                        } else {
+                            set!(at, Value::Unit);
+                        }
+                        continue;
+                    }
                     let next = match get!(at) {
-                        Value::Arr(a) => a.get(i).map(|v| (copy(v), i + 1)),
                         Value::Map(m) => m.entry_from(i).map(|(i, k, v)| {
                             if key != NO_REG {
                                 set!(key, copy(k));
@@ -1097,7 +1127,7 @@ impl<'m> Vm<'m> {
                             if let Iter::Call { func, at, regs: saved } = &mut *it.borrow_mut() {
                                 let f = &module.fns[*func as usize];
                                 let new = base + code.regs;
-                                self.reserve(new + f.regs, span!())?;
+                                reserve!(new + f.regs);
                                 wait!();
                                 self.stack[new..new + f.regs].swap_with_slice(saved);
                                 enter!(f, new, *at, 0, 0, Link::Seq(Rc::clone(it)));
