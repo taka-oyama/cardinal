@@ -21,8 +21,9 @@ impl Instant {
   pub const MIN: self = self { nanos: FIRST }
   pub const MAX: self = self { nanos: LAST }
   // For what never ends or has always been. Databases and other languages can hold these, unlike
-  // `MIN` and `MAX`: `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z`.
-  pub const FAR_PAST: self = self { nanos: -62_135_596_800_000_000_000 }
+  // `MIN` and `MAX`: `1000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z`. The first is the
+  // start of what MySQL supports.
+  pub const FAR_PAST: self = self { nanos: -30_610_224_000_000_000_000 }
   pub const FAR_FUTURE: self = self { nanos: 253_402_300_799_999_999_000 }
 
   pub fn now() -> self { self { nanos: __now() } }
@@ -267,7 +268,8 @@ pub struct DateTime { nanos: i128, offset: i64, zone: TimeZone }
 
 impl DateTime {
   // As for an instant, in UTC.
-  pub const FAR_PAST: self = self { nanos: -62_135_596_800_000_000_000, offset: 0, zone: TimeZone.UTC }
+  pub const EPOCH: self = self { nanos: 0, offset: 0, zone: TimeZone.UTC }
+  pub const FAR_PAST: self = self { nanos: -30_610_224_000_000_000_000, offset: 0, zone: TimeZone.UTC }
   pub const FAR_FUTURE: self = self { nanos: 253_402_300_799_999_999_000, offset: 0, zone: TimeZone.UTC }
 
   pub fn new(
@@ -288,6 +290,15 @@ impl DateTime {
   pub fn min($zone: TimeZone = TimeZone.UTC) -> self { Instant.MIN.to_zone($zone) }
   pub fn max($zone: TimeZone = TimeZone.UTC) -> self { Instant.MAX.to_zone($zone) }
   pub fn parse($text: str) -> result<self, str> { __parse_zoned($text).map(|$t| self.from($t)) }
+
+  pub fn from_epoch_secs($n: i64, $zone: TimeZone = TimeZone.UTC) -> self { Instant.from_epoch_secs($n).to_zone($zone) }
+  pub fn from_epoch_millis($n: i64, $zone: TimeZone = TimeZone.UTC) -> self { Instant.from_epoch_millis($n).to_zone($zone) }
+  pub fn from_epoch_micros($n: i64, $zone: TimeZone = TimeZone.UTC) -> self { Instant.from_epoch_micros($n).to_zone($zone) }
+  pub fn from_epoch_nanos($n: i128, $zone: TimeZone = TimeZone.UTC) -> self { Instant.from_epoch_nanos($n).to_zone($zone) }
+  pub fn to_epoch_secs($self) -> i64 { $self.instant().to_epoch_secs() }
+  pub fn to_epoch_millis($self) -> i64 { $self.instant().to_epoch_millis() }
+  pub fn to_epoch_micros($self) -> i64 { $self.instant().to_epoch_micros() }
+  pub fn to_epoch_nanos($self) -> i128 { $self.nanos }
 
   fn from($t: (i128, i64, str)) -> self { self { nanos: $t.0, offset: $t.1, zone: TimeZone { name: $t.2 } } }
 

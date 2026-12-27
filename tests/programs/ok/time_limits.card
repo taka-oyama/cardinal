@@ -18,8 +18,8 @@ fn main() {
   print(Instant.MAX.since(Instant.MIN))          //> 213503982334601d 7h 15.999999999s
 
   // Ends that databases can hold.
-  print([Instant.FAR_PAST, Instant.FAR_FUTURE])  //> [0001-01-01T00:00:00Z, 9999-12-31T23:59:59.999999Z]
-  print([DateTime.FAR_PAST, DateTime.FAR_FUTURE])   //> [0001-01-01T00:00:00Z, 9999-12-31T23:59:59.999999Z]
+  print([Instant.FAR_PAST, Instant.FAR_FUTURE])  //> [1000-01-01T00:00:00Z, 9999-12-31T23:59:59.999999Z]
+  print([DateTime.FAR_PAST, DateTime.FAR_FUTURE])   //> [1000-01-01T00:00:00Z, 9999-12-31T23:59:59.999999Z]
   print(DateTime.FAR_PAST == Instant.FAR_PAST.to_zone(TimeZone.UTC))   //> true
   print(DateTime.FAR_FUTURE == Instant.FAR_FUTURE.to_zone(TimeZone.UTC))   //> true
   print(Json.decode<Instant>(Json.encode(Instant.FAR_FUTURE)).unwrap() == Instant.FAR_FUTURE)   //> true
