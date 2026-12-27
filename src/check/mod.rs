@@ -132,11 +132,18 @@ impl Sig {
 
 struct Trait {
     name: String,
-    /// What the names of its module start with, unless it is `pub`.
-    module: Option<String>,
+    /// What the names of its module start with.
+    module: String,
+    public: bool,
     self_param: u32,
     /// Each method with the function holding its default body, if any.
     methods: Vec<(Sig, Option<u32>)>,
+}
+
+impl Trait {
+    fn full_name(&self) -> String {
+        format!("{}{}", self.module, self.name)
+    }
 }
 
 struct Impl {
@@ -144,6 +151,8 @@ struct Impl {
     arg_params: Vec<u32>,
     /// The type between the `<` and the `>` of `Sortable<..>` or `Codable<..>`.
     form: Option<Ty>,
+    /// Whether it stands in the type.
+    inside: bool,
 }
 
 /// A type that gets methods, constants and traits.
@@ -401,7 +410,8 @@ impl<'a> Checker<'a> {
                     });
                     self.traits.push(Trait {
                         name: name.name.clone(),
-                        module: (!public && file != PRELUDE).then(|| self.prefix()),
+                        module: self.prefix(),
+                        public: *public || file == PRELUDE,
                         self_param,
                         methods: vec![],
                     });
@@ -841,7 +851,12 @@ impl<'a> Checker<'a> {
             return err(impl_.span, format!("`{name}` already implements `{}`", trait_.name));
         }
         let arg_params = owner.arg_params.clone();
-        self.impls.insert((tid, head), Impl { arg_params, form: None });
+        let new = Impl {
+            arg_params,
+            form: None,
+            inside: impl_.inside,
+        };
+        self.impls.insert((tid, head), new);
         let mut found: HashMap<&str, u32> = HashMap::new();
         for f in fns {
             let trait_info = &self.traits[tid as usize];

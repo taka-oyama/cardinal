@@ -3058,18 +3058,13 @@ impl<'a> Checker<'a> {
                 found.push((t, m));
             }
         }
-        let (found, hidden): (Vec<_>, Vec<_>) = found.into_iter().partition(|(t, _)| {
-            let module = self.traits[*t as usize].module.as_ref();
-            module.is_none_or(|m| self.is_inside(m))
-        });
+        let (found, hidden): (Vec<_>, Vec<_>) = found.into_iter().partition(|(t, _)| self.reaches_trait(*t, ty.head()));
         let shown = self.show(&self.apply(&ty));
         let (tid, m) = match found.as_slice() {
             [one] => *one,
             [] if !hidden.is_empty() => {
-                let t = &self.traits[hidden[0].0 as usize];
-                let module = t.module.as_deref().unwrap_or_default();
-                let what = format!("`{}` comes from the trait `{}`, which", name.name, t.name);
-                return Err(self.private(&what, module, &format!("trait {}", t.name), name.span));
+                let public = hidden.iter().find(|(t, _)| self.traits[*t as usize].public);
+                return Err(self.unreached_trait(public.unwrap_or(&hidden[0]).0, name));
             }
             [] => {
                 let help = match name.name.as_str() {

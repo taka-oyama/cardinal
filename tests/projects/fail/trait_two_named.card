@@ -1,0 +1,5 @@
+use slugs.{Short, Slug}
+
+fn main() {
+  print("a".slug()) //! more than one trait gives `str` a method `slug`
+}

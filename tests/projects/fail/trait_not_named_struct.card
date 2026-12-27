@@ -1,0 +1,5 @@
+use slugs.Tag
+
+fn main() {
+  print(Tag { name: "x" }.slug_in()) //! `slug_in` comes from the trait `Slug`, which this file does not name
+} //! write `use slugs.Slug` at the top of the file

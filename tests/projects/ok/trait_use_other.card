@@ -1,0 +1,10 @@
+// Which of two traits is meant is up to the `use`, also under another name. A trait in the type
+// itself needs none, nor does a function that asks for one.
+use slugs
+use slugs.{Post, Short as S}
+
+fn main() {
+  print("Hello World".slug())                        //> short
+  print(Post { title: "A B" }.slug())                //> post/a-b
+  print(slugs.both("A B", slugs.Tag { name: "x" }))  //> a-b tag-x
+}

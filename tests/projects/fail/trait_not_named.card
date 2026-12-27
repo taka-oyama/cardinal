@@ -1,0 +1,5 @@
+use slugs
+
+fn main() {
+  print("Hello World".slug()) //! `slug` comes from the trait `Slug`, which this file does not name
+} //! write `use slugs.Slug` at the top of the file

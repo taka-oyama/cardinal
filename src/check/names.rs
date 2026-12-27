@@ -200,6 +200,39 @@ impl Checker<'_> {
         err(u.path.span, format!("the module `{space}` has no `{item}`"))
     }
 
+    /// Whether the current file can call the methods that a type has from a trait. If they do not
+    /// stand in the type, the file has to name the trait, so that its readers can find them. `head` is
+    /// `None` for a type parameter, whose bounds name its traits.
+    pub(super) fn reaches_trait(&self, tid: u32, head: Option<Head>) -> bool {
+        let t = &self.traits[tid as usize];
+        if self.is_inside(&t.module) {
+            return true;
+        }
+        let in_type = |head| self.impls.get(&(tid, head)).is_some_and(|i| i.inside);
+        t.public && head.is_none_or(|h| t.module.is_empty() || in_type(h) || self.has_use(&t.full_name()))
+    }
+
+    /// Whether a `use` of the current file brings in the item with this full name.
+    fn has_use(&self, full: &str) -> bool {
+        let mut used = self.names[self.file].used.values();
+        used.any(|u| matches!(u, Used::Item(item) if item == full))
+    }
+
+    /// The error for a method of a trait that the current file does not reach.
+    pub(super) fn unreached_trait(&self, tid: u32, method: &ast::Ident) -> Diag {
+        let t = &self.traits[tid as usize];
+        let what = format!("`{}` comes from the trait `{}`, which", method.name, t.name);
+        if !t.public {
+            return self.private(&what, &t.module, &format!("trait {}", t.name), method.span);
+        }
+        if t.module == "." {
+            return Diag::new(method.span, format!("{what} is in a file without a module"))
+                .help("start that file with a `mod` line to use the trait in others");
+        }
+        Diag::new(method.span, format!("{what} this file does not name"))
+            .help(format!("write `use {}` at the top of the file", t.full_name()))
+    }
+
     /// Whether the current file is in the module whose names start like this, and so sees what is private there.
     pub(super) fn is_inside(&self, prefix: &str) -> bool {
         self.names[self.file].prefix() == prefix

@@ -854,6 +854,28 @@ fn main() {
 }
 ```
 
+Nothing in a type shows what an `impl` outside of it adds. So a file can only call such a method if it names the trait in a `use`, or is in the same module as the trait:
+
+```
+// text.card
+mod text
+
+pub trait Slug { fn slug($self) -> str }
+
+impl Slug for str {
+  fn slug($self) -> str { $self.to_lower().replace(" ", "-") }
+}
+
+// main.card
+use text.Slug
+
+fn main() {
+  print("Hello World".slug())    //> hello-world
+}
+```
+
+Without that `use`, the error says which one to add. If two traits give a type a method of the same name, the `use` also decides which one is called. No `use` is needed for a trait inside of the type, for one that a type parameter has as its bound, or for `Sortable` and `Codable`.
+
 A default of a parameter is written in the trait, and an `impl` leaves it out. A call names the arguments as the trait does:
 
 ```
@@ -1100,7 +1122,7 @@ Everything is private to its module unless it has `pub` in front. That goes for 
 - All files of a module see its private names. Modules inside it do not.
 - Variants are as visible as their enum, and trait methods as their trait.
 - A struct with a private field can only be made with `Name { .. }` in its own module.
-- Implementations of traits have no `pub` and hold everywhere.
+- Implementations of traits have no `pub` and hold everywhere. Calling the methods of one outside of its type [needs a `use`](#12-traits-and-generics).
 
 ## 17. Attributes and reflection
 

@@ -65,7 +65,8 @@ cargo build --release --no-default-features
 - Strings, literal strings in backticks, and both over several lines with `"""` or three backticks. A `$` in front allows
   code, as in `$"Hi {$name}"`, and `$$` asks for `{{ }}` instead
 - Programs in several files: `mod shop` at the top of a file says which module it is in, and `use shop.Cart` brings in a name
-  from another module. A module can have several files
+  from another module. A module can have several files. `use text.Slug` is also needed to call methods that the trait `Slug`
+  adds to a type from outside, so that a reader can see where they come from
 - Names, fields and methods are private to their module unless marked `pub`, as in `pub struct Cart { pub name: str, cents: i64 }`
 - Structs and enums with their methods, constants and traits inside, generics and type inference inside functions
 - `impl Sortable<i64>` in a struct or enum, with its one method, `fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions

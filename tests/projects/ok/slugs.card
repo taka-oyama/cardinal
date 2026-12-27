@@ -1,0 +1,26 @@
+mod slugs
+
+pub trait Slug {
+  fn slug($self) -> str
+  fn slug_in($self, $dir: str = "posts") -> str { $"{$dir}/{$self.slug()}" }
+}
+impl Slug for str { fn slug($self) -> str { $self.to_lower().replace(" ", "-") } }
+impl<T: Slug> Slug for arr<T> { fn slug($self) -> str { $self.map(|$x| $x.slug()).join("_") } }
+
+// Another trait with a method of the same name.
+pub trait Short { fn slug($self) -> str }
+impl Short for str { fn slug($self) -> str { "short" } }
+
+trait Hidden { fn slug($self) -> str }
+impl Hidden for str { fn slug($self) -> str { "hidden" } }
+
+pub struct Post {
+  pub title: str,
+
+  impl Slug { fn slug($self) -> str { $self.title.slug_in(dir: "post") } }
+}
+
+pub struct Tag { pub name: str }
+impl Slug for Tag { fn slug($self) -> str { $"tag-{$self.name}" } }
+
+pub fn both<A: Slug, B: Slug>($a: A, $b: B) -> str { $"{$a.slug()} {$b.slug()}" }

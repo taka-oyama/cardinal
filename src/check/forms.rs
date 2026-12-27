@@ -44,7 +44,7 @@ impl<'a> Checker<'a> {
                 return Err(self.no_form(tid, owner, impl_));
             }
             self.can_show_fields(ty, span)?;
-            self.add_form(tid, owner, None, span);
+            self.add_form(tid, owner, impl_, None);
             return Ok(());
         };
 
@@ -65,13 +65,18 @@ impl<'a> Checker<'a> {
         }
         let fids = self.form_fns(&wanted, owner, impl_)?;
         self.impl_fns.insert((tid, head), fids);
-        self.add_form(tid, owner, Some(form_ty), form.span);
+        self.add_form(tid, owner, impl_, Some(form_ty));
         Ok(())
     }
 
-    fn add_form(&mut self, tid: u32, owner: &Owner, form: Option<Ty>, span: Span) {
-        let arg_params = owner.arg_params.clone();
-        self.impls.insert((tid, owner.head), Impl { arg_params, form });
+    fn add_form(&mut self, tid: u32, owner: &Owner, impl_: &ast::Impl, form: Option<Ty>) {
+        let new = Impl {
+            arg_params: owner.arg_params.clone(),
+            form,
+            inside: impl_.inside,
+        };
+        self.impls.insert((tid, owner.head), new);
+        let span = impl_.form.as_ref().map_or(impl_.span, |f| f.span);
         let ty = owner.ty.clone();
         self.new_forms.push(NewForm { tid, ty, span });
     }

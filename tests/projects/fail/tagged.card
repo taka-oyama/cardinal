@@ -1,0 +1,3 @@
+mod tagged
+
+pub fn show($s: str) -> str { $s.tag() }
