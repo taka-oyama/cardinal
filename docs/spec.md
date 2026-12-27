@@ -189,7 +189,7 @@ Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type
 
 Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<i64> = []`.
 
-There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly.
+There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Integer`](#integer).
 
 ### Equality, order and keys
 
@@ -1019,6 +1019,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Hash` | Use as the key of a `map`, and `==` |
 | `Sortable` | `<` and the like, `sort!`, and `==` |
 | `Codable` | `Json.encode` and `Json.decode` |
+| `Integer` | Everything that all integer types can do, see [below](#integer) |
 
 `Eq` and `Hash` are not implemented by hand. [The table above](#equality-order-and-keys) says which types have them.
 
@@ -1057,6 +1058,60 @@ fn main() {
 `<`, `<=`, `>`, `>=`, `sort!` and `sort_by!` all go by it. `==` does not: it still compares all fields. The type must have `==` as well.
 
 A type has one order. For another one, use `sort_by!`. As a bound, `Sortable` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
+
+### `Integer`
+
+`Integer` is a built-in trait that `i8` to `i128` and `u8` to `u128` share. Programs cannot give it to other types.
+
+```
+fn sum<T: Integer>($xs: arr<T>) -> T {
+  @sum: T = 0
+  for $x in $xs { @sum += $x }
+  @sum
+}
+
+fn main() {
+  print(sum([1u8, 2, 3]))      //> 6
+  print(sum([1i128, -5]))      //> -4
+  print(sum([200u8, 100]))     //! the result does not fit in `u8`
+}
+```
+
+A `T: Integer` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Sortable` and `Codable` allow. It has no negation and no `abs`, as `T` may be unsigned. If nothing else decides `T`, it is `i64`.
+
+A number in the code can be a `T` if it fits in every integer type, so from 0 to 127. For any other, `as T` converts it when the program runs, and stops the program if it does not fit:
+
+```
+fn to_grams<T: Integer>($kilos: T) -> T { $kilos * 1000 as T }
+
+fn main() {
+  print(to_grams(5u16))    //> 5000
+  print(to_grams(5u8))     //! 1000 does not fit in `u8`
+}
+```
+
+`Integer` can also be the type of a parameter, or a part of it as in `arr<Integer>`. This is short for a type parameter without a name:
+
+```
+fn hex($x: Integer) -> str { $"0x{$x.to_hex()}" }
+
+fn main() {
+  print(hex(255u8))    //> 0xff
+  print(hex(4096))     //> 0x1000
+}
+```
+
+So each `Integer` can be another type. Math on two of them is an error, and needs one `T` for both:
+
+```
+fn add($a: Integer, $b: Integer) -> str { $"{$a + $b}" }   //! expected `Integer`, found `Integer`
+
+fn main() { print(add(1, 2)) }
+```
+
+It cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Integer)`. No other trait can be the type of a parameter. A function that answers [requests](#http) needs a type such as `i64`.
+
+The method `order` or `encode` of a generic type cannot make a `T`, with a number in the code or with `as T`. It can convert to a type such as `i128` first.
 
 ## 13. Errors
 

@@ -1,14 +1,15 @@
 //! Makes versions of generic functions, one for each choice of types they are called with.
 //!
 //! Most generic code does not need this, as values know enough about themselves. But a value that
-//! is still to be made does not, so `Json.decode<T>` has to know `T` before the program runs. That
+//! is still to be made does not, so `Json.decode<T>` has to know `T` before the program runs. So
+//! does a number in the code that is a `T`, such as the `1` in `$x + 1`, or an `as T`. That
 //! goes for the function it is in, for those that call it with a type parameter of their own, and
 //! so on, up to code that names the types.
 
 use super::infer::{a_param, subst, type_args};
 use super::*;
 use crate::inline::children;
-use crate::ir::{Builtin as B, Expr as E, Func, Shape};
+use crate::ir::{Builtin as B, Expr as E, Func, Pat, Shape};
 use std::mem::take;
 
 /// How often a function can be in the way to one of its own versions.
@@ -22,10 +23,23 @@ pub(super) struct Used {
     pub span: Span,
 }
 
+/// Why a function cannot do without versions.
+#[derive(Clone)]
+struct Reason {
+    /// A type that it must know, and where.
+    ty: Ty,
+    span: Span,
+    /// What it does with the type.
+    verb: &'static str,
+}
+
+const DECODE: &str = "decode";
+const MAKE: &str = "make";
+
 /// What a function has that only works if its type parameters are known.
 #[derive(Default)]
 struct Found {
-    decodes: Vec<(Ty, Span)>,
+    reasons: Vec<Reason>,
     calls: Vec<(Callee, u32)>,
     closures: Vec<u32>,
 }
@@ -57,8 +71,8 @@ struct Versions<'c, 'a> {
     c: &'c mut Checker<'a>,
     /// All functions, and then their closures and the versions.
     fns: Vec<Func>,
-    /// Why a function cannot do without versions, if so: a type that it must know, and where.
-    needs: Vec<Option<(Ty, Span)>>,
+    /// Why each function needs versions, if it does.
+    needs: Vec<Option<Reason>>,
     made: HashMap<u32, Vec<(Vec<Ty>, u32)>>,
     /// The last one goes first.
     waiting: Vec<New>,
@@ -87,7 +101,7 @@ impl<'a> Checker<'a> {
 
     /// Replaces the calls of functions that need versions, and adds these to `fns`.
     pub(super) fn make_versions(&mut self, fns: Vec<Func>) -> R<Vec<Func>> {
-        if self.open_decodes.is_empty() {
+        if self.open_decodes.is_empty() && self.open_lits.is_empty() {
             return Ok(fns);
         }
         let mut v = Versions {
@@ -119,7 +133,7 @@ impl Versions<'_, '_> {
         for f in 0..self.c.fns.len() {
             let mut found = Found::default();
             self.find(f, &mut found);
-            self.needs[f] = found.decodes.first().cloned();
+            self.needs[f] = found.reasons.first().cloned();
             all.push(found);
         }
         loop {
@@ -128,11 +142,15 @@ impl Versions<'_, '_> {
                 if self.needs[f].is_some() {
                     continue;
                 }
-                let call = found.calls.iter().find(|(callee, _)| self.callee_needs(*callee));
-                if let Some((_, place)) = call {
+                let call = (found.calls.iter()).find_map(|(callee, place)| Some((self.reason(*callee)?.verb, place)));
+                if let Some((verb, place)) = call {
                     let used = &self.c.uses[*place as usize];
                     let open = used.types.values().find(|t| a_param(t).is_some());
-                    self.needs[f] = open.map(|t| (t.clone(), used.span));
+                    self.needs[f] = open.map(|t| Reason {
+                        ty: t.clone(),
+                        span: used.span,
+                        verb,
+                    });
                     more = true;
                 }
             }
@@ -166,8 +184,23 @@ impl Versions<'_, '_> {
             types.values().any(|t| a_param(t).is_some())
         };
         found.calls.extend(call.filter(open));
+        literals(e, &mut |l| {
+            let lit = self.c.open_lits.get(l);
+            found.reasons.extend(lit.map(|(ty, _, span)| Reason {
+                ty: ty.clone(),
+                span: *span,
+                verb: MAKE,
+            }));
+        });
         match e {
-            E::Builtin(B::JsonDecode(shape), ..) => found.decodes.extend(self.c.open_decodes.get(shape).cloned()),
+            E::Builtin(B::JsonDecode(shape), ..) => {
+                let decode = self.c.open_decodes.get(shape);
+                found.reasons.extend(decode.map(|(ty, span)| Reason {
+                    ty: ty.clone(),
+                    span: *span,
+                    verb: DECODE,
+                }));
+            }
             E::Closure(f, _) => {
                 found.closures.push(*f);
                 self.find(*f as usize, found);
@@ -177,14 +210,18 @@ impl Versions<'_, '_> {
         children(e, &mut |e| self.find_in(e, found));
     }
 
-    fn callee_needs(&self, callee: Callee) -> bool {
+    fn reason(&self, callee: Callee) -> Option<&Reason> {
         match callee {
-            Callee::Fn(f) => self.needs[f as usize].is_some(),
+            Callee::Fn(f) => self.needs[f as usize].as_ref(),
             Callee::Trait(tid, m) => {
                 let mut impls = self.c.impl_fns.iter().filter(|((t, _), _)| *t == tid);
-                impls.any(|(_, fns)| self.needs[fns[m as usize] as usize].is_some())
+                impls.find_map(|(_, fns)| self.needs[fns[m as usize] as usize].as_ref())
             }
         }
+    }
+
+    fn callee_needs(&self, callee: Callee) -> bool {
+        self.reason(callee).is_some()
     }
 
     /// Refuses versions of what the run calls by itself, as it only has the value to go by.
@@ -195,15 +232,18 @@ impl Versions<'_, '_> {
             .iter()
             .filter(|((t, _), _)| matches!(*t, SORTABLE | CODABLE));
         let found = fns.filter_map(|(_, fns)| Some((fns[0], self.needs[fns[0] as usize].as_ref()?)));
-        let Some((f, (t, span))) = found.min_by_key(|(_, (_, span))| span.start) else {
+        let Some((f, Reason { ty, span, verb })) = found.min_by_key(|(_, r)| r.span.start) else {
             return Ok(());
         };
         let name = &self.c.fns[f as usize].name;
         let msg = format!(
-            "`{name}` cannot decode a `{}`, as it only gets the value",
-            self.c.show(t)
+            "`{name}` cannot {verb} a `{}`, as it only gets the value",
+            self.c.show(ty)
         );
-        Err(Diag::new(*span, msg).help("decode before, and keep what you need in a field"))
+        Err(Diag::new(*span, msg).help(match *verb {
+            DECODE => "decode before, and keep what you need in a field",
+            _ => "convert to a type such as `i128` first, as in `$x as i128`",
+        }))
     }
 
     fn run(&mut self) -> R<()> {
@@ -284,13 +324,15 @@ impl Versions<'_, '_> {
 
     /// Changes an expression, but not those in it.
     fn one(&mut self, e: &mut E, known: &Known) -> R<()> {
+        self.make_literals(e, known)?;
         match e {
             E::Call(f, call) if self.callee_needs(Callee::Fn(*f)) => {
-                let (types, from) = self.types(call.types.expect("it is generic"), known)?;
+                let (types, from) = self.types(Callee::Fn(*f), call.types.expect("it is generic"), known)?;
                 *f = self.version(*f, &types, from, &known.within)?;
             }
             E::TraitCall(tid, m, call) if self.callee_needs(Callee::Trait(*tid, *m)) => {
-                let (types, from) = self.types(call.types.expect("`self` is a type parameter"), known)?;
+                let place = call.types.expect("`self` is a type parameter");
+                let (types, from) = self.types(Callee::Trait(*tid, *m), place, known)?;
                 let (f, types) = self.pick(*tid, *m, types);
                 let f = match self.needs[f as usize] {
                     Some(_) => self.version(f, &types, from, &known.within)?,
@@ -304,7 +346,7 @@ impl Versions<'_, '_> {
                 if let Some(&(f, types)) = self.c.fn_values.get(l)
                     && self.callee_needs(Callee::Fn(f))
                 {
-                    let (types, from) = self.types(types, known)?;
+                    let (types, from) = self.types(Callee::Fn(f), types, known)?;
                     let f = self.version(f, &types, from, &known.within)?;
                     *e = self.c.fn_value(f);
                 }
@@ -312,7 +354,7 @@ impl Versions<'_, '_> {
             E::Builtin(B::JsonDecode(shape), ..) => {
                 if let Some((t, span)) = self.c.open_decodes.get(shape) {
                     let (t, span) = (subst(t, &known.types), *span);
-                    self.is_known(&t, span)?;
+                    self.is_known(&t, span, DECODE)?;
                     *shape = self.c.shape(&t, 0, known.from.unwrap_or(span))?;
                 }
             }
@@ -328,21 +370,41 @@ impl Versions<'_, '_> {
         Ok(())
     }
 
+    /// Gives the literals of an expression the types that they have in this version.
+    fn make_literals(&mut self, e: &mut E, known: &Known) -> R<()> {
+        let mut result = Ok(());
+        literals(e, &mut |l| {
+            let Some((t, lit, span)) = self.c.open_lits.get(l) else {
+                return;
+            };
+            let t = subst(t, &known.types);
+            if let Err(d) = self.is_known(&t, *span, MAKE) {
+                result = Err(d);
+                return;
+            }
+            let value = lit.value(&t).expect("it fits every integer type");
+            self.c.pool.push(value);
+            *l = self.c.pool.len() as u32 - 1;
+        });
+        result
+    }
+
     /// The types in a call, and where the code is that names them.
-    fn types(&self, place: u32, known: &Known) -> R<(Subst, Span)> {
+    fn types(&self, callee: Callee, place: u32, known: &Known) -> R<(Subst, Span)> {
+        let verb = self.reason(callee).map_or(DECODE, |r| r.verb);
         let used = &self.c.uses[place as usize];
         let types: Subst = (used.types.iter()).map(|(p, t)| (*p, subst(t, &known.types))).collect();
         for t in types.values() {
-            self.is_known(t, used.span)?;
+            self.is_known(t, used.span, verb)?;
         }
         Ok((types, known.from.unwrap_or(used.span)))
     }
 
-    fn is_known(&self, t: &Ty, span: Span) -> R<()> {
+    fn is_known(&self, t: &Ty, span: Span, verb: &str) -> R<()> {
         let Some(p) = a_param(t) else { return Ok(()) };
         // Only the closures in constants are in no function.
         let name = &self.c.params[p as usize].name;
-        let msg = format!("a constant is the same for every version of its type, so it cannot decode a `{name}`");
+        let msg = format!("a constant is the same for every version of its type, so it cannot {verb} a `{name}`");
         Err(Diag::new(span, msg).help("use a function"))
     }
 
@@ -374,7 +436,7 @@ impl Versions<'_, '_> {
         let nested = within.iter().filter(|f| **f == of).count();
         if nested > MAX_NESTED || list.iter().map(parts).sum::<usize>() > MAX_PARTS {
             let msg = format!("this makes `{}` call itself with ever larger types", sig.name);
-            return Err(Diag::new(from, msg).help("each of them would need its own version, to decode it"));
+            return Err(Diag::new(from, msg).help("each of them would need a version of its own"));
         }
         let id = self.fns.len() as u32;
         made.push((list, id));
@@ -390,6 +452,27 @@ impl Versions<'_, '_> {
             },
         });
         Ok(id)
+    }
+}
+
+/// Calls `f` for the places in the pool of the literals in an expression, but not in those inside it.
+fn literals(e: &mut E, f: &mut dyn FnMut(&mut u32)) {
+    match e {
+        E::Lit(l) | E::Cast(_, l, _) | E::Builtin(B::Parse(l), ..) => f(l),
+        E::Is(_, p) | E::Unpack(p, _) => pattern_literals(p, f),
+        E::Match(_, arms) => arms.iter_mut().for_each(|(p, ..)| pattern_literals(p, f)),
+        _ => {}
+    }
+}
+
+fn pattern_literals(p: &mut Pat, f: &mut dyn FnMut(&mut u32)) {
+    match p {
+        Pat::Wild | Pat::Bind(_) => {}
+        Pat::Lit(l) => f(l),
+        Pat::Range(lo, hi, _) => lo.iter_mut().chain(hi).for_each(f),
+        Pat::Variant(_, parts) | Pat::Tuple(parts) | Pat::Or(parts) => {
+            parts.iter_mut().for_each(|p| pattern_literals(p, f));
+        }
     }
 }
 

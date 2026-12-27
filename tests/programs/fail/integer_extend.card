@@ -1,0 +1,2 @@
+extend str impl Integer    //! only the built-in types from `i8` to `u128` are an `Integer`
+fn main() { print("a") }

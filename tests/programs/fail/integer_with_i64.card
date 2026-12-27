@@ -1,0 +1,3 @@
+fn add($a: Integer, $b: i64) -> i64 { ($a + $b) as i64 }    //! expected `Integer`, found `i64`
+//! write `<T: Integer>` and use `T` in its place, to convert this with `as T`
+fn main() { print(add(1, 2)) }

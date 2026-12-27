@@ -48,6 +48,8 @@ enum Bound {
 
 /// Has an order: a built-in type, or one that implements `Sortable`.
 const ORDERED: Bound = Bound::Trait(SORTABLE);
+/// Is one of the integer types. Programs cannot add others.
+const ANY_INT: Bound = Bound::Trait(INTEGER);
 
 /// Something a type must turn out to support once inference is done.
 #[derive(Clone, Copy, Debug)]
@@ -68,6 +70,8 @@ enum Need {
 struct ParamInfo {
     name: String,
     bounds: Vec<Bound>,
+    /// Whether it stands for an `Integer` that is written as the type of a parameter.
+    unnamed: bool,
 }
 
 enum AdtKind {
@@ -116,9 +120,11 @@ struct Adt {
 #[derive(Clone)]
 struct Sig {
     name: String,
-    /// Type parameters: the enclosing ones first, then the function's own.
+    /// Type parameters: the enclosing ones first, then the function's own, and then the unnamed ones.
     params: Vec<u32>,
     outer: usize,
+    /// How many of them are unnamed, so that a call cannot give them.
+    unnamed: usize,
     has_self: bool,
     /// Includes `self`.
     inputs: Vec<(Mode, Ty)>,
@@ -230,6 +236,8 @@ pub struct Checker<'a> {
     shape_ids: Vec<(Ty, u32, Span)>,
     /// The calls of `Json.decode` whose type has a type parameter, by the place of their shape.
     open_decodes: HashMap<u32, (Ty, Span)>,
+    /// The literals whose type is a type parameter, by their place in `pool`.
+    open_lits: HashMap<u32, (Ty, body::Lit, Span)>,
     /// The types in the calls of generic functions.
     uses: Vec<versions::Used>,
     /// The literals that are generic functions, with the place in `uses`.
@@ -239,6 +247,8 @@ pub struct Checker<'a> {
     asked: Vec<Ty>,
     /// Bounds that written types must meet, checked once all impls are known.
     type_needs: Vec<(Ty, Bound, Span)>,
+    /// The type parameters for each `Integer` in the type that is being lowered, if it can have some.
+    unnamed: Option<Vec<u32>>,
     routes: routes::Routes,
     cx: FnCx,
     tests: Vec<ir::Test>,
@@ -281,11 +291,13 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         shapes: vec![],
         shape_ids: vec![],
         open_decodes: HashMap::new(),
+        open_lits: HashMap::new(),
         uses: vec![],
         fn_values: HashMap::new(),
         types: vec![],
         asked: vec![],
         type_needs: vec![],
+        unnamed: None,
         routes: Default::default(),
         cx: FnCx::default(),
         tests: vec![],
@@ -434,6 +446,7 @@ impl<'a> Checker<'a> {
                     self.params.push(ParamInfo {
                         name: "self".into(),
                         bounds,
+                        unnamed: false,
                     });
                     self.traits.push(Trait {
                         name: name.name.clone(),
@@ -535,6 +548,7 @@ impl<'a> Checker<'a> {
                         name: name.clone(),
                         params: vec![],
                         outer: 0,
+                        unnamed: 0,
                         has_self: false,
                         inputs: vec![],
                         ret: Ty::Unit,
@@ -642,6 +656,7 @@ impl<'a> Checker<'a> {
             self.params.push(ParamInfo {
                 name: g.name.name.clone(),
                 bounds,
+                unnamed: false,
             });
             scope.insert(g.name.name.clone(), Ty::Param(id));
             out.push(id);
@@ -663,6 +678,8 @@ impl<'a> Checker<'a> {
     /// Turns a written type into a type and notes the bounds it must meet.
     fn lower(&mut self, t: &TypeExpr, scope: &Scope) -> R<Ty> {
         if let Some(f) = &t.func {
+            // The function would have to take every integer type, so an `Integer` is no type here.
+            self.unnamed = None;
             let params = f.params.iter().map(|(m, t)| Ok((*m, self.lower(t, scope)?)));
             let params = params.collect::<R<Vec<_>>>()?;
             let ret = match &f.ret {
@@ -726,7 +743,21 @@ impl<'a> Checker<'a> {
             }
             return Ok(Ty::Adt(id, args.into()));
         }
-        if self.look(&self.trait_names, &t.name).is_some() {
+        let trait_ = self.look(&self.trait_names, &t.name);
+        if trait_ == Some(INTEGER)
+            && let Some(unnamed) = &mut self.unnamed
+        {
+            count(0)?;
+            let id = self.params.len() as u32;
+            unnamed.push(id);
+            self.params.push(ParamInfo {
+                name: t.name.clone(),
+                bounds: vec![ANY_INT],
+                unnamed: true,
+            });
+            return Ok(Ty::Param(id));
+        }
+        if trait_.is_some() {
             return err(t.span, format!("`{}` is a trait, not a type", t.name))
                 .map_err(|d| d.help(format!("take a type parameter: `<T: {}>`", t.name)));
         }
@@ -742,9 +773,14 @@ impl<'a> Checker<'a> {
         if let Some((mode, _)) = f.self_mode {
             inputs.push((mode, scope["self"].clone()));
         }
+        let named = params.len();
         for p in &f.params {
-            inputs.push((p.mode, self.lower(&p.ty, &scope)?));
+            self.unnamed = Some(vec![]);
+            let ty = self.lower(&p.ty, &scope);
+            params.extend(self.unnamed.take().unwrap_or_default());
+            inputs.push((p.mode, ty?));
         }
+        let unnamed = params.len() - named;
         let ret = match &f.ret {
             Some(t) => self.lower(t, &scope)?,
             None => Ty::Unit,
@@ -772,6 +808,7 @@ impl<'a> Checker<'a> {
                 name: f.name.name.clone(),
                 params,
                 outer: outer.len(),
+                unnamed,
                 has_self,
                 inputs,
                 ret,
@@ -872,6 +909,9 @@ impl<'a> Checker<'a> {
         }
         let (type_, head) = (owner.name, owner.head);
         let ast::Ident { name, span } = &trait_.name;
+        if tid == INTEGER {
+            return err(*span, "only the built-in types from `i8` to `u128` are an `Integer`");
+        }
         if self.impls.contains_key(&(tid, head)) {
             return err(*span, format!("`{type_}` already implements `{name}`"));
         }

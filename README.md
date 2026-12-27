@@ -73,6 +73,7 @@ cargo build --release --no-default-features
   `extend str impl Slug { .. }` gives a type a trait from outside, and `Draws.show($card)` says whose `show` is meant
 - `struct Player impl Sortable<i64>`, with its one method, `pub fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions
   with `<T: Sortable>` take its values. The type can be any that has an order, as in `Sortable<(i64, str)>`
+- `fn sum<T: Integer>($xs: arr<T>) -> T` takes every integer type, from `i8` to `u128`, and so does `fn hex($x: Integer) -> str`
 - `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable` on their first line, which goes by the
   fields, or `impl Codable<str>`, with an `encode` and a `decode` of its own
 - Attributes such as `#[Json.key("id")]` on structs, enums, fields, variants and functions. They are values of any struct or enum, so
@@ -121,7 +122,7 @@ cargo build --release --no-default-features
 | `src/json.rs` | Writes values as JSON and reads them |
 | `src/reflect.rs` | Tells programs about their types, for `Type.of` |
 | `src/check/` | Checks types, generics and references, and resolves names |
-| `src/check/versions.rs` | Makes a version of a generic function for each type, where `Json.decode<T>` needs it |
+| `src/check/versions.rs` | Makes a version of a generic function for each type, where `Json.decode<T>` or a number that is a `T` needs it |
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
 | `src/vm.rs`, `src/builtins.rs` | Run the bytecode |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |

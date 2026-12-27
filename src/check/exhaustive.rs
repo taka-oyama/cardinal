@@ -42,7 +42,8 @@ impl Cut {
         }
     }
 
-    /// The cuts around all numbers of a type. A type not known yet may be any of them.
+    /// The cuts around all numbers of a type. A type not known yet may be any of them, and so may
+    /// a type parameter.
     fn around(ty: &Ty) -> (Cut, Cut) {
         let Ty::Int(t) = ty else {
             return (Cut::START, Cut::END);
@@ -157,7 +158,7 @@ impl Checker<'_> {
                 let tail = w.split_off(parts.len());
                 Some([vec![format!("({})", w.join(", "))], tail].concat())
             }
-            Ty::Int(_) | Ty::Var(_) if listed => {
+            Ty::Int(_) | Ty::Var(_) | Ty::Param(_) if listed => {
                 let (start, end) = Cut::around(&ty);
                 let mut cuts = vec![start, end];
                 for row in &flat {

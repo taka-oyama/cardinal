@@ -48,6 +48,7 @@ impl<'a> Checker<'a> {
     pub(super) fn is_text_key(&self, t: &Ty) -> bool {
         match t {
             Ty::Str | Ty::Char | Ty::Uuid | Ty::Bool | Ty::Int(_) => true,
+            Ty::Param(_) => self.is_int(t),
             Ty::Adt(id, _) => match (self.form(CODABLE, t), &self.adts[*id as usize].kind) {
                 (Some(form), _) => self.is_text_key(&form),
                 (None, AdtKind::Enum(v)) => {

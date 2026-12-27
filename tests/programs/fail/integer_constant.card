@@ -1,0 +1,5 @@
+struct Money<T: Integer> {
+  cents: T
+  const ADD: fn(i64) -> i64 = |$x| ($x as T) as i64    //! so it cannot make a `T`
+}
+fn main() { print(Money.ADD(1)) }

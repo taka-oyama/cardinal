@@ -202,6 +202,7 @@ pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;
 pub const OK: u32 = 0;
 pub const ERR: u32 = 1;
-/// The traits `Sortable` and `Codable`, which come first too.
+/// The traits `Sortable`, `Codable` and `Integer`, which come first too.
 pub const SORTABLE: u32 = 0;
 pub const CODABLE: u32 = 1;
+pub const INTEGER: u32 = 2;

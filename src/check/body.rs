@@ -93,10 +93,35 @@ struct Loop {
     ty: Option<Ty>,
 }
 
-enum Lit {
+#[derive(Clone, Copy)]
+pub(super) enum Lit {
     Int { neg: bool, value: u128 },
     Float(f64),
     Zero,
+}
+
+impl Lit {
+    /// The literal as a value of this type, if it fits.
+    pub(super) fn value(self, ty: &Ty) -> Option<Value> {
+        Some(match (self, ty) {
+            (Lit::Int { neg, value }, Ty::Int(it)) => Value::int(*it, it.join_parts(neg, value)?),
+            (Lit::Float(f), Ty::F32) if (f as f32).is_finite() => Value::F32(f as f32),
+            (Lit::Float(f), Ty::F64) if f.is_finite() => Value::F64(f),
+            (Lit::Float(_), _) => return None,
+            (_, Ty::Int(it)) => Value::int(*it, 0),
+            (_, Ty::F32) => Value::F32(0.0),
+            (_, Ty::F64) => Value::F64(0.0),
+            (_, Ty::Bool) => Value::Bool(false),
+            (_, Ty::Char) => Value::Char('\0'),
+            (_, Ty::Uuid) => Value::Uuid(Default::default()),
+            _ => unreachable!("literal of type {ty:?}"),
+        })
+    }
+
+    /// Whether it fits whatever integer type a type parameter turns out to be.
+    fn fits_all(self) -> bool {
+        IntTy::ALL.iter().all(|t| self.value(&Ty::Int(*t)).is_some())
+    }
 }
 
 /// The way into a variable as far as the checker knows it. `None` is an index.
@@ -565,22 +590,26 @@ impl<'a> Checker<'a> {
         }
         for (i, t, lit, span) in std::mem::take(&mut self.cx.lits) {
             let t = self.apply(&t);
-            self.pool[i as usize] = match (lit, &t) {
-                (Lit::Int { neg, value }, Ty::Int(it)) => match it.join_parts(neg, value) {
-                    Some(v) => Value::int(*it, v),
-                    None => return err(span, format!("this number does not fit in `{}`", it.name())),
-                },
-                (Lit::Float(f), Ty::F32) if (f as f32).is_finite() => Value::F32(f as f32),
-                (Lit::Float(f), Ty::F64) if f.is_finite() => Value::F64(f),
-                (Lit::Float(_), t) => return err(span, format!("this number does not fit in `{}`", self.show(t))),
-                (_, Ty::Int(it)) => Value::int(*it, 0),
-                (_, Ty::F32) => Value::F32(0.0),
-                (_, Ty::F64) => Value::F64(0.0),
-                (_, Ty::Bool) => Value::Bool(false),
-                (_, Ty::Char) => Value::Char('\0'),
-                (_, Ty::Uuid) => Value::Uuid(Default::default()),
-                _ => unreachable!("literal of type {t:?}"),
+            if let Ty::Param(p) = t {
+                if !lit.fits_all() {
+                    let d = Diag::new(span, "this number does not fit in every integer type");
+                    return Err(d.help(match &self.params[p as usize] {
+                        p if p.unnamed => {
+                            "0 to 127 do; for others, write `<T: Integer>` and put `as T` after the number".into()
+                        }
+                        p => format!(
+                            "0 to 127 do; `as {}` after another one stops the program if it does not fit",
+                            p.name
+                        ),
+                    }));
+                }
+                self.open_lits.insert(i, (t, lit, span));
+                continue;
+            }
+            let Some(value) = lit.value(&t) else {
+                return err(span, format!("this number does not fit in `{}`", self.show(&t)));
             };
+            self.pool[i as usize] = value;
         }
         self.finish_overflows()?;
         self.finish_types()?;
@@ -1641,10 +1670,16 @@ impl<'a> Checker<'a> {
                 let (i, t) = self.expr(inner, &Want::Any)?;
                 let to_ty = self.lower_here(to)?;
                 let need = match to_ty {
-                    Ty::Int(_) => Need::Code,
+                    _ if self.is_int(&to_ty) => Need::Code,
                     Ty::F32 | Ty::F64 => Need::Number,
                     Ty::Char => Need::Int,
-                    _ => return err(to.span, "`as` only converts to number types and `char`"),
+                    _ => {
+                        let d = Diag::new(to.span, "`as` only converts to number types and `char`");
+                        return Err(match to_ty {
+                            Ty::Param(p) => d.help(self.add_integer(p)),
+                            _ => d,
+                        });
+                    }
                 };
                 self.need(&t, need, inner.span);
                 self.math(&to_ty);
@@ -2686,7 +2721,7 @@ impl<'a> Checker<'a> {
     fn finish_overflows(&mut self) -> R<()> {
         for (math, wraps, span) in std::mem::take(&mut self.cx.overflows) {
             let types: Vec<Ty> = math.iter().map(|t| self.apply(t)).collect();
-            if !types.iter().any(|t| matches!(t, Ty::Int(_) | Ty::Char)) {
+            if !types.iter().any(|t| self.is_int(t) || *t == Ty::Char) {
                 let float = types.iter().find(|t| matches!(t, Ty::F32 | Ty::F64));
                 return Err(Diag::new(span, "nothing here can overflow").help(match float {
                     Some(t) => format!("math on `{}` gives `inf` instead", self.show(t)),
@@ -2753,6 +2788,7 @@ impl<'a> Checker<'a> {
             name,
             params: vec![],
             outer: 0,
+            unnamed: 0,
             has_self: false,
             inputs: params.to_vec(),
             ret: (**ret).clone(),
@@ -2839,7 +2875,7 @@ impl<'a> Checker<'a> {
         if targs.is_empty() {
             return Ok(());
         }
-        let own = &sig.params[sig.outer..];
+        let own = &sig.params[sig.outer..sig.params.len() - sig.unnamed];
         if own.len() != targs.len() {
             return err(
                 span,

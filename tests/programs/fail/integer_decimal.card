@@ -1,0 +1,2 @@
+fn next($x: Integer) -> str { $"{$x + 1}" }
+fn main() { print(next(1.5)) }    //! expected `integer`, found `decimal`

@@ -1,0 +1,3 @@
+fn add($a: Integer, $b: Integer) -> i64 { ($a + $b) as i64 }    //! expected `Integer`, found `Integer`
+//! each `Integer` can be another type; for one type, write `<T: Integer>` and use `T` for both
+fn main() { print(add(1, 2)) }
