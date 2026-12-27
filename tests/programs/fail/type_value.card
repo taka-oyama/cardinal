@@ -1,1 +1,1 @@
-fn main() { print([1].map(Type.of)) } //! `Type.of` is a function
+fn main() { print([1].map(type_of)) } //! a built-in function is not a value; wrap it, as in `|$x| type_of($x)`

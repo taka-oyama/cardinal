@@ -1,1 +1,2 @@
-fn main() { print(Type.name<i64>()) } //! `Type` has no function `name`
+fn main() { print(Type.of<i64>()) } //! `Type` has no function `of`
+//! write `type_of`

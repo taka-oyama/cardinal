@@ -1,4 +1,4 @@
-//! What `Type.of` gives: the fields, variants and attributes of a struct or an enum.
+//! What `type_of` gives: the fields, variants and attributes of a struct or an enum.
 
 use crate::builtins::option;
 use crate::ir::TypeInfo;

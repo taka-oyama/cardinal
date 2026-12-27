@@ -1,10 +1,10 @@
-//! `Type.of`, which tells a program about a struct or an enum, and the methods of what it gives.
+//! `type_of`, which tells a program about a struct or an enum, and the methods of what it gives.
 
 use super::infer::{VarKind, subst};
 use super::*;
 use crate::ir::{Builtin as B, Expr as E, TypeInfo};
 
-/// A call of `Type.of`, whose type is looked at once it is known.
+/// A call of `type_of`, whose type is looked at once it is known.
 pub(super) struct Reflected {
     place: u32,
     ty: Ty,
@@ -13,7 +13,7 @@ pub(super) struct Reflected {
     span: Span,
 }
 
-/// A method of what `Type.of` gives.
+/// A method of what `type_of` gives.
 pub(super) struct TypeMethod {
     pub builtin: B,
     /// The arguments after the value itself.
@@ -24,24 +24,16 @@ pub(super) struct TypeMethod {
 }
 
 impl<'a> Checker<'a> {
-    /// `Type.of<T>()` and `Type.of($value)`.
-    pub(super) fn type_of(
-        &mut self,
-        name: &ast::Ident,
-        targs: &[TypeExpr],
-        args: &'a [ast::Arg],
-        span: Span,
-    ) -> R<(E, Ty)> {
-        const USE: &str = "write `Type.of<User>()` or `Type.of($user)`";
-        if name.name != "of" {
-            return Err(Diag::new(name.span, format!("`Type` has no function `{}`", name.name)).help(USE));
-        }
-        self.not_in_const(span)?;
+    /// `type_of<T>()` and `type_of($value)`.
+    pub(super) fn type_of(&mut self, targs: &[TypeExpr], args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
         let (value, ty) = match (targs, args) {
             ([t], []) => (E::Unit, self.lower_here(t)?),
-            ([], [a]) if a.by_ref => return err(a.expr.span, "`of` takes its argument by value"),
+            ([], [a]) if a.by_ref => return err(a.expr.span, "`type_of` takes its argument by value"),
             ([], [a]) => self.expr(&a.expr, &body::Want::Any)?,
-            _ => return Err(Diag::new(span, "`Type.of` takes a type or a value").help(USE)),
+            _ => {
+                return Err(Diag::new(span, "`type_of` takes a type or a value")
+                    .help("write `type_of<User>()` or `type_of($user)`"));
+            }
         };
         let place = self.types.len() as u32;
         self.types.push(TypeInfo::OfValue);
@@ -56,7 +48,7 @@ impl<'a> Checker<'a> {
         Ok((e, Ty::Adt(TYPE, [].into())))
     }
 
-    /// Says what the calls of `Type.of` in this function are about.
+    /// Says what the calls of `type_of` in this function are about.
     pub(super) fn finish_types(&mut self) -> R<()> {
         for r in std::mem::take(&mut self.cx.reflected) {
             let ty = self.apply(&r.ty);
@@ -66,7 +58,7 @@ impl<'a> Checker<'a> {
                     let name = &self.params[*p as usize].name;
                     let msg = format!("only the caller knows `{name}`");
                     return Err(Diag::new(r.span, msg).help(format!(
-                        "pass a value of it: `Type.of($value)`, not `Type.of<{name}>()`"
+                        "pass a value of it: `type_of($value)`, not `type_of<{name}>()`"
                     )));
                 }
                 Ty::Adt(id, args) => self.adt_info(*id, args),

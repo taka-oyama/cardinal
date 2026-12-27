@@ -87,6 +87,6 @@ fn main() {
   print(Json.decode<Swapped>(`{"a": 2, "b": 1, "c": 4}`))    //> ok(Swapped { a: 1, b: 2, c: none, d: 4 })
 
   // Programs can read them like all others.
-  print(Type.of<User>().attribute<Json>())           //> some(camel_case)
-  print(Type.of($user).fields[0].attribute<Json>())    //> some(key("ID"))
+  print(type_of<User>().attribute<Json>())           //> some(camel_case)
+  print(type_of($user).fields[0].attribute<Json>())    //> some(key("ID"))
 }

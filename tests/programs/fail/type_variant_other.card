@@ -1,2 +1,2 @@
 enum E { a }
-fn main() { print(Type.of<E>().variant_of(5)) } //! expected a value of type `E`, found `i64`
+fn main() { print(type_of<E>().variant_of(5)) } //! expected a value of type `E`, found `i64`

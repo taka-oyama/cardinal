@@ -7,7 +7,7 @@ enum result<T, E> { ok(T), err(E) }
 // Only a function that uses `yield`, or `to_seq`, makes one.
 enum seq<T> {}
 
-// The next four must follow, in this order. `Type.of` makes the first three, and only the
+// The next four must follow, in this order. `type_of` makes the first three, and only the
 // interpreter can read the fields without `pub`. `attributes` holds values of any type.
 pub struct Type {
   pub name: str,

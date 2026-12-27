@@ -1,0 +1,2 @@
+fn main() { print(typeof(5)) } //! unknown function `typeof`
+//! write `type_of`

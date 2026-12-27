@@ -60,7 +60,7 @@ cargo build --release --no-default-features
   fields, or `impl Codable<str> for Color`, with an `encode` and a `decode` of its own
 - Attributes such as `#[Json.key("id")]` on structs, enums, fields and variants. They are values of any struct or enum, so
   programs can have their own. `Json.key`, `Json.skip` and `Json.camel_case` and other cases change the keys in JSON
-- `Type.of<User>()` and `Type.of($user)` give the name, the fields, the variants and the attributes of a type, and
+- `type_of<User>()` and `type_of($user)` give the name, the fields, the variants and the attributes of a type, and
   `$field.get<i64>($user)` reads a field
 - Constants of any type, always named in capitals: `const PORTS: map<str, u16> = ["http": 80]`, also in an `impl`, as `Player.MAX_HP`
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
@@ -95,7 +95,7 @@ cargo build --release --no-default-features
 | `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
 | `src/load.rs` | Finds the files of the modules that a program uses |
 | `src/json.rs` | Writes values as JSON and reads them |
-| `src/reflect.rs` | Tells programs about their types, for `Type.of` |
+| `src/reflect.rs` | Tells programs about their types, for `type_of` |
 | `src/check/` | Checks types, generics and references, and resolves names |
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
 | `src/vm.rs`, `src/builtins.rs` | Run the bytecode |

@@ -1,4 +1,4 @@
-// Attributes are values of any struct or enum. `Type.of` reads them, and the names of fields and variants.
+// Attributes are values of any struct or enum. `type_of` reads them, and the names of fields and variants.
 enum Check { min(i64), max(i64), filled }
 
 struct Column { name: str, unique: bool }
@@ -41,7 +41,7 @@ struct Pair<A, B> { first: A, second: arr<B> }
 // Works for every struct, as the attributes say what to do.
 fn problems<T>($value: T) -> arr<str> {
   @out: arr<str> = []
-  for $f in Type.of($value).fields {
+  for $f in type_of($value).fields {
     for $check in $f.attributes<Check>() {
       $fine := match $check {
         min($n) => $f.get<i64>($value).unwrap_or($n) >= $n,
@@ -58,15 +58,15 @@ fn problems<T>($value: T) -> arr<str> {
 }
 
 fn columns<T>($value: T) -> str {
-  Type.of($value).fields.map(|$f| $f.attribute<Column>().map(|$c| $c.name).unwrap_or($f.name)).join(", ")
+  type_of($value).fields.map(|$f| $f.attribute<Column>().map(|$c| $c.name).unwrap_or($f.name)).join(", ")
 }
 
 fn label($field: Type.Field) -> str { $"{$field.name}: {$field.type_name}" }
-fn kind<T>($x: T) -> str { Type.of($x).name }
+fn kind<T>($x: T) -> str { type_of($x).name }
 
 fn main() {
   $user := User { id: 1, name: "", age: 130, email: "ana", password: some("x") }
-  $type := Type.of<User>()
+  $type := type_of<User>()
   print($type.name)                                  //> User
   print($type.fields.map(label).join(", "))
   //> id: i64, name: str, age: i64, email: str, password: option<str>
@@ -84,13 +84,13 @@ fn main() {
   print(columns($user))                              //> user_id, full_name, age, email, password
 
   // `get` gives the value if it is of the type that is asked for.
-  $id := Type.of($user).fields[0]
+  $id := type_of($user).fields[0]
   print(($id.get<i64>($user), $id.get<u8>($user), $id.get<str>($user)))    //> (some(1), none, none)
   $password := $type.fields[4]
   print($password.get<option<str>>($user))           //> some(some("x"))
   print($password.get<str>($user))                   //> none
 
-  $status := Type.of<Status>()
+  $status := type_of<Status>()
   print($status.variants.map(|$v| $v.name))          //> ["open", "sent"]
   print($status.attribute<Secret>())                 //> some(Secret {})
   print($status.fields.len())                        //> 0
@@ -106,31 +106,31 @@ fn main() {
 
   // Type arguments show where they are known.
   $pair := Pair { first: 1u8, second: ["a"] }
-  print(Type.of($pair).fields.map(label))            //> ["first: u8", "second: arr<str>"]
-  print(Type.of<Pair<bool, char>>().fields.map(label))    //> ["first: bool", "second: arr<char>"]
-  print(Type.of($pair).fields[1].get<arr<str>>($pair))    //> some(["a"])
+  print(type_of($pair).fields.map(label))            //> ["first: u8", "second: arr<str>"]
+  print(type_of<Pair<bool, char>>().fields.map(label))    //> ["first: bool", "second: arr<char>"]
+  print(type_of($pair).fields[1].get<arr<str>>($pair))    //> some(["a"])
   print(names($pair))                                //> ["first: A", "second: arr<B>"]
 
   print($type.fields[3])
   //> Type.Field { name: "email", attributes: [Rule { test: fn(..), hint: "an email has an `@`" }], type_name: "str", public: false }
-  print(Type.of<Secret>())                           //> Type { name: "Secret", attributes: [], fields: [], variants: [] }
+  print(type_of<Secret>())                           //> Type { name: "Secret", attributes: [], fields: [], variants: [] }
 
   // Other types only have a name.
-  print([Type.of(5).name, Type.of(5u8).name, Type.of([1]).name, Type.of((1, 2)).name, Type.of("a").name])
+  print([type_of(5).name, type_of(5u8).name, type_of([1]).name, type_of((1, 2)).name, type_of("a").name])
   //> ["i64", "u8", "arr", "tuple", "str"]
   print([kind(5), kind(5u8), kind([1]), kind((1, 2)), kind("a"), kind(["a": 1]), kind(0...), kind('a'), kind(nothing)])
   //> ["i64", "u8", "arr", "tuple", "str", "map", "seq", "char", "nothing"]
   print([kind($user), kind($sent), kind(some(1)), kind(1.5), kind(|| 1), kind(uuid.v4())])
   //> ["User", "Status", "option", "f64", "fn", "uuid"]
-  print(Type.of(some(1)).variants.map(|$v| $v.name))    //> ["some", "none"]
+  print(type_of(some(1)).variants.map(|$v| $v.name))    //> ["some", "none"]
 
   // The value that is asked about is still worked out.
-  print(Type.of(noisy()).name)
+  print(type_of(noisy()).name)
   //> made
   //> i64
 }
 
-fn names<T>($x: T) -> arr<str> { Type.of($x).fields.map(label) }
+fn names<T>($x: T) -> arr<str> { type_of($x).fields.map(label) }
 fn noisy() -> i64 {
   print("made")
   1

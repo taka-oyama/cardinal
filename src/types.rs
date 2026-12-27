@@ -173,7 +173,7 @@ impl Ty {
 pub const OPTION: u32 = 0;
 pub const RESULT: u32 = 1;
 pub const SEQ: u32 = 2;
-/// What `Type.of` gives, and the attributes for JSON.
+/// What `type_of` gives, and the attributes for JSON.
 pub const TYPE: u32 = 3;
 pub const FIELD: u32 = 4;
 pub const VARIANT: u32 = 5;

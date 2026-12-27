@@ -1,3 +1,3 @@
 struct Max { n: i64 }
 fn f<A>($t: Type) -> bool { $t.attribute<A>().some?() } //! this has to be known here, and only the caller knows `A`
-fn main() { print(f<Max>(Type.of(1))) }
+fn main() { print(f<Max>(type_of(1))) }

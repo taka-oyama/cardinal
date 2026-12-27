@@ -1,5 +1,5 @@
 // Attributes say more about a type and its fields. They are values of your own structs and enums, and
-// `Type.of` reads them.
+// `type_of` reads them.
 
 // `Json` is built in, and changes the keys in JSON.
 #[Json.camel_case]
@@ -23,7 +23,7 @@ enum Check { filled, min(i64), max(i64) }
 // Checks a value of any struct.
 fn problems<T>($value: T) -> arr<str> {
   @out: arr<str> = []
-  for $field in Type.of($value).fields {
+  for $field in type_of($value).fields {
     for $check in $field.attributes<Check>() {
       $fine := match $check {
         filled => $field.get<str>($value) != some(""),
@@ -41,7 +41,7 @@ fn main() {
   print(problems($user))                            //> ["first_name breaks filled", "age breaks min(18)"]
   print(Json.encode($user))                         //> {"firstName":"","age":17,"e-mail":"ana@example.com"}
 
-  $type := Type.of<SignUp>()
+  $type := type_of<SignUp>()
   for $field in $type.fields { print($"{$type.name}.{$field.name}: {$field.type_name}") }
   //> SignUp.first_name: str
   //> SignUp.age: i64

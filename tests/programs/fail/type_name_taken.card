@@ -1,0 +1,2 @@
+fn type_of($n: i64) -> str { "" } //! function `type_of` already exists
+fn main() {}

@@ -1,2 +1,2 @@
-fn main() { print(Type.of(1).attribute()) } //! `attribute` needs to know the type of what it gives
+fn main() { print(type_of(1).attribute()) } //! `attribute` needs to know the type of what it gives
 //! write it out, as in `.attribute<Label>()`

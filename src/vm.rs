@@ -154,7 +154,7 @@ pub struct Vm<'m> {
     /// Where the thread's stack was at the start.
     native_base: usize,
     pub uuids: uuid::V7,
-    /// What `Type.of` has given, by its place.
+    /// What `type_of` has given, by its place.
     pub known_types: HashMap<u32, Value>,
     /// Where `Format` makes its text.
     text: String,

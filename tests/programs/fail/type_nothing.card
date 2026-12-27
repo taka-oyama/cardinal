@@ -1,1 +1,1 @@
-fn main() { print(Type.of()) } //! `Type.of` takes a type or a value
+fn main() { print(type_of()) } //! `type_of` takes a type or a value
