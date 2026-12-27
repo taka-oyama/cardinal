@@ -1,0 +1,2 @@
+fn f($n: i64) -> i64 { $n + 1 } //! the result does not fit in `i64`
+fn main() { print(checked(f(9_223_372_036_854_775_807) + 1)) }

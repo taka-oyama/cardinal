@@ -16,6 +16,8 @@ pub(super) struct FnCx {
     /// The shapes that `Json.decode` needs, by the type it makes.
     pub decodes: Vec<(u32, Ty, Span)>,
     pub reflected: Vec<reflect::Reflected>,
+    /// The types of the math in each `checked`.
+    checked: Vec<(Vec<Ty>, Span)>,
     types: Scope,
     in_test: bool,
     /// Variables of `is` patterns that can no longer be used.
@@ -43,6 +45,8 @@ struct Frame {
     borrowed: Vec<(u32, Path)>,
     /// What this is the value of, if it is one that is worked out before the program runs.
     fixed: Option<&'static str>,
+    /// The types of the math so far in the innermost `checked`.
+    math: Option<Vec<Ty>>,
     /// What `yield` gives, in a function that uses it.
     yields: Option<Ty>,
 }
@@ -442,6 +446,7 @@ impl<'a> Checker<'a> {
                 _ => unreachable!("literal of type {t:?}"),
             };
         }
+        self.finish_checked()?;
         self.finish_types()?;
         self.finish_decodes()
     }
@@ -1457,6 +1462,7 @@ impl<'a> Checker<'a> {
             ExprKind::Neg(inner) => {
                 let (i, t) = self.expr(inner, &Want::Any)?;
                 self.need(&t, Need::Negate, span);
+                self.math(&t);
                 (E::Neg(Box::new(i), span), t)
             }
             ExprKind::Not(inner) => {
@@ -1488,6 +1494,7 @@ impl<'a> Checker<'a> {
                     _ => return err(to.span, "`as` only converts to number types and `char`"),
                 };
                 self.need(&t, need, inner.span);
+                self.math(&to_ty);
                 (E::Cast(Box::new(i), self.zero(&to_ty, span), span), to_ty)
             }
             ExprKind::Try(kind, inner) => self.try_expr(*kind, inner, span)?,
@@ -1713,6 +1720,9 @@ impl<'a> Checker<'a> {
             }
             _ => (Need::Arith(op), t.clone()),
         };
+        if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) {
+            self.math(&t);
+        }
         self.need(&t, need, span);
         Ok((E::Binary(op, Box::new(li), Box::new(ri), span), ty))
     }
@@ -1746,6 +1756,7 @@ impl<'a> Checker<'a> {
             None => (E::Assign(p.ir, v), Ty::Unit),
             Some(op) => {
                 self.need(&p.ty, Need::Arith(op), span);
+                self.math(&p.ty);
                 (E::AssignOp(p.ir, op, v, span), Ty::Unit)
             }
         })
@@ -2242,8 +2253,14 @@ impl<'a> Checker<'a> {
                 return Err(Diag::new(name.span, "`panics?` only works in a test")
                     .help("a program cannot go on after it stops"));
             }
+            // Errors in it are its own to handle.
+            let math = self.cx.f.math.take();
             let (code, text) = self.assertion(name, args, "code and the message of its error", &Want::Any, span)?;
+            self.cx.f.math = math;
             return Ok((E::Panics(code, text), Ty::Bool));
+        }
+        if name.name == "checked" {
+            return self.checked(name, args, span);
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
             self.arg_count(&name.name, inputs.len(), args.len(), span)?;
@@ -2264,6 +2281,42 @@ impl<'a> Checker<'a> {
             Some(fid) => self.call_fn(fid, name, targs, args, span),
             None => Err(self.no_such("function", &name.name, name.span)),
         }
+    }
+
+    /// `checked($a + $b)`, which gives `none` if math in it overflows.
+    fn checked(&mut self, name: &ast::Ident, args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
+        self.arg_count(&name.name, 1, args.len(), span)?;
+        let value = &args[0];
+        if value.by_ref {
+            return err(value.expr.span, "`checked` takes its argument by value");
+        }
+        let around = self.cx.f.math.replace(vec![]);
+        let (e, t) = self.expr(&value.expr, &Want::Any)?;
+        let math = std::mem::replace(&mut self.cx.f.math, around).expect("set above");
+        self.cx.checked.push((math, value.expr.span));
+        Ok((E::Checked(Box::new(e)), builtins::option(t)))
+    }
+
+    /// Remembers that there is math on this type, if it is in a `checked`.
+    fn math(&mut self, t: &Ty) {
+        if let Some(math) = &mut self.cx.f.math {
+            math.push(t.clone());
+        }
+    }
+
+    /// Refuses a `checked` that does nothing, as it may be meant to reach into a function.
+    fn finish_checked(&mut self) -> R<()> {
+        for (math, span) in std::mem::take(&mut self.cx.checked) {
+            let types: Vec<Ty> = math.iter().map(|t| self.apply(t)).collect();
+            if !types.iter().any(|t| matches!(t, Ty::Int(_) | Ty::Char)) {
+                let float = types.iter().find(|t| matches!(t, Ty::F32 | Ty::F64));
+                return Err(Diag::new(span, "nothing here can overflow").help(match float {
+                    Some(t) => format!("math on `{}` gives `inf` instead", self.show(t)),
+                    None => "`checked` is for the math written in it, not that in functions and closures".into(),
+                }));
+            }
+        }
+        Ok(())
     }
 
     /// The arguments of an assertion. The second is a `str` and can be left out.
@@ -2565,6 +2618,9 @@ impl<'a> Checker<'a> {
         }
         let targs_given = !targs.is_empty() && tys.is_empty();
         if !targs_given && let Some(m) = self.builtin_method(&ty, &name.name, &tys, span)? {
+            if let ir::Builtin::Pow | ir::Builtin::Abs = m.builtin {
+                self.math(&ty);
+            }
             if let Some((t, need)) = m.needs {
                 self.need(&t, need, span);
             }

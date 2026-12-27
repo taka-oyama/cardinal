@@ -7,6 +7,7 @@ use crate::ast::BinOp;
 use crate::bytecode::*;
 use crate::ir::{self, Arg, Builtin, Call, Dest, Expr, For, Pat, Place, Program};
 use crate::source::{Diag, Span};
+use crate::types::{NONE, OPTION, SOME};
 use crate::value::Value;
 
 /// More parts than this are added one by one, to use fewer registers.
@@ -74,6 +75,15 @@ enum Scope {
     Catch,
 }
 
+/// What to do about an overflow.
+struct Checked {
+    none: Label,
+    /// How many scopes are around it.
+    scopes: usize,
+    /// The temporaries that may be in use when math in it overflows.
+    temps: std::ops::Range<usize>,
+}
+
 enum Callee {
     Func(u32),
     Value(Reg),
@@ -91,6 +101,8 @@ struct Compiler<'p> {
     /// Where each label is, once that is known. Until the end, jumps go to labels.
     labels: Vec<u32>,
     scopes: Vec<Scope>,
+    /// The innermost `checked` around the code.
+    checked: Option<Checked>,
     /// The last place in the source that was given.
     span: Span,
     too_large: Option<Span>,
@@ -110,6 +122,7 @@ impl<'p> Compiler<'p> {
             top: slots,
             labels: vec![],
             scopes: vec![],
+            checked: None,
             span: prog.main.as_ref().map_or(Span::default(), |(_, call)| call.span),
             too_large: None,
         }
@@ -810,6 +823,7 @@ impl<'p> Compiler<'p> {
                     let steps = path.steps.clone();
                     let path = self.add_path(path);
                     self.emit(Op::Update { op: *op, path, val }, *span);
+                    self.on_overflow();
                     self.done_with(val, e);
                     self.done_path(&steps, p);
                 }
@@ -1074,7 +1088,9 @@ impl<'p> Compiler<'p> {
         let end = self.label();
         self.op(Op::Catch { dst, to: end.0 as u32 });
         self.scopes.push(Scope::Catch);
+        let checked = self.checked.take();
         let src = self.fresh(code);
+        self.checked = checked;
         self.scopes.pop();
         self.op(Op::EndCatch { dst, src });
         self.place(end);
@@ -1094,7 +1110,8 @@ impl<'p> Compiler<'p> {
                 _ => None,
             };
             if let Some(op) = op {
-                return self.emit(op, span);
+                self.emit(op, span);
+                return self.on_overflow();
             }
         }
         let b = self.operand(b, &[]);
@@ -1104,9 +1121,29 @@ impl<'p> Compiler<'p> {
             BinOp::Mul => Op::Mul { dst, a, b },
             BinOp::Div => Op::Div { dst, a, b },
             BinOp::Rem => Op::Rem { dst, a, b },
-            op => Op::Binary { op, dst, a, b },
+            op => return self.emit(Op::Binary { op, dst, a, b }, span),
         };
         self.emit(op, span);
+        self.on_overflow();
+    }
+
+    /// Follows every operation that may overflow.
+    fn on_overflow(&mut self) {
+        let Some(c) = &mut self.checked else {
+            return;
+        };
+        c.temps.end = c.temps.end.max(self.top);
+        let (none, scopes) = (c.none, c.scopes);
+        if !self.must_undo(scopes) {
+            return self.op(Op::OnOverflow { to: none.0 as u32 });
+        }
+        let (out, on) = (self.label(), self.label());
+        self.op(Op::OnOverflow { to: out.0 as u32 });
+        self.jump(on);
+        self.place(out);
+        self.leave(scopes);
+        self.jump(none);
+        self.place(on);
     }
 
     /// Puts the value of `e` in `dst`, which is written last.
@@ -1311,6 +1348,9 @@ impl<'p> Compiler<'p> {
                     },
                     *span,
                 );
+                if matches!(b, Builtin::Pow | Builtin::Abs) {
+                    self.on_overflow();
+                }
             }
             Expr::BuiltinMut(b, p, es, span) => {
                 let later: Vec<&Expr> = es.iter().collect();
@@ -1348,10 +1388,37 @@ impl<'p> Compiler<'p> {
             Expr::Neg(x, span) => {
                 let a = self.operand(x, &[]);
                 self.emit(Op::Neg { dst, a }, *span);
+                self.on_overflow();
+            }
+            Expr::Checked(x) => {
+                let (none, end) = (self.label(), self.label());
+                let around = self.checked.replace(Checked {
+                    none,
+                    scopes: self.scopes.len(),
+                    temps: self.top..self.top,
+                });
+                let args = self.fresh(x);
+                let checked = std::mem::replace(&mut self.checked, around).expect("set above");
+                let option = |count, variant| Op::Enum {
+                    count,
+                    variant: variant as u16,
+                    dst,
+                    args,
+                    id: OPTION,
+                };
+                self.op(option(1, SOME));
+                self.jump(end);
+                self.place(none);
+                for r in checked.temps {
+                    self.op(Op::Clear { reg: r as Reg });
+                }
+                self.op(option(0, NONE));
+                self.place(end);
             }
             Expr::Cast(x, to, span) => {
                 let a = self.operand(x, &[]);
                 self.emit(Op::Cast { dst, a, to: *to }, *span);
+                self.on_overflow();
             }
             Expr::Try(x) => {
                 let src = self.operand(x, &[]);
@@ -1463,7 +1530,9 @@ fn changes_nothing(e: &Expr, left: &mut u32) -> bool {
         | Expr::And(a, b)
         | Expr::Or(a, b)
         | Expr::Index(a, b, _) => changes_nothing(a, left) && changes_nothing(b, left),
-        Expr::Not(a) | Expr::Neg(a, _) | Expr::Cast(a, ..) | Expr::Field(a, _) => changes_nothing(a, left),
+        Expr::Not(a) | Expr::Neg(a, _) | Expr::Checked(a) | Expr::Cast(a, ..) | Expr::Field(a, _) => {
+            changes_nothing(a, left)
+        }
         Expr::Builtin(_, es, _) | Expr::Arr(es) | Expr::Tuple(es) => es.iter().all(|e| changes_nothing(e, left)),
         _ => false,
     }
@@ -1546,6 +1615,7 @@ impl Changed<'_> {
             Expr::Not(a)
             | Expr::Is(a, _)
             | Expr::Neg(a, _)
+            | Expr::Checked(a)
             | Expr::Cast(a, ..)
             | Expr::Try(a)
             | Expr::Field(a, _)

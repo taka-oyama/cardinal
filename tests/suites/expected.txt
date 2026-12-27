@@ -38,6 +38,7 @@ tests/suites/panics.card
         |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
         = left:  Seat { row: 3 }
         = right: Seat { row: 1 }
+  ✓ checked and panics?
 
 tests/suites/parts/mean.card
   ✓ adds
@@ -72,4 +73,4 @@ half is 0.5
        |          ^^^^^^^^^^^^^^^^^^^^^^^
   ✓ leaves early
 
-11 passed, 7 failed
+12 passed, 7 failed

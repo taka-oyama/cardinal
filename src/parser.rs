@@ -1340,6 +1340,21 @@ impl Parser {
             }
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: start };
+                if name.name == "checked" && self.continues("{") {
+                    let block = self.block()?;
+                    let expr = Expr {
+                        span: block.span,
+                        kind: ExprKind::Block(block),
+                    };
+                    return Ok(Expr {
+                        kind: ExprKind::Call {
+                            name,
+                            targs: vec![],
+                            args: vec![Arg { by_ref: false, expr }],
+                        },
+                        span: start.to(self.prev_span()),
+                    });
+                }
                 if self.names_struct() {
                     let name = self.rest_of_path(name)?;
                     self.bump();

@@ -1,0 +1,1 @@
+fn main() { print(checked(1 / 0)) } //! division by zero

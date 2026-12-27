@@ -1,0 +1,4 @@
+fn main() {
+  $xs := [1]
+  print(checked($xs[3] + 1)) //! index 3 is out of range for length 1
+}

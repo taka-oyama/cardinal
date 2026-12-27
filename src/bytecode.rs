@@ -509,6 +509,11 @@ pub enum Op {
         var: Reg,
     },
 
+    /// Stands after math that may overflow in a `checked`, which goes on at `to` then.
+    OnOverflow {
+        to: u32,
+    },
+
     // Tests
     /// Stops the program. `a` and `b` are what to show.
     Fail {
@@ -549,6 +554,7 @@ impl Op {
         use Op::*;
         match self {
             Jump { to }
+            | OnOverflow { to }
             | JumpIf { to, .. }
             | JumpEq { to, .. }
             | JumpNe { to, .. }

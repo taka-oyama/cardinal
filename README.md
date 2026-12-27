@@ -82,6 +82,7 @@ cargo build --release --no-default-features
 - Tests: `test("name") { .. }` at the top level of a file, and `assert($a == $b)`, which shows both sides when it fails.
   `assert(panics?($xs[9]))` checks that code stops with an error, and a second argument is the exact message
 - Integer overflow, bad indices and missing keys stop the program with an error at the line that caused it
+- `checked($a + $b)` gives an `option` instead, which is `none` if the math in it overflows. `checked { .. }` takes a block
 
 ## What is missing
 

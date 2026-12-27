@@ -427,6 +427,28 @@ impl<'m> Vm<'m> {
                 code.spans[pc!() - 1]
             };
         }
+        /// Handles an error of math, which goes on elsewhere if it is an overflow in a `checked`.
+        macro_rules! overflow {
+            ($error:expr) => {
+                // SAFETY: as for the operation itself. Math is never the last one.
+                match after_overflow($error, unsafe { &*ip }) {
+                    Ok(to) => ip = op_at!(to),
+                    Err(p) => return Err(p),
+                }
+            };
+        }
+        /// The result of math, if there is one.
+        macro_rules! fits {
+            ($result:expr) => {
+                match $result {
+                    Ok(v) => v,
+                    Err(p) => {
+                        overflow!(p);
+                        continue;
+                    }
+                }
+            };
+        }
         macro_rules! arith {
             ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {
                 'done: {
@@ -453,7 +475,9 @@ impl<'m> Vm<'m> {
                         }
                         _ => {}
                     }
-                    self.operator(BinOp::$op, base, code, [$dst, $a, $b], span!())?;
+                    if let Err(p) = self.operator(BinOp::$op, base, code, [$dst, $a, $b], span!()) {
+                        overflow!(p);
+                    }
                 }
             };
         }
@@ -476,9 +500,13 @@ impl<'m> Vm<'m> {
                         }
                         _ => {}
                     }
-                    let v = with_int(BinOp::$op, get!($a), $n, span!())?;
-                    done!($a);
-                    set!($dst, v);
+                    match with_int(BinOp::$op, get!($a), $n, span!()) {
+                        Ok(v) => {
+                            done!($a);
+                            set!($dst, v);
+                        }
+                        Err(p) => overflow!(p),
+                    }
                 }
             };
         }
@@ -559,14 +587,14 @@ impl<'m> Vm<'m> {
                     set!(dst, Value::Bool(holds));
                 }
                 Op::Neg { dst, a } => {
-                    let v = builtins::negate(get!(a)).or_else(|m| panic(span!(), m))?;
+                    let v = fits!(builtins::negate(get!(a)).or_else(|m| panic(span!(), m)));
                     set!(dst, v);
                 }
                 Op::Cast { dst, a, to } => {
                     let to = &self.prog.pool[to as usize];
                     let v = match (get!(a), to) {
                         (Value::Int(IntTy::I64, n), Value::F64(_)) => Value::F64(*n as f64),
-                        (v, to) => builtins::cast(v, to).or_else(|m| panic(span!(), m))?,
+                        (v, to) => fits!(builtins::cast(v, to).or_else(|m| panic(span!(), m))),
                     };
                     set!(dst, v);
                 }
@@ -666,7 +694,7 @@ impl<'m> Vm<'m> {
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
                         (Value::Short(_) | Value::Str(_), b) => v.append(builtins::text(b)),
-                        _ => *v = builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))?,
+                        _ => *v = fits!(builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))),
                     }
                 }
 
@@ -838,7 +866,7 @@ impl<'m> Vm<'m> {
                             refresh!();
                             v
                         }
-                        b => self.builtin(b, window!(args, count), span!())?,
+                        b => fits!(self.builtin(b, window!(args, count), span!())),
                     };
                     if args >= code.slots {
                         for r in args..args + count as Reg {
@@ -1103,6 +1131,8 @@ impl<'m> Vm<'m> {
                 Op::Uncatch => {
                     self.handlers.pop();
                 }
+                // The math before it has a result.
+                Op::OnOverflow { .. } => {}
             }
         }
     }
@@ -1390,6 +1420,17 @@ impl<'m> Vm<'m> {
         drop(by);
         builtins::change(Builtin::SortByKeys, self.place(base, &c.path)?, &mut [keys], span)?;
         Ok(true)
+    }
+}
+
+/// Where to go on after an error of math, if it is an overflow in a `checked`. `next` is the
+/// operation after the math.
+#[cold]
+#[inline(never)]
+fn after_overflow(error: Fail, next: &Op) -> R<u32> {
+    match next {
+        Op::OnOverflow { to } if error.msg != builtins::BY_ZERO => Ok(*to),
+        _ => Err(error),
     }
 }
 

@@ -202,6 +202,8 @@ pub enum Expr {
     /// Whether the code stops with an error, whose message must be the text.
     Panics(Box<Expr>, Option<Box<Expr>>),
     Neg(Box<Expr>, Span),
+    /// An `option` of the value, which is `none` if math in the expression overflows.
+    Checked(Box<Expr>),
     /// The literal is a zero of the target type.
     Cast(Box<Expr>, u32, Span),
     /// Leaves the function with a `none` or an `err`.

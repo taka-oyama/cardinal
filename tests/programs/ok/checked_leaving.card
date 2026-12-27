@@ -1,0 +1,40 @@
+// An overflow in a `checked` leaves what it is in the middle of.
+struct P { n: u8, tags: arr<str> }
+fn sum($xs: arr<i64>) -> i64 { @n := 0; for $x in $xs { @n += $x }; @n }
+fn early($n: u8) -> str {
+  $r := checked { if $n == 0 { return "early" }; $n + 200 }
+  $"{$r}"
+}
+fn three($n: u8) -> seq<option<u8>> {
+  for $i in 0u8..<3 { yield checked($n * ($i + 1)) }
+}
+
+fn main() {
+  // Loops that hold the items they change.
+  @grid := [[100u8, 1], [2, 250], [3, 4]]
+  @n := 0
+  $r := checked { for &@row in &@grid { for &@x in &@row { @x += 10; @n += 1 } }; @n }
+  print($"{$r} {@grid} {@n}")    //> none [[110, 11], [12, 250], [3, 4]] 3
+  @m := ["a": 1u8, "b": 255, "c": 3]
+  $s := checked { for ($k, &@v) in &@m { @v += 1 }; "all" }
+  print($"{$s} {@m}")    //> none ["a": 2, "b": 255, "c": 3]
+  @ps := [P { n: 250, tags: ["x"] }, P { n: 1, tags: [] }]
+  print($"{checked { @ps[0].n += 9; @ps[0].n }} {@ps[0]}")    //> none P { n: 250, tags: ["x"] }
+  print($"{checked { @ps[1].n += 9; @ps[1].n }} {@ps[1]}")    //> some(10) P { n: 10, tags: [] }
+  // Calls and lists.
+  $big := 9_223_372_036_854_775_807
+  $text := "a text that is long enough to be shared"
+  print(checked(sum([1, 2, $big + 1])))    //> none
+  print(checked([$text, $"{$text}{$big + 1}"]))    //> none
+  print(checked([$text, $"{$big - 1}"]))    //> some(["a text that is long enough to be shared", "9223372036854775806"])
+  // The function, a loop and a `seq`.
+  print($"{early(0)} {early(50)} {early(60)}")    //> early some(250) none
+  print($"{three(100).to_arr()} {three(80).to_arr()}")    //> [some(100), some(200), none] [some(80), some(160), some(240)]
+  @tries := 0
+  $found := loop {
+    @tries += 1
+    $x := checked { if @tries > 3 { break "gave up" }; $big + @tries }
+    if $x is some(_) { break "found" }
+  }
+  print($"{$found} {@tries}")    //> gave up 4
+}

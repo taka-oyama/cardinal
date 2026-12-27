@@ -129,3 +129,11 @@ test("stops with another error") {
 test("shows values with an order of their own") {
   assert(Seat { row: 3 } < Seat { row: 1 })
 }
+
+test("checked and panics?") {
+  $big := 255u8
+  assert(panics?(checked($big / ($big - 255)), "division by zero"))
+  assert(checked { $p := panics?($big + 1); if $p { 1u8 } else { $big + 1 } } == some(1))
+  assert(checked($big + 1) == none)
+  assert(panics?($big + checked($big + 1).unwrap_or(1)))
+}

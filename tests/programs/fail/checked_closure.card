@@ -1,0 +1,1 @@
+fn main() { print(checked([1].map(|$x| $x + 1))) } //! nothing here can overflow

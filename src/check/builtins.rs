@@ -5,7 +5,7 @@ use crate::ir::{Builtin as B, CharKind};
 use infer::VarKind;
 
 pub(super) fn is_function(name: &str) -> bool {
-    matches!(name, "print" | "panic" | "assert" | "panics?" | "read_line")
+    matches!(name, "print" | "panic" | "assert" | "checked" | "panics?" | "read_line")
 }
 
 /// Built-in functions, `nothing`, `self`, and the variants of `option` and `result`, which are used without

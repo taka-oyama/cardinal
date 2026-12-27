@@ -92,6 +92,9 @@ fn compare_or_arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
     }))
 }
 
+/// The one error of math that is not about a result that does not fit.
+pub const BY_ZERO: &str = "division by zero";
+
 /// The exact result of an integer operation, or `None` if it does not fit.
 fn int_op(op: BinOp, t: IntTy, a: i128, b: i128) -> Option<i128> {
     if t == IntTy::U128 {
@@ -110,7 +113,8 @@ fn int_op(op: BinOp, t: IntTy, a: i128, b: i128) -> Option<i128> {
         BinOp::Sub => a.checked_sub(b),
         BinOp::Mul => a.checked_mul(b),
         BinOp::Div => a.checked_div(b),
-        _ => a.checked_rem(b),
+        // The smallest number divided by -1 leaves no rest, even if the result does not fit.
+        _ => (b != 0).then(|| a.wrapping_rem(b)),
     }?;
     (t.wrap(r) == r).then_some(r)
 }
@@ -132,7 +136,7 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
                     _ => x >> by,
                 }
             }
-            BinOp::Div | BinOp::Rem if y == 0 => return Err("division by zero".into()),
+            BinOp::Div | BinOp::Rem if y == 0 => return Err(BY_ZERO.into()),
             _ => match int_op(op, t, x, y) {
                 Some(v) => v,
                 None => return Err(format!("the result does not fit in `{}`", t.name())),
