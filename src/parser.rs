@@ -1,6 +1,6 @@
 //! Recursive-descent parser.
 //!
-//! A newline ends a statement. Inside parentheses and brackets newlines are
+//! A newline ends a statement, a field and a variant. Inside parentheses and brackets newlines are
 //! ignored, and a line that starts with `.` continues the one above it, unless
 //! it begins the next arm of a `match` or follows a statement such as `if .. { .. }`.
 
@@ -666,8 +666,8 @@ impl Parser {
     }
 
     /// What follows the name of a struct or enum: its traits, and in the `{ .. }` its fields or variants
-    /// and then its other members. `what` names the fields or variants, and `part` parses one of them
-    /// after its attributes. `head` is the text up to here.
+    /// and then its other members. A `,` or a newline ends a field or variant. `what` names them, and
+    /// `part` parses one of them after its attributes. `head` is the text up to here.
     fn type_body<T>(
         &mut self,
         what: &str,
@@ -686,8 +686,8 @@ impl Parser {
                 return Err(no_attributes(first.span));
             }
             parts.push(part(self, attributes)?);
-            if !self.eat(",") && !self.is("}") && !self.at_member() {
-                return Err(self.unexpected("`,` or `}`"));
+            if !self.eat(",") && !self.toks[self.pos].nl && !self.is("}") && !self.at_member() {
+                return Err(self.unexpected("`,`, a new line or `}`"));
             }
         }
         let members = self.rest_of_members(&Owner::Type {

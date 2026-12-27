@@ -4,7 +4,7 @@ use shop.Item
 
 // Without `pub`, only this module sees `items`.
 pub struct Cart {
-  items: arr<Item>,
+  items: arr<Item>
 
   pub fn new() -> self { self { items: [] } }
   pub fn add!(&@self, $item: Item) { @self.items.push!($item) }

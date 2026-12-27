@@ -15,7 +15,7 @@ fn limited($duration: Duration) -> i128 { $duration.nanos.max(FIRST - LAST).min(
 // A point in time, in nanoseconds since 1970 in UTC. The interpreter shows it as RFC 3339 has it,
 // `2026-12-27T12:00:00Z`.
 pub struct Instant impl Sortable<i128>, Codable<str> {
-  nanos: i128,
+  nanos: i128
 
   pub const EPOCH: self = self { nanos: 0 }
   pub const MIN: self = self { nanos: FIRST }
@@ -94,7 +94,7 @@ fn floor_div($a: i128, $b: i128) -> i64 {
 // A length of time, which can be negative. A day is always 24 hours. The interpreter shows it as
 // `1h 30m`.
 pub struct Duration impl Sortable<i128> {
-  nanos: i128,
+  nanos: i128
 
   pub const ZERO: self = self { nanos: 0 }
 
@@ -130,8 +130,8 @@ pub struct Duration impl Sortable<i128> {
 // Every method reads the clock as close to its caller as it can, so that little of its own time is
 // measured.
 pub struct Stopwatch {
-  running: bool,
-  base: i64,
+  running: bool
+  base: i64
 
   pub fn start() -> self { self { running: true, base: __clock() } }
 
@@ -157,14 +157,14 @@ pub struct Stopwatch {
 }
 
 pub enum Weekday impl Codable {
-  monday, tuesday, wednesday, thursday, friday, saturday, sunday,
+  monday, tuesday, wednesday, thursday, friday, saturday, sunday
 }
 
 // A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`. There are days for all
 // instants, and one more at each end, as the first and the last one can be on that day in some
 // time zone.
 pub struct Date impl Sortable<i64>, Codable<str> {
-  days: i64,
+  days: i64
 
   pub fn new($year: i64, $month: i64, $day: i64) -> result<self, str> {
     __day($year, $month, $day).map(|$n| self { days: $n })
@@ -239,7 +239,7 @@ pub struct Date impl Sortable<i64>, Codable<str> {
 // The rules for what clocks show in one place, by their usual name. The interpreter shows it as
 // that name.
 pub struct TimeZone impl Codable<str> {
-  name: str,
+  name: str
 
   pub const UTC: self = self { name: "UTC" }
 
@@ -260,9 +260,9 @@ pub struct TimeZone impl Codable<str> {
 // ahead of UTC then. The interpreter shows it as RFC 9557 has it,
 // `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
 pub struct DateTime impl Sortable<i128>, Codable<str> {
-  nanos: i128,
-  offset: i64,
-  zone: TimeZone,
+  nanos: i128
+  offset: i64
+  zone: TimeZone
 
   // As for an instant, in UTC.
   pub const EPOCH: self = self { nanos: 0, offset: 0, zone: TimeZone.UTC }
@@ -375,7 +375,7 @@ pub struct DateTime impl Sortable<i128>, Codable<str> {
 
 // The days and times of one time zone.
 pub struct Calendar {
-  zone: TimeZone,
+  zone: TimeZone
 
   pub const UTC: self = self { zone: TimeZone.UTC }
 

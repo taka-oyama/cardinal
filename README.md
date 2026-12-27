@@ -4,8 +4,8 @@ Cardinal is a statically typed, interpreted language in the style of Rust, for e
 
 ```
 struct Player {
-  name: str,
-  hp: i32,
+  name: str
+  hp: i32
 
   fn strong?($self) -> bool { $self.hp > 95 }
 }

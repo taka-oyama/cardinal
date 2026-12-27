@@ -1,9 +1,9 @@
 // Values are copied unless they are passed with `&`.
 
 struct Player {
-  name: str,
-  hp: i32,
-  scores: arr<i64>,
+  name: str
+  hp: i32
+  scores: arr<i64>
 
   fn total($self) -> i64 {
     @sum := 0

@@ -64,7 +64,7 @@ Source text is UTF-8.
 
 ### Newlines
 
-A newline ends a statement, and so does `;`. A newline does not end it:
+A newline ends a statement, and so does `;`. It also ends a [field or a variant](#11-structs-and-enums) of a type. A newline does not end a statement:
 
 - inside `(..)` or `[..]`, or between the braces of a struct value
 - before a line that starts with `.`, `and`, `or` or `is`
@@ -719,8 +719,8 @@ If an immediate closure changes a variable, no other argument of the same call c
 
 ```
 struct Player {
-  name: str,
-  hp: i64,
+  name: str
+  hp: i64
 
   const MAX_HP: i64 = 100
 
@@ -744,7 +744,24 @@ A struct value names all fields, in any order. In the condition of an `if` or `w
 
 A variant holds any number of values without names. It is made with its enum in front, as in `Event.quit`, or [without it](#short-variants) where the enum is known. Only `some`, `none`, `ok` and `err` need neither the enum nor a `.`.
 
-The methods and [constants](#15-constants) of a type stand inside of it, after all of its fields or variants. There is a `,` between fields and between variants, but none after the others. The `,` after the last field or variant can be left out. In a type, a `trait` or an `extend`:
+The end of the line ends a field or a variant. Several on one line have a `,` between them:
+
+```
+struct Point { x: f64, y: f64 }
+
+enum Shape {
+  circle(Point, f64)
+  square, triangle
+}
+
+fn main() {
+  print(Shape.circle(Point { x: 0.0, y: 1.5 }, 2.0))   //> circle(Point { x: 0.0, y: 1.5 }, 2.0)
+}
+```
+
+A `,` at the end of the line is allowed too. The parts of a value, as in `Point { x: 0.0, y: 1.5 }`, always have a `,` between them.
+
+The methods and [constants](#15-constants) of a type stand inside of it, after all of its fields or variants, and have no `,` after them. In a type, a `trait` or an `extend`:
 
 - `self` is the type, as in `-> self`, `self { .. }`, `self.MAX_HP` and the field `replies: arr<self>`
 - `$self`, `@self`, `&$self` or `&@self` is the value, as the first parameter of a method
@@ -810,7 +827,7 @@ trait Shape {
 }
 
 struct Square impl Shape {
-  side: f64,
+  side: f64
 
   fn new($side: f64) -> self { self { side: $side } }
   fn area($self) -> f64 { $self.side * $self.side }
@@ -837,7 +854,7 @@ trait Shape {
 }
 
 struct Square impl Shape {
-  side: f64,
+  side: f64
 
   fn draw($self, $scale: f64) -> str { $"a square of {$self.side * $scale}" }
 }
@@ -933,7 +950,7 @@ trait Prints { fn show($self) -> str }
 trait Draws { fn show($self) -> str }
 
 struct Card impl Prints {
-  title: str,
+  title: str
 
   fn show($self) -> str { $self.title }
 }
@@ -972,7 +989,7 @@ Functions, structs, enums and `extend`s can have type parameters, with bounds af
 
 ```
 struct Stack<T> {
-  items: arr<T>,
+  items: arr<T>
 
   fn new() -> self { self { items: [] } }
   fn push!(&@self, $x: T) { @self.items.push!($x) }
@@ -1023,8 +1040,8 @@ fn main() {
 
 ```
 struct Player impl Sortable<(i64, str)> {
-  name: str,
-  score: i64,
+  name: str
+  score: i64
 
   fn order($self) -> (i64, str) { (-$self.score, $self.name) }   // the best score first
 }
@@ -1124,7 +1141,7 @@ const MAX_SIZE: i64 = 5 * 2
 const PORTS: map<str, u16> = ["http": 80, "https": 443]
 
 struct Player {
-  hp: i64,
+  hp: i64
 
   const FULL: self = self { hp: MAX_SIZE }
 }
@@ -1152,8 +1169,8 @@ The first line of a file can say which module it is in. The module `shop.cart` i
 mod shop.cart
 
 pub struct Cart {
-  pub name: str,
-  cents: i64,
+  pub name: str
+  cents: i64
 
   pub fn new($name: str) -> self { self { name: $name, cents: 0 } }
   pub fn add!(&@self, $cents: i64) { @self.cents += $cents }
@@ -1207,8 +1224,8 @@ struct Secret {}
 
 #[Label { text: "people" }]
 struct User {
-  #[Label { text: "full name" }] name: str,
-  #[Secret] password: str,
+  #[Label { text: "full name" }] name: str
+  #[Secret] password: str
 }
 
 fn describe<T>($value: T) -> arr<str> {
@@ -1287,7 +1304,7 @@ Structs and enums are only `Codable` if they say so. `impl Codable` goes by the 
 
 ```
 struct Celsius impl Codable<str> {
-  degrees: f64,
+  degrees: f64
 
   fn encode($self) -> str { $"{$self.degrees}C" }
   fn decode($text: str) -> result<self, str> {
@@ -1318,9 +1335,9 @@ The attributes of the built-in enum `Json` change the names in the JSON of a typ
 ```
 #[Json.camel_case]
 struct User impl Codable {
-  #[Json.key("ID")] id: i64,
-  first_name: str,
-  #[Json.skip] password: option<str>,
+  #[Json.key("ID")] id: i64
+  first_name: str
+  #[Json.skip] password: option<str>
 }
 
 fn main() {
@@ -1588,7 +1605,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `Date.parse($text) -> result<Date, str>` | Reads `2026-12-27` |
 | `year()`, `month()`, `day() -> i64`, `weekday() -> Weekday` | |
 | `days_in_month() -> i64` | |
-| `add_days($n)`, `add_months($n)`, `add_years($n) -> Date` | `$n` can be negative. A month that is too short gives its last day: one month after January 31 is February 28 or 29 |
+| `add_days($n)`, `add_months($n)`, `add_years($n) -> Date` | `$n` can be negative. A month that is too short gives its last day: one month after January 31 is February 28 or 29, and one year after February 29 is February 28 |
 | `checked_add_days($n)`, `checked_add_months($n)`, `checked_add_years($n) -> option<Date>` | |
 | `days_since($other)`, `months_since($other)`, `years_since($other) -> i64` | How many are complete. Negative if `$other` is later |
 | `at($hour = 0, $minute = 0, $second = 0, $nanosecond = 0, $zone = TimeZone.UTC) -> result<DateTime, str>` | That day at a time |
@@ -1613,6 +1630,28 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `saturating_add_days($n)`, `saturating_add_months($n)`, `saturating_add_years($n) -> DateTime` | The `DateTime.min` or `DateTime.max` of its zone if it would go beyond |
 
 When clocks go forward they skip some times, and when they go back they show some twice. A time that is skipped becomes one that much later, so 02:30 is 03:30. One that is shown twice is the first of the two.
+
+Months differ in length, so adding one month twice can give another day than adding two. Count dates that repeat, such as those of a monthly bill, from the first one, or the 31st becomes the 28th for good:
+
+```
+use time.{Date, Instant, TimeZone}
+
+fn main() {
+  $first := try! Date.new(2026, 1, 31)
+  print($first.add_months(1).add_months(1))      //> 2026-03-28
+  print($first.add_months(2))                    //> 2026-03-31
+  print((1...3).map(|$n| $first.add_months($n)).to_arr())   //> [2026-02-28, 2026-03-31, 2026-04-30]
+
+  $leap := try! Date.new(2028, 2, 29)
+  print($leap.add_years(1))                      //> 2029-02-28
+
+  $t := try! Instant.parse("2026-01-31T20:00:00Z")
+  $tokyo := try! TimeZone.new("Asia/Tokyo")
+  print($t.to_zone($tokyo).add_months(1))        //> 2026-03-01T05:00:00+09:00[Asia/Tokyo]
+}
+```
+
+An `Instant` has no days, months or years to add, because these depend on the time zone. `to_zone` gives the `DateTime` that has them, and its `instant()` leads back. In the last line it is already February 1 in Tokyo.
 
 A `DateTime` is ordered by its point in time, but `==` compares the zone too. Compare `$a.instant() == $b.instant()` to leave it out.
 
@@ -1780,9 +1819,9 @@ item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
             | attributes [ "pub" ] function | [ "pub" ] trait | [ "pub" ] const
             | extend | test ;
 attributes  = { "#[" expr % "," "]" } ;
-struct      = "struct" NAME [ generics ] [ traits ] "{" field % "," { member } "}" ;
+struct      = "struct" NAME [ generics ] [ traits ] "{" { field ( "," | NL ) } { member } "}" ;
 field       = attributes [ "pub" ] NAME ":" type ;
-enum        = "enum" NAME [ generics ] [ traits ] "{" variant % "," { member } "}" ;
+enum        = "enum" NAME [ generics ] [ traits ] "{" { variant ( "," | NL ) } { member } "}" ;
 variant     = attributes NAME [ "(" type % "," ")" ] ;
 member      = [ "pub" ] ( function | const ) ;
 traits      = "impl" trait_name { "," trait_name } ;
@@ -1856,4 +1895,4 @@ end         = number ;
 number      = [ "-" ] NUMBER | CHAR ;
 ```
 
-The grammar leaves out some rules that the text gives, such as which patterns can stand where and that a struct value needs parentheses in the head of an `if`.
+The grammar leaves out some rules that the text gives, such as which patterns can stand where, that a `;` ends no field, variant or arm of a `match`, that the last of them needs nothing after it, and that a struct value needs parentheses in the head of an `if`.

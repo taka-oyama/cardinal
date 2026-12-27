@@ -2,10 +2,10 @@
 
 // Goes by the fields.
 struct Order impl Codable {
-  id: i64,
-  status: Status,
-  total: Money,
-  note: option<str>,
+  id: i64
+  status: Status
+  total: Money
+  note: option<str>
 }
 
 // Goes by the names of the variants.
@@ -13,7 +13,7 @@ enum Status impl Codable { open, sent(str) }
 
 // Is written as a `str`, by functions of its own.
 struct Money impl Codable<str> {
-  cents: i64,
+  cents: i64
 
   fn encode($self) -> str { $"{$self.cents / 100}.{$self.cents % 100 / 10}{$self.cents % 10}" }
 

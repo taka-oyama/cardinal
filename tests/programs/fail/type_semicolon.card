@@ -1,0 +1,2 @@
+enum Way { up; down } //! expected `,`, a new line or `}`, found `;`
+fn main() {}

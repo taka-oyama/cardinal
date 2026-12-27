@@ -5,16 +5,16 @@
 #[Json.camel_case]
 struct SignUp impl Codable {
   #[Check.filled]
-  first_name: str,
+  first_name: str
 
   #[Check.min(18), Check.max(120)]
-  age: i64,
+  age: i64
 
   #[Json.key("e-mail")]
-  email: str,
+  email: str
 
   #[Json.skip]
-  invited_by: option<i64>,
+  invited_by: option<i64>
 }
 
 enum Check { filled, min(i64), max(i64) }

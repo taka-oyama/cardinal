@@ -19,12 +19,12 @@ fn set_header($headers: arr<(str, str)>, $name: str, $value: str) -> arr<(str, s
 // The interpreter makes the next three too, so it knows the order of their fields.
 
 pub struct Request {
-  pub method: str,
+  pub method: str
   // As it was sent, so letters such as `é` are written `%C3%A9`, and without what follows a `?`.
-  pub path: str,
-  search: str,
-  pub headers: arr<(str, str)>,
-  pub body: str,
+  pub path: str
+  search: str
+  pub headers: arr<(str, str)>
+  pub body: str
 
   pub fn new($method: str, $path: str, $body: str = "", $headers: arr<(str, str)> = []) -> self {
     $parts := $path.split("?")
@@ -60,9 +60,9 @@ pub struct Request {
 }
 
 pub struct Response {
-  pub status: u16,
-  pub headers: arr<(str, str)>,
-  pub body: str,
+  pub status: u16
+  pub headers: arr<(str, str)>
+  pub body: str
 
   pub fn new($status: u16, $body: str = "", $headers: arr<(str, str)> = []) -> self {
     self { status: $status, headers: $headers, body: $body }
@@ -93,9 +93,9 @@ pub struct Response {
 
 // Why a request gets no answer. It is sent as `{"error": message}`.
 pub struct Error {
-  pub status: u16,
-  pub message: str,
-  pub headers: arr<(str, str)>,
+  pub status: u16
+  pub message: str
+  pub headers: arr<(str, str)>
 
   pub fn new($status: u16, $message: str, $headers: arr<(str, str)> = []) -> self {
     self { status: $status, message: $message, headers: $headers }

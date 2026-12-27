@@ -1,8 +1,8 @@
 // There is no null and there are no exceptions: a function returns its errors.
 
 enum ConfigError {
-  Missing(str),
-  BadPort(str),
+  Missing(str)
+  BadPort(str)
 }
 
 fn port(&$config: map<str, str>) -> result<u16, ConfigError> {

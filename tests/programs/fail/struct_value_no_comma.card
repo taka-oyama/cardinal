@@ -1,0 +1,10 @@
+struct P {
+  n: i64
+  m: i64
+}
+fn main() {
+  print(P {
+    n: 1
+    m: 2 //! expected `,` or `}`, found `m`
+  })
+}

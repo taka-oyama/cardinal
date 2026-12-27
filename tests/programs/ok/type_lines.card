@@ -1,0 +1,45 @@
+// The end of a line ends a field or a variant, and a `,` can stand there too.
+struct Post impl Codable {
+  title: str // a comment
+
+  #[Json.key("at")]
+  created: i64
+  pub tags: arr<
+    str
+  >,
+  pub: bool
+  x: i64, y: i64
+  , z: option<
+    i64>
+  fn sum($self) -> i64 { $self.x + $self.y }
+}
+
+enum Shape {
+  dot
+  circle(i64)
+
+  // Several on one line.
+  square(i64), rect(
+    i64,
+    i64
+  )
+  line,
+  other
+
+  const FIRST: self = .dot
+}
+
+struct Handler {
+  run: fn(i64) -> i64
+  name: str
+}
+
+fn main() {
+  $post := Post { title: "a", created: 1, tags: ["b"], pub: true, x: 2, y: 3, z: none }
+  print(Json.encode($post))      //> {"title":"a","at":1,"tags":["b"],"pub":true,"x":2,"y":3,"z":null}
+  print($post.sum())             //> 5
+  $all: arr<Shape> = [Shape.FIRST, .circle(1), .square(2), .rect(3, 4), .line, .other]
+  print($all)                    //> [dot, circle(1), square(2), rect(3, 4), line, other]
+  $handler := Handler { run: |$n| $n + 1, name: "next" }
+  print(($handler.run)(1))       //> 2
+}

@@ -1,8 +1,8 @@
 // An event loop owns the state and lends it to a handler for each event.
 
 struct Button<S> {
-  label: str,
-  on_click: fn(&@S),
+  label: str
+  on_click: fn(&@S)
 }
 
 struct App { count: i64 }
