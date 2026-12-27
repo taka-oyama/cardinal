@@ -300,7 +300,7 @@ impl Checker<'_> {
                 if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
                     return Some(format!(
                         "write {} with `fn order($self) -> i64`, or with another type",
-                        self.impl_for(*id, "Sortable<i64>", "{ .. }")
+                        self.impl_for(*id, "Sortable<i64>", " { .. }")
                     ));
                 }
                 if !self.satisfies(t, Bound::Eq, &mut vec![]) {

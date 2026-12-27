@@ -71,7 +71,7 @@ cargo build --release --no-default-features
 - Structs and enums with their methods, constants and traits inside, generics and type inference inside functions
 - `impl Sortable<i64>` in a struct or enum, with its one method, `fn order($self) -> i64`, lets `sort!`, `sort_by!`, `<` and functions
   with `<T: Sortable>` take its values. The type can be any that has an order, as in `Sortable<(i64, str)>`
-- `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable {}` in them, which goes by the
+- `Json.encode($value)` and `Json.decode<Player>($text)`, for types with `impl Codable` in them, which goes by the
   fields, or `impl Codable<str>`, with an `encode` and a `decode` of its own
 - Attributes such as `#[Json.key("id")]` on structs, enums, fields, variants and functions. They are values of any struct or enum, so
   programs can have their own. `Json.key`, `Json.skip` and `Json.camel_case` and other cases change the keys in JSON

@@ -467,6 +467,9 @@ impl Parser {
                 let generics = self.generics()?;
                 let first = self.ty()?;
                 if !self.eat("for") {
+                    if !self.is("{") {
+                        return Err(self.unexpected("`for` and a type"));
+                    }
                     return Ok(Item::Impl {
                         generics,
                         members: self.members(&Owner::Type("fields or variants"))?,
@@ -476,11 +479,10 @@ impl Parser {
                 }
                 let (trait_, form) = trait_and_form(first)?;
                 let target = self.ty()?;
-                let members = self.members(&Owner::TraitFor(&target.name))?;
                 let impl_ = Impl {
                     trait_,
                     form,
-                    fns: members.fns,
+                    fns: self.impl_fns(&Owner::TraitFor(&target.name))?,
                     span: target.span,
                     inside: false,
                 };
@@ -713,10 +715,22 @@ impl Parser {
         Ok(Impl {
             trait_,
             form,
-            fns: self.members(&Owner::TraitInside)?.fns,
+            fns: self.impl_fns(&Owner::TraitInside)?,
             span,
             inside: true,
         })
+    }
+
+    /// The functions in the `impl` of a trait, whose `{}` can be left out if it holds none.
+    fn impl_fns(&mut self, of: &Owner) -> R<Vec<Fn>> {
+        if self.is("{") {
+            return Ok(self.members(of)?.fns);
+        }
+        self.no_comma("an `impl`")?;
+        if self.peek() != &Tok::Eof && self.end_of_stmt().is_err() {
+            return Err(self.unexpected("`{` or a new line"));
+        }
+        Ok(vec![])
     }
 
     /// Checks that no `,` follows this member of a type.

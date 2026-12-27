@@ -175,7 +175,7 @@ impl<'a> Checker<'a> {
         let Some(imp) = self.impls.get(&(CODABLE, Head::Adt(id))) else {
             return Err(
                 Diag::new(span, format!("this does nothing, as `{}` is not `Codable`", adt.name))
-                    .help(format!("write {}", self.impl_for(id, "Codable", "{}"))),
+                    .help(format!("write {}", self.impl_for(id, "Codable", ""))),
             );
         };
         match &imp.form {

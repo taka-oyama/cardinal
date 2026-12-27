@@ -7,11 +7,11 @@ struct Order {
   total: Money,
   note: option<str>,
 
-  impl Codable {}
+  impl Codable
 }
 
 // Goes by the names of the variants.
-enum Status { open, sent(str), impl Codable {} }
+enum Status { open, sent(str), impl Codable }
 
 // Is written as a `str`, by functions of its own.
 struct Money {

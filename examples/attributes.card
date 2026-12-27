@@ -16,7 +16,7 @@ struct SignUp {
   #[Json.skip]
   invited_by: option<i64>,
 
-  impl Codable {}
+  impl Codable
 }
 
 enum Check { filled, min(i64), max(i64) }

@@ -838,6 +838,24 @@ fn main() {
 }
 ```
 
+The `{}` can be left out if the trait has a body for each of its methods:
+
+```
+trait Greets {
+  fn hello($self) -> str { $"hello from {$self}" }
+}
+
+struct Robot {
+  id: i64,
+
+  impl Greets
+}
+
+fn main() {
+  print(Robot { id: 7 }.hello())    //> hello from Robot { id: 7 }
+}
+```
+
 The same can stand outside of the type, as `impl Shape for Square { .. }`. It is the only way for types that cannot hold it: those of other modules, the built-in ones, and [generic ones](#type-parameters) whose trait needs more than the type does.
 
 ```
@@ -942,7 +960,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 
 `Eq` and `Hash` are not implemented by hand. [The table above](#equality-order-and-keys) says which types have them.
 
-An `impl` outside of a type has type parameters of its own, and one inside uses those of the type. It covers every version of a generic type, so `impl Shape for arr<i64>` is not possible, but `impl<T: Shape> Shape for arr<T>` is. In the same way, `impl<T: Codable> Codable for Page<T> {}` makes only those pages `Codable` whose `T` is.
+An `impl` outside of a type has type parameters of its own, and one inside uses those of the type. It covers every version of a generic type, so `impl Shape for arr<i64>` is not possible, but `impl<T: Shape> Shape for arr<T>` is. In the same way, `impl<T: Codable> Codable for Page<T>` makes only those pages `Codable` whose `T` is.
 
 ### `Sortable`
 
@@ -1178,7 +1196,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 `Json.encode($value)` gives a `str`, and `Json.decode<T>($text)` gives a `result<T, str>`. They take types that are `Codable`:
 
 ```
-struct User { id: i64, name: str, nick: option<str>, impl Codable {} }
+struct User { id: i64, name: str, nick: option<str>, impl Codable }
 
 fn main() {
   print(Json.encode(User { id: 1, name: "Ana", nick: none }))
@@ -1210,7 +1228,7 @@ fn main() {
 
 ### `Codable`
 
-Structs and enums are only `Codable` if they say so. `impl Codable {}` goes by the fields or variants, which must all be `Codable`. Outside of a type with private fields, `impl Codable for User {}` can only be written in the type's own module.
+Structs and enums are only `Codable` if they say so. `impl Codable` goes by the fields or variants, which must all be `Codable`. Outside of a type with private fields, `impl Codable for User` can only be written in the type's own module.
 
 `impl Codable<T>` writes the value as a `T` instead, which must be `Codable` itself:
 
@@ -1238,7 +1256,7 @@ fn main() {
 
 ### Keys
 
-The attributes of the built-in enum `Json` change the names in the JSON of a type with `impl Codable {}`:
+The attributes of the built-in enum `Json` change the names in the JSON of a type with `impl Codable`:
 
 | Attribute | On | Effect |
 | --- | --- | --- |
@@ -1253,7 +1271,7 @@ struct User {
   first_name: str,
   #[Json.skip] password: option<str>,
 
-  impl Codable {}
+  impl Codable
 }
 
 fn main() {
@@ -1433,7 +1451,7 @@ This module comes with the interpreter. `use time` brings it in, or `use time.In
 ```
 use time.{Calendar, Date, DateTime, Duration, Instant, Stopwatch, TimeZone}
 
-struct Order { id: i64, created_at: Instant, impl Codable {} }
+struct Order { id: i64, created_at: Instant, impl Codable }
 
 fn main() {
   $t := try! Instant.parse("2026-12-27T21:00:00+09:00")
@@ -1601,8 +1619,8 @@ This module comes with the interpreter and lets a program answer HTTP requests. 
 use http
 use http.{Error, Request, Response, Route}
 
-struct User { id: i64, name: str, impl Codable {} }
-struct NewUser { name: str, impl Codable {} }
+struct User { id: i64, name: str, impl Codable }
+struct NewUser { name: str, impl Codable }
 
 struct App { users: map<i64, User> }
 
@@ -1717,9 +1735,10 @@ struct      = "struct" NAME [ generics ] "{" field % "," { member } "}" ;
 field       = attributes [ "pub" ] NAME ":" type ;
 enum        = "enum" NAME [ generics ] "{" variant % "," { member } "}" ;
 variant     = attributes NAME [ "(" type % "," ")" ] ;
-member      = [ "pub" ] ( function | const ) | "impl" trait_name "{" { function } "}" ;
+member      = [ "pub" ] ( function | const ) | "impl" trait_name impl_body ;
 trait       = "trait" NAME "{" { signature [ block ] } "}" ;
-impl        = "impl" [ generics ] trait_name "for" type "{" { function } "}" ;
+impl        = "impl" [ generics ] trait_name "for" type impl_body ;
+impl_body   = "{" { function } "}" | NL ;
 trait_name  = path [ "<" type ">" ] ;
 const       = "const" NAME ":" type "=" expr NL ;
 test        = "test" "(" STRING ")" block ;

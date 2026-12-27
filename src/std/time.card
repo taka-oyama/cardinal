@@ -161,7 +161,7 @@ pub struct Stopwatch {
 pub enum Weekday {
   monday, tuesday, wednesday, thursday, friday, saturday, sunday,
 
-  impl Codable {}
+  impl Codable
 }
 
 // A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`. There are days for all

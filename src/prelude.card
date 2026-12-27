@@ -134,14 +134,14 @@ pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake
 
 // The traits must stay first and in this order too.
 //
-// Their `impl` can name a type, as in `impl Sortable<i64> for Player`, and the checker knows which
+// Their `impl` can name a type, as in `impl Sortable<i64>`, and the checker knows which
 // functions it needs then.
 //
 // What `<`, `sort!` and the like go by, lowest first: `fn order($self) -> i64`, or whichever type
 // is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
 trait Sortable {}
 
-// How a value is written down, for `Json`. `impl Codable for Player {}` goes by the fields, and
+// How a value is written down, for `Json`. `impl Codable` in a type goes by the fields, and
 // `impl Codable<str> for Color` needs `fn encode($self) -> str` and
 // `fn decode($value: str) -> result<Color, str>`.
 trait Codable {}

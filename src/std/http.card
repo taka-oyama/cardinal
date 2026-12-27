@@ -113,7 +113,7 @@ pub struct Error {
   }
 }
 
-struct ErrorBody { error: str, impl Codable {} }
+struct ErrorBody { error: str, impl Codable }
 
 // The checker writes these two: they find the route and call its function. `route` is for programs
 // whose functions take no state.

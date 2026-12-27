@@ -1,7 +1,7 @@
 //! `Sortable` and `Codable`, whose `impl` names another type to use in place of the value: the one
 //! it is sorted by, or the one it is written down as.
 //!
-//! Without a type, `impl Codable for Player {}` goes by the fields, or by the variants of an enum.
+//! Without a type, `impl Codable` goes by the fields, or by the variants of an enum.
 
 use super::infer::subst;
 use super::*;

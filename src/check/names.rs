@@ -100,13 +100,14 @@ impl Checker<'_> {
             .help(format!("write `pub {code}` there to use it from other modules"))
     }
 
-    /// The `impl` that a type lacks, and where it goes, for the help of an error.
+    /// The `impl` that a type lacks, and where it goes, for the help of an error. `body` is empty, or
+    /// starts with a space.
     pub(super) fn impl_for(&self, id: u32, trait_: &str, body: &str) -> String {
         let adt = &self.adts[id as usize];
         if self.is_built_in(&adt.module) {
-            format!("`impl {trait_} for {} {body}`", adt.shown)
+            format!("`impl {trait_} for {}{body}`", adt.shown)
         } else {
-            format!("`impl {trait_} {body}` inside `{}`", adt.shown)
+            format!("`impl {trait_}{body}` inside `{}`", adt.shown)
         }
     }
 
