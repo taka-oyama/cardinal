@@ -30,7 +30,11 @@ target/release/cardinal check examples/players.card   # only check it
 target/release/cardinal test examples                 # run the tests in a file or folder
 ```
 
-Building needs a C compiler, for the memory allocator [mimalloc](https://github.com/microsoft/mimalloc).
+Cardinal uses the memory allocator [mimalloc](https://github.com/microsoft/mimalloc), which makes programs with many small values faster, but takes about 6 MB more memory and a C compiler to build. To use the system's allocator instead, build without it:
+
+```
+cargo build --release --no-default-features
+```
 
 [`examples`](examples) holds short programs. `cargo test` runs them, together with those in [`tests/programs`](tests/programs), and compares their output.
 

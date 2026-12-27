@@ -10,7 +10,12 @@ repository = "https://github.com/taka-oyama/cardinal"
 lto = true
 codegen-units = 1
 
+[features]
+default = ["mimalloc"]
+# A faster memory allocator. It takes more memory, and a C compiler to build.
+mimalloc = ["dep:mimalloc"]
+
 [dependencies]
 getrandom = "0.4"
-mimalloc = "3.7.3"
+mimalloc = { version = "3.7.3", optional = true }
 unicode-segmentation = "1.14.0"
