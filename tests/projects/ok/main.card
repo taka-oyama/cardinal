@@ -34,6 +34,8 @@ fn main() {
   print(match $size { cart.Size.big($n) => $n, small => 0 })   //> 3
   print($size is cart.Size.big(_))            //> true
   print(cart.Size.small)                      //> small
+  $short: cart.Size = .big(4)
+  print(match $short { .big($n) => $n, .small => 0 })   //> 4
 
   // A trait of another module, for a type of this file.
   print(shout("hi"))                            //> HI!

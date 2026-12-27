@@ -1,0 +1,5 @@
+enum Status { open, sent(str), closed }
+fn show(&$s: Status) { print($s) }
+fn main() {
+  show(&.open) //! `&` needs a variable
+}

@@ -28,7 +28,7 @@ fn total($body: str) -> result<i64, str> {
 }
 
 fn main() {
-  $order := Order { id: 1, status: Status.sent("Oslo"), total: Money { cents: 1250 }, note: none }
+  $order := Order { id: 1, status: .sent("Oslo"), total: Money { cents: 1250 }, note: none }
   print(Json.encode($order))    //> {"id":1,"status":{"sent":"Oslo"},"total":"12.50","note":null}
 
   print(total(`[{"id": 1, "status": "open", "total": "3.99"}, {"id": 2, "status": "open", "total": "1.01"}]`))

@@ -1,0 +1,5 @@
+enum Status { open, sent(str), closed }
+fn main() {
+  $s: Status = open //! write `.open`
+  print($s)
+}

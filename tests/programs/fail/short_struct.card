@@ -1,0 +1,5 @@
+struct User { name: str }
+fn main() {
+  $u: User = .open //! `User` is a struct, so it has no variants
+  print($u)
+}

@@ -1,0 +1,9 @@
+enum Status { open, sent(str), closed }
+fn main() {
+  $s: Status = .open
+  match $s {
+    .open => print(1)
+    .shut => print(2) //! `Status` has no variant `shut`
+    _ => print(3)
+  }
+}

@@ -1,0 +1,4 @@
+enum Status { open, sent(str), closed }
+fn main() {
+  print(.open == .closed) //! the enum of `.open` is not known here
+}

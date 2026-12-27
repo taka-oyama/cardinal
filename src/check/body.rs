@@ -767,7 +767,7 @@ impl<'a> Checker<'a> {
                 let type_ = &self.adts[*id as usize].name;
                 d.help(format!("this constant belongs to the type: `{type_}.{}`", f.name))
             }
-            _ => d,
+            _ => self.maybe_variant(d, f),
         })
     }
 
@@ -885,7 +885,9 @@ impl<'a> Checker<'a> {
             ExprKind::Loop(label, body) => self.loop_expr(label.as_ref(), body, want)?,
             ExprKind::Arr(items) => self.arr_lit(items, want, e.span)?,
             ExprKind::Tuple(parts) => self.tuple_lit(parts, want)?,
-            _ => self.infer(e)?,
+            ExprKind::Map(pairs) => self.map_lit(pairs, want, e.span)?,
+            ExprKind::Variant(name, args) => self.short_variant(name, args, want, e.span)?,
+            _ => self.infer(e, want)?,
         };
         match want {
             Want::Any => Ok((ir, ty)),
@@ -1306,22 +1308,27 @@ impl<'a> Checker<'a> {
             }
             PatKind::Variant {
                 enum_: None,
+                dot,
                 name,
                 args,
-            } if name.name == "nothing" && args.is_empty() => {
+            } if name.name == "nothing" && !dot && args.is_empty() => {
                 self.coerce(&Ty::Unit, ty, p.span)?;
                 (ir::Pat::Wild, Cover::Any)
             }
-            PatKind::Variant { enum_, name, args } => {
+            PatKind::Variant { enum_, dot, name, args } => {
                 let t = self.known(ty, p.span)?;
                 let shown = self.show(&self.apply(&t));
                 let Ty::Adt(id, targs) = &t else {
                     let d = Diag::new(p.span, format!("`{shown}` has no variant `{}`", name.name));
-                    return Err(d.help(if is_builtin_type(&name.name) {
-                        "a pattern is about the value, as its type is always known".into()
+                    return Err(if *dot {
+                        d
                     } else {
-                        format!("a variable is written `${0}` or `@{0}`", name.name)
-                    }));
+                        d.help(if is_builtin_type(&name.name) {
+                            "a pattern is about the value, as its type is always known".into()
+                        } else {
+                            format!("a variable is written `${0}` or `@{0}`", name.name)
+                        })
+                    });
                 };
                 let adt = &self.adts[*id as usize];
                 if let Some(n) = enum_ {
@@ -1378,7 +1385,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks an expression whose type does not depend on how it is used.
-    fn infer(&mut self, e: &'a Expr) -> R<(E, Ty)> {
+    fn infer(&mut self, e: &'a Expr, want: &Want) -> R<(E, Ty)> {
         let span = e.span;
         Ok(match &e.kind {
             ExprKind::Int(value, own) => self.int_lit(false, *value, own.as_ref(), span),
@@ -1413,7 +1420,7 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Field(b, f) => {
                 if let Some(path) = self.path_in_front(b) {
-                    return self.named_in(&path, f, span);
+                    return self.named_in(&path, f, want, span);
                 }
                 if Self::is_place(e) {
                     let p = self.free_place(e)?;
@@ -1432,18 +1439,8 @@ impl<'a> Checker<'a> {
                 let (i, t) = self.index(&t, i, b.span)?;
                 (E::Index(Box::new(b_ir), Box::new(i), span), t)
             }
-            ExprKind::Name(n) => return self.name(n, span),
-            ExprKind::Map(pairs) => {
-                let (kt, vt) = (self.fresh(VarKind::Any, span), self.fresh(VarKind::Any, span));
-                self.need(&kt, Need::Bound(Bound::Hash), span);
-                let mut out = Vec::new();
-                for (k, v) in pairs {
-                    let k = self.expr(k, &Want::Ty(kt.clone()))?.0;
-                    out.push((k, self.expr(v, &Want::Ty(vt.clone()))?.0));
-                }
-                (E::Map(out), Ty::Map(kt.into(), vt.into()))
-            }
-            ExprKind::Call { name, targs, args } => self.call(None, name, targs, args, span)?,
+            ExprKind::Name(n) => return self.name(n, want, span),
+            ExprKind::Call { name, targs, args } => self.call(None, name, targs, args, want, span)?,
             ExprKind::CallValue(callee, args) => {
                 self.not_in_const(span)?;
                 let held = self.immediate_fn(callee)?;
@@ -1463,7 +1460,7 @@ impl<'a> Checker<'a> {
                 targs,
                 args,
             } => match self.path_in_front(recv) {
-                Some(path) => self.call(Some(&path), name, targs, args, span)?,
+                Some(path) => self.call(Some(&path), name, targs, args, want, span)?,
                 None => self.method(recv, name, targs, args, span)?,
             },
             ExprKind::Neg(inner) => {
@@ -1548,6 +1545,8 @@ impl<'a> Checker<'a> {
             | ExprKind::Struct(..)
             | ExprKind::Loop(..)
             | ExprKind::Arr(_)
+            | ExprKind::Map(_)
+            | ExprKind::Variant(..)
             | ExprKind::Tuple(_) => {
                 unreachable!("handled in `expr`")
             }
@@ -1588,10 +1587,10 @@ impl<'a> Checker<'a> {
     }
 
     /// A value named by its type or module, as in `Color.red` or `shop.LIMIT`.
-    fn named_in(&mut self, path: &ast::Ident, name: &ast::Ident, span: Span) -> R<(E, Ty)> {
+    fn named_in(&mut self, path: &ast::Ident, name: &ast::Ident, want: &Want, span: Span) -> R<(E, Ty)> {
         let full = path.join(name).name;
         if self.is_module(&path.name) {
-            return self.name(&full, span);
+            return self.name(&full, want, span);
         }
         let of_json = path.name == "Json" && matches!(name.name.as_str(), "encode" | "decode");
         let is_fn = of_json || path.name == "Type" && name.name == "of";
@@ -1600,7 +1599,7 @@ impl<'a> Checker<'a> {
         }
         let id = self.adt_in_path(path)?;
         if let Some(v) = self.variant_named(id, &name.name) {
-            return self.variant(id, v, &[], span);
+            return self.variant(id, v, &[], want, span);
         }
         if let Some(c) = self.type_const(id, &name.name) {
             self.reach_const(c, name.span)?;
@@ -1625,7 +1624,7 @@ impl<'a> Checker<'a> {
     }
 
     /// A constant, or a function as a value.
-    fn name(&mut self, n: &str, span: Span) -> R<(E, Ty)> {
+    fn name(&mut self, n: &str, want: &Want, span: Span) -> R<(E, Ty)> {
         if let Some(c) = self.find_const(n) {
             return self.constant(c, span);
         }
@@ -1633,7 +1632,7 @@ impl<'a> Checker<'a> {
             return Ok((E::Unit, Ty::Unit));
         }
         if n == "none" {
-            return self.variant(OPTION, NONE, &[], span);
+            return self.variant(OPTION, NONE, &[], want, span);
         }
         if let Some(fid) = self.look(&self.fn_names, n) {
             let sig = self.fns[fid as usize].clone();
@@ -1669,6 +1668,10 @@ impl<'a> Checker<'a> {
             ))
         } else if d.help.is_some() || n.contains('.') {
             d
+        } else if let Want::Ty(t) = want
+            && self.has_variant(t, n)
+        {
+            d.help(format!("write `.{n}`"))
         } else if let Some(type_) = self.type_with_const(n) {
             d.help(format!("write `{type_}.{n}`"))
         } else {
@@ -1708,14 +1711,26 @@ impl<'a> Checker<'a> {
             let (r, _) = self.expr(r, &Want::Ty(Ty::Bool))?;
             return Ok((E::Or(Box::new(l), Box::new(r)), Ty::Bool));
         }
-        let (li, lt) = self.expr(l, &Want::Any)?;
+        // In `.open == $status` the right side tells the enum.
+        let right = match (&l.kind, &r.kind) {
+            (ExprKind::Variant(..), ExprKind::Variant(..)) => None,
+            (ExprKind::Variant(..), _) => Some(self.expr(r, &Want::Any)?),
+            _ => None,
+        };
+        let (li, lt) = match &right {
+            Some((_, t)) => self.expr(l, &self.join_want(&Want::Any, t))?,
+            None => self.expr(l, &Want::Any)?,
+        };
         if matches!(op, BinOp::Shl | BinOp::Shr) {
             let (ri, rt) = self.expr(r, &Want::Any)?;
             self.need(&lt, Need::Arith(op), l.span);
             self.need(&rt, Need::Int, r.span);
             return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), lt));
         }
-        let (ri, rt) = self.expr(r, &self.join_want(&Want::Any, &lt))?;
+        let (ri, rt) = match right {
+            Some(right) => right,
+            None => self.expr(r, &self.join_want(&Want::Any, &lt))?,
+        };
         let t = if self.shallow(&lt) == Ty::Never { rt } else { lt };
         let (need, ty) = match op {
             BinOp::Eq | BinOp::Ne => (Need::Bound(Bound::Eq), Ty::Bool),
@@ -2078,6 +2093,24 @@ impl<'a> Checker<'a> {
         Ok((parts.pop().unwrap_or(E::Arr(vec![])), ty))
     }
 
+    fn map_lit(&mut self, pairs: &'a [(Expr, Expr)], want: &Want, span: Span) -> R<(E, Ty)> {
+        let known = match want {
+            Want::Ty(t) => match self.shallow(t) {
+                Ty::Map(k, v) => Some(((*k).clone(), (*v).clone())),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (kt, vt) = known.unwrap_or_else(|| (self.fresh(VarKind::Any, span), self.fresh(VarKind::Any, span)));
+        self.need(&kt, Need::Bound(Bound::Hash), span);
+        let mut out = Vec::new();
+        for (k, v) in pairs {
+            let k = self.expr(k, &Want::Ty(kt.clone()))?.0;
+            out.push((k, self.expr(v, &Want::Ty(vt.clone()))?.0));
+        }
+        Ok((E::Map(out), Ty::Map(kt.into(), vt.into())))
+    }
+
     fn tuple_lit(&mut self, parts: &'a [Expr], want: &Want) -> R<(E, Ty)> {
         let tys: Vec<Ty> = match want {
             Want::Ty(t) => match self.shallow(t) {
@@ -2175,12 +2208,102 @@ impl<'a> Checker<'a> {
         }))
     }
 
-    fn variant(&mut self, id: u32, v: u32, args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
+    /// `.name` or `.name(..)`, which goes by the type that is expected.
+    fn short_variant(&mut self, name: &ast::Ident, args: &'a [ast::Arg], want: &Want, span: Span) -> R<(E, Ty)> {
+        let t = match want {
+            Want::Ty(t) if !self.unknown(t) => self.shallow(t),
+            _ => {
+                let d = Diag::new(span, format!("the enum of `.{}` is not known here", name.name));
+                return Err(d.help(match self.enum_with(&name.name) {
+                    Some("option" | "result") => format!("write `{}` without the `.`", name.name),
+                    Some(enum_) => format!("write it in front, as in `{enum_}.{}`", name.name),
+                    None => "write it in front, as in `Status.open`".into(),
+                }));
+            }
+        };
+        if let Ty::Adt(id, _) = t
+            && let Some(v) = self.variant_named(id, &name.name)
+        {
+            let adt = &self.adts[id as usize];
+            if let Some(d) = self.hidden(&format!("{}{}", adt.module, adt.name), span) {
+                return Err(d);
+            }
+            return self.variant(id, v, args, want, span);
+        }
+        let d = self.no_short_variant(&t, name, args);
+        Err(if d.help.is_none() && self.dot_lines.contains(&name.span.start) {
+            d.help("a statement such as `match` ends with its `}`; to go on from its value, put it in parentheses")
+        } else {
+            d
+        })
+    }
+
+    /// The error for a `.name` when `t`, which is expected there, has no such variant.
+    fn no_short_variant(&self, t: &Ty, name: &ast::Ident, args: &[ast::Arg]) -> Diag {
+        let shown = self.show(&self.apply(t));
+        let name_ = &name.name;
+        let d = Diag::new(name.span, format!("`{shown}` has no variant `{name_}`"));
+        let Ty::Adt(id, targs) = t else {
+            return d;
+        };
+        let rest = if args.is_empty() { "" } else { "(..)" };
+        let adt = &self.adts[*id as usize];
+        if self.type_const(*id, name_).is_some() || self.methods.contains_key(&(Head::Adt(*id), name_.clone())) {
+            return d.help(format!(
+                "only variants can be this short, so write `{}.{name_}{rest}`",
+                adt.name
+            ));
+        }
+        if let AdtKind::Struct(_) = adt.kind {
+            return Diag::new(name.span, format!("`{shown}` is a struct, so it has no variants"));
+        }
+        let wraps: &[&str] = match *id {
+            OPTION => &["some"],
+            RESULT => &["ok", "err"],
+            _ => &[],
+        };
+        match wraps.iter().zip(targs.iter()).find(|(_, t)| self.has_variant(t, name_)) {
+            Some((wrap, _)) => d.help(format!("write `{wrap}(.{name_}{rest})`")),
+            None => builtins::rust_name(d, name_),
+        }
+    }
+
+    fn has_variant(&self, t: &Ty, name: &str) -> bool {
+        matches!(self.shallow(t), Ty::Adt(id, _) if self.variant_named(id, name).is_some())
+    }
+
+    /// An enum with this variant that can be named here.
+    fn enum_with(&self, variant: &str) -> Option<&str> {
+        let mut enums = (0..self.adts.len() as u32)
+            .rev()
+            .filter(|id| self.variant_named(*id, variant).is_some());
+        let id = enums.find(|id| self.find_adt(&self.adts[*id as usize].name) == Some(*id))?;
+        Some(&self.adts[id as usize].name)
+    }
+
+    /// Explains an unknown field or method that may be meant as a variant on a line of its own.
+    fn maybe_variant(&self, d: Diag, name: &ast::Ident) -> Diag {
+        match self.enum_with(&name.name) {
+            Some(enum_) if self.dot_lines.contains(&name.span.start) => d.help(format!(
+                "a line that starts with `.` goes on with the line before; for the variant, write `{enum_}.{}`",
+                name.name
+            )),
+            _ => d,
+        }
+    }
+
+    fn variant(&mut self, id: u32, v: u32, args: &'a [ast::Arg], want: &Want, span: Span) -> R<(E, Ty)> {
         let AdtKind::Enum(variants) = &self.adts[id as usize].kind else {
             unreachable!("found by name")
         };
         let (name, payload) = variants[v as usize].clone();
         let (s, ty) = self.new_adt(id, span);
+        if let Want::Ty(t) = want
+            && matches!(self.shallow(t), Ty::Adt(other, _) if other == id)
+        {
+            // Short variants and closures in it need to know the type arguments.
+            self.unify(&ty, t);
+        }
         if args.len() != payload.len() {
             return err(
                 span,
@@ -2203,11 +2326,12 @@ impl<'a> Checker<'a> {
         name: &ast::Ident,
         targs: &[TypeExpr],
         args: &'a [ast::Arg],
+        want: &Want,
         span: Span,
     ) -> R<(E, Ty)> {
         if let Some(t) = type_ {
             if self.is_module(&t.name) {
-                return self.call(None, &t.join(name), targs, args, span);
+                return self.call(None, &t.join(name), targs, args, want, span);
             }
             if t.name == "Json" && self.variant_named(JSON, &name.name).is_none() {
                 return self.json(name, targs, args, span);
@@ -2222,7 +2346,7 @@ impl<'a> Checker<'a> {
             }
             let id = self.adt_in_path(t)?;
             if let Some(v) = self.variant_named(id, &name.name) {
-                return self.variant(id, v, args, span);
+                return self.variant(id, v, args, want, span);
             }
             self.not_in_const(span)?;
             if let Some(c) = self.type_const(id, &name.name) {
@@ -2250,7 +2374,7 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         if let Some((id, v)) = variant {
-            return self.variant(id, v, args, span);
+            return self.variant(id, v, args, want, span);
         }
         self.not_in_const(span)?;
         if name.name == "assert" {
@@ -2271,7 +2395,7 @@ impl<'a> Checker<'a> {
             return Ok((E::Panics(code, text), Ty::Bool));
         }
         if name.name == "checked" || name.name == "unchecked" {
-            return self.checked(name, args, span);
+            return self.checked(name, args, want, span);
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
             self.arg_count(&name.name, inputs.len(), args.len(), span)?;
@@ -2290,12 +2414,20 @@ impl<'a> Checker<'a> {
         }
         match self.look(&self.fn_names, &name.name) {
             Some(fid) => self.call_fn(fid, name, targs, args, span),
-            None => Err(self.no_such("function", &name.name, name.span)),
+            None => {
+                let d = self.no_such("function", &name.name, name.span);
+                Err(match want {
+                    Want::Ty(t) if d.help.is_none() && self.has_variant(t, &name.name) => {
+                        d.help(format!("write `.{}(..)`", name.name))
+                    }
+                    _ => d,
+                })
+            }
         }
     }
 
     /// `checked($a + $b)`, which gives `none` if math in it overflows, or `unchecked`, where it wraps.
-    fn checked(&mut self, name: &ast::Ident, args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
+    fn checked(&mut self, name: &ast::Ident, args: &'a [ast::Arg], want: &Want, span: Span) -> R<(E, Ty)> {
         self.arg_count(&name.name, 1, args.len(), span)?;
         let value = &args[0];
         if value.by_ref {
@@ -2304,7 +2436,15 @@ impl<'a> Checker<'a> {
         let wraps = name.name == "unchecked";
         let around = (self.cx.f.math.replace(vec![]), self.cx.f.wraps);
         self.cx.f.wraps = wraps;
-        let (e, t) = self.expr(&value.expr, &Want::Any)?;
+        let want = match want {
+            Want::Ty(t) if wraps => Want::Ty(t.clone()),
+            Want::Ty(t) => match self.shallow(t) {
+                Ty::Adt(OPTION, t) => Want::Ty(t[0].clone()),
+                _ => Want::Any,
+            },
+            _ => Want::Any,
+        };
+        let (e, t) = self.expr(&value.expr, &want)?;
         let math = self.cx.f.math.take().expect("set above");
         (self.cx.f.math, self.cx.f.wraps) = around;
         self.cx.overflows.push((math, wraps, value.expr.span));
@@ -2515,6 +2655,9 @@ impl<'a> Checker<'a> {
                 Some(a) if !mode.by_ref => {
                     out.push(ir::Arg::Value(self.expr(&a.expr, &Want::Ty(ty))?.0));
                     continue;
+                }
+                Some(a) if matches!(a.expr.kind, ExprKind::Variant(..)) => {
+                    return err(a.expr.span, "`&` needs a variable");
                 }
                 Some(a) => (self.operand(&a.expr)?, a.expr.span, "take a mutable reference to"),
             };
@@ -2747,7 +2890,7 @@ impl<'a> Checker<'a> {
                 }
                 return Err(match self.marked_method(&ty, &name.name)? {
                     Some(m) => d.help(format!("the method is called `{m}`")),
-                    None => d,
+                    None => self.maybe_variant(d, name),
                 });
             }
             _ => {

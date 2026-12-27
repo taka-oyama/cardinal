@@ -149,6 +149,8 @@ pub struct Checker<'a> {
     /// The items that are not `pub`, and the word each starts with.
     private: HashMap<String, &'static str>,
     modules: HashSet<String>,
+    /// See `ast::File::dot_lines`.
+    dot_lines: HashSet<u32>,
     // The tables below hold items under the names that `names.rs` describes.
     adts: Vec<Adt>,
     adt_names: HashMap<String, u32>,
@@ -195,6 +197,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         all_names: HashSet::new(),
         private: HashMap::new(),
         modules: HashSet::new(),
+        dot_lines: files.iter().flat_map(|f| f.dot_lines.iter().copied()).collect(),
         adts: vec![],
         adt_names: HashMap::new(),
         traits: vec![],

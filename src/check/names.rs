@@ -184,7 +184,7 @@ impl Checker<'_> {
     }
 
     /// The error for an item of another module that is not `pub`, given its full name.
-    fn hidden(&self, full: &str, span: Span) -> Option<Diag> {
+    pub(super) fn hidden(&self, full: &str, span: Span) -> Option<Diag> {
         let word = self.private.get(full)?;
         let (module, name) = full.rsplit_once('.')?;
         let prefix = format!("{module}.");

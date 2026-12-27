@@ -1,7 +1,8 @@
 //! Recursive-descent parser.
 //!
 //! A newline ends a statement. Inside parentheses and brackets newlines are
-//! ignored, and a line that starts with `.` continues the one above it.
+//! ignored, and a line that starts with `.` continues the one above it, unless
+//! it begins the next arm of a `match` or follows a statement such as `if .. { .. }`.
 
 use crate::ast::*;
 use crate::lexer::{StrPart, Tok, Token, lex};
@@ -31,6 +32,7 @@ pub fn parse(text: &str, base: u32) -> R<File> {
     while p.peek() != &Tok::Eof {
         file.items.push(p.item()?);
     }
+    file.dot_lines = p.dot_lines;
     Ok(file)
 }
 
@@ -49,6 +51,19 @@ struct Parser {
     /// Whether the function being parsed has used `yield`.
     yields: bool,
     depth: u32,
+    /// Where the statement being parsed begins.
+    stmt_start: usize,
+    /// See `File::dot_lines`.
+    dot_lines: Vec<u32>,
+}
+
+/// Whether the `}` of a block ends this, so that as a statement it goes on no further.
+fn ends_in_block(e: &Expr) -> bool {
+    use ExprKind::*;
+    matches!(
+        e.kind,
+        If(..) | Match(..) | Block(_) | Loop(..) | While(..) | For { .. }
+    )
 }
 
 fn describe(t: &Tok) -> String {
@@ -76,6 +91,8 @@ impl Parser {
             in_head: false,
             yields: false,
             depth: 0,
+            stmt_start: usize::MAX,
+            dot_lines: vec![],
         }
     }
 
@@ -845,6 +862,7 @@ impl Parser {
             );
         }
         if !matches!(self.peek_at(self.target_len()), Tok::Punct(":" | ":=")) {
+            self.stmt_start = self.pos;
             return Ok(Stmt::Expr(self.stmt_expr()?));
         }
         let pat = self.simple_pattern()?;
@@ -1157,8 +1175,21 @@ impl Parser {
     }
 
     fn postfix(&mut self) -> R<Expr> {
+        let begins_stmt = self.pos == self.stmt_start;
         let mut e = self.primary()?;
         loop {
+            let new_line = self.is(".") && self.toks[self.pos].nl;
+            if new_line && self.begins_arm() {
+                return Ok(e);
+            }
+            if new_line {
+                self.dot_lines.push(self.toks[self.pos + 1].span.start);
+                // In parentheses it is a value like any other.
+                let bare = matches!(self.toks[self.pos - 1].tok, Tok::Punct("}"));
+                if begins_stmt && bare && ends_in_block(&e) {
+                    return Ok(e);
+                }
+            }
             let kind = if self.eat(".") {
                 if let Tok::Int(n, None) = *self.peek() {
                     let name = n.to_string();
@@ -1283,6 +1314,30 @@ impl Parser {
         Ok(Box::new(self.context(false, true, Self::expr)?))
     }
 
+    /// Whether the `.` at the cursor begins an arm of a `match`, as in `.open => 1`, and not a
+    /// call or a field.
+    fn begins_arm(&mut self) -> bool {
+        let (pos, depth) = (self.pos, self.depth);
+        let fits = self.pattern().is_ok();
+        let end = self.pos;
+        (self.pos, self.depth) = (pos, depth);
+        if !fits || self.toks[end].tok != Tok::Kw("if") {
+            return fits && self.toks[end].tok == Tok::Punct("=>");
+        }
+        // A guard ends in `=>`, and the condition of a new statement in `{`.
+        let mut open = 0;
+        for t in &self.toks[end..] {
+            match t.tok {
+                Tok::Punct("(" | "[") => open += 1,
+                Tok::Punct(")" | "]") => open -= 1,
+                Tok::Punct("=>") if open == 0 => return true,
+                Tok::Punct("{" | "}") if open == 0 => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// Whether the path that has just started ends in a `{`, as in `cart.Cart { .. }`.
     fn names_struct(&self) -> bool {
         let here = |t: &Token, p| t.tok == Tok::Punct(p) && (self.in_parens || !t.nl);
@@ -1394,6 +1449,16 @@ impl Parser {
             Tok::Punct("{") => {
                 self.pos -= 1;
                 ExprKind::Block(self.block()?)
+            }
+            Tok::Punct(".") if matches!(self.peek(), Tok::Ident(_)) => {
+                let name = self.ident("a variant name")?;
+                let args = if self.continues("(") {
+                    self.bump();
+                    self.args()?
+                } else {
+                    vec![]
+                };
+                ExprKind::Variant(name, args)
             }
             Tok::Kw("true") => ExprKind::Bool(true),
             Tok::Kw("false") => ExprKind::Bool(false),
@@ -1684,17 +1749,17 @@ impl Parser {
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: t.span };
                 let mut enum_: Option<Ident> = None;
-                while self.eat(".") {
+                while self.continues(".") {
+                    self.bump();
                     let next = self.ident("a variant name")?;
                     let last = std::mem::replace(&mut name, next);
                     enum_ = Some(enum_.map_or(last.clone(), |path| path.join(&last)));
                 }
-                let args = if self.eat("(") {
-                    self.list(")", Self::pattern)?
-                } else {
-                    vec![]
-                };
-                PatKind::Variant { enum_, name, args }
+                self.variant_pattern(enum_, false, name)?
+            }
+            Tok::Punct(".") => {
+                let name = self.ident("a variant name")?;
+                self.variant_pattern(None, true, name)?
             }
             tok => {
                 return Err(Diag::new(
@@ -1708,6 +1773,17 @@ impl Parser {
             kind,
             span: t.span.to(self.prev_span()),
         })
+    }
+
+    /// The rest of a variant after its name.
+    fn variant_pattern(&mut self, enum_: Option<Ident>, dot: bool, name: Ident) -> R<PatKind> {
+        let args = if self.continues("(") {
+            self.bump();
+            self.list(")", Self::pattern)?
+        } else {
+            vec![]
+        };
+        Ok(PatKind::Variant { enum_, dot, name, args })
     }
 
     /// A number or a `char`, or a range of them with one or both ends.

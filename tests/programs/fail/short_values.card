@@ -1,0 +1,5 @@
+enum Status { open, sent(str), closed }
+fn main() {
+  $s: Status = .sent //! `sent` holds 1 value(s), found 0
+  print($s)
+}

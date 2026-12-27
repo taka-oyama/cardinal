@@ -1,0 +1,5 @@
+fn main() {
+  match print(1) {
+    .nothing => print(2) //! `nothing` has no variant `nothing`
+  }
+}

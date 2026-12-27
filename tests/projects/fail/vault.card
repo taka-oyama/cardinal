@@ -16,6 +16,7 @@ struct Secret { pub n: i64 }
 pub fn secret() -> Secret { Secret { n: 1 } }
 
 enum Kind { a, b }
+pub fn pick($k: Kind) -> Kind { $k }
 const LIMIT: i64 = 3
 fn helper() -> i64 { LIMIT }
 

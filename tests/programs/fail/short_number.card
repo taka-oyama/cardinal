@@ -1,0 +1,4 @@
+fn main() {
+  $n: i64 = .open //! `i64` has no variant `open`
+  print($n)
+}

@@ -1,0 +1,5 @@
+fn f() -> option<i64> {
+  $x := try .some(5) //! write `some` without the `.`
+  some($x)
+}
+fn main() { print(f()) }

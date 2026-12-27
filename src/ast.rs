@@ -26,6 +26,9 @@ pub struct File {
     pub module: Option<Ident>,
     pub uses: Vec<Use>,
     pub items: Vec<Item>,
+    /// Where the names are that follow a `.` at the start of a line, other than in an arm. The
+    /// checker uses them to explain what such a line belongs to.
+    pub dot_lines: Vec<u32>,
 }
 
 /// `use path`, one for each name in `use path.{..}`.
@@ -280,6 +283,8 @@ pub enum PatKind {
     Str(String),
     Variant {
         enum_: Option<Ident>,
+        /// Whether it is written `.name`.
+        dot: bool,
         name: Ident,
         args: Vec<Pat>,
     },
@@ -334,6 +339,8 @@ pub enum ExprKind {
         args: Vec<Arg>,
     },
     Field(Box<Expr>, Ident),
+    /// `.name` or `.name(..)`, a variant of the enum that is expected here.
+    Variant(Ident, Vec<Arg>),
     Index(Box<Expr>, Box<Expr>),
     Neg(Box<Expr>),
     Not(Box<Expr>),

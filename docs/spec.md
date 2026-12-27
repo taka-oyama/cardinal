@@ -78,6 +78,21 @@ $name := "ana"
 print($"{$name} {$total}")   //> ANA 3
 ```
 
+A line that starts with `.` is new in two places. One is the next arm of a `match`, as in `.open => 1`. The other is after a statement that starts with `if`, `match`, a loop or a block, which ends with its `}`:
+
+```
+enum Status { open, closed }
+
+fn status($n: i64) -> Status {
+  if $n > 5 { return .closed }
+  .open
+}
+
+fn main() { print(status(1)) }   //> open
+```
+
+After any other line, write the enum in front of [a variant](#short-variants), as in `Status.open`. To go on from the value of a `match` that starts a statement, put it in parentheses.
+
 A line that starts with any other operator is a new statement. A `/* */` comment that goes over several lines counts as a newline.
 
 ### Names
@@ -553,20 +568,21 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `1...5`, `1..<5` | A range of integers, `char`s or decimal numbers |
 | `5...`, `...5`, `..<5` | A range that is open at one end |
 | `(p, q)` | A tuple whose parts fit |
-| `name`, `name(p, q)` | A variant whose values fit |
+| `.name`, `.name(p, q)` | A variant whose values fit |
+| `name(p)` | The same, without the `.` |
 | `Shape.name(p)` | The same, with the enum written out |
 | `p \| q` | Either one. These cannot declare variables |
 
-A decimal number alone cannot be a pattern, so use a range or a guard. Structs have no patterns. The type of the value is known, so the enum in front of a variant can always be left out:
+A decimal number alone cannot be a pattern, so use a range or a guard. Structs have no patterns. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
 
 ```
 enum Shape { circle(f64), rect(f64, f64), empty }
 
 fn area($s: Shape) -> f64 {
   match $s {
-    circle($r) => 3.14 * $r * $r,
-    rect($w, $h) => $w * $h,
-    Shape.empty => 0.0,
+    .circle($r) => 3.14 * $r * $r,
+    .rect($w, $h) => $w * $h,
+    .empty => 0.0,
   }
 }
 
@@ -689,7 +705,7 @@ fn main() {
 
 A struct value names all fields, in any order. In the condition of an `if` or `while`, the value of a `match` and what a `for` goes through, it needs parentheses around it, as the `{` would start the block.
 
-A variant holds any number of values without names. It is made with its enum in front, as in `Event.quit`. Only `some`, `none`, `ok` and `err` need none.
+A variant holds any number of values without names. It is made with its enum in front, as in `Event.quit`, or [without it](#short-variants) where the enum is known. Only `some`, `none`, `ok` and `err` need neither the enum nor a `.`.
 
 An `impl` holds the methods and [constants](#15-constants) of a struct or enum. There can be several for a type. In an `impl` or a `trait`:
 
@@ -697,6 +713,52 @@ An `impl` holds the methods and [constants](#15-constants) of a struct or enum. 
 - `$self`, `@self`, `&$self` or `&@self` is the value, as the first parameter of a method
 
 A function without a `self` parameter is called on the type, `Player.new("Ana")`, and one with it on a value, `@ana.dead?()`.
+
+### Short variants
+
+Where a value of an enum is expected, `.name` stands for its variant:
+
+```
+enum Status { open, sent(str), closed }
+
+struct Order { id: i64, status: Status }
+
+fn next($s: Status) -> Status {
+  match $s {
+    .open => .sent("Oslo")
+    .sent(_) | .closed => .closed
+  }
+}
+
+fn main() {
+  @order := Order { id: 1, status: .open }
+  print(next(@order.status))         //> sent("Oslo")
+  @order.status = .closed
+  print(@order.status == .open)      //> false
+
+  $steps: arr<Status> = [.open, .sent("Rome")]
+  print($steps)                      //> [open, sent("Rome")]
+}
+```
+
+The enum is known from:
+
+- the type that is written for a variable, field, parameter, constant or result
+- the variable or field that is assigned to
+- the other side of `==` or `!=`
+- the items or branches before it, as in `[Status.open, .closed]`
+
+It is also known inside `some(..)`, lists and other values whose type is known. It is not in `$s := .open`, nor for a parameter of type `T` that nothing else decides, so the enum has to be written there:
+
+```
+enum Status { open, closed }
+
+fn main() {
+  $s := .open   //! the enum of `.open` is not known here
+}
+```
+
+Only variants can be this short, not constants or functions of the type. `.some(5)` and `.none` work too. The enum itself does not have to be named in the file, so a program can write `order.ship(.fast)` with only `use order`.
 
 ## 12. Traits and generics
 
@@ -1294,6 +1356,7 @@ arguments   = "(" ( [ "&" ] expr ) % "," ")" ;
 primary     = NUMBER | CHAR | STRING | "true" | "false" | VAR
             | NAME [ "!" | "?" ] [ type_args ] [ arguments ]
             | path "{" ( NAME ":" expr ) % "," "}"
+            | "." NAME [ arguments ]
             | "(" expr ")" | "(" expr "," expr % "," ")"
             | "[" ( [ ".." ] expr ) % "," "]"
             | "[" ":" "]" | "[" ( expr ":" expr ) % "," "]"
@@ -1312,7 +1375,7 @@ short_param = ( [ "&" ] VAR | pattern ) [ ":" param_type ] ;
 pattern     = simple { "|" simple } ;
 simple      = "_" | VAR | "true" | "false" | STRING | number
             | end ( "..." [ end ] | "..<" end ) | ( "..." | "..<" ) end
-            | path [ "(" pattern % "," ")" ]
+            | ( path | "." NAME ) [ "(" pattern % "," ")" ]
             | "(" pattern "," pattern % "," ")" ;
 end         = number ;
 number      = [ "-" ] NUMBER | CHAR ;

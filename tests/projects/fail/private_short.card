@@ -1,0 +1,2 @@
+use vault
+fn main() { print(vault.pick(.a)) } //! write `pub enum Kind` there

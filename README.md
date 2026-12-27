@@ -68,6 +68,8 @@ cargo build --release --no-default-features
 - Tuples: `(1, "a")` has the type `(i64, str)`, `$t.0` is a part, and `($n, $s) := $t` takes one apart, as do `match`,
   `for` and parameters. `(@a, @b) = (@b, @a)` swaps
 - `$x is some($n)` to test one pattern, whose variables can be used after `and` and in the block of an `if` or `while`
+- `.open` for `Status.open` where the enum is known, as in `$order.status = .open`, `ship($order, .sent("Oslo"))` and
+  `match $status { .open => 1, .sent(_) => 2 }`
 - `match` that must cover every case, `option` and `result`, and `nothing` for functions that give no value
 - `try` to pass an error on, `try?` to turn it into an `option` and `try!` to stop the program
 - `and`, `or` and `not` for conditions, and `if` and `match` that give a value
