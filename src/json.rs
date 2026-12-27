@@ -4,6 +4,7 @@
 //! the checker made for the type. Both call the program's functions where a type has its own.
 
 use crate::builtins;
+use crate::deep::share;
 use crate::ir::Shape;
 use crate::source::Span;
 use crate::types::*;
@@ -432,7 +433,7 @@ impl Vm<'_> {
                 )
             }
         };
-        Ok(Value::Enum(RESULT, variant as u16, Some(Rc::new(vec![v]))))
+        Ok(Value::Enum(RESULT, variant as u16, Some(share(vec![v]))))
     }
 
     fn read(&mut self, r: &mut Reader, shape: u32, span: Span) -> R<Value> {
@@ -478,7 +479,7 @@ impl Vm<'_> {
                 })?;
                 Value::arr(items)
             }
-            Shape::Tuple(parts) => Value::Tuple(Rc::new(self.read_parts(r, parts, span)?)),
+            Shape::Tuple(parts) => Value::Tuple(share(self.read_parts(r, parts, span)?)),
             Shape::Map(k, v) => {
                 let mut m = OrdMap::default();
                 r.object(|r, key, at| {
@@ -488,11 +489,11 @@ impl Vm<'_> {
                     m.insert(k, v);
                     Ok(())
                 })?;
-                Value::Map(Rc::new(m))
+                Value::Map(share(m))
             }
             Shape::Struct(id, shapes) => {
                 let fields = self.read_fields(r, &prog.adts[*id as usize].keys, shapes, &[], span)?;
-                Value::Struct(*id, Rc::new(fields))
+                Value::Struct(*id, share(fields))
             }
             shape @ Shape::Enum(id, variants) => {
                 if r.peek() == b'"' {
@@ -519,7 +520,7 @@ impl Vm<'_> {
                     let read = read.map_err(|e| e.inside(|| format!(".{key}")))?;
                     value = Some(match make {
                         Some(make) => self.call_with(*make, &read, span).map_err(Stop::Fail)?,
-                        None => Value::Enum(*id, i as u16, Some(Rc::new(read))),
+                        None => Value::Enum(*id, i as u16, Some(share(read))),
                     });
                     Ok(())
                 })?;

@@ -14,6 +14,7 @@
 use crate::ast::BinOp;
 use crate::builtins;
 use crate::bytecode::*;
+use crate::deep::{Shared, share};
 use crate::ir::{Builtin, Pat, Program};
 use crate::reflect::KnownField;
 use crate::server::{Answer, Server};
@@ -135,9 +136,9 @@ enum Link {
     /// A call that the virtual machine makes itself.
     Own,
     /// A closure that has variables of others, which it must give back.
-    Closure(Rc<FnVal>),
+    Closure(Shared<FnVal>),
     /// A function that uses `yield`. The loop it feeds is the caller.
-    Seq(Rc<RefCell<Iter>>),
+    Seq(Shared<RefCell<Iter>>),
 }
 
 /// Where to go on after an error, in a test.
@@ -881,7 +882,7 @@ impl<'m> Vm<'m> {
                     set!(dst, v);
                 }
                 Op::Tuple { dst, args, count } => {
-                    let v = Value::Tuple(Rc::new(window!(args, count).iter_mut().map(take).collect()));
+                    let v = Value::Tuple(share(window!(args, count).iter_mut().map(take).collect()));
                     set!(dst, v);
                 }
                 Op::Map { dst, args, count } => {
@@ -889,7 +890,7 @@ impl<'m> Vm<'m> {
                     for pair in window!(args, count).chunks_exact_mut(2) {
                         m.insert(take(&mut pair[0]), take(&mut pair[1]));
                     }
-                    set!(dst, Value::Map(Rc::new(m)));
+                    set!(dst, Value::Map(share(m)));
                 }
                 Op::Insert { map, key, val } => {
                     let (k, v) = (take!(key), take!(val));
@@ -900,7 +901,7 @@ impl<'m> Vm<'m> {
                 }
                 Op::Struct { dst, args, count, id } => {
                     let fields = window!(args, count).iter_mut().map(take).collect();
-                    set!(dst, Value::Struct(id, Rc::new(fields)));
+                    set!(dst, Value::Struct(id, share(fields)));
                 }
                 Op::Enum {
                     count,
@@ -909,7 +910,7 @@ impl<'m> Vm<'m> {
                     args,
                     id,
                 } => {
-                    let parts = (count > 0).then(|| Rc::new(window!(args, count).iter_mut().map(take).collect()));
+                    let parts = (count > 0).then(|| share(window!(args, count).iter_mut().map(take).collect()));
                     set!(dst, Value::Enum(id, variant, parts));
                 }
                 Op::Format { dst, args, format } => {
@@ -934,7 +935,7 @@ impl<'m> Vm<'m> {
                 }
                 Op::Range { inclusive, dst, lo, hi } => {
                     let r = range(get!(lo), (hi != NO_REG).then(|| get!(hi)), inclusive);
-                    set!(dst, Value::Seq(Rc::new(Seq::Range(r))));
+                    set!(dst, Value::Seq(share(Seq::Range(r))));
                 }
                 Op::Closure { dst, closure } => {
                     let c = &code.closures[closure as usize];
@@ -943,7 +944,7 @@ impl<'m> Vm<'m> {
                         captures: c.copies.iter().map(|(from, to)| (*to, copy(get!(*from)))).collect(),
                         refs: c.refs.iter().map(|(from, to)| (*to, base + *from as usize)).collect(),
                     };
-                    set!(dst, Value::Fn(Rc::new(v)));
+                    set!(dst, Value::Fn(share(v)));
                 }
 
                 Op::Call { keep, dst, args, func } => {
@@ -1485,7 +1486,7 @@ impl<'m> Vm<'m> {
     fn seq(&mut self, func: u32, new: usize) -> Value {
         let slots = self.module.fns[func as usize].slots as usize;
         let args = self.stack[new..new + slots].iter_mut().map(take).collect();
-        Value::Seq(Rc::new(Seq::Call { func, args }))
+        Value::Seq(share(Seq::Call { func, args }))
     }
 
     /// The function that implements a method of a trait for this value.
@@ -1537,7 +1538,7 @@ impl<'m> Vm<'m> {
             let Value::Seq(s) = &v else {
                 return v;
             };
-            let it = match &**s {
+            let it = match &***s {
                 Seq::Items(items) => {
                     v = items.clone();
                     continue;
@@ -1555,7 +1556,7 @@ impl<'m> Vm<'m> {
                     }
                 }
             };
-            return Value::Iter(Rc::new(RefCell::new(it)));
+            return Value::Iter(share(RefCell::new(it)));
         }
     }
 
@@ -1609,7 +1610,7 @@ impl<'m> Vm<'m> {
         Ok(match v {
             v if !v.has_own_order() => v.clone(),
             Value::Arr(items) => Value::arr(self.keys(items, span)?),
-            Value::Tuple(parts) => Value::Tuple(Rc::new(self.keys(parts, span)?)),
+            Value::Tuple(parts) => Value::Tuple(share(self.keys(parts, span)?)),
             _ => {
                 let order = self.implementation(SORTABLE, 0, v);
                 let by = self.call_with(order, from_ref(v), span)?;
@@ -1673,8 +1674,8 @@ fn with_int(op: BinOp, a: &Value, n: i32, span: Span) -> R<Value> {
 /// The items of an arr or the parts of a value, to be changed. They are copied first if
 /// others share them.
 #[inline(always)]
-fn unique(v: &mut Rc<Vec<Value>>) -> &mut Vec<Value> {
-    Rc::make_mut(v)
+fn unique(v: &mut Shared<Vec<Value>>) -> &mut Vec<Value> {
+    &mut *Rc::make_mut(v)
 }
 
 /// Gives an item back that a loop had taken.
@@ -1687,7 +1688,7 @@ fn put_item(over: &mut Value, n: usize, item: Value) {
     }
 }
 
-fn entry(m: &mut Rc<OrdMap>, i: usize) -> Option<&mut Value> {
+fn entry(m: &mut Shared<OrdMap>, i: usize) -> Option<&mut Value> {
     Rc::make_mut(m).entry_mut(i)?.as_mut().map(|(_, v)| v)
 }
 

@@ -4,6 +4,7 @@ use super::exhaustive::{Cover, Cut};
 use super::infer::{VarKind, subst};
 use super::*;
 use crate::ast::{Arm, BinOp, Block, Closure, Expr, ExprKind, Iter, Pat, PatKind, Stmt, TryKind};
+use crate::deep::share;
 use crate::ir::Expr as E;
 use crate::value::FnVal;
 
@@ -684,7 +685,7 @@ impl<'a> Checker<'a> {
             captures: vec![],
             refs: vec![],
         };
-        self.pooled(Value::Fn(f.into()))
+        self.pooled(Value::Fn(share(f)))
     }
 
     pub(super) fn pooled(&mut self, v: Value) -> E {

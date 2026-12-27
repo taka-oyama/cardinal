@@ -1,6 +1,7 @@
 //! What `Type.of` gives: the fields, variants and attributes of a struct or an enum.
 
 use crate::builtins::option;
+use crate::deep::share;
 use crate::ir::TypeInfo;
 use crate::source::Span;
 use crate::types::*;
@@ -61,7 +62,7 @@ fn type_value(name: &str, [attributes, fields, variants]: [Vec<Value>; 3], place
         Value::arr(variants),
         number(place),
     ];
-    Value::Struct(TYPE, Rc::new(parts))
+    Value::Struct(TYPE, share(parts))
 }
 
 /// What `get` needs to know of a field.
@@ -82,7 +83,7 @@ fn field(name: &str, attributes: Vec<Value>, type_name: &str, public: bool, plac
         Value::Bool(public),
         number(place),
     ];
-    Value::Struct(FIELD, Rc::new(parts))
+    Value::Struct(FIELD, share(parts))
 }
 
 impl Vm<'_> {
@@ -140,7 +141,7 @@ impl Vm<'_> {
                     Value::arr(values(attributes)),
                     Value::arr(parts.collect()),
                 ];
-                variants.push(Value::Struct(VARIANT, Rc::new(parts)));
+                variants.push(Value::Struct(VARIANT, share(parts)));
             }
         } else {
             for (i, (name, attributes)) in members() {

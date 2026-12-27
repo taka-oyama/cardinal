@@ -3,6 +3,7 @@
 //! `str`, `arr`, `map` and structs share storage through reference counts and
 //! copy it only when a shared one is changed.
 
+use crate::deep::{Holds, Shared, share};
 use crate::hash::Keyed;
 use crate::ir::{Look, Program};
 use crate::time;
@@ -14,6 +15,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::hash::{Hash, Hasher};
+use std::mem::take;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, Default)]
@@ -35,15 +37,15 @@ pub enum Value {
     /// Any other `str`. A text is never both, so the two need not be compared.
     Str(Rc<String>),
     Uuid(Rc<u128>),
-    Arr(Rc<Vec<Value>>),
-    Tuple(Rc<Vec<Value>>),
-    Map(Rc<OrdMap>),
-    Struct(u32, Rc<Vec<Value>>),
-    Enum(u32, u16, Option<Rc<Vec<Value>>>),
-    Seq(Rc<Seq>),
-    Fn(Rc<FnVal>),
+    Arr(Shared<Vec<Value>>),
+    Tuple(Shared<Vec<Value>>),
+    Map(Shared<OrdMap>),
+    Struct(u32, Shared<Vec<Value>>),
+    Enum(u32, u16, Option<Shared<Vec<Value>>>),
+    Seq(Shared<Seq>),
+    Fn(Shared<FnVal>),
     /// The state of a loop over a `seq`. Programs never see it.
-    Iter(Rc<RefCell<Iter>>),
+    Iter(Shared<RefCell<Iter>>),
 }
 
 // Everything a program works with is moved around as this, so its size matters.
@@ -121,6 +123,32 @@ pub enum Iter {
     Graphemes(Value, usize),
     /// The next number and the last one, if there is another one.
     Range(Range, Option<(i128, i128)>),
+}
+
+impl Holds for FnVal {
+    fn empty(&mut self, out: &mut Vec<Value>) {
+        out.extend(self.captures.drain(..).map(|(_, v)| v));
+    }
+}
+
+impl Holds for Seq {
+    fn empty(&mut self, out: &mut Vec<Value>) {
+        match self {
+            Seq::Call { args, .. } => args.empty(out),
+            Seq::Items(v) | Seq::Graphemes(v) => out.push(take(v)),
+            Seq::Range(_) => {}
+        }
+    }
+}
+
+impl Holds for Iter {
+    fn empty(&mut self, out: &mut Vec<Value>) {
+        match self {
+            Iter::Call { regs, .. } => regs.empty(out),
+            Iter::Graphemes(v, _) => out.push(take(v)),
+            Iter::Range(..) => {}
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -237,7 +265,7 @@ impl Value {
     }
 
     pub fn arr(v: Vec<Value>) -> Value {
-        Value::Arr(Rc::new(v))
+        Value::Arr(share(v))
     }
 
     pub fn head(&self) -> Option<Head> {
@@ -377,7 +405,7 @@ impl Value {
                 }
                 out.push_str(if fields.is_empty() { "}" } else { " }" });
             }
-            Value::Seq(s) => match &**s {
+            Value::Seq(s) => match &***s {
                 Seq::Range(r) => {
                     r.item(r.lo).show(prog, false, out);
                     out.push_str(if r.inclusive { "..." } else { "..<" });
@@ -500,6 +528,15 @@ pub struct OrdMap {
 }
 
 const SMALL: usize = 8;
+
+impl Holds for OrdMap {
+    fn empty(&mut self, out: &mut Vec<Value>) {
+        // The keys in here are shared with the entries.
+        self.index.clear();
+        out.extend(self.entries.drain(..).flatten().flat_map(|(k, v)| [k, v]));
+        self.len = 0;
+    }
+}
 
 impl OrdMap {
     pub fn len(&self) -> usize {

@@ -5,6 +5,7 @@ mod builtins;
 mod bytecode;
 mod check;
 mod compile;
+mod deep;
 mod hash;
 mod http;
 mod inline;

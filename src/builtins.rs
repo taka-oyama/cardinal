@@ -2,13 +2,14 @@
 
 use crate::ast::BinOp;
 use crate::bytecode::Size;
+use crate::deep::share;
 use crate::http;
 use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
 use crate::time;
 use crate::types::*;
 use crate::uuid;
-use crate::value::{Seq, Value};
+use crate::value::{OrdMap, Seq, Value};
 use crate::vm::{Fail, Vm, index, panic};
 use crate::zone;
 use std::io::BufRead;
@@ -274,7 +275,7 @@ fn wide(n: i128) -> Value {
 }
 
 fn zoned((nanos, offset, zone): zone::Zoned) -> Value {
-    Value::Tuple(Rc::new(vec![wide(nanos), int(offset), Value::str(zone)]))
+    Value::Tuple(share(vec![wide(nanos), int(offset), Value::str(zone)]))
 }
 
 /// An `ok` or an `err`.
@@ -283,11 +284,11 @@ pub fn result(r: Result<Value, Value>) -> Value {
         Ok(v) => (OK, v),
         Err(e) => (ERR, e),
     };
-    Value::Enum(RESULT, variant as u16, Some(Rc::new(vec![v])))
+    Value::Enum(RESULT, variant as u16, Some(share(vec![v])))
 }
 
 fn some(v: Value) -> Value {
-    Value::Enum(OPTION, SOME as u16, Some(Rc::new(vec![v])))
+    Value::Enum(OPTION, SOME as u16, Some(share(vec![v])))
 }
 
 pub fn option(v: Option<Value>) -> Value {
@@ -471,7 +472,7 @@ impl Vm<'_> {
             (ParseZoned, [s]) => result(zone::parse(text(s)).map(zoned).map_err(Value::str)),
             (DateParts, [Value::Int(_, days)]) => {
                 let (year, month, day) = time::date(*days);
-                Value::Tuple(Rc::new(vec![int(year), int(month), int(day)]))
+                Value::Tuple(share(vec![int(year), int(month), int(day)]))
             }
             (DayOf, [Value::Int(_, y), Value::Int(_, m), Value::Int(_, d)]) => {
                 result(time::day(*y, *m, *d).map(int).map_err(Value::str))
@@ -528,7 +529,7 @@ impl Vm<'_> {
                 None => text(s).split(text(t)).map(Value::str).collect(),
             }),
             (Replace, [s, a, b]) => Value::str(text(s).replace(text(a), text(b))),
-            (Graphemes, [s]) => Value::Seq(Rc::new(Seq::Graphemes(s.clone()))),
+            (Graphemes, [s]) => Value::Seq(share(Seq::Graphemes(s.clone()))),
             (StrSlice, [s, a, b]) => {
                 let s = text(s);
                 let (a, b) = range(a, b, s.chars().count(), span)?;
@@ -544,7 +545,7 @@ impl Vm<'_> {
                 let (a, b) = range(a, b, v.len(), span)?;
                 Value::arr(v[a..b].to_vec())
             }
-            (ToSeq, [v]) => Value::Seq(Rc::new(Seq::Items(v.clone()))),
+            (ToSeq, [v]) => Value::Seq(share(Seq::Items(v.clone()))),
             (TypeOf(place), [v]) => self.type_of(place, v),
             (Attribute(adt), [v]) => option(self.attribute(v, adt)),
             (Attributes(adt), [v]) => self.all_attributes(v, adt),
@@ -623,7 +624,7 @@ pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> R
             _ => unreachable!("checked: only `push!` changes a str"),
         },
         Value::Arr(a) => {
-            let a = Rc::make_mut(a);
+            let a = &mut **Rc::make_mut(a);
             match b {
                 Push => a.push(take(&mut args[0])),
                 Pop => return Ok(option(a.pop())),
@@ -647,10 +648,10 @@ pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> R
             }
         }
         Value::Map(m) => {
-            let m = Rc::make_mut(m);
+            let m = &mut **Rc::make_mut(m);
             match b {
                 RemoveKey => return Ok(option(m.remove(&args[0]))),
-                Clear => *m = Default::default(),
+                Clear => *m = OrdMap::default(),
                 _ => unreachable!("checked: {b:?} belongs to map"),
             }
         }

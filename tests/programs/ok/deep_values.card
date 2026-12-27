@@ -1,0 +1,86 @@
+// Values that are nested a million levels deep are freed without running out of stack.
+enum List { end, node(i64, List) }
+
+struct Node { value: i64, next: option<Node> }
+
+struct Tree { kids: arr<Tree> }
+
+struct Names { inner: map<str, Names> }
+
+fn list($n: i64) -> List {
+  @l := List.end
+  for $i in 0..<$n { @l = List.node($i, @l) }
+  @l
+}
+
+fn first($l: List) -> i64 {
+  match $l { List.end => -1, List.node($n, _) => $n }
+}
+
+/// The list without its first nodes. It stays when they are freed.
+fn rest($n: i64, $skip: i64) -> List {
+  @l := list($n)
+  for _ in 0..<$skip {
+    match @l {
+      List.end => {}
+      List.node(_, $next) => { @l = $next }
+    }
+  }
+  @l
+}
+
+fn after($f: deferred fn(i64) -> i64) -> fn(i64) -> i64 { |$x| $f($x) + 1 }
+
+fn enums() {
+  $l := list(1000000)
+  print(first($l))
+}
+
+fn structs() {
+  @n: option<Node> = none
+  for $i in 0..<1000000 { @n = some(Node { value: $i, next: @n }) }
+  print(@n.unwrap().value)
+}
+
+fn arrs() {
+  @t := Tree { kids: [] }
+  for _ in 0..<1000000 { @t = Tree { kids: [@t, Tree { kids: [] }] } }
+  print(@t.kids.len())
+}
+
+fn maps() {
+  @names := Names { inner: [:] }
+  for _ in 0..<1000000 { @names = Names { inner: ["a": @names] } }
+  print(@names.inner.len())
+}
+
+fn keys() {
+  @m: map<List, i64> = [:]
+  @m[list(1000000)] = 1
+  print(@m.len())
+}
+
+fn closures() {
+  @f: fn(i64) -> i64 = |$x: i64| $x
+  for _ in 0..<1000000 { @f = after(@f) }
+  print("closures")
+}
+
+fn seqs() {
+  @s := (0..<3).map(|$x| $x + 1)
+  for _ in 0..<1000000 { @s = @s.map(|$x| $x + 1) }
+  print("seqs")
+}
+
+fn main() {
+  enums()                          //> 999999
+  structs()                        //> 999999
+  arrs()                           //> 2
+  maps()                           //> 1
+  keys()                           //> 1
+  closures()                       //> closures
+  seqs()                           //> seqs
+  $l := rest(1000000, 999000)
+  print(first($l))                 //> 999
+  print($l == list(1000))          //> true
+}

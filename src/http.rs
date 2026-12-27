@@ -4,6 +4,7 @@
 //! The rest of the module is in `std/http.card`, and `server.rs` talks to clients.
 
 use crate::builtins::{items, option, result, text};
+use crate::deep::share;
 use crate::ir::Builtin;
 use crate::server::{Answer, Received, Server, wrong_answer};
 use crate::source::Span;
@@ -11,7 +12,6 @@ use crate::types::*;
 use crate::value::Value;
 use crate::vm::{Fail, Vm, panic};
 use std::borrow::Cow;
-use std::rc::Rc;
 
 /// The routes of a program, and the structs of the module that the interpreter makes.
 pub struct Http {
@@ -70,7 +70,7 @@ fn status(n: u16) -> Value {
 }
 
 fn header(name: &str, value: &str) -> Value {
-    Value::Tuple(Rc::new(vec![Value::str(name), Value::str(value)]))
+    Value::Tuple(share(vec![Value::str(name), Value::str(value)]))
 }
 
 /// The headers in an `arr<(str, str)>`.
@@ -155,7 +155,7 @@ impl Vm<'_> {
 
     fn error(&self, code: u16, message: &str, headers: Vec<Value>) -> Value {
         let parts = vec![status(code), Value::str(message), Value::arr(headers)];
-        Value::Struct(self.http().error, Rc::new(parts))
+        Value::Struct(self.http().error, share(parts))
     }
 
     fn refuse<T>(&self, code: u16, message: &str) -> Result<T, Stop> {
@@ -190,8 +190,8 @@ impl Vm<'_> {
             let Some(found) = fits(r, &parts) else { continue };
             return Ok(match self.arguments(r, request, &found, span) {
                 Ok(args) => {
-                    let parts = vec![Value::int(IntTy::I64, i as i128), Value::Tuple(Rc::new(args))];
-                    result(Ok(Value::Tuple(Rc::new(parts))))
+                    let parts = vec![Value::int(IntTy::I64, i as i128), Value::Tuple(share(args))];
+                    result(Ok(Value::Tuple(share(parts))))
                 }
                 Err(Stop::Refuse(e)) => result(Err(e)),
                 Err(Stop::Fail(p)) => return Err(p),
@@ -293,7 +293,7 @@ impl Vm<'_> {
             }
         };
         let parts = vec![status(code), Value::arr(headers), Value::str(body)];
-        Ok(result(Ok(Value::Struct(response, Rc::new(parts)))))
+        Ok(result(Ok(Value::Struct(response, share(parts)))))
     }
 
     // ---- the server ----
@@ -338,7 +338,7 @@ impl Vm<'_> {
             Value::arr(headers),
             Value::str(body),
         ];
-        option(Some(Value::Struct(self.http().request, Rc::new(parts))))
+        option(Some(Value::Struct(self.http().request, share(parts))))
     }
 
     pub fn http_respond(&mut self, response: &Value) {
