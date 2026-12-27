@@ -208,6 +208,15 @@ There are no implicit conversions between types, also not between numbers. [`as`
 
 NaN is not equal to anything, itself included. `sort!` puts it last.
 
+There is one exception: an `arr`, tuple, struct or enum that holds NaN is equal to its own copy. The two share their storage until one of them changes, so they are equal without a look at what they hold.
+
+```
+$a := [0.0 / 0.0]
+$copy := $a
+print($a == $copy)          //> true
+print($a == [0.0 / 0.0])    //> false
+```
+
 ### `str`
 
 A `str` is UTF-8 text. It is measured in three ways:
