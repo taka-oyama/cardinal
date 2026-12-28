@@ -1,0 +1,4 @@
+# Functions start at multiples of 64 bytes. Otherwise it is up to chance whether the main loop of the
+# interpreter does, and programs with many small steps take up to 10% longer if not.
+[build]
+rustflags = ["-C", "llvm-args=-align-all-functions=6"]
