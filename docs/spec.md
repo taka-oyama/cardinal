@@ -627,7 +627,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `Shape.name(p)` | The same, with the enum written out |
 | `p \| q` | Either one. These cannot declare variables |
 
-A decimal number alone cannot be a pattern, so use a range or a guard. Durations such as `5s` only work in a guard. The ends of a range are written out here. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
+A decimal number alone cannot be a pattern, so use a range or a guard. Durations such as `5s` only work in a guard. The ends of a range are written out here. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns, and constants are none, but a guard can compare with one: `$x if $x == LIMIT`. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
 
 ```
 enum Shape { circle(f64), rect(f64, f64), empty }
@@ -2490,7 +2490,7 @@ This module comes with the interpreter. It lets a program answer HTTP requests, 
 
 ```
 use http
-use http.{Error, Request, Response, Route}
+use http.{Error, Request, Response, Route, Status}
 
 struct User impl Codable { id: i64, name: str }
 struct NewUser impl Codable { name: str }
@@ -2510,7 +2510,7 @@ fn add_user(&@app: App, $new: NewUser): result<Response, Error> {
   if $new.name.empty?() { return err(Error.unprocessable("a user needs a name")) }
   $user := User { id: @app.users.len() as i64 + 1, name: $new.name }
   @app.users[$user.id] = $user
-  ok(Response.json($user, status: 201))
+  ok(Response.json($user, status: Status.CREATED))
 }
 
 fn main() {
@@ -2605,6 +2605,27 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
 - Bodies are UTF-8 text.
 - The status of a response is from 200 to 599. The server sets `Content-Length`, `Transfer-Encoding` and `Connection` itself. A function that gives another status or one of these headers has an error, and the client gets a 500.
+
+#### Names for headers and status codes
+
+`http.Header` has the names of common headers as constants, and `http.Status` the status codes. The editor can complete them, and a typo in one is an error before the program runs. They are a plain `str` and `u16`, so any other name or number works in the same places:
+
+```
+use http.{Header, Request, Response, Status}
+
+fn main() {
+  $request := Request.get("/users").with_header(Header.AUTHORIZATION, "Bearer x").with_header("X-Shop", "7")
+  print($request.header(Header.AUTHORIZATION))     //> some("Bearer x")
+
+  $response := Response.new(Status.TOO_MANY_REQUESTS, headers: [(Header.RETRY_AFTER, "30")])
+  print($response.status == Status.TOO_MANY_REQUESTS)     //> true
+  print($response.headers)                                //> [("Retry-After", "30")]
+}
+```
+
+`Header` has `ACCEPT`, `ACCEPT_ENCODING`, `ACCEPT_LANGUAGE`, `ACCESS_CONTROL_ALLOW_CREDENTIALS`, `ACCESS_CONTROL_ALLOW_HEADERS`, `ACCESS_CONTROL_ALLOW_METHODS`, `ACCESS_CONTROL_ALLOW_ORIGIN`, `ACCESS_CONTROL_EXPOSE_HEADERS`, `ACCESS_CONTROL_MAX_AGE`, `ALLOW`, `AUTHORIZATION`, `CACHE_CONTROL`, `CONTENT_DISPOSITION`, `CONTENT_ENCODING`, `CONTENT_LENGTH`, `CONTENT_TYPE`, `COOKIE`, `ETAG`, `EXPIRES`, `HOST`, `IF_MODIFIED_SINCE`, `IF_NONE_MATCH`, `LAST_MODIFIED`, `LOCATION`, `ORIGIN`, `REFERER`, `RETRY_AFTER`, `SET_COOKIE`, `USER_AGENT`, `VARY`, `WWW_AUTHENTICATE`, `X_FORWARDED_FOR`, `X_FORWARDED_PROTO`, `X_REQUEST_ID`.
+
+`Status` has all codes from 200 to 511 that are in use, called as in the [registry](https://www.iana.org/assignments/http-status-codes): `OK`, `CREATED`, `NO_CONTENT`, `NOT_FOUND`, `UNPROCESSABLE_CONTENT`, `BAD_GATEWAY` and so on. As constants are [no patterns](#8-patterns), a `match` has the numbers, or a guard such as `$s if $s == Status.NOT_FOUND`.
 
 #### `Uri`
 

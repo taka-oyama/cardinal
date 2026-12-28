@@ -19,7 +19,104 @@ pub enum Method: str {
   connect = "CONNECT"
 }
 
-const JSON: (str, str) = ("Content-Type", "application/json")
+// The names of the headers that programs use most, for wherever one is a `str`.
+pub struct Header {
+  pub const ACCEPT: str = "Accept"
+  pub const ACCEPT_ENCODING: str = "Accept-Encoding"
+  pub const ACCEPT_LANGUAGE: str = "Accept-Language"
+  pub const ACCESS_CONTROL_ALLOW_CREDENTIALS: str = "Access-Control-Allow-Credentials"
+  pub const ACCESS_CONTROL_ALLOW_HEADERS: str = "Access-Control-Allow-Headers"
+  pub const ACCESS_CONTROL_ALLOW_METHODS: str = "Access-Control-Allow-Methods"
+  pub const ACCESS_CONTROL_ALLOW_ORIGIN: str = "Access-Control-Allow-Origin"
+  pub const ACCESS_CONTROL_EXPOSE_HEADERS: str = "Access-Control-Expose-Headers"
+  pub const ACCESS_CONTROL_MAX_AGE: str = "Access-Control-Max-Age"
+  pub const ALLOW: str = "Allow"
+  pub const AUTHORIZATION: str = "Authorization"
+  pub const CACHE_CONTROL: str = "Cache-Control"
+  pub const CONTENT_DISPOSITION: str = "Content-Disposition"
+  pub const CONTENT_ENCODING: str = "Content-Encoding"
+  pub const CONTENT_LENGTH: str = "Content-Length"
+  pub const CONTENT_TYPE: str = "Content-Type"
+  pub const COOKIE: str = "Cookie"
+  pub const ETAG: str = "ETag"
+  pub const EXPIRES: str = "Expires"
+  pub const HOST: str = "Host"
+  pub const IF_MODIFIED_SINCE: str = "If-Modified-Since"
+  pub const IF_NONE_MATCH: str = "If-None-Match"
+  pub const LAST_MODIFIED: str = "Last-Modified"
+  pub const LOCATION: str = "Location"
+  pub const ORIGIN: str = "Origin"
+  pub const REFERER: str = "Referer"
+  pub const RETRY_AFTER: str = "Retry-After"
+  pub const SET_COOKIE: str = "Set-Cookie"
+  pub const USER_AGENT: str = "User-Agent"
+  pub const VARY: str = "Vary"
+  pub const WWW_AUTHENTICATE: str = "WWW-Authenticate"
+  pub const X_FORWARDED_FOR: str = "X-Forwarded-For"
+  pub const X_FORWARDED_PROTO: str = "X-Forwarded-Proto"
+  pub const X_REQUEST_ID: str = "X-Request-ID"
+}
+
+// What the registry of HTTP has, but for those that are no longer in use.
+pub struct Status {
+  pub const OK: u16 = 200
+  pub const CREATED: u16 = 201
+  pub const ACCEPTED: u16 = 202
+  pub const NON_AUTHORITATIVE_INFORMATION: u16 = 203
+  pub const NO_CONTENT: u16 = 204
+  pub const RESET_CONTENT: u16 = 205
+  pub const PARTIAL_CONTENT: u16 = 206
+  pub const MULTI_STATUS: u16 = 207
+  pub const ALREADY_REPORTED: u16 = 208
+  pub const IM_USED: u16 = 226
+  pub const MULTIPLE_CHOICES: u16 = 300
+  pub const MOVED_PERMANENTLY: u16 = 301
+  pub const FOUND: u16 = 302
+  pub const SEE_OTHER: u16 = 303
+  pub const NOT_MODIFIED: u16 = 304
+  pub const TEMPORARY_REDIRECT: u16 = 307
+  pub const PERMANENT_REDIRECT: u16 = 308
+  pub const BAD_REQUEST: u16 = 400
+  pub const UNAUTHORIZED: u16 = 401
+  pub const PAYMENT_REQUIRED: u16 = 402
+  pub const FORBIDDEN: u16 = 403
+  pub const NOT_FOUND: u16 = 404
+  pub const METHOD_NOT_ALLOWED: u16 = 405
+  pub const NOT_ACCEPTABLE: u16 = 406
+  pub const PROXY_AUTHENTICATION_REQUIRED: u16 = 407
+  pub const REQUEST_TIMEOUT: u16 = 408
+  pub const CONFLICT: u16 = 409
+  pub const GONE: u16 = 410
+  pub const LENGTH_REQUIRED: u16 = 411
+  pub const PRECONDITION_FAILED: u16 = 412
+  pub const CONTENT_TOO_LARGE: u16 = 413
+  pub const URI_TOO_LONG: u16 = 414
+  pub const UNSUPPORTED_MEDIA_TYPE: u16 = 415
+  pub const RANGE_NOT_SATISFIABLE: u16 = 416
+  pub const EXPECTATION_FAILED: u16 = 417
+  pub const MISDIRECTED_REQUEST: u16 = 421
+  pub const UNPROCESSABLE_CONTENT: u16 = 422
+  pub const LOCKED: u16 = 423
+  pub const FAILED_DEPENDENCY: u16 = 424
+  pub const TOO_EARLY: u16 = 425
+  pub const UPGRADE_REQUIRED: u16 = 426
+  pub const PRECONDITION_REQUIRED: u16 = 428
+  pub const TOO_MANY_REQUESTS: u16 = 429
+  pub const REQUEST_HEADER_FIELDS_TOO_LARGE: u16 = 431
+  pub const UNAVAILABLE_FOR_LEGAL_REASONS: u16 = 451
+  pub const INTERNAL_SERVER_ERROR: u16 = 500
+  pub const NOT_IMPLEMENTED: u16 = 501
+  pub const BAD_GATEWAY: u16 = 502
+  pub const SERVICE_UNAVAILABLE: u16 = 503
+  pub const GATEWAY_TIMEOUT: u16 = 504
+  pub const HTTP_VERSION_NOT_SUPPORTED: u16 = 505
+  pub const VARIANT_ALSO_NEGOTIATES: u16 = 506
+  pub const INSUFFICIENT_STORAGE: u16 = 507
+  pub const LOOP_DETECTED: u16 = 508
+  pub const NETWORK_AUTHENTICATION_REQUIRED: u16 = 511
+}
+
+const JSON: (str, str) = (Header.CONTENT_TYPE, "application/json")
 
 fn find_header($headers: arr<(str, str)>, $name: str): option<str> {
   $name := $name.to_lower()
@@ -206,13 +303,13 @@ pub struct Response {
     self { status: $status, headers: [JSON], body: Json.encode($value) }
   }
   pub fn text($body: str, $status: u16 = 200): self {
-    self { status: $status, headers: [("Content-Type", "text/plain; charset=utf-8")], body: $body }
+    self { status: $status, headers: [(Header.CONTENT_TYPE, "text/plain; charset=utf-8")], body: $body }
   }
   pub fn html($body: str, $status: u16 = 200): self {
-    self { status: $status, headers: [("Content-Type", "text/html; charset=utf-8")], body: $body }
+    self { status: $status, headers: [(Header.CONTENT_TYPE, "text/html; charset=utf-8")], body: $body }
   }
   pub fn redirect($to: Address, $status: u16 = 302): self {
-    self { status: $status, headers: [("Location", $to.address())], body: "" }
+    self { status: $status, headers: [(Header.LOCATION, $to.address())], body: "" }
   }
 
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }

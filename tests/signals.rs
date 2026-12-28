@@ -508,7 +508,9 @@ fn a_signal_cancels_tasks() {
           $tasks := [spawn { slow() }, spawn { read_line().unwrap_or("") }, spawn { http.serve(port: 0); "served" }]
           $done := spawn { "done" }
           print($done.wait_or_stop())
-          print($tasks.map(|$t| $t.wait_or_stop()))
+          print($tasks[..<2].map(|$t| $t.wait_or_stop()))
+          // The signal also stops the server, which may be done first.
+          print($tasks[2].wait_or_stop().unwrap_or("served"))
           print(proc.stop_requested?())
         }"#,
     );
@@ -517,7 +519,7 @@ fn a_signal_cancels_tasks() {
     std::thread::sleep(Duration::from_millis(100));
     let start = Instant::now();
     p.signal(libc::SIGTERM);
-    assert_eq!(p.end(), (Some(0), "[none, none, none]\ntrue\n".into()));
+    assert_eq!(p.end(), (Some(0), "[none, none]\nserved\ntrue\n".into()));
     assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
 }
 

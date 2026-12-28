@@ -5,7 +5,7 @@
 //   curl localhost:8080/tasks --json '{"title": "Water the plants"}'
 
 use http
-use http.{Error, Request, Response, Route}
+use http.{Error, Request, Response, Route, Status}
 
 struct Task impl Codable { id: i64, title: str, done: bool }
 
@@ -31,7 +31,7 @@ fn add_task(&@app: App, $new: NewTask): result<Response, Error> {
   @app.last_id += 1
   $task := Task { id: @app.last_id, title: $new.title, done: false }
   @app.tasks[$task.id] = $task
-  ok(Response.json($task, status: 201))
+  ok(Response.json($task, status: Status.CREATED))
 }
 
 #[Route.put("/tasks/{id}/done")]
@@ -52,10 +52,10 @@ fn main() {
 test("adds and finishes a task") {
   @app := new_app()
   $made := http.handle_with(&@app, Request.post("/tasks", NewTask { title: "Sleep" }))
-  assert($made.status == 201)
+  assert($made.status == Status.CREATED)
   assert($made.body == `{"id":1,"title":"Sleep","done":false}`)
 
-  assert(http.handle_with(&@app, Request.new(.put, "/tasks/1/done")).status == 200)
+  assert(http.handle_with(&@app, Request.new(.put, "/tasks/1/done")).status == Status.OK)
   assert(http.handle_with(&@app, Request.get("/tasks?done=false")).body == "[]")
-  assert(http.handle_with(&@app, Request.get("/tasks/2")).status == 404)
+  assert(http.handle_with(&@app, Request.get("/tasks/2")).status == Status.NOT_FOUND)
 }

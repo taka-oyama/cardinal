@@ -1870,6 +1870,13 @@ impl<'a> Checker<'a> {
                 let t = self.known(ty, p.span)?;
                 let shown = self.show(&self.apply(&t));
                 let Ty::Adt(id, targs) = &t else {
+                    let path = enum_
+                        .as_ref()
+                        .map_or(name.name.clone(), |n| format!("{}.{}", n.name, name.name));
+                    if !dot && self.find_const(&path).is_some() {
+                        return Err(Diag::new(p.span, "a constant cannot be a pattern")
+                            .help(format!("use a guard, as in `$x if $x == {path}`")));
+                    }
                     let d = Diag::new(p.span, format!("`{shown}` has no variant `{}`", name.name));
                     return Err(if *dot {
                         d
