@@ -74,6 +74,20 @@ enum Need {
     Number,
     Negate,
     Parse,
+    /// Holds no task, as this would keep it for longer than the function that started it runs.
+    NoTask(Holder),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Holder {
+    /// What a function returns.
+    Function,
+    /// What a closure returns that may run later.
+    Closure,
+    /// The result of a task.
+    Task,
+    /// A struct or an enum.
+    Type,
 }
 
 struct ParamInfo {
@@ -516,7 +530,9 @@ impl<'a> Checker<'a> {
                         if out.iter().any(|(other, _)| *other == n.name) {
                             return err(n.span, format!("field `{}` is declared twice", n.name));
                         }
-                        out.push((n.name.clone(), self.lower(&f.ty, &scopes[&id])?));
+                        let ty = self.lower(&f.ty, &scopes[&id])?;
+                        self.require(&ty, Need::NoTask(Holder::Type), f.ty.span)?;
+                        out.push((n.name.clone(), ty));
                     }
                     let private = fields.iter().filter(|f| !f.public).map(|f| f.name.name.clone());
                     let adt = &mut self.adts[id as usize];
@@ -544,7 +560,11 @@ impl<'a> Checker<'a> {
                         }
                         let tys = types
                             .iter()
-                            .map(|t| self.lower(t, &scopes[&id]))
+                            .map(|t| {
+                                let ty = self.lower(t, &scopes[&id])?;
+                                self.require(&ty, Need::NoTask(Holder::Type), t.span)?;
+                                Ok(ty)
+                            })
                             .collect::<R<Vec<_>>>()?;
                         fields.push(make.as_ref().map_or_else(Default::default, |f| ir::Named {
                             names: f.params.iter().map(|p| p.name.name.clone()).collect(),
@@ -872,7 +892,11 @@ impl<'a> Checker<'a> {
         }
         let unnamed = params.len() - named;
         let ret = match &f.ret {
-            Some(t) => self.lower(t, &scope)?,
+            Some(t) => {
+                let ty = self.lower(t, &scope)?;
+                self.require(&ty, Need::NoTask(Holder::Function), t.span)?;
+                ty
+            }
             None => Ty::Unit,
         };
         let changes = inputs.iter().any(|(m, _)| m.by_ref && m.mutable);

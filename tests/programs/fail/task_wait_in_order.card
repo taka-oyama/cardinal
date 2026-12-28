@@ -1,0 +1,8 @@
+struct Card impl Sortable<i64> {
+  n: i64
+  pub fn order($self) -> i64 {
+    $t := spawn { $self.n }
+    $t.wait()     //! runtime error: a function that compares, orders or converts values cannot wait for a task
+  }
+}
+fn main() { print(Card { n: 2 } < Card { n: 1 }) }

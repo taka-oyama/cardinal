@@ -1,0 +1,2 @@
+fn start() -> arr<(i64, task<i64>)> { [(1, spawn { 1 })] }     //! a function cannot return a task
+fn main() { print(start().len()) }

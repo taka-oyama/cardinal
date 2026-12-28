@@ -11,6 +11,8 @@
 //! on two things: the compiler only names registers below `Code::regs`, and
 //! `Vm::reserve` makes room for that many before a function starts.
 
+mod tasks;
+
 use crate::ast::BinOp;
 use crate::builtins;
 use crate::bytecode::*;
@@ -25,10 +27,11 @@ use crate::value::{Equality, FnVal, InFull, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
-use std::mem::take;
+use std::mem::{replace, take};
 use std::rc::Rc;
 use std::slice::from_ref;
 use std::time::Instant;
+use tasks::Tasks;
 use tokio::sync::oneshot;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -120,7 +123,8 @@ fn start(module: &Module, code: &Code, args: &[OsString], sources: &Sources, out
         sources,
         last_error: None,
         server: None,
-        waiting: None,
+        tasks: Tasks::new(),
+        inside: 0,
     };
     for c in &module.consts {
         let v = vm.run(c)?;
@@ -161,6 +165,8 @@ struct Handler {
     stack: Option<Vec<Value>>,
     /// How many loops had taken what they change.
     lent: usize,
+    /// How many groups of tasks there were.
+    tasks: usize,
     dst: Reg,
     to: usize,
     text: Value,
@@ -172,6 +178,20 @@ struct Lent {
     at: Reg,
     var: Reg,
     path: u32,
+}
+
+impl<'m> Frame<'m> {
+    /// For a function that no code of the program has called.
+    fn first(code: &'m Code<'m>, base: usize) -> Self {
+        Frame {
+            code,
+            pc: 0,
+            base,
+            dst: 0,
+            keep: 0,
+            link: Link::Own,
+        }
+    }
 }
 
 const IMPLS: usize = 64;
@@ -205,9 +225,11 @@ pub struct Vm<'m> {
     pub sources: &'m Sources,
     /// The error that a `Handler` handled last.
     pub last_error: Option<Fail>,
-    /// What `http.serve` started, and who waits for the answer to the request it gave last.
+    /// What `http.serve` started.
     pub server: Option<Server>,
-    pub waiting: Option<oneshot::Sender<Answer>>,
+    tasks: Tasks<'m>,
+    /// How many functions run that the interpreter has called itself, each inside the one before.
+    inside: usize,
 }
 
 /// The value as an error shows it.
@@ -265,29 +287,23 @@ impl<'m> Vm<'m> {
         shown(self.prog, v)
     }
 
-    /// Runs code that nothing has called.
-    fn run(&mut self, code: &'m Code<'m>) -> R<Value> {
-        self.reserve(code.regs, Span::default())?;
-        self.run_at(code, 0)
-    }
-
-    /// Runs code whose registers start at `base` and are ready.
+    /// Runs code inside of a function, with registers that start at `base` and are ready.
     fn run_at(&mut self, code: &'m Code<'m>, base: usize) -> R<Value> {
         let outer = self.frames.len();
-        self.frames.push(Frame {
-            code,
-            pc: 0,
-            base,
-            dst: 0,
-            keep: 0,
-            link: Link::Own,
-        });
-        loop {
+        self.frames.push(Frame::first(code, base));
+        self.inside += 1;
+        let result = loop {
             match self.exec() {
-                Ok(v) => return Ok(v),
-                Err(p) => self.unwind(p, outer)?,
+                Ok(v) => break Ok(v.expect("nothing waits in here")),
+                Err(p) => {
+                    if let Err(p) = self.unwind(p, outer) {
+                        break Err(p);
+                    }
+                }
             }
-        }
+        };
+        self.inside -= 1;
+        result
     }
 
     /// Makes room for registers up to `end`. This may move all of them.
@@ -341,6 +357,7 @@ impl<'m> Vm<'m> {
                     let temps = f.base + h.dst as usize + 2..f.base + f.code.regs;
                     self.stack[temps].fill_with(Value::default);
                 }
+                self.drop_tasks(h.tasks);
                 let f = self.frames.last_mut().expect("the function with the handler runs");
                 f.pc = h.to;
                 let at = f.base + h.dst as usize;
@@ -369,6 +386,9 @@ impl<'m> Vm<'m> {
                 self.stack[left.base..left.base + left.code.regs].fill_with(Value::default);
             }
             if self.frames.len() == outer {
+                if outer == 0 {
+                    self.drop_tasks(0);
+                }
                 return Err(p);
             }
             let caller = self.frames.last().expect("there are more than the outer ones");
@@ -421,8 +441,9 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// Runs until the function returns that `run_at` started.
-    fn exec(&mut self) -> R<Value> {
+    /// Runs until the function returns that `run_at` or `run` started. Gives nothing if the task has to wait
+    /// before that. Then this can go on once it is ready.
+    fn exec(&mut self) -> R<Option<Value>> {
         let module = self.module;
         let mut code: &'m Code<'m>;
         // The next operation.
@@ -1068,8 +1089,19 @@ impl<'m> Vm<'m> {
                             v
                         }
                         // They share one arm, as another one makes the loop slower.
-                        b @ (Builtin::HttpRoute | Builtin::HttpReply | Builtin::ArrContains(Some(_))) => {
-                            let v = self.http_or_contains(b, base + args as usize, span!())?;
+                        b @ (Builtin::Sleep
+                        | Builtin::Wait
+                        | Builtin::WaitAll
+                        | Builtin::HttpNext
+                        | Builtin::HttpLock
+                        | Builtin::HttpRoute
+                        | Builtin::HttpReply
+                        | Builtin::ArrContains(Some(_))) => {
+                            let Some(v) = self.wait_or_run(b, base + args as usize, span!())? else {
+                                // It runs again when the task goes on.
+                                self.frames.last_mut().expect("a function runs").pc = pc!() - 1;
+                                return Ok(None);
+                            };
                             refresh!();
                             v
                         }
@@ -1141,7 +1173,7 @@ impl<'m> Vm<'m> {
                         set!(r, Value::Unit);
                     }
                     if let Link::Own = f.link {
-                        return Ok(v);
+                        return Ok(Some(v));
                     }
                     resume!();
                     if let Link::Seq(_) = f.link {
@@ -1158,7 +1190,7 @@ impl<'m> Vm<'m> {
                         set!(r, Value::Unit);
                     }
                     if let Link::Own = f.link {
-                        return Ok(Value::Unit);
+                        return Ok(Some(Value::Unit));
                     }
                     resume!();
                     if let Link::Seq(_) = f.link {
@@ -1347,6 +1379,7 @@ impl<'m> Vm<'m> {
                         frames: self.frames.len(),
                         stack: (!keeps).then(|| self.stack[..base + code.regs].to_vec()),
                         lent: self.lent.len(),
+                        tasks: self.tasks.groups(),
                         dst,
                         to: to as usize,
                         text,
@@ -1627,23 +1660,27 @@ impl<'m> Vm<'m> {
         Ok(same)
     }
 
-    /// Runs one of these, whose arguments are in the registers from `args` on.
+    /// Runs one of these, whose arguments are in the registers from `args` on. Gives nothing if the task
+    /// has to wait for it.
     #[inline(never)]
-    fn http_or_contains(&mut self, b: Builtin, args: usize, span: Span) -> R<Value> {
+    fn wait_or_run(&mut self, b: Builtin, args: usize, span: Span) -> R<Option<Value>> {
+        if b.waits() {
+            return self.wait(b, args, span);
+        }
         let v = self.stack[args].clone();
-        match (b, &v) {
+        Ok(Some(match (b, &v) {
             (Builtin::ArrContains(Some(place)), Value::Arr(items)) => {
                 let item = self.stack[args + 1].clone();
-                Ok(Value::Bool(if self.prog.in_full[place as usize] {
+                Value::Bool(if self.prog.in_full[place as usize] {
                     self.contains(items, &item, span)?
                 } else {
                     let found = items.contains(&item);
                     builtins::check_depth(span)?;
                     found
-                }))
+                })
             }
-            _ => self.http_step(b, &v, span),
-        }
+            _ => self.http_step(b, &v, span)?,
+        }))
     }
 
     /// `contains?` for values that take `equal`.

@@ -115,10 +115,11 @@ pub struct Error {
 
 struct ErrorBody impl Codable { error: str }
 
-// The checker writes these two: they find the route and call its function. `route` is for programs
-// whose functions take no state.
+// The checker writes these three: they find the route and call its function. `route` is for programs
+// whose functions take no state, and `route_shared` first waits until its function can have the state.
 fn route($request: Request) -> result<Response, Error> { panic($request.path) }
 fn route_with<S>(&@state: S, $request: Request) -> result<Response, Error> { panic($request.path) }
+fn route_shared<S>(&@state: S, $request: Request) -> result<Response, Error> { panic($request.path) }
 
 fn answer($result: result<Response, Error>) -> Response {
   match $result { ok($response) => $response, err($e) => $e.response() }
@@ -145,14 +146,43 @@ pub fn handle_with<S>(&@state: S, $request: Request) -> Response {
   @response.unwrap()
 }
 
+// The same for `serve_with`, whose state is shared by all requests. `route_shared` puts it in `@state`,
+// whatever its type is, once the function can have it, and `__unlock` lets others have it.
+fn handle_shared($request: Request) -> Response {
+  @state := nothing
+  @response: option<Response> = none
+  $failed := __caught({ @response = some(answer(route_shared(&@state, $request))) })
+  __unlock(@state)
+  @state = nothing
+  if $failed {
+    __report($request)
+    return Error.new(500, "internal server error").response()
+  }
+  @response.unwrap()
+}
+
+// Each request is a task, and these two wait for all of them in the end.
+
+fn answer_all() {
+  while __next_request() is some($request) { spawn { __respond(handle($request)) } }
+}
+
+fn answer_all_shared() {
+  while __next_request() is some($request) { spawn { __respond(handle_shared($request)) } }
+}
+
 // Both return once the program is told to stop, by Ctrl+C or `SIGTERM`, and the last answers are sent.
 
 pub fn serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152) {
   if __listen($host, $port, $max_body) is err($why) { panic($why) }
-  while __next_request() is some($request) { __respond(handle($request)) }
+  answer_all()
+  __done()
 }
 
 pub fn serve_with<S>(&@state: S, $port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152) {
   if __listen($host, $port, $max_body) is err($why) { panic($why) }
-  while __next_request() is some($request) { __respond(handle_with(&@state, $request)) }
+  __share(@state)
+  answer_all_shared()
+  __unshare(@state)
+  __done()
 }

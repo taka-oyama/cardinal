@@ -1770,6 +1770,9 @@ impl Parser {
                         span: start.to(self.prev_span()),
                     });
                 }
+                if name.name == "spawn" && self.continues("{") {
+                    return self.spawn(start);
+                }
                 if self.names_struct() {
                     let name = self.rest_of_path(name)?;
                     self.bump();
@@ -1919,6 +1922,30 @@ impl Parser {
             body,
             yields,
         })))
+    }
+
+    /// The rest of `spawn { .. }` after the first word.
+    fn spawn(&mut self, start: Span) -> R<Expr> {
+        let outer = std::mem::take(&mut self.yields);
+        let block = self.block()?;
+        if std::mem::replace(&mut self.yields, outer) {
+            return Err(Diag::new(start, "a task cannot use `yield`")
+                .help("collect the items in an `arr`, and give that as its result"));
+        }
+        let body = Expr {
+            span: block.span,
+            kind: ExprKind::Block(block),
+        };
+        Ok(Expr {
+            kind: ExprKind::Spawn(Box::new(Closure {
+                params: vec![],
+                ret: None,
+                short: true,
+                body,
+                yields: false,
+            })),
+            span: start.to(self.prev_span()),
+        })
     }
 
     /// The rest of `[a, b]`, `["k": v]` or `[:]` after the `[`.

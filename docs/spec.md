@@ -18,13 +18,14 @@ In the examples, `//> text` is a line that the program prints, and `//! text` is
 12. [Traits and generics](#12-traits-and-generics)
 13. [Errors](#13-errors)
 14. [Sequences](#14-sequences)
-15. [Constants](#15-constants)
-16. [Modules](#16-modules)
-17. [Attributes and reflection](#17-attributes-and-reflection)
-18. [JSON](#18-json)
-19. [Tests](#19-tests)
-20. [Built-in functions and methods](#20-built-in-functions-and-methods)
-21. [Grammar](#21-grammar)
+15. [Tasks](#15-tasks)
+16. [Constants](#16-constants)
+17. [Modules](#17-modules)
+18. [Attributes and reflection](#18-attributes-and-reflection)
+19. [JSON](#19-json)
+20. [Tests](#20-tests)
+21. [Built-in functions and methods](#21-built-in-functions-and-methods)
+22. [Grammar](#22-grammar)
 
 ## 1. Programs
 
@@ -60,7 +61,7 @@ The module [`proc`](#proc) has names for these numbers.
 | --- | --- |
 | `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#proc) |
 | `cardinal check file.card` | Only checks it |
-| `cardinal test [path ..]` | Runs the [tests](#19-tests) in files and folders, by default in the current folder |
+| `cardinal test [path ..]` | Runs the [tests](#20-tests) in files and folders, by default in the current folder |
 | `cardinal --version` | Shows the version |
 
 ## 2. Lexical structure
@@ -117,7 +118,7 @@ and as break const continue else enum false fn for if impl in is loop
 match not or return struct trait true try while yield
 ```
 
-`mod`, `use`, `pub`, `test`, `extend` and `deferred` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
+`mod`, `use`, `pub`, `test`, `extend`, `deferred` and `spawn` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
 
 Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
 
@@ -194,6 +195,7 @@ The code is one expression of any type, and is shown as `print` shows it.
 | `result<T, E>` | `ok(value)` or `err(error)` |
 | `seq<T>` | A lazy [sequence](#14-sequences) |
 | `range<T>` | A [range](#ranges) of numbers or `char`s, as in `1...5` |
+| `task<T>` | A [task](#15-tasks) that works out a `T` |
 
 Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type can contain itself, as in `enum Tree { leaf, node(Tree, Tree) }`.
 
@@ -213,7 +215,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 | Structs, enums | if all they hold have it, or with [`Eq`](#operators) | with [`Sortable`](#sortable) | if all they hold have it, but not with `Eq` |
 | `option`, `result` | if what they hold has it | no | if what they hold has it |
 | `range` | yes | no | if its numbers can be one |
-| Functions, `seq` | no | no | no |
+| Functions, `seq`, `task` | no | no | no |
 
 `arr`s and tuples are ordered part by part, and a shorter `arr` comes before a longer one that starts with it. `char` and `str` go by the numbers of their characters. `false` comes before `true`. Two `map`s are equal if they have the same keys and values, in any order.
 
@@ -782,7 +784,7 @@ fn main() {
 
 A `,` at the end of the line is allowed too. The parts of a value, as in `Point { x: 0.0, y: 1.5 }`, always have a `,` between them.
 
-The methods and [constants](#15-constants) of a type stand inside of it, after all of its fields or variants, and have no `,` after them. In a type, a `trait` or an `extend`:
+The methods and [constants](#16-constants) of a type stand inside of it, after all of its fields or variants, and have no `,` after them. In a type, a `trait` or an `extend`:
 
 - `self` is the type, as in `-> self`, `self { .. }`, `self.MAX_HP` and the field `replies: arr<self>`
 - `$self`, `@self`, `&$self` or `&@self` is the value, as the first parameter of a method
@@ -807,7 +809,7 @@ fn main() {
 }
 ```
 
-It names all of its fields or none. Making one follows the rules for [defaults and named arguments](#defaults-and-named-arguments), and a default uses the fields before its own with a `$`, as in `rect(width: f64, height: f64 = $width)`. A [constant](#15-constants) can only leave out a field whose default could be a constant itself.
+It names all of its fields or none. Making one follows the rules for [defaults and named arguments](#defaults-and-named-arguments), and a default uses the fields before its own with a `$`, as in `rect(width: f64, height: f64 = $width)`. A [constant](#16-constants) can only leave out a field whose default could be a constant itself.
 
 A pattern goes by position or by name:
 
@@ -915,7 +917,7 @@ fn main() {
 - `value()` gives the value of a variant. `from(..)` is called on the type and gives an `option` with the variant for a value.
 - Every variant has a value of its own, which is a literal or a constant that is one. No two can have the same.
 - The variants cannot hold anything, as `card(str)` does in other enums.
-- The type can have traits after it, as in `enum Status: i64 impl Codable`, which makes [JSON](#18-json) use the values.
+- The type can have traits after it, as in `enum Status: i64 impl Codable`, which makes [JSON](#19-json) use the values.
 
 A variant is never turned into its value, or the other way round, unless the program says so:
 
@@ -1419,7 +1421,7 @@ fn main() {
 
 ### Errors that stop the program
 
-A mistake in the program stops it, with a message, the line that caused it and the exit code 101. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. A program cannot catch these. Only a [test](#19-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on.
+A mistake in the program stops it, with all its tasks, a message, the line that caused it and the exit code 101. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. A program cannot catch these. Only a [test](#20-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on.
 
 ## 14. Sequences
 
@@ -1510,7 +1512,95 @@ A position without an item stops the program, as with a single index. An empty r
 
 The slice is an `arr` of its own. So changing it leaves the first one as it is, and `@xs[0...1] = ..` is an error. A `str` has no index, and so no slices like this. Its method `slice($start, $end)` counts the `char`s from the start.
 
-## 15. Constants
+## 15. Tasks
+
+`spawn { .. }` starts a task, which runs beside the code that started it. `wait()` waits until the task has ended and gives its result. So a program can wait for several things at the same time:
+
+```
+use time
+use time.{Duration, Stopwatch}
+
+// Stands for something slow, such as a request to another server.
+fn load($name: str) -> result<str, str> {
+  time.sleep(Duration.from_millis(50))
+  if $name.empty?() { return err("a name is missing") }
+  ok($name.to_upper())
+}
+
+fn both($a: str, $b: str) -> result<str, str> {
+  $first := spawn { load($a) }     // a `task<result<str, str>>`
+  $second := spawn { load($b) }
+  ok(try $first.wait() + try $second.wait())
+}
+
+fn main() {
+  $watch := Stopwatch.start()
+  print(both("a", "b"))       //> ok("AB")
+  print(both("a", ""))        //> err("a name is missing")
+
+  $tasks := ["x", "y", "z"].map(|$name| spawn { load($name).unwrap() })
+  print($tasks.map(|$t| $t.wait()))                      //> ["X", "Y", "Z"]
+  print($watch.elapsed() < Duration.from_millis(300))    //> true
+}
+```
+
+The result is that of the block. `return` and `try` leave the task, not the function around it. `wait()` can be called several times, and gives the same result each time. If the result is a `result` and nothing keeps the task, that is an error before the program runs, as with any `result` that is ignored.
+
+### What a task can use
+
+A task gets its own copy of the variables that it uses, made when it starts, so what one task does never changes the variables of another. It cannot change the variables around it, and it cannot use a parameter that is a reference (`&$x` or `&@x`). Copy what it needs into a variable first.
+
+```
+fn main() {
+  @count := 1
+  $task := spawn { @count * 10 }
+  @count = 5
+  print($task.wait())          //> 10
+}
+```
+
+```
+fn main() {
+  @count := 1
+  spawn { @count += 1 }        //! cannot change `@count` here, because a task has its own copy of it
+}
+```
+
+### Who waits for a task
+
+A function only ends once all tasks that it started have ended, also if it returns early and if nothing called `wait()`. So no task goes on unnoticed. A task that is started in an [immediate closure](#immediate-and-deferred), as in the `map` above, belongs to the function around it. A deferred closure waits for its own tasks, and so does a task for those that it started.
+
+That is why a function, a deferred closure or a task cannot return a `task`, and a struct or an enum cannot hold one. A variable, an `arr`, a `map`, a tuple and an `option` can, and a function can take one as a parameter. A function that uses `yield` cannot start tasks.
+
+```
+fn main() {
+  spawn { print("in the task") }
+  print("in main")
+  //> in main
+  //> in the task
+}
+```
+
+### When tasks take turns
+
+All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in `wait()`, at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
+
+So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks, and so does `read_line`. `time.sleep(Duration.ZERO)` in a long loop lets the others have a turn.
+
+The functions that the interpreter calls itself, such as `order` of [`Sortable`](#sortable), `eq` of `Eq`, and `encode` and `decode` of [`Codable`](#codable), are not interrupted. A sleep in them holds up all tasks, and to wait for a task there stops the program.
+
+### Errors in a task
+
+An [error that stops the program](#errors-that-stop-the-program) does so in a task too, whether or not something waits for it. In an HTTP server, it only stops the request that the task belongs to, along with the other tasks of that request.
+
+```
+fn main() {
+  $task := spawn { [1, 2][5] }     //! index 5 is out of range for length 2
+  print($task.wait())
+}
+```
+
+## 16. Constants
 
 ```
 const MAX_SIZE: i64 = 5 * 2
@@ -1536,7 +1626,7 @@ A constant inside a struct or enum belongs to the type and always has it, or `se
 
 Constants cannot change. They can be passed to a `&$` parameter as `&PORTS`, and a copy in an `@` variable can change.
 
-## 16. Modules
+## 17. Modules
 
 The first line of a file can say which module it is in. The module `shop.cart` is in the file `shop/cart.card`, in files directly in the folder `shop/cart`, or in both. Module paths start from the folder of the file that runs. If that file is in a module itself, they start where the path of its module does.
 
@@ -1588,7 +1678,7 @@ Everything is private to its module unless it has `pub` in front. That goes for 
 - A struct with a private field can only be made with `Name { .. }` in its own module.
 - An `extend` has no `pub` and holds everywhere. Calling its methods [needs a `use`](#extend).
 
-## 17. Attributes and reflection
+## 18. Attributes and reflection
 
 An attribute is a value attached to a struct, an enum, a field, a variant or a function. Any struct or enum can be one, and it is written like a constant value. A struct without fields can stand there by its name.
 
@@ -1637,7 +1727,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 - Reading a private field of another module with `get` stops the program.
 - `Type.of<T>()` does not work if `T` is a type parameter. `Type.of($value)` does, and then shows a field's type as it is declared, such as `arr<T>`.
 
-## 18. JSON
+## 19. JSON
 
 `Json.encode($value)` gives a `str`, and `Json.decode<T>($text)` gives a `result<T, str>`. They take types that are `Codable`:
 
@@ -1746,7 +1836,7 @@ fn main() {
 
 A case only covers the type it is written on, not the types inside it.
 
-## 19. Tests
+## 20. Tests
 
 A test stands at the top level of a file. `cardinal test` runs it, and a normal run only checks it.
 
@@ -1775,7 +1865,7 @@ fn main() {
 - Given a folder, `cardinal test` runs all `.card` files in it and in the folders inside, except hidden folders. A file needs no `main` for this.
 - Its exit code is 1 if a test fails or a file cannot be checked.
 
-## 20. Built-in functions and methods
+## 21. Built-in functions and methods
 
 ### Functions
 
@@ -1785,15 +1875,15 @@ fn main() {
 | `eprint($x, $newline: bool = true)` | The same for standard error, for what is not a result of the program, such as an error or its progress |
 | `read_line() -> option<str>` | Reads a line from standard input, without its newline. `none` at the end |
 | `panic($message: str)` | Stops the program |
-| `assert(condition, message)` | See [tests](#19-tests) |
-| `panics?(code, message) -> bool` | Only in [tests](#19-tests) |
+| `assert(condition, message)` | See [tests](#20-tests) |
+| `panics?(code, message) -> bool` | Only in [tests](#20-tests) |
 | `checked(..)`, `unchecked(..)` | See [`checked`](#checked) and [`unchecked`](#unchecked) |
 | `uuid.v4() -> uuid` | A random UUID. For other random values, see [`rand`](#rand) |
 | `uuid.v7() -> uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
-| `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#18-json) |
-| `Type.of($x)`, `Type.of<T>()` | See [reflection](#17-attributes-and-reflection) |
+| `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#19-json) |
+| `Type.of($x)`, `Type.of<T>()` | See [reflection](#18-attributes-and-reflection) |
 
-`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, and a `seq`, shown as `seq(..)` unless it comes from a range. `eprint` does the same.
+`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, a `task`, shown as `task(..)`, and a `seq`, shown as `seq(..)` unless it comes from a range. `eprint` does the same.
 
 ```
 fn main() {
@@ -1908,6 +1998,12 @@ fn main() {
 | `contains?($x)` | Whether it is in the range. NaN never is |
 | `to_seq() -> seq<T>` | Only for integers and `char`s |
 | All methods of `seq` | The same |
+
+### `task<T>`
+
+| Method | |
+| --- | --- |
+| `wait() -> T` | Waits until the [task](#15-tasks) has ended, and gives its result |
 
 ### `option<T>`
 
@@ -2136,7 +2232,7 @@ In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` 
 
 #### Waiting
 
-`time.sleep` pauses the program. It takes a `Duration`, because a plain number would not say which unit it is in.
+`time.sleep` pauses the [task](#15-tasks) that calls it, or the whole program if there are no others. It takes a `Duration`, because a plain number would not say which unit it is in.
 
 ```
 use time
@@ -2155,10 +2251,10 @@ fn main() {
 ```
 
 - It never waits for less than the duration, but the system can take a little longer to go on. Setting the clock makes no difference.
-- With a duration of zero or a negative one it returns at once.
+- With a duration of zero or a negative one there is no wait, but other tasks that are ready go first.
 - What `print` has collected is written before the wait. If it cannot be written, because nobody reads it any more, the program stops there.
 - Ctrl+C or a `SIGTERM` ends a program that sleeps, as at any other time.
-- In a function that answers HTTP requests, it [holds up all other requests](#many-requests-at-once) for that long.
+- In a function that answers an HTTP request, other requests are answered meanwhile. If it [changes the state](#many-requests-at-once), those that need the state wait too.
 
 ### `http`
 
@@ -2263,9 +2359,55 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 
 #### Many requests at once
 
-Functions run one at a time, in the order in which the requests came. So a function has the state to itself, and nothing else changes it in between. The server reads requests and sends responses for many clients at once beside this, and slow clients hold up nobody. A function that takes long holds up all others, and so does one that calls [`time.sleep`](#waiting).
+Each request is answered in a [task](#15-tasks) of its own, so while one function waits, others run. The state is shared like this:
 
-An error that stops a function, such as a bad index, does not stop the server. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed.
+- A function that takes `&@app` has the state to itself until it returns. Nothing else reads or changes it in between, also while the function waits.
+- Functions that take `&$app` can run beside each other. The state stays as it is until they have all returned.
+- A function that takes no state never waits for it.
+
+Requests get the state in the order in which they came.
+
+**A function that takes `&@app` and waits for something slow holds up all others that need the state.** Take `&$app` where reading is enough, and do what is slow in a function that takes no state or only reads it:
+
+```
+use http
+use http.{Request, Route}
+use time
+use time.Duration
+
+struct App { visits: i64 }
+
+// Stands for a slow service.
+fn ask($city: str) -> str {
+  time.sleep(Duration.from_millis(20))
+  $"sunny in {$city}"
+}
+
+// Many of these can run at the same time.
+#[Route.get("/weather")]
+fn weather($city: arr<str>) -> arr<str> {
+  $tasks := $city.map(|$c| spawn { ask($c) })
+  $tasks.map(|$t| $t.wait())
+}
+
+// Only one of these runs at a time, so it should be quick.
+#[Route.post("/visits")]
+fn visit(&@app: App) -> i64 {
+  @app.visits += 1
+  @app.visits
+}
+
+fn main() {
+  @app := App { visits: 0 }
+  print(http.handle_with(&@app, Request.get("/weather?city=Oslo&city=Rome")).body)
+  //> ["sunny in Oslo","sunny in Rome"]
+  print(http.handle_with(&@app, Request.post("/visits", nothing)).body)   //> 1
+}
+```
+
+A function that calculates for long without a wait still holds up all others, as [tasks](#15-tasks) take turns. The server reads requests and sends responses for many clients at once beside this, and slow clients hold up nobody.
+
+An error that stops a function, such as a bad index, does not stop the server. The same goes for an error in a task that the function started. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed.
 
 `serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or after 10 seconds. A function that sleeps then is not woken, and counts as one that is still busy. A second signal ends the program at once, also if `serve` has returned and the program does something else.
 
@@ -2315,7 +2457,7 @@ fn main() -> u8 {
 | --- | --- |
 | `proc.args() -> arr<str>` | The arguments for the program, without the name of its file |
 
-Everything after the file on the command line is for the program, also what starts with a `-`. So `cardinal app.card --port 80` gives `["--port", "80"]`. In a [test](#19-tests), there are no arguments. An argument that is not valid UTF-8 stops the program when it calls `proc.args()`.
+Everything after the file on the command line is for the program, also what starts with a `-`. So `cardinal app.card --port 80` gives `["--port", "80"]`. In a [test](#20-tests), there are no arguments. An argument that is not valid UTF-8 stops the program when it calls `proc.args()`.
 
 | Constant | Value | For |
 | --- | --- | --- |
@@ -2424,7 +2566,7 @@ fn main() {
 
 `pick` counts from the start of the range with the lowest bits of what `next` gives, as many as the last place in the range needs, and asks for another number if that is past the end. After 256 numbers in a row that do not fit, it stops the program with an error. A range with more than 2^64 numbers takes two at a time.
 
-## 21. Grammar
+## 22. Grammar
 
 `{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name` or `@name`, `NL` a newline or `;`, and `LABEL` a name after a `'`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
 
@@ -2493,7 +2635,7 @@ primary     = NUMBER | CHAR | STRING | "true" | "false" | VAR
             | "(" expr ")" | "(" expr "," expr % "," ")"
             | "[" ( [ ".." ] expr ) % "," "]"
             | "[" ":" "]" | "[" ( expr ":" expr ) % "," "]"
-            | block | ( "checked" | "unchecked" ) block | if | match | loop | closure
+            | block | ( "checked" | "unchecked" | "spawn" ) block | if | match | loop | closure
             | "return" [ expr ] | "yield" expr
             | "break" [ LABEL ] [ expr ] | "continue" [ LABEL ] ;
 if          = "if" expr block [ "else" ( if | block ) ] ;

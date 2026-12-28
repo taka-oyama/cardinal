@@ -1,8 +1,8 @@
 //! The part of `http.serve` that talks to clients.
 //!
 //! It reads requests and sends responses on threads of its own, for many clients at once. The
-//! program runs on the thread it always had, and takes one request after the other from a queue, so
-//! slow clients do not hold it up.
+//! program runs on the thread it always had, and takes the requests from a queue, so slow clients do
+//! not hold it up.
 
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Incoming};
@@ -12,12 +12,13 @@ use hyper::service::service_fn;
 use hyper::{Request, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use std::convert::Infallible;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
+use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
-use tokio::time::{sleep, timeout};
+use tokio::time::{sleep, timeout, timeout_at};
 
 /// How many requests can wait for the program. More of them wait with their clients.
 const QUEUE: usize = 1024;
@@ -47,7 +48,7 @@ pub struct Answer {
 
 pub struct Server {
     requests: mpsc::Receiver<Received>,
-    /// Told once the program knows that it has to stop, which is when `next` gives nothing.
+    /// Told once the program has answered the last requests, after it was told to stop.
     noticed: Option<oneshot::Sender<()>>,
     /// Stops all of it when dropped.
     runtime: Option<Runtime>,
@@ -81,16 +82,31 @@ impl Server {
         })
     }
 
-    /// Waits for a request. Gives nothing once the program is told to stop and the last answers
-    /// are sent. From then on a signal ends the program, whatever it does, until this is dropped.
-    pub fn next(&mut self) -> Option<Received> {
-        let received = self.requests.blocking_recv();
-        if received.is_none()
-            && let Some(noticed) = self.noticed.take()
-        {
+    /// Waits for a request, but no longer than until `end`. After that it gives nothing, and `Some(None)`
+    /// once the program is told to stop and the last answers are sent.
+    pub fn next(&mut self, end: Option<Instant>) -> Option<Option<Received>> {
+        let Some(end) = end else {
+            return Some(self.requests.blocking_recv());
+        };
+        let runtime = self.runtime.as_ref().expect("only `drop` takes it");
+        runtime.block_on(async { timeout_at(end.into(), self.requests.recv()).await.ok() })
+    }
+
+    /// The same without waiting.
+    pub fn try_next(&mut self) -> Option<Option<Received>> {
+        match self.requests.try_recv() {
+            Ok(r) => Some(Some(r)),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(None),
+        }
+    }
+
+    /// The program is done with the last requests, and does something else now. From here on a signal
+    /// ends it, whatever it does, until this is dropped.
+    pub fn done(&mut self) {
+        if let Some(noticed) = self.noticed.take() {
             let _ = noticed.send(());
         }
-        received
     }
 
     pub fn stopped(&self) -> bool {

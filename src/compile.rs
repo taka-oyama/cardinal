@@ -77,6 +77,8 @@ enum Scope {
     },
     /// Code whose errors are caught.
     Catch,
+    /// Code that waits for its tasks in the end. The register tells which ones these are.
+    Tasks(Reg),
     /// The code of a function that was put in its place. Its value goes to `dst`.
     Inline { end: Label, dst: Reg, temps: usize },
 }
@@ -748,6 +750,10 @@ impl<'p> Compiler<'p> {
         for i in (from..self.scopes.len()).rev() {
             match &self.scopes[i] {
                 Scope::Catch => self.op(Op::Uncatch),
+                Scope::Tasks(tasks) => {
+                    let tasks = *tasks;
+                    self.wait_all(tasks);
+                }
                 Scope::Loop { moved: None, .. } | Scope::Inline { .. } => {}
                 Scope::Loop {
                     moved: Some((at, var, path)),
@@ -762,6 +768,35 @@ impl<'p> Compiler<'p> {
         }
     }
 
+    /// Compiles code with tasks. `code` compiles what is in it.
+    fn tasks(&mut self, slot: u32, code: impl FnOnce(&mut Self)) {
+        let tasks = slot as Reg;
+        self.call_builtin(Builtin::NewTasks, tasks, tasks, 0);
+        self.scopes.push(Scope::Tasks(tasks));
+        code(self);
+        self.scopes.pop();
+    }
+
+    fn wait_all(&mut self, tasks: Reg) {
+        let top = self.top;
+        let dst = self.temp();
+        self.call_builtin(Builtin::WaitAll, dst, tasks, 1);
+        self.top = top;
+    }
+
+    /// Calls a built-in function whose arguments are in the registers from `args` on.
+    fn call_builtin(&mut self, b: Builtin, dst: Reg, args: Reg, count: usize) {
+        self.code.builtins.push(b);
+        let builtin = self.code.builtins.len() as u32 - 1;
+        let count = self.small(count);
+        self.op(Op::Builtin {
+            count,
+            dst,
+            args,
+            builtin,
+        });
+    }
+
     fn unlend(&mut self) {
         if !self.code.generator {
             self.op(Op::Unlend);
@@ -771,7 +806,7 @@ impl<'p> Compiler<'p> {
     fn must_undo(&self, from: usize) -> bool {
         self.scopes[from..]
             .iter()
-            .any(|s| matches!(s, Scope::Catch | Scope::Loop { moved: Some(_), .. }))
+            .any(|s| matches!(s, Scope::Catch | Scope::Tasks(_) | Scope::Loop { moved: Some(_), .. }))
     }
 
     /// The scope of the loop that has `n` loops inside it here.
@@ -853,8 +888,10 @@ impl<'p> Compiler<'p> {
                 self.tail(e);
                 self.overflow = around;
             }
+            Expr::Tasks(slot, e) => self.tasks(*slot, |c| c.tail(e)),
             e if gives_nothing(e) => {
                 self.effect(e);
+                self.leave(0);
                 self.op(Op::ReturnUnit { top: self.top as Reg });
             }
             e => self.return_value(e),
@@ -1055,7 +1092,7 @@ impl<'p> Compiler<'p> {
                 // The temporaries of loops inside that one.
                 let inner = self.scopes[to + 1..].iter().find_map(|s| match s {
                     Scope::Loop { temps, .. } => Some(*temps),
-                    Scope::Catch | Scope::Inline { .. } => None,
+                    Scope::Catch | Scope::Tasks(_) | Scope::Inline { .. } => None,
                 });
                 for r in inner.unwrap_or(top)..top {
                     self.op(Op::Clear { reg: r as Reg });
@@ -1503,22 +1540,13 @@ impl<'p> Compiler<'p> {
             }
             Expr::Builtin(b, es, span) => {
                 let args = self.builtin_args(es);
-                self.code.builtins.push(match (b, &self.overflow) {
+                let b = match (b, &self.overflow) {
                     (Builtin::Pow, Overflow::Wraps) => Builtin::WrappingPow,
                     (Builtin::Abs, Overflow::Wraps) => Builtin::WrappingAbs,
                     _ => *b,
-                });
-                let builtin = self.code.builtins.len() as u32 - 1;
-                let count = self.small(es.len());
-                self.emit(
-                    Op::Builtin {
-                        count,
-                        dst,
-                        args,
-                        builtin,
-                    },
-                    *span,
-                );
+                };
+                self.span = *span;
+                self.call_builtin(b, dst, args, es.len());
                 if matches!(b, Builtin::Pow | Builtin::Abs) {
                     self.on_overflow();
                 }
@@ -1573,6 +1601,12 @@ impl<'p> Compiler<'p> {
                 self.emit(op, *span);
                 self.on_overflow();
             }
+            // One around a whole function is compiled by `tail`.
+            Expr::Tasks(slot, code) => self.tasks(*slot, |c| {
+                let v = c.fresh(code);
+                c.wait_all(*slot as Reg);
+                c.put(dst, v);
+            }),
             Expr::Unchecked(x) => {
                 let around = replace(&mut self.overflow, Overflow::Wraps);
                 self.into(x, dst);
@@ -1874,6 +1908,7 @@ impl Changed<'_> {
             | Expr::Let(_, a)
             | Expr::Default(_, a)
             | Expr::Caught(a)
+            | Expr::Tasks(_, a)
             | Expr::Unpack(_, a)
             | Expr::Loop(a)
             | Expr::Return(a)

@@ -289,6 +289,8 @@ pub enum Expr {
     Cast(Box<Expr>, u32, Span),
     /// Leaves the function with a `none` or an `err`.
     Try(Box<Expr>),
+    /// Code that has tasks, which only ends when they have. The variable tells which tasks these are.
+    Tasks(u32, Box<Expr>),
     If(Box<Expr>, Box<Expr>, Option<Box<Expr>>),
     Match(Box<Expr>, Vec<(Pat, Option<Expr>, Expr)>),
     /// Runs all and gives the last one's value.
@@ -347,6 +349,15 @@ pub enum Builtin {
     Now,
     /// Waits for at least that many nanoseconds.
     Sleep,
+    /// Makes the variable of an `Expr::Tasks`. Only the compiler uses it.
+    NewTasks,
+    /// Starts a task. The first argument is the variable of the `Expr::Tasks` around it, and the
+    /// second one its code.
+    Spawn,
+    /// Waits for a task and gives its result.
+    Wait,
+    /// Waits for all tasks of an `Expr::Tasks`. Only the compiler uses it.
+    WaitAll,
     ParseInstant,
     ParseDate,
     /// Reads a date and a time that has no time zone, in nanoseconds.
@@ -370,6 +381,16 @@ pub enum Builtin {
     HttpListen,
     HttpNext,
     HttpRespond,
+    /// Tells the server that the program is done with its requests.
+    HttpDone,
+    /// Puts the state where the routes find it, and gets it back.
+    HttpShare,
+    HttpUnshare,
+    /// Waits until the function of a route can have the state, and gives it. The argument tells whether
+    /// the function can change it.
+    HttpLock,
+    /// Gives it back, if this task has it.
+    HttpUnlock,
     /// Shows the error that a `panics?` caught last.
     HttpReport,
     HttpQuery,
@@ -478,4 +499,12 @@ pub enum Builtin {
     Ceil,
     Round,
     IsNan,
+}
+
+impl Builtin {
+    /// Whether other tasks may run before it gives its result.
+    pub fn waits(self) -> bool {
+        use Builtin::*;
+        matches!(self, Sleep | Wait | WaitAll | HttpNext | HttpLock)
+    }
 }

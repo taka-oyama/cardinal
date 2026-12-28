@@ -161,11 +161,28 @@ fn main() {
 }
 ```
 
+**Tasks wait at the same time.** `spawn` starts one, `wait()` gives its result, and a function never leaves one behind:
+
+```
+use time
+use time.Duration
+
+fn load($page: i64) -> str {
+  time.sleep(Duration.from_millis(50))   // stands for something slow
+  $"page {$page}"
+}
+
+fn main() {
+  $tasks := [1, 2, 3].map(|$n| spawn { load($n) })
+  print($tasks.map(|$t| $t.wait()))      //> ["page 1", "page 2", "page 3"]
+}
+```
+
 ## What comes with it
 
 | For | There is |
 | --- | --- |
-| HTTP | A server with typed routes, which reads and sends for many clients at once, and `http.handle` to test routes without a network |
+| HTTP | A server with typed routes, which answers other requests while one waits, and `http.handle` to test routes without a network |
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
 | Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar`, `Duration` and `Stopwatch`, with time zones and daylight saving time. `time.sleep(Duration.from_secs(1))` waits |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
@@ -198,6 +215,7 @@ The C compiler is for the memory allocator [mimalloc](https://github.com/microso
 ## Not there yet
 
 - Files
+- Tasks on several cores, channels between tasks, and a way to cancel one
 - An HTTP client, HTTPS and websockets
 - Dates in other forms than `2026-12-27`
 
@@ -215,6 +233,7 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/inline.rs` | Puts small functions in place of their calls |
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
 | `src/vm.rs`, `src/builtins.rs` | Run the bytecode |
+| `src/vm/tasks.rs` | Lets tasks take turns |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
 | `src/json.rs`, `src/reflect.rs`, `src/uuid.rs` | JSON, `Type.of` and UUIDs |
 | `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |

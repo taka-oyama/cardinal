@@ -42,6 +42,36 @@ fn sleep() -> str {
   "slept"
 }
 
+#[Route.get("/look")]
+fn look(&$app: App) -> i64 {
+  $before := $app.count
+  time.sleep(Duration.from_millis(500))
+  $app.count - $before
+}
+
+#[Route.get("/hold")]
+fn hold(&@app: App) -> i64 {
+  $before := @app.count
+  time.sleep(Duration.from_millis(500))
+  @app.count = $before + 1
+  @app.count
+}
+
+#[Route.get("/parts")]
+fn parts() -> result<i64, http.Error> {
+  $parts := [1, 2, 3].map(|$n| spawn { time.sleep(Duration.from_millis(300)); $n })
+  ok($parts.map(|$t| $t.wait()).fold(0, |$a, $b| $a + $b))
+}
+
+#[Route.get("/broken")]
+fn broken(&@app: App) -> i64 {
+  @app.count += 1
+  spawn { time.sleep(Duration.from_days(1)) }
+  $n := @app.count
+  $t := spawn { [1][$n] }
+  $t.wait()
+}
+
 fn main() {
   @app := App { count: 0 }
   http.serve_with(&@app, port: 0, max_body: 100)
@@ -207,7 +237,71 @@ fn stops_after_the_last_answer() {
     assert_eq!(printed, "adding 7\nstopped at 7\n");
 }
 
-/// It is as slow as any other function: the others wait, and its answer is still sent.
+/// Gets the paths at once and gives the answers, and how long all of them took.
+fn all_at_once(s: &Server, paths: &[&str]) -> (Vec<String>, Duration) {
+    let start = Instant::now();
+    let answers = std::thread::scope(|scope| {
+        let threads: Vec<_> = paths.iter().map(|p| scope.spawn(|| s.get(p))).collect();
+        threads.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    (answers, start.elapsed())
+}
+
+#[test]
+fn waits_overlap() {
+    let s = Server::start("waits_overlap");
+    let (answers, time) = all_at_once(&s, &["/sleep"; 50]);
+    answers.iter().for_each(|a| has(a, "200", "\"slept\""));
+    assert!(time < Duration::from_secs(5), "{time:?}");
+    let (answers, time) = all_at_once(&s, &["/parts"; 20]);
+    answers.iter().for_each(|a| has(a, "200", "6"));
+    assert!(time < Duration::from_secs(3), "{time:?}");
+}
+
+#[test]
+fn one_changes_the_state_or_many_read_it() {
+    let s = Server::start("state");
+    let (answers, time) = all_at_once(&s, &["/look"; 20]);
+    answers.iter().for_each(|a| has(a, "200", "0"));
+    assert!(time < Duration::from_secs(5), "{time:?}");
+
+    // None of them sees a change of another one, and no change is lost.
+    let (answers, _) = all_at_once(&s, &["/hold", "/look", "/hold", "/look", "/hold"]);
+    has(&answers[1], "200", "0");
+    has(&answers[3], "200", "0");
+    has(&s.get("/count"), "200", "3");
+
+    // Who does not use the state need not wait for it.
+    std::thread::scope(|scope| {
+        let hold = scope.spawn(|| s.get("/hold"));
+        std::thread::sleep(Duration::from_millis(150));
+        has(&s.get("/nowhere"), "404", r#"{"error":"not found"}"#);
+        assert!(!hold.is_finished());
+        has(&s.get("/count"), "200", "4");
+    });
+}
+
+/// Neither the state nor the other tasks of the request are left behind.
+#[test]
+fn an_error_in_a_task_ends_its_request() {
+    let mut s = Server::start("broken");
+    has(&s.get("/broken"), "500", r#"{"error":"internal server error"}"#);
+    let mut shown = String::new();
+    while !shown.contains("while answering") {
+        assert!(s.errors.read_line(&mut shown).unwrap() > 0, "{shown}");
+    }
+    assert!(shown.contains("index 1 is out of range for length 1"), "{shown}");
+    assert!(shown.contains("= while answering GET /broken\n"), "{shown}");
+    has(&s.get("/count"), "200", "1");
+    has(&s.get("/hold"), "200", "2");
+    #[cfg(unix)]
+    {
+        s.terminate();
+        assert!(s.process.wait().unwrap().success());
+    }
+}
+
+/// Its answer is still sent, and the others do not wait for it.
 #[cfg(unix)]
 #[test]
 fn stops_after_a_sleep() {

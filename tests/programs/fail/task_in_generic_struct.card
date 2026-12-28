@@ -1,0 +1,5 @@
+struct Box<T> { value: T }
+fn main() {
+  $b := Box { value: spawn { 1 } }     //! a struct or an enum cannot hold a task
+  print($b.value.wait())
+}

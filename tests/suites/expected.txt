@@ -50,6 +50,20 @@ tests/suites/parts/mean.card
 tests/suites/parts/sum.card
   ✓ adds
 
+tests/suites/tasks.card
+  ✓ an error in a task stops what waits for it
+  ✓ also if nothing waits for its result
+  ✓ an error drops the other tasks
+  ✗ a test waits for its tasks
+    error: assertion failed: 3 is too large
+     --> tests/suites/tasks.card:7:3
+      |
+    7 |   assert($n < 3, $"{$n} is too large")
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      = left:  3
+      = right: 3
+  ✓ the next test starts afresh
+
 tests/suites/total.card
   ✓ adds up a list
   ✗ shows what differs
@@ -77,4 +91,4 @@ half is 0.5
        |          ^^^^^^^^^^^^^^^^^^^^^^^
   ✓ leaves early
 
-14 passed, 7 failed
+18 passed, 8 failed

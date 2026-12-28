@@ -1,0 +1,40 @@
+use time
+use time.Duration
+
+fn after($ms: i64) { time.sleep(Duration.from_millis($ms)) }
+
+fn check($n: i64) -> i64 {
+  assert($n < 3, $"{$n} is too large")
+  $n
+}
+
+fn all($ns: arr<i64>) -> arr<i64> {
+  $tasks := $ns.map(|$n| spawn { after($n); check($n) })
+  $tasks.map(|$t| $t.wait())
+}
+
+test("an error in a task stops what waits for it") {
+  assert(all([2, 1]) == [2, 1])
+  assert(panics?(all([1, 4, 3]), "assertion failed: 3 is too large"))
+  assert(panics?({ $t := spawn { check(3) }; $t.wait() }, "assertion failed: 3 is too large"))
+}
+
+test("also if nothing waits for its result") {
+  assert(panics?({ spawn { check(5) } }))
+  assert(panics?({ spawn { check(5) }; after(20) }))
+}
+
+test("an error drops the other tasks") {
+  $before := time.Stopwatch.start()
+  assert(panics?({ spawn { spawn { after(60_000) }; after(60_000) }; check(3) }))
+  assert($before.elapsed() < Duration.from_secs(30))
+}
+
+test("a test waits for its tasks") {
+  spawn { after(5); check(3) }
+}
+
+test("the next test starts afresh") {
+  $t := spawn { 1 }
+  assert($t.wait() == 1)
+}

@@ -73,6 +73,10 @@ pub(super) fn range(t: Ty) -> Ty {
     Ty::Adt(RANGE, [t].into())
 }
 
+pub(super) fn task(t: Ty) -> Ty {
+    Ty::Adt(TASK, [t].into())
+}
+
 pub(super) fn result(t: Ty, e: Ty) -> Ty {
     Ty::Adt(RESULT, [t, e].into())
 }
@@ -98,6 +102,8 @@ impl Checker<'_> {
             "__next_request" => (B::HttpNext, vec![], option(self.http_struct("Request"))),
             "__respond" => (B::HttpRespond, vec![Some(self.http_struct("Response"))], Ty::Unit),
             "__report" => (B::HttpReport, vec![Some(self.http_struct("Request"))], Ty::Unit),
+            "__done" => (B::HttpDone, vec![], Ty::Unit),
+            "__unlock" => (B::HttpUnlock, vec![None], Ty::Unit),
             "__query" => (B::HttpQuery, vec![Some(Ty::Str); 2], Ty::Arr(Ty::Str.into())),
             "__seeded" => {
                 let state = Ty::Arr(Ty::Int(IntTy::U64).into());
@@ -291,6 +297,8 @@ impl Checker<'_> {
                     ..get(B::ToSeq, vec![], seq(t[0].clone()))
                 }
             }
+
+            (Ty::Adt(TASK, t), "wait") => get(B::Wait, vec![], t[0].clone()),
 
             (t, "between?") if self.is_num(t) => get(B::Between, vec![range(recv.clone())], Ty::Bool),
             (t, "min") if self.is_num(t) => get(B::Min, vec![recv.clone()], recv.clone()),

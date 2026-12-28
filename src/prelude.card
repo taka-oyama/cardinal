@@ -112,7 +112,7 @@ struct range<T> {
   pub inclusive: bool
 }
 
-// The next four must follow, in this order. `Type.of` makes the first three, and only the
+// The next five must follow, in this order. `Type.of` makes the first three, and only the
 // interpreter can read the fields without `pub`. `attributes` holds values of any type.
 pub struct Type {
   pub name: str
@@ -137,6 +137,9 @@ pub struct Type.Variant {
   attributes: arr<fn()>
   pub fields: arr<Type.Field>
 }
+
+// Only `spawn` makes one. Its one method is `wait`.
+enum task<T> {}
 
 // Attributes for a type that is written down by its fields or variants. The first goes on one of
 // them, the second on a field, and the others on the whole type.

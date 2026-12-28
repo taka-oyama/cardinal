@@ -12,6 +12,7 @@ use crate::types::*;
 use crate::value::Value;
 use crate::vm::{Fail, Vm, panic};
 use std::borrow::Cow;
+use tokio::sync::oneshot;
 
 /// The routes of a program, and the structs of the module that the interpreter makes.
 pub struct Http {
@@ -315,13 +316,8 @@ impl Vm<'_> {
         }))
     }
 
-    /// Waits for the next request. Gives a `none` when the program is told to stop.
-    pub fn http_next(&mut self) -> Value {
-        // What the program has printed should not wait for the next client.
-        let _ = self.out.flush();
-        let Some(r) = self.server.as_mut().and_then(Server::next) else {
-            return option(None);
-        };
+    /// The struct for a request, and where its answer goes.
+    pub fn request_value(&self, r: Received) -> (Value, oneshot::Sender<Answer>) {
         let Received {
             method,
             path,
@@ -330,7 +326,6 @@ impl Vm<'_> {
             body,
             answer,
         } = r;
-        self.waiting = Some(answer);
         let headers = headers.iter().map(|(name, value)| header(name, value)).collect();
         let parts = vec![
             Value::str(method),
@@ -339,7 +334,14 @@ impl Vm<'_> {
             Value::arr(headers),
             Value::str(body),
         ];
-        option(Some(Value::Struct(self.http().request, share(parts))))
+        (Value::Struct(self.http().request, share(parts)), answer)
+    }
+
+    /// All requests are answered, after the program was told to stop.
+    pub fn http_done(&mut self) {
+        if let Some(s) = &mut self.server {
+            s.done();
+        }
     }
 
     pub fn http_respond(&mut self, response: &Value) {
@@ -351,9 +353,9 @@ impl Vm<'_> {
             headers: headers(sent).map(|(n, v)| (n.into(), v.into())).collect(),
             body: text(body).into(),
         };
-        if let Some(waiting) = self.waiting.take() {
+        if let Some(client) = self.take_answer() {
             // The client may have gone.
-            let _ = waiting.send(answer);
+            let _ = client.send(answer);
         }
     }
 

@@ -62,6 +62,26 @@ struct Frame {
     yields: Option<Ty>,
     /// Whether this is in the default of a parameter, which cannot leave the function.
     in_default: bool,
+    /// Whether this is the code of a task.
+    is_task: bool,
+    /// The slot that tells the run which tasks belong to it, once it has some, and the scope for that.
+    tasks: Option<u32>,
+    tasks_scope: usize,
+    /// Whether this is in a `panics?`, which has tasks of its own.
+    in_panics: bool,
+}
+
+/// What `Frame::tasks` is called in its scope. No variable can have this name.
+const TASKS: &str = "spawn {";
+
+/// When a closure runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Runs {
+    /// During the call that it is passed to, so it can change the variables around it.
+    Now,
+    Later,
+    /// As a task.
+    AsTask,
 }
 
 #[derive(Clone)]
@@ -69,6 +89,10 @@ struct Local {
     mutable: bool,
     /// A closure's copy of a variable outside it.
     captured: bool,
+    /// Whether that closure is the code of a task.
+    in_task: bool,
+    /// What only the function has that it is lent to: a `&` parameter, or the variable of a `&` loop.
+    lent: bool,
     /// A function that may only be used until the call ends.
     immediate: bool,
     ty: Ty,
@@ -166,6 +190,7 @@ struct PlaceInfo {
     root: String,
     mutable: bool,
     captured: bool,
+    in_task: bool,
 }
 
 enum Operand {
@@ -248,6 +273,14 @@ fn after(mut first: Vec<E>, body: E) -> E {
     E::Block(first)
 }
 
+/// Code that has tasks, if it does.
+fn with_tasks(slot: Option<u32>, code: E) -> E {
+    match slot {
+        Some(slot) => E::Tasks(slot, Box::new(code)),
+        None => code,
+    }
+}
+
 /// What a range of patterns covers, or `None` if nothing is in it.
 fn range_cover(lo: Option<&Pat>, hi: Option<&Pat>, inclusive: bool) -> Option<Cover> {
     let order = match (lo.map(|p| &p.kind), hi.map(|p| &p.kind)) {
@@ -328,11 +361,13 @@ impl<'a> Checker<'a> {
         let mut slots = Vec::new();
         if let Some((_, span)) = job.func.self_mode {
             let (mode, ty) = inputs.next().expect("self is the first input");
-            self.declare_local("self", mode.mutable, ty.clone(), span)?;
+            let slot = self.declare_local("self", mode.mutable, ty.clone(), span)?;
+            self.cx.f.locals[slot as usize].lent = mode.by_ref;
         }
         for (p, (mode, ty)) in job.func.params.iter().zip(inputs) {
             let slot = self.declare_local(&p.name.name, mode.mutable, ty.clone(), p.name.span)?;
-            self.cx.f.locals[slot as usize].immediate = mode.immediate;
+            let local = &mut self.cx.f.locals[slot as usize];
+            (local.immediate, local.lent) = (mode.immediate, mode.by_ref);
             slots.push((p, slot, ty));
         }
         let mut parts = Vec::new();
@@ -388,7 +423,7 @@ impl<'a> Checker<'a> {
             (None, Some(body)) => self.block(body, &want)?.0,
             (None, None) => self.value_fn(job),
         };
-        let body = after(parts, body);
+        let body = with_tasks(self.cx.f.tasks, after(parts, body));
         self.finish()?;
         Ok(ir::Func {
             generator: job.func.yields,
@@ -705,6 +740,8 @@ impl<'a> Checker<'a> {
         let local = Local {
             mutable,
             captured: false,
+            in_task: false,
+            lent: false,
             immediate: false,
             ty,
         };
@@ -738,7 +775,7 @@ impl<'a> Checker<'a> {
         let Some(from) = self.find(name, depth - 1, span)? else {
             return Ok(None);
         };
-        let immediate = self.frame(depth).immediate;
+        let Frame { immediate, is_task, .. } = *self.frame(depth);
         let outer = self.frame(depth - 1);
         if outer.borrowed.iter().any(|(slot, _)| *slot == from) {
             return err(
@@ -751,7 +788,15 @@ impl<'a> Checker<'a> {
             if local.immediate {
                 return Err(not_deferred(&format!("${name}"), span));
             }
-            local.captured = true;
+            if is_task && local.lent {
+                let sigil = if local.mutable { '@' } else { '$' };
+                let d = Diag::new(
+                    span,
+                    format!("a task cannot use `{sigil}{name}`, which is only a reference here"),
+                );
+                return Err(d.help("copy what it needs into a variable before the `spawn`"));
+            }
+            (local.captured, local.in_task, local.lent) = (true, is_task, false);
         }
         let frame = self.frame(depth);
         let slot = frame.locals.len() as u32;
@@ -851,6 +896,7 @@ impl<'a> Checker<'a> {
                     root: format!("{}{name}", if *mutable { '@' } else { '$' }),
                     mutable: *mutable,
                     captured: self.cx.f.locals[slot as usize].captured,
+                    in_task: self.cx.f.locals[slot as usize].in_task,
                 }
             }
             ExprKind::Field(b, f) => {
@@ -928,6 +974,13 @@ impl<'a> Checker<'a> {
                 Diag::new(span, format!("cannot {action} `{}` because it is immutable", p.root))
                     .help(format!("make it mutable: `@{}`", &p.root[1..])),
             );
+        }
+        if p.in_task {
+            let msg = format!(
+                "cannot {action} `{}` here, because a task has its own copy of it",
+                p.root
+            );
+            return Err(Diag::new(span, msg).help("have the task give a value, which `wait()` returns"));
         }
         if p.captured {
             return Err(Diag::new(
@@ -1129,6 +1182,7 @@ impl<'a> Checker<'a> {
         }
         let (ir, ty) = match &e.kind {
             ExprKind::Closure(c) => self.closure(c, want, e.span)?,
+            ExprKind::Spawn(c) => self.spawn(c, want, e.span)?,
             ExprKind::Struct(name, fields) => self.struct_lit(name, fields, want, e.span)?,
             ExprKind::Loop(label, body) => self.loop_expr(label.as_ref(), body, want)?,
             ExprKind::Arr(items) => self.arr_lit(items, want, e.span)?,
@@ -1156,6 +1210,10 @@ impl<'a> Checker<'a> {
                 t @ (Ty::Never | Ty::Unit) => Ok((ir, t)),
                 Ty::Adt(RESULT, _) => Err(Diag::new(e.span, "this `result` is ignored, and it may hold an error")
                     .help("handle it with `try` or `match`, or write `_ = ..` to ignore it")),
+                Ty::Adt(TASK, t) if matches!(self.shallow(&t[0]), Ty::Adt(RESULT, _)) => {
+                    let msg = "the `result` of this task is ignored, and it may hold an error";
+                    Err(Diag::new(e.span, msg).help("keep the task and use `wait()`, or write `_ = ..` to ignore it"))
+                }
                 Ty::Adt(SEQ, _) => Err(Diag::new(e.span, "this `seq` is not used, so none of it runs")
                     .help("loop over it with `for`, or write `_ = ..` to ignore it")),
                 _ if matches!(ir, E::Struct(RANGE, _)) => {
@@ -1171,17 +1229,72 @@ impl<'a> Checker<'a> {
 
     /// Checks a closure passed to a parameter that is not `deferred`, and tells what it uses.
     fn immediate_closure(&mut self, c: &'a Closure, ty: &Ty, span: Span) -> R<(E, Vec<Use>)> {
-        let (e, t, uses) = self.closure_as(c, &Want::Ty(ty.clone()), !c.yields, span)?;
+        let runs = if c.yields { Runs::Later } else { Runs::Now };
+        let (e, t, uses) = self.closure_as(c, &Want::Ty(ty.clone()), runs, span)?;
         self.coerce(&t, ty, span)?;
         Ok((e, uses))
     }
 
     fn closure(&mut self, c: &'a Closure, want: &Want, span: Span) -> R<(E, Ty)> {
-        let (e, t, _) = self.closure_as(c, want, false, span)?;
+        let (e, t, _) = self.closure_as(c, want, Runs::Later, span)?;
         Ok((e, t))
     }
 
-    fn closure_as(&mut self, c: &'a Closure, want: &Want, immediate: bool, span: Span) -> R<(E, Ty, Vec<Use>)> {
+    /// `spawn { .. }`
+    fn spawn(&mut self, code: &'a Closure, want: &Want, span: Span) -> R<(E, Ty)> {
+        self.not_in_const(span)?;
+        let result = match want {
+            Want::Ty(t) => match self.shallow(t) {
+                Ty::Adt(TASK, t) => Some(t[0].clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let result = result.unwrap_or_else(|| self.fresh(VarKind::Any, span));
+        let tasks = self.tasks(span)?;
+        let want = Want::Ty(Ty::Fn([].into(), result.clone().into()));
+        let (code, _, _) = self.closure_as(code, &want, Runs::AsTask, span)?;
+        Ok((
+            E::Builtin(ir::Builtin::Spawn, vec![self.load_fn(tasks).0, code], span),
+            builtins::task(result),
+        ))
+    }
+
+    /// The slot that tells which tasks belong to the function that this is in. An immediate closure
+    /// uses that of the function around it.
+    fn tasks(&mut self, span: Span) -> R<u32> {
+        let innermost = self.cx.outer.len();
+        let mut depth = innermost;
+        while self.frame(depth).immediate && !self.frame(depth).in_panics {
+            depth -= 1;
+        }
+        let owner = self.frame(depth);
+        if owner.yields.is_some() {
+            return Err(Diag::new(span, "a function that uses `yield` cannot start a task")
+                .help("a loop can leave it before it ends, and then nothing would wait for the task"));
+        }
+        if owner.in_default {
+            return Err(Diag::new(span, "the default of a parameter cannot start a task")
+                .help("take an `option`, and start the task in the function"));
+        }
+        if owner.tasks.is_none() {
+            let slot = owner.locals.len() as u32;
+            owner.locals.push(Local {
+                mutable: false,
+                captured: false,
+                in_task: false,
+                lent: false,
+                immediate: false,
+                ty: Ty::Int(IntTy::I64),
+            });
+            owner.scopes[owner.tasks_scope].insert(TASKS.into(), slot);
+            owner.tasks = Some(slot);
+        }
+        Ok(self.find(TASKS, innermost, span)?.expect("it is there now"))
+    }
+
+    fn closure_as(&mut self, c: &'a Closure, want: &Want, runs: Runs, span: Span) -> R<(E, Ty, Vec<Use>)> {
+        let immediate = runs == Runs::Now;
         let expected = match want {
             Want::Ty(t) => match self.shallow(t) {
                 Ty::Fn(params, ret) => Some((params, ret)),
@@ -1239,6 +1352,7 @@ impl<'a> Checker<'a> {
             scopes: vec![HashMap::new(), HashMap::new()],
             ret: ret.clone(),
             immediate,
+            is_task: runs == Runs::AsTask,
             wraps: self.cx.f.wraps,
             math: self.cx.f.wraps.then(Vec::new),
             ..Frame::default()
@@ -1247,7 +1361,8 @@ impl<'a> Checker<'a> {
         self.cx.outer.push(outer);
         for (p, (mode, ty)) in c.params.iter().zip(&params) {
             let slot = self.declare_local(&p.name.name, p.mode.mutable, ty.clone(), p.name.span)?;
-            self.cx.f.locals[slot as usize].immediate = mode.immediate;
+            let local = &mut self.cx.f.locals[slot as usize];
+            (local.immediate, local.lent) = (mode.immediate, mode.by_ref);
         }
         if c.yields {
             no_refs(c.params.iter().zip(&params).map(|(p, (mode, _))| (*mode, p.name.span)))?;
@@ -1285,8 +1400,13 @@ impl<'a> Checker<'a> {
             wraps: frame.wraps,
             user: span.start >= self.user_start,
             slots: frame.locals.len() as u32,
-            body,
+            body: with_tasks(frame.tasks, body),
         });
+        match runs {
+            Runs::Now => {}
+            Runs::Later => self.need(&ret, Need::NoTask(Holder::Closure), span),
+            Runs::AsTask => self.need(&ret, Need::NoTask(Holder::Task), span),
+        }
         let func = (self.fns.len() + self.closures.len() - 1) as u32;
         let mut uses = Vec::new();
         let mut captures = Vec::new();
@@ -1857,6 +1977,7 @@ impl<'a> Checker<'a> {
             | ExprKind::If(..)
             | ExprKind::Match(..)
             | ExprKind::Closure(_)
+            | ExprKind::Spawn(_)
             | ExprKind::Struct(..)
             | ExprKind::Loop(..)
             | ExprKind::Arr(_)
@@ -2353,7 +2474,9 @@ impl<'a> Checker<'a> {
     fn loop_var(&mut self, p: &'a Pat, ty: Ty, parts: &mut Vec<E>) -> R<u32> {
         match &p.kind {
             PatKind::Var { name, mutable } | PatKind::Ref { name, mutable } => {
-                self.declare_local(name, *mutable, ty, p.span)
+                let slot = self.declare_local(name, *mutable, ty, p.span)?;
+                self.cx.f.locals[slot as usize].lent = matches!(p.kind, PatKind::Ref { .. });
+                Ok(slot)
             }
             _ => {
                 let slot = self.declare_local("", false, ty.clone(), p.span)?;
@@ -2451,7 +2574,11 @@ impl<'a> Checker<'a> {
         let params = self.adts[id as usize].params.clone();
         let s = self.instantiate(&params, span);
         let args = params.iter().map(|p| s[p].clone()).collect();
-        (s, Ty::Adt(id, args))
+        let ty = Ty::Adt(id, args);
+        if id > JSON && !params.is_empty() {
+            self.need(&ty, Need::NoTask(Holder::Type), span);
+        }
+        (s, ty)
     }
 
     fn arr_lit(&mut self, items: &'a [ast::ArrItem], want: &Want, span: Span) -> R<(E, Ty)> {
@@ -2881,7 +3008,16 @@ impl<'a> Checker<'a> {
             }
             // Errors in it are its own to handle.
             let math = if self.cx.f.wraps { None } else { self.cx.f.math.take() };
+            // And it only ends when its tasks have.
+            let f = &mut self.cx.f;
+            f.scopes.push(HashMap::new());
+            let around = (f.tasks.take(), f.tasks_scope, f.in_panics);
+            (f.tasks_scope, f.in_panics) = (f.scopes.len() - 1, true);
             let (code, text) = self.assertion(name, args, "code and the message of its error", &Want::Any, span)?;
+            let f = &mut self.cx.f;
+            f.scopes.pop();
+            let code = Box::new(with_tasks(f.tasks, *code));
+            (f.tasks, f.tasks_scope, f.in_panics) = around;
             if !self.cx.f.wraps {
                 self.cx.f.math = math;
             }
@@ -2891,6 +3027,22 @@ impl<'a> Checker<'a> {
             self.arg_count(&name.name, 1, args, span)?;
             let (code, _) = self.expr(&args[0].expr, &Want::Any)?;
             return Ok((E::Caught(Box::new(code)), Ty::Bool));
+        }
+        if matches!(name.name.as_str(), "__share" | "__unshare") && self.in_built_in() {
+            self.arg_count(&name.name, 1, args, span)?;
+            let place = self.mutable_place(&args[0].expr, "change")?.ir;
+            // It is moved, as a copy would have to be made in full at the first change.
+            let e = match name.name.as_str() {
+                "__share" => {
+                    let state = E::Load(place.clone());
+                    E::Block(vec![
+                        E::Builtin(ir::Builtin::HttpShare, vec![state], span),
+                        E::Assign(place, Box::new(E::Unit)),
+                    ])
+                }
+                _ => E::Assign(place, Box::new(E::Builtin(ir::Builtin::HttpUnshare, vec![], span))),
+            };
+            return Ok((e, Ty::Unit));
         }
         if name.name == "checked" || name.name == "unchecked" {
             return self.checked(name, args, want, span);

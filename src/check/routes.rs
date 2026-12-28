@@ -3,7 +3,7 @@
 //! What a parameter gets depends on its type and its name: a reference is the state that the
 //! program gives to `http.serve_with`, a `Request` is the request, a name from the path is that
 //! part of it, a type that can be written as text comes from what follows the `?`, and any other
-//! `Codable` type is the body. All of this is known before the program runs, so the two functions
+//! `Codable` type is the body. All of this is known before the program runs, so the three functions
 //! in `std/http.card` that call them are written here, as `ir`.
 
 use super::*;
@@ -25,6 +25,17 @@ struct Found {
     /// The function and where its name is.
     fid: u32,
     at: Span,
+}
+
+/// Where the function that calls those with a route has the state from.
+#[derive(Clone, Copy, PartialEq)]
+enum Lends {
+    /// There is none.
+    Nothing,
+    /// From its own caller, for `http.handle_with`.
+    Given,
+    /// From what `http.serve_with` shares, once nobody else uses it in another way.
+    Shared,
 }
 
 /// The variants of `http.Route`, in their order.
@@ -278,7 +289,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Writes the bodies of `route` and `route_with`, and gives what the run needs to know.
+    /// Writes the bodies of `route`, `route_with` and `route_shared`, and gives what the run needs to know.
     pub(super) fn finish_routes(&mut self, bodies: &mut [Option<ir::Func>]) -> Option<Http> {
         let request = self.http_type("Request")?;
         let (response, error) = (self.http_type("Response")?, self.http_type("Error")?);
@@ -288,10 +299,12 @@ impl<'a> Checker<'a> {
             // Without a state, both work.
             if !with {
                 let fid = self.fn_names["http.route"];
-                bodies[fid as usize] = Some(self.dispatch(&found, false));
+                bodies[fid as usize] = Some(self.dispatch(&found, Lends::Nothing));
             }
             let fid = self.fn_names["http.route_with"];
-            bodies[fid as usize] = Some(self.dispatch(&found, true));
+            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Given));
+            let fid = self.fn_names["http.route_shared"];
+            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Shared));
         }
         Some(Http {
             request,
@@ -302,8 +315,8 @@ impl<'a> Checker<'a> {
     }
 
     /// The function that finds the route of a request and calls what answers it.
-    fn dispatch(&mut self, found: &[Found], with: bool) -> ir::Func {
-        let request = with as u32;
+    fn dispatch(&mut self, found: &[Found], lends: Lends) -> ir::Func {
+        let request = (lends != Lends::Nothing) as u32;
         let route = request + 1;
         let part = |i: usize| {
             let values = E::Field(load(route).into(), 1);
@@ -323,7 +336,14 @@ impl<'a> Checker<'a> {
                 maybe_left_out: f.route.params.iter().any(|p| p.optional),
                 ..call_of(f.at)
             };
-            let answer = E::Builtin(B::HttpReply, vec![E::Call(f.fid, Box::new(call))], f.at);
+            let mut answer = E::Builtin(B::HttpReply, vec![E::Call(f.fid, Box::new(call))], f.at);
+            let state = f.route.params.iter().position(|p| matches!(p.from, From::State));
+            if let (Lends::Shared, Some(i)) = (lends, state) {
+                let changes = self.fns[f.fid as usize].inputs[i].0.mutable;
+                let lock = E::Builtin(B::HttpLock, vec![self.pooled(Value::Bool(changes))], f.at);
+                let state = Place { slot: 0, steps: vec![] };
+                answer = E::Block(vec![E::Assign(state, lock.into()), answer]);
+            }
             self.pool.push(Value::int(IntTy::I64, n as i128));
             arms.push((Pat::Lit(self.pool.len() as u32 - 1), None, answer));
         }

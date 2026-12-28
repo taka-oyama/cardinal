@@ -59,6 +59,11 @@ pub(super) fn has_param(t: &Ty) -> bool {
     has(t, &|t| matches!(t, Ty::Param(_)))
 }
 
+/// Whether there is a task in a value of this type.
+pub(super) fn has_task(t: &Ty) -> bool {
+    has(t, &|t| matches!(t, Ty::Adt(TASK, _)))
+}
+
 /// Whether nothing in this type is left open, by a type parameter or by inference.
 pub(super) fn is_closed(t: &Ty) -> bool {
     !has(t, &|t| matches!(t, Ty::Param(_) | Ty::Var(_)))
@@ -386,6 +391,30 @@ impl Checker<'_> {
             Need::Int => (is_int, "be used where an integer is needed"),
             Need::Number => (is_num, "be converted to a number"),
             Need::Negate => (self.is_float(t) || matches!(t, Ty::Int(i) if i.signed()), "be negated"),
+            Need::NoTask(holder) => {
+                if !has_task(t) {
+                    return Ok(());
+                }
+                let (msg, help) = match holder {
+                    Holder::Function => (
+                        "a function cannot return a task",
+                        "it only ends when its tasks have, so return what `wait()` gives",
+                    ),
+                    Holder::Closure => (
+                        "a closure that may run later cannot return a task",
+                        "it only ends when its tasks have; the `map` of an `arr` runs its closure at once, and can get one",
+                    ),
+                    Holder::Task => (
+                        "the result of a task cannot be a task",
+                        "it only ends when the tasks in it have, so give what `wait()` gives",
+                    ),
+                    Holder::Type => (
+                        "a struct or an enum cannot hold a task",
+                        "the function that starts a task waits for it, so store its result instead",
+                    ),
+                };
+                return Err(Diag::new(span, msg).help(help));
+            }
             Need::Parse => (
                 is_num || matches!(t, Ty::Bool | Ty::Char | Ty::Uuid),
                 "be parsed from a `str`",
@@ -454,6 +483,7 @@ impl Checker<'_> {
             Ty::Arr(e) => self.order_help(e),
             Ty::Tuple(parts) => self.order_help(parts.iter().find(|t| !ordered(t))?),
             Ty::Param(p) => self.bound_help(*p, "Sortable"),
+            Ty::Adt(TASK, _) => Some("`wait()` gives its result".into()),
             Ty::Adt(id, args) if *id > RANGE => {
                 if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
                     return Some(format!(
@@ -558,7 +588,7 @@ impl Checker<'_> {
             Ty::Arr(e) => self.satisfies(e, b, seen),
             Ty::Map(k, v) => (b == EQUAL || codable && self.is_text_key(k)) && self.satisfies(v, b, seen),
             Ty::Tuple(parts) => parts.iter().all(|t| self.satisfies(t, b, seen)),
-            Ty::Adt(SEQ, _) | Ty::Fn(..) => false,
+            Ty::Adt(SEQ | TASK, _) | Ty::Fn(..) => false,
             Ty::Adt(RESULT, _) if codable => false,
             Ty::Adt(id, args) => {
                 let adt = &self.adts[*id as usize];

@@ -1,0 +1,136 @@
+use time
+use time.{Duration, Stopwatch}
+
+fn after($ms: i64) { time.sleep(Duration.from_millis($ms)) }
+
+fn load($id: i64, $ms: i64) -> result<i64, str> {
+  after($ms)
+  print($"loaded {$id}")
+  if $id == 13 { err("bad") } else { ok($id * 10) }
+}
+
+fn both($a: i64, $b: i64) -> result<i64, str> {
+  $x := spawn { load($a, 20) }
+  $y := spawn { load($b, 60) }
+  ok(try $x.wait() + try $y.wait())
+}
+
+// Every way out waits for the tasks.
+fn early($n: i64) -> i64 {
+  spawn { after(10); print($"early {$n}") }
+  if $n == 1 { return 10 }
+  for $i in 0..<3 {
+    spawn { after(5); print($"in a loop {$i}") }
+    if $i == 1 { break }
+  }
+  $n * 10
+}
+
+fn sum<T: Number>($xs: arr<T>, $zero: T) -> T {
+  if $xs.len() < 2 { return $xs.get(0).unwrap_or($zero) }
+  $half := $xs.len() / 2
+  $a := spawn { sum($xs.slice(0, $half), $zero) }
+  $b := spawn { sum($xs.slice($half, $xs.len()), $zero) }
+  $a.wait() + $b.wait()
+}
+
+struct Page { title: str, parts: arr<str> }
+
+fn main() {
+  // A task starts when the code that made it waits.
+  $first := spawn { print("in the task"); 1 }
+  print("before")     //> before
+  print($first.wait())     //> in the task
+  //> 1
+  print($first.wait())     //> 1
+  print($first)     //> task(..)
+
+  print(both(1, 2))     //> loaded 1
+  //> loaded 2
+  //> ok(30)
+  print(both(13, 2))     //> loaded 13
+  //> loaded 2
+  //> err("bad")
+
+  print(early(1))     //> early 1
+  //> 10
+  print(early(2))     //> in a loop 0
+  //> in a loop 1
+  //> early 2
+  //> 20
+
+  // They wait at the same time, and the results keep their order.
+  $watch := Stopwatch.start()
+  $tasks := (1...50).to_arr().map(|$i| spawn { after(60 - $i); $i })
+  print($tasks.map(|$t| $t.wait()).fold(0, |$a, $b| $a + $b))     //> 1275
+  assert($watch.elapsed() < Duration.from_millis(1000))
+
+  // Each one has its own copies.
+  @n := 1
+  $copy := spawn { after(5); @m := @n; @m += 1; @m }
+  @n = 10
+  print($copy.wait(), newline: false)
+  print($" {@n}")     //> 2 10
+  @page := Page { title: "a", parts: ["x"] }
+  $longer := spawn { @p := @page; @p.parts.push!("y"); @p }
+  @page.parts.push!("z")
+  print($longer.wait())     //> Page { title: "a", parts: ["x", "y"] }
+  print(@page.parts)     //> ["x", "z"]
+
+  print(sum([1, 2, 3, 4, 5], 0))     //> 15
+  print(sum([0.5, 0.25], 0.0))     //> 0.75
+
+  // `return` and `try` leave the task.
+  $r: task<result<i64, str>> = spawn {
+    $v := try load(13, 1)
+    return ok($v + 1)
+  }
+  print($r.wait())     //> loaded 13
+  //> err("bad")
+
+  // Tasks in tasks.
+  $outer := spawn {
+    spawn { after(5); print("inner") }
+    $t := spawn { after(2); "value" }
+    $t.wait()
+  }
+  print($outer.wait())     //> inner
+  //> value
+
+  // Without a wait in between, they go one after the other.
+  spawn { for $i in 0..<2 { print($"a{$i}") } }
+  spawn { for $i in 0..<2 { print($"b{$i}") } }
+  // Zero gives the others a turn.
+  time.sleep(Duration.ZERO)     //> a0
+  //> a1
+  //> b0
+  //> b1
+  $a := spawn { for $i in 0..<3 { print($"a{$i}"); time.sleep(Duration.ZERO) } }
+  $b := spawn { for $i in 0..<3 { print($"b{$i}"); time.sleep(Duration.ZERO) } }
+  $a.wait()     //> a0
+  //> b0
+  //> a1
+  //> b1
+  //> a2
+  //> b2
+  $b.wait()
+
+  // One task can wait for another, and many for the same.
+  $slow := spawn { after(5); 7 }
+  $twice := [1, 2].map(|$n| spawn { $slow.wait() * $n })
+  print($twice.map(|$t| $t.wait()))     //> [7, 14]
+
+  @some: option<task<i64>> = none
+  @some = some(spawn { 3 })
+  print(@some.map(|$t| $t.wait()))     //> some(3)
+
+  spawn { after(1); print("last") }     //> last
+}
+
+// A function can give back a task that it got.
+fn same<T>($x: T) -> T { $x }
+fn both_ways<T>($t: task<T>) -> T { $t.wait() }
+
+test("tasks go into functions") {
+  assert(both_ways(same(spawn { 1 })) == 1)
+}

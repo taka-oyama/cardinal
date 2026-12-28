@@ -7,7 +7,7 @@ use crate::deep::{self, Holds, Shared, share};
 use crate::hash::Keyed;
 use crate::ir::{Look, Program};
 use crate::time;
-use crate::types::{FIELD, Head, IntTy, RANGE, SEQ, TYPE};
+use crate::types::{FIELD, Head, IntTy, RANGE, SEQ, TASK, TYPE};
 use crate::uuid;
 use crate::zone;
 use std::cell::{Cell, RefCell};
@@ -44,6 +44,7 @@ pub enum Value {
     Enum(u32, u16, Option<Shared<Vec<Value>>>),
     Seq(Shared<Seq>),
     Fn(Shared<FnVal>),
+    Task(Shared<RefCell<Task>>),
     /// The state of a loop over a `seq`. Programs never see it.
     Iter(Shared<RefCell<Iter>>),
 }
@@ -114,6 +115,22 @@ pub enum Seq {
     Range(Range),
 }
 
+/// What others can know of a task.
+#[derive(Debug, Default)]
+pub struct Task {
+    /// Set once it has ended.
+    pub result: Option<Value>,
+    /// Those that wait for it.
+    pub waiting: Vec<Waiter>,
+}
+
+/// A task that waits for something. It only does so as long as `turn` is its current one.
+#[derive(Clone, Copy, Debug)]
+pub struct Waiter {
+    pub task: usize,
+    pub turn: u64,
+}
+
 /// How far a loop over a `seq` has got.
 #[derive(Debug)]
 pub enum Iter {
@@ -144,6 +161,12 @@ impl Holds for Seq {
             Seq::Items(v) | Seq::Graphemes(v) => out.push(take(v)),
             Seq::Range(_) => {}
         }
+    }
+}
+
+impl Holds for Task {
+    fn empty(&mut self, out: &mut Vec<Value>) {
+        out.extend(self.result.take());
     }
 }
 
@@ -318,6 +341,7 @@ impl Value {
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
             Value::Seq(_) => Head::Adt(SEQ),
+            Value::Task(_) => Head::Adt(TASK),
         })
     }
 
@@ -462,6 +486,7 @@ impl Value {
                 _ => out.push_str("seq(..)"),
             },
             Value::Fn(_) => out.push_str("fn(..)"),
+            Value::Task(_) => out.push_str("task(..)"),
             Value::Iter(_) => unreachable!("only loops have these"),
             Value::Enum(id, variant, payload) => {
                 let adt = &prog.adts[*id as usize];
@@ -631,7 +656,13 @@ impl Hash for Value {
                     let Some(v) = v else { return };
                     v
                 }
-                Value::F32(_) | Value::F64(_) | Value::Map(_) | Value::Seq(_) | Value::Fn(_) | Value::Iter(_) => {
+                Value::F32(_)
+                | Value::F64(_)
+                | Value::Map(_)
+                | Value::Seq(_)
+                | Value::Fn(_)
+                | Value::Task(_)
+                | Value::Iter(_) => {
                     unreachable!("checked: this type is not a key")
                 }
             };

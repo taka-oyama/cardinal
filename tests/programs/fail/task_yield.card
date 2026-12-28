@@ -1,0 +1,3 @@
+fn main() {
+  $t := spawn { yield 1 }     //! a task cannot use `yield`
+}

@@ -1,0 +1,4 @@
+fn main() {
+  $t := spawn { spawn { 1 } }     //! the result of a task cannot be a task
+  print($t.wait().wait())
+}
