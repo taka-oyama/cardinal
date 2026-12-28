@@ -1,20 +1,20 @@
 // The first and last times of the module `time`, and math that would go beyond them.
-use time.{Date, DateTime, Duration, Instant, TimeZone}
+use time.{Date, DateTime, Instant, TimeZone}
 
 fn zone($name: str) -> TimeZone { try! TimeZone.new($name) }
 
 fn main() {
-  $hour := Duration.from_hours(1)
-  $ages := Duration.from_days(9_223_372_036_854_775_807)
+  $hour := duration.from_hours(1)
+  $ages := duration.from_days(9_223_372_036_854_775_807)
   $t := try! Instant.parse("2026-12-27T12:00:00Z")
 
   // An instant.
   print([Instant.MIN, Instant.MAX])              //> [-292277022657-01-27T08:29:52Z, +292277026596-12-04T15:30:07.999999999Z]
   print([$t.checked_add($hour), $t.checked_add($ages), $t.checked_sub($hour), $t.checked_sub($ages)])   //> [some(2026-12-27T13:00:00Z), none, some(2026-12-27T11:00:00Z), none]
   print([$t.saturating_add($hour), $t.saturating_add($ages), $t.saturating_sub($hour), $t.saturating_sub($ages)])   //> [2026-12-27T13:00:00Z, +292277026596-12-04T15:30:07.999999999Z, 2026-12-27T11:00:00Z, -292277022657-01-27T08:29:52Z]
-  print($t.saturating_add(Duration.ZERO.sub($ages)) == Instant.MIN)   //> true
-  print((Instant.MAX.checked_add(Duration.from_nanos(1)), Instant.MAX.checked_add(Duration.ZERO)))   //> (none, some(+292277026596-12-04T15:30:07.999999999Z))
-  print(Instant.MIN.checked_sub(Duration.from_nanos(1)).none?())   //> true
+  print($t.saturating_add(duration.ZERO.sub($ages)) == Instant.MIN)   //> true
+  print((Instant.MAX.checked_add(duration.from_nanos(1)), Instant.MAX.checked_add(duration.ZERO)))   //> (none, some(+292277026596-12-04T15:30:07.999999999Z))
+  print(Instant.MIN.checked_sub(duration.from_nanos(1)).none?())   //> true
   print(Instant.MAX.since(Instant.MIN))          //> 213503982334601d 7h 15.999999999s
 
   // Ends that databases can hold.
@@ -77,8 +77,8 @@ fn main() {
   // Clamping.
   $start := try! Instant.parse("2026-01-01T00:00:00Z")
   $end := try! Instant.parse("2026-12-31T23:59:59Z")
-  $late := $t.add(Duration.from_days(30))
-  $early := $t.sub(Duration.from_days(3_000))
+  $late := $t.add(duration.from_days(30))
+  $early := $t.sub(duration.from_days(3_000))
   print([$t, $late, $early].map(|$x| $x.clamp($start, $end)))   //> [2026-12-27T12:00:00Z, 2026-12-31T23:59:59Z, 2026-01-01T00:00:00Z]
   print([$t, $late, $early].map(|$x| $x.clamp(latest: $end)))   //> [2026-12-27T12:00:00Z, 2026-12-31T23:59:59Z, 2018-10-10T12:00:00Z]
   print([$t, $late, $early].map(|$x| $x.clamp(earliest: $start)))   //> [2026-12-27T12:00:00Z, 2027-01-26T12:00:00Z, 2026-01-01T00:00:00Z]

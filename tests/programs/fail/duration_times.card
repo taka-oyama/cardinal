@@ -1,1 +1,0 @@
-fn main() { print(5s * 2) } //! use its method `mul`, as in `$x.mul(2)`

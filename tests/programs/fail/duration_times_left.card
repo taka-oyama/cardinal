@@ -1,0 +1,2 @@
+fn main() { print(2 * 5s) } //! expected `integer`, found `duration`
+//! the type on the left decides what `*` does

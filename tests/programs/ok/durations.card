@@ -1,21 +1,23 @@
 // Durations that are written out, as in `250ms`.
 use time
-use time.{Duration, Instant}
+use time.Instant
 
-const TIMEOUT: Duration = 30s
-const LIMIT: Duration = 1h + 30m - TIMEOUT
-const LIMITS: arr<Duration> = [LIMIT + 1s, -5m]
+const TIMEOUT: duration = 30s
+const LIMIT: duration = 1h + 30m - TIMEOUT
+const LIMITS: arr<duration> = [LIMIT + 1s, -5m]
+const TIMES: i64 = 3
+const LONGER: (duration, duration) = (TIMEOUT * TIMES + 1s, -5s * (TIMES - 5))
 
 struct Job {
-  every: Duration
+  every: duration
 
   const HOURLY: self = self { every: 1h }
 }
 
-fn wait($for: Duration = 0.5ms) -> str { $"wait {$for}" }
+fn wait($for: duration = 0.5ms) -> str { $"wait {$for}" }
 fn sum<T: Add>($a: T, $b: T) -> T { $a + $b }
-fn secs($d: Duration) -> i64 { millis($d) / 1000 + $d.to_secs() }
-fn millis($d: Duration) -> i64 { $d.to_millis() }
+fn secs($d: duration) -> i64 { millis($d) / 1000 + $d.to_secs() }
+fn millis($d: duration) -> i64 { $d.to_millis() }
 
 fn main() {
   print([1ns, 2us, 3ms, 4s, 5m, 6h])             //> [1ns, 2us, 3ms, 4s, 5m, 6h]
@@ -25,10 +27,10 @@ fn main() {
   print((-90s, -0.5ms, -(2h)))                   //> (-(1m 30s), -500us, -2h)
   print(90s.to_mins())                           //> 1
   print($"{250ms}, {[1m]}")                      //> 250ms, [1m]
-  print((24h == Duration.from_days(1), 59m < 1h, [1s: "a"][1000ms]))   //> (true, true, "a")
+  print((24h == duration.from_days(1), 59m < 1h, [1s: "a"][1000ms]))   //> (true, true, "a")
 
   // `+` and `-`.
-  $h := Duration.from_hours(1)
+  $h := duration.from_hours(1)
   print(($h + 30m, 1h - 5m, 1m - $h, 1s + 1s - 1s))   //> (1h 30m, 55m, -59m, 1s)
   @d := 1h + 30m
   @d += 5s
@@ -40,8 +42,20 @@ fn main() {
   print(sum(1s, 2s))                             //> 3s
   print([3s, 1s, 2s].to_seq().fold(0s, |$a, $b| $a + $b))   //> 6s
 
+  // `*` with a whole number.
+  $n := 7
+  print((5s * 2, 1s + 2s * 3, 5s * $n, $h * -1, -5s * 2, 1.5ms * 0))   //> (10s, 7s, 35s, -1h, -10s, 0s)
+  @pause := 100ms
+  @pause *= 2
+  @pause *= $n
+  print((@pause, @pause == 100ms.mul(n: 14)))    //> (1.4s, true)
+  @all[1] *= 3
+  print(@all)                                    //> [5.001s, 3m]
+  print([1s, 2s].map(|$d| $d * 2))               //> [2s, 4s]
+
   // In constants, parameters and small functions.
   print((TIMEOUT, LIMIT, LIMITS, Job.HOURLY))    //> (30s, 1h 29m 30s, [1h 29m 31s, -5m], Job { every: 1h })
+  print(LONGER)                                  //> (1m 31s, 10s)
   print((wait(), wait(2h)))                      //> ("wait 500us", "wait 2h")
   print((secs(5s), 5s.add(1s), [5s].map(|$d| $d.div(2))))   //> (10, 6s, [2.5s])
   for $i in 0..<2 {

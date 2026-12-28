@@ -10,7 +10,7 @@ const FAR: str = "the time is out of range"
 const FAR_DAY: str = "the date is out of range"
 
 // The same length, or one that is too long to add to any instant. Math with it cannot overflow.
-fn limited($duration: Duration) -> i128 { $duration.nanos.max(FIRST - LAST).min(LAST - FIRST) }
+fn limited($duration: duration) -> i128 { $duration.nanos.max(FIRST - LAST).min(LAST - FIRST) }
 
 // A point in time, in nanoseconds since 1970 in UTC. The interpreter shows it as RFC 3339 has it,
 // `2026-12-27T12:00:00Z`.
@@ -45,26 +45,26 @@ pub struct Instant impl Sortable<i128>, Codable<str> {
   pub fn to_epoch_nanos($self) -> i128 { $self.nanos }
 
   // `none` if it would be before `MIN` or after `MAX`, for which `add` stops the program.
-  pub fn checked_add($self, $duration: Duration) -> option<self> {
+  pub fn checked_add($self, $duration: duration) -> option<self> {
     self.checked($self.nanos + limited($duration))
   }
-  pub fn checked_sub($self, $duration: Duration) -> option<self> {
+  pub fn checked_sub($self, $duration: duration) -> option<self> {
     self.checked($self.nanos - limited($duration))
   }
   fn checked($nanos: i128) -> option<self> {
     if $nanos < FIRST or $nanos > LAST { none } else { some(self { nanos: $nanos }) }
   }
   // `MIN` or `MAX` then.
-  pub fn saturating_add($self, $duration: Duration) -> self {
+  pub fn saturating_add($self, $duration: duration) -> self {
     self { nanos: ($self.nanos + limited($duration)).max(FIRST).min(LAST) }
   }
-  pub fn saturating_sub($self, $duration: Duration) -> self {
+  pub fn saturating_sub($self, $duration: duration) -> self {
     self { nanos: ($self.nanos - limited($duration)).max(FIRST).min(LAST) }
   }
-  pub fn add($self, $duration: Duration) -> self { self.at($self.nanos + limited($duration)) }
-  pub fn sub($self, $duration: Duration) -> self { self.at($self.nanos - limited($duration)) }
+  pub fn add($self, $duration: duration) -> self { self.at($self.nanos + limited($duration)) }
+  pub fn sub($self, $duration: duration) -> self { self.at($self.nanos - limited($duration)) }
   // Negative if `$other` is the later one.
-  pub fn since($self, $other: self) -> Duration { Duration { nanos: $self.nanos - $other.nanos } }
+  pub fn since($self, $other: self) -> duration { duration { nanos: $self.nanos - $other.nanos } }
 
   // The nearer end if it is outside the two. Without one of them, there is no limit on that side.
   pub fn clamp($self, $earliest: self = self.MIN, $latest: self = self.MAX) -> self {
@@ -91,43 +91,9 @@ fn floor_div($a: i128, $b: i128) -> i64 {
   ($a / $b - $down) as i64
 }
 
-// A length of time, which can be negative. A day is always 24 hours. The interpreter shows it as
-// `1h 30m`.
-pub struct Duration impl Sortable<i128>, Add, Sub {
-  nanos: i128
-
-  pub const ZERO: self = self { nanos: 0 }
-
-  pub fn from_days($n: i64) -> self { self.of($n, 86_400_000_000_000) }
-  pub fn from_hours($n: i64) -> self { self.of($n, 3_600_000_000_000) }
-  pub fn from_mins($n: i64) -> self { self.of($n, 60_000_000_000) }
-  pub fn from_secs($n: i64) -> self { self.of($n, 1_000_000_000) }
-  pub fn from_millis($n: i64) -> self { self.of($n, 1_000_000) }
-  pub fn from_micros($n: i64) -> self { self.of($n, 1_000) }
-  pub fn from_nanos($n: i64) -> self { self.of($n, 1) }
-  fn of($n: i64, $unit: i128) -> self { self { nanos: $n as i128 * $unit } }
-
-  // These leave out what is less than one of the unit.
-  pub fn to_days($self) -> i64 { ($self.nanos / 86_400_000_000_000) as i64 }
-  pub fn to_hours($self) -> i64 { ($self.nanos / 3_600_000_000_000) as i64 }
-  pub fn to_mins($self) -> i64 { ($self.nanos / 60_000_000_000) as i64 }
-  pub fn to_secs($self) -> i64 { ($self.nanos / 1_000_000_000) as i64 }
-  pub fn to_millis($self) -> i64 { ($self.nanos / 1_000_000) as i64 }
-  pub fn to_micros($self) -> i64 { ($self.nanos / 1_000) as i64 }
-  pub fn to_nanos($self) -> i64 { $self.nanos as i64 }
-  pub fn to_secs_f64($self) -> f64 { $self.nanos as f64 / 1e9 }
-
-  pub fn add($self, $duration: self) -> self { self { nanos: $self.nanos + $duration.nanos } }
-  pub fn sub($self, $duration: self) -> self { self { nanos: $self.nanos - $duration.nanos } }
-  pub fn mul($self, $n: i64) -> self { self { nanos: $self.nanos * $n as i128 } }
-  pub fn div($self, $n: i64) -> self { self { nanos: $self.nanos / $n as i128 } }
-
-  pub fn order($self) -> i128 { $self.nanos }
-}
-
 // Waits for at least that long, by a clock that is never set. If it is zero or negative, as for a
 // time that has passed, there is nothing to wait for.
-pub fn sleep($duration: Duration) { __sleep($duration.nanos) }
+pub fn sleep($duration: duration) { __sleep($duration.nanos) }
 
 // Measures how long something takes, in nanoseconds of a clock that never goes back. While it runs,
 // `base` is what that clock showed when the watch was at zero, and otherwise what it has measured.
@@ -139,24 +105,24 @@ pub struct Stopwatch {
 
   pub fn start() -> self { self { running: true, base: __clock() } }
 
-  pub fn elapsed($self) -> Duration {
+  pub fn elapsed($self) -> duration {
     $now := __clock()
-    Duration.from_nanos(if $self.running { $now - $self.base } else { $self.base })
+    duration.from_nanos(if $self.running { $now - $self.base } else { $self.base })
   }
   pub fn running?($self) -> bool { $self.running }
 
-  pub fn stop!(&@self) -> Duration {
+  pub fn stop!(&@self) -> duration {
     $now := __clock()
     if @self.running { @self = self { running: false, base: $now - @self.base } }
-    Duration.from_nanos(@self.base)
+    duration.from_nanos(@self.base)
   }
   pub fn resume!(&@self) { if not @self.running { @self = self { running: true, base: __clock() - @self.base } } }
   // Starts from zero again, and gives what it had measured. No time is lost between the two.
-  pub fn restart!(&@self) -> Duration {
+  pub fn restart!(&@self) -> duration {
     $now := __clock()
     $total := if @self.running { $now - @self.base } else { @self.base }
     @self = self { running: true, base: $now }
-    Duration.from_nanos($total)
+    duration.from_nanos($total)
   }
 }
 
@@ -254,7 +220,7 @@ pub struct TimeZone impl Codable<str> {
 
   pub fn name($self) -> str { $self.name }
   // How far its clocks are ahead of UTC at that time.
-  pub fn offset($self, $instant: Instant) -> Duration { $instant.to_zone($self).offset() }
+  pub fn offset($self, $instant: Instant) -> duration { $instant.to_zone($self).offset() }
 
   pub fn encode($self) -> str { $self.name }
   pub fn decode($text: str) -> result<self, str> { self.new($text) }
@@ -318,27 +284,27 @@ pub struct DateTime impl Sortable<i128>, Codable<str> {
   pub fn nanosecond($self) -> i64 { $self.time() % 1_000_000_000 }
 
   pub fn zone($self) -> TimeZone { $self.zone }
-  pub fn offset($self) -> Duration { Duration.from_secs($self.offset) }
+  pub fn offset($self) -> duration { duration.from_secs($self.offset) }
   pub fn to_zone($self, $zone: TimeZone) -> self { $self.instant().to_zone($zone) }
   pub fn instant($self) -> Instant { Instant { nanos: $self.nanos } }
 
   // These go by the time that passes, and have the limits of `Instant`.
-  pub fn add($self, $duration: Duration) -> self { $self.instant().add($duration).to_zone($self.zone) }
-  pub fn sub($self, $duration: Duration) -> self { $self.instant().sub($duration).to_zone($self.zone) }
-  pub fn checked_add($self, $duration: Duration) -> option<self> {
+  pub fn add($self, $duration: duration) -> self { $self.instant().add($duration).to_zone($self.zone) }
+  pub fn sub($self, $duration: duration) -> self { $self.instant().sub($duration).to_zone($self.zone) }
+  pub fn checked_add($self, $duration: duration) -> option<self> {
     $self.instant().checked_add($duration).map(|$t| $t.to_zone($self.zone))
   }
-  pub fn checked_sub($self, $duration: Duration) -> option<self> {
+  pub fn checked_sub($self, $duration: duration) -> option<self> {
     $self.instant().checked_sub($duration).map(|$t| $t.to_zone($self.zone))
   }
-  pub fn saturating_add($self, $duration: Duration) -> self {
+  pub fn saturating_add($self, $duration: duration) -> self {
     $self.instant().saturating_add($duration).to_zone($self.zone)
   }
-  pub fn saturating_sub($self, $duration: Duration) -> self {
+  pub fn saturating_sub($self, $duration: duration) -> self {
     $self.instant().saturating_sub($duration).to_zone($self.zone)
   }
   // Negative if `$other` is the later one.
-  pub fn since($self, $other: self) -> Duration { $self.instant().since($other.instant()) }
+  pub fn since($self, $other: self) -> duration { $self.instant().since($other.instant()) }
   // As for an instant. The time zone stays that of this one.
   pub fn clamp($self, $earliest: self = self.min(), $latest: self = self.max()) -> self {
     if $earliest > $latest { panic($"cannot clamp from {$earliest} to {$latest}, which is earlier") }

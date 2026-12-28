@@ -10,7 +10,6 @@ const PROGRAM: &str = r#"
 use http
 use http.{Request, Response, Route}
 use time
-use time.Duration
 
 struct App { count: i64 }
 struct Add { by: i64 }
@@ -38,35 +37,35 @@ fn slow() -> str {
 
 #[Route.get("/sleep")]
 fn sleep() -> str {
-  time.sleep(Duration.from_millis(500))
+  time.sleep(duration.from_millis(500))
   "slept"
 }
 
 #[Route.get("/look")]
 fn look(&$app: App) -> i64 {
   $before := $app.count
-  time.sleep(Duration.from_millis(500))
+  time.sleep(duration.from_millis(500))
   $app.count - $before
 }
 
 #[Route.get("/hold")]
 fn hold(&@app: App) -> i64 {
   $before := @app.count
-  time.sleep(Duration.from_millis(500))
+  time.sleep(duration.from_millis(500))
   @app.count = $before + 1
   @app.count
 }
 
 #[Route.get("/parts")]
 fn parts() -> result<i64, http.Error> {
-  $parts := [1, 2, 3].map(|$n| spawn { time.sleep(Duration.from_millis(300)); $n })
+  $parts := [1, 2, 3].map(|$n| spawn { time.sleep(duration.from_millis(300)); $n })
   ok($parts.map(|$t| $t.wait()).fold(0, |$a, $b| $a + $b))
 }
 
 #[Route.get("/broken")]
 fn broken(&@app: App) -> i64 {
   @app.count += 1
-  spawn { time.sleep(Duration.from_days(1)) }
+  spawn { time.sleep(duration.from_days(1)) }
   $n := @app.count
   $t := spawn { [1][$n] }
   $t.wait()
@@ -76,7 +75,7 @@ fn main() {
   @app := App { count: 0 }
   http.serve_with(&@app, port: 0, max_body: 100)
   print($"stopped at {@app.count}")
-  if @app.count == 9 { time.sleep(Duration.from_days(1)) }
+  if @app.count == 9 { time.sleep(duration.from_days(1)) }
 }
 "#;
 

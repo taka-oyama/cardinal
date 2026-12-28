@@ -56,9 +56,9 @@ tests/suites/tasks.card
   ✓ an error drops the other tasks
   ✗ a test waits for its tasks
     error: assertion failed: 3 is too large
-     --> tests/suites/tasks.card:7:3
+     --> tests/suites/tasks.card:6:3
       |
-    7 |   assert($n < 3, $"{$n} is too large")
+    6 |   assert($n < 3, $"{$n} is too large")
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
       = left:  3
       = right: 3

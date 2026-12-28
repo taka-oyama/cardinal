@@ -5,7 +5,7 @@ use super::forms::Wanted;
 use super::infer::{subst, type_args};
 use super::*;
 use crate::ast::{BinOp, Expr};
-use crate::ir::{Expr as E, Look, Step};
+use crate::ir::{Expr as E, Step};
 use body::Want;
 
 pub(super) fn is_operator(tid: u32) -> bool {
@@ -151,16 +151,21 @@ impl<'a> Checker<'a> {
     /// Calls the function for an operator. The first value has the type `t`, which has the operator.
     pub(super) fn call_operator(&mut self, tid: u32, t: &Ty, values: Vec<E>, span: Span) -> R<(E, Ty)> {
         let t = self.shallow(t);
-        if let Ty::Adt(id, _) = t
+        if let (Ty::Adt(DURATION, _), ADD | SUB | MUL) = (&t, tid)
             && self.not_in_const(span).is_err()
-            && self.adts[id as usize].look == Look::Duration
-            && matches!(tid, ADD | SUB)
         {
-            let op = if tid == ADD { BinOp::Add } else { BinOp::Sub };
-            // Constants cannot call functions, so this does what those of `Duration` do.
-            let mut nanos = values.into_iter().map(|v| Box::new(E::Field(Box::new(v), 0)));
-            let (a, b) = (nanos.next().expect("two sides"), nanos.next().expect("two sides"));
-            return Ok((E::Struct(id, vec![(0, E::Binary(op, a, b, span))]), t));
+            // Constants cannot call functions, so this does what those of `duration` do.
+            let nanos = |v| Box::new(E::Field(Box::new(v), 0));
+            let [a, b] = values.try_into().expect("two sides");
+            let (op, b) = match tid {
+                ADD => (BinOp::Add, nanos(b)),
+                SUB => (BinOp::Sub, nanos(b)),
+                _ => {
+                    let zero = self.zero(&Ty::Int(IntTy::I128), span);
+                    (BinOp::Mul, Box::new(E::Cast(Box::new(b), zero, span)))
+                }
+            };
+            return Ok((E::Struct(DURATION, vec![(0, E::Binary(op, nanos(a), b, span))]), t));
         }
         self.not_in_const(span)?;
         let mut call = ir::Call {

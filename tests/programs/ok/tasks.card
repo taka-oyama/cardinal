@@ -1,7 +1,7 @@
 use time
-use time.{Duration, Stopwatch}
+use time.Stopwatch
 
-fn after($ms: i64) { time.sleep(Duration.from_millis($ms)) }
+fn after($ms: i64) { time.sleep(duration.from_millis($ms)) }
 
 fn load($id: i64, $ms: i64) -> result<i64, str> {
   after($ms)
@@ -63,7 +63,7 @@ fn main() {
   $watch := Stopwatch.start()
   $tasks := (1...50).to_arr().map(|$i| spawn { after(60 - $i); $i })
   print($tasks.map(|$t| $t.wait()).fold(0, |$a, $b| $a + $b))     //> 1275
-  assert($watch.elapsed() < Duration.from_millis(1000))
+  assert($watch.elapsed() < duration.from_millis(1000))
 
   // Each one has its own copies.
   @n := 1
@@ -101,12 +101,12 @@ fn main() {
   spawn { for $i in 0..<2 { print($"a{$i}") } }
   spawn { for $i in 0..<2 { print($"b{$i}") } }
   // Zero gives the others a turn.
-  time.sleep(Duration.ZERO)     //> a0
+  time.sleep(duration.ZERO)     //> a0
   //> a1
   //> b0
   //> b1
-  $a := spawn { for $i in 0..<3 { print($"a{$i}"); time.sleep(Duration.ZERO) } }
-  $b := spawn { for $i in 0..<3 { print($"b{$i}"); time.sleep(Duration.ZERO) } }
+  $a := spawn { for $i in 0..<3 { print($"a{$i}"); time.sleep(duration.ZERO) } }
+  $b := spawn { for $i in 0..<3 { print($"b{$i}"); time.sleep(duration.ZERO) } }
   $a.wait()     //> a0
   //> b0
   //> a1

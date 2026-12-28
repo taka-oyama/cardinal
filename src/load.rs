@@ -102,32 +102,12 @@ impl Program {
             next += 1;
         }
         if diags.is_empty() {
-            if self.files.iter().any(|f| f.durations) {
-                self.durations();
-            }
             return Ok(());
         }
         diags.sort_by_key(|d| d.span.start);
         Err(Error::Text(
             diags.iter().map(|d| self.sources.render("error", d)).collect(),
         ))
-    }
-
-    /// Loads the built-in module `time` for durations such as `5s`, which need no `use`.
-    fn durations(&mut self) {
-        let named = |f: &&File| f.module.as_ref().is_some_and(|n| n.name == "time");
-        let (built_in, own): (Vec<&File>, Vec<_>) = (self.files.iter().filter(named))
-            .partition(|f| f.module.as_ref().is_some_and(|n| n.span.start < self.entry.start));
-        if !built_in.is_empty() {
-            return;
-        }
-        let hidden = !own.is_empty();
-        let mut file = self.built_in("time").expect("a built-in module");
-        if hidden && let Some(n) = &mut file.module {
-            // No `use` can name this, so it is not mixed up with the program's own `time`.
-            n.name = "<time>".into();
-        }
-        self.files.push(file);
     }
 
     fn built_in(&self, name: &str) -> Option<File> {

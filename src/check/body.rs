@@ -2143,12 +2143,10 @@ impl<'a> Checker<'a> {
             .map(|id| self.adts[id as usize].name.as_str())
     }
 
-    /// `250ms`. The loader has seen to it that the type is there.
+    /// `250ms`.
     fn duration(&mut self, nanos: i128) -> (E, Ty) {
-        let id = self.adts.iter().position(|a| a.look == ir::Look::Duration);
-        let id = id.expect("the module `time` is loaded") as u32;
-        let value = Value::Struct(id, share(vec![Value::int(IntTy::I128, nanos)]));
-        (self.pooled(value), Ty::Adt(id, vec![].into()))
+        let value = Value::Struct(DURATION, share(vec![Value::int(IntTy::I128, nanos)]));
+        (self.pooled(value), Ty::Adt(DURATION, vec![].into()))
     }
 
     fn int_lit(&mut self, neg: bool, value: u128, own: Option<&Ty>, span: Span) -> (E, Ty) {

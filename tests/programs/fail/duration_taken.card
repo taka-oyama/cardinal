@@ -1,0 +1,2 @@
+struct duration { n: i64 } //! type `duration` already exists
+fn main() {}

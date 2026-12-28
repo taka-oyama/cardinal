@@ -252,11 +252,10 @@ impl Checker<'_> {
             d = d.help("put it in a string, as in `$\"{$id}\"`");
         } else if (&want, &got) == (&Ty::Uuid, &Ty::Str) {
             d = d.help("read it with `.parse<uuid>()`, which gives a `result`");
-        } else if let Ty::Adt(id, _) = &want
-            && self.adts[*id as usize].look == Look::Duration
+        } else if let Ty::Adt(DURATION, _) = &want
             && (is_num(&got) || bound_of(&got).is_some())
         {
-            d = d.help("say which unit it is in, as in `5s`, `250ms` or `Duration.from_secs($n)`");
+            d = d.help("say which unit it is in, as in `5s`, `250ms` or `duration.from_secs($n)`");
         } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
             && self.adts[*id as usize].look == Look::TimeZone
         {
@@ -435,8 +434,8 @@ impl Checker<'_> {
                     None => d,
                 },
             },
-            (Need::Negate, Ty::Adt(id, _)) if self.adts[*id as usize].look == Look::Duration => {
-                d.help("use its method `mul`, as in `$x.mul(-1)`, or put the `-` inside, as in `(-5s).add(1s)`")
+            (Need::Negate, Ty::Adt(DURATION, _)) => {
+                d.help("write `$x * -1`, or put the `-` inside, as in `(-5s).add(1s)`")
             }
             (Need::Negate, Ty::Adt(..)) => self.operator_help(d, NEG, t),
             (Need::Bound(EQUAL), Ty::Adt(..)) => self.operator_help(d, EQ, t),
@@ -673,7 +672,6 @@ fn time_help(op: BinOp, look: Look) -> Option<&'static str> {
         (BinOp::Sub, Look::Instant | Look::DateTime) => {
             "use its method `since` for the time between two, or `sub` for an earlier one, as in `$x.sub($duration)`"
         }
-        (BinOp::Mul, Look::Duration) => "use its method `mul`, as in `$x.mul(2)`",
         (BinOp::Div, Look::Duration) => "use its method `div`, as in `$x.div(2)`",
         _ => return None,
     })

@@ -1,4 +1,6 @@
 // Loaded before every program. `option`, `result`, `seq` and `range` must stay first and in this order.
+//
+// All methods here can be used everywhere. Those with a `pub` also have names for their arguments.
 
 enum option<T> {
   some(T)
@@ -144,6 +146,39 @@ enum task<T> {}
 // Attributes for a type that is written down by its fields or variants. The first goes on one of
 // them, the second on a field, and the others on the whole type.
 pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake_case, kebab_case }
+
+// A length of time, which can be negative. A day is always 24 hours. The interpreter shows it as
+// `1h 30m`. Literals such as `5s` make one, and only the interpreter can read its field.
+struct duration impl Sortable<i128>, Add, Sub, Mul<i64> {
+  nanos: i128
+
+  pub const ZERO: self = self { nanos: 0 }
+
+  pub fn from_days($n: i64) -> self { self { nanos: $n as i128 * 86_400_000_000_000 } }
+  pub fn from_hours($n: i64) -> self { self { nanos: $n as i128 * 3_600_000_000_000 } }
+  pub fn from_mins($n: i64) -> self { self { nanos: $n as i128 * 60_000_000_000 } }
+  pub fn from_secs($n: i64) -> self { self { nanos: $n as i128 * 1_000_000_000 } }
+  pub fn from_millis($n: i64) -> self { self { nanos: $n as i128 * 1_000_000 } }
+  pub fn from_micros($n: i64) -> self { self { nanos: $n as i128 * 1_000 } }
+  pub fn from_nanos($n: i64) -> self { self { nanos: $n as i128 } }
+
+  // These leave out what is less than one of the unit.
+  pub fn to_days($self) -> i64 { ($self.nanos / 86_400_000_000_000) as i64 }
+  pub fn to_hours($self) -> i64 { ($self.nanos / 3_600_000_000_000) as i64 }
+  pub fn to_mins($self) -> i64 { ($self.nanos / 60_000_000_000) as i64 }
+  pub fn to_secs($self) -> i64 { ($self.nanos / 1_000_000_000) as i64 }
+  pub fn to_millis($self) -> i64 { ($self.nanos / 1_000_000) as i64 }
+  pub fn to_micros($self) -> i64 { ($self.nanos / 1_000) as i64 }
+  pub fn to_nanos($self) -> i64 { $self.nanos as i64 }
+  pub fn to_secs_f64($self) -> f64 { $self.nanos as f64 / 1e9 }
+
+  pub fn add($self, $duration: self) -> self { self { nanos: $self.nanos + $duration.nanos } }
+  pub fn sub($self, $duration: self) -> self { self { nanos: $self.nanos - $duration.nanos } }
+  pub fn mul($self, $n: i64) -> self { self { nanos: $self.nanos * $n as i128 } }
+  pub fn div($self, $n: i64) -> self { self { nanos: $self.nanos / $n as i128 } }
+
+  pub fn order($self) -> i128 { $self.nanos }
+}
 
 // The traits must stay first and in this order too.
 //

@@ -1,0 +1,1 @@
+fn main() { print(5s.nanos) } //! the field `nanos` of `duration` is private to the interpreter

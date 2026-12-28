@@ -130,7 +130,7 @@ Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`,
 | Hex, binary, octal | `0xff`, `0b1010`, `0o17` |
 | Decimal number | `1.5`, `1e3`, `2.5e-3` |
 | With its type | `5u8`, `0xffu8`, `2.5f32`, `5f32` |
-| [Duration](#durations) | `5s`, `250ms`, `0.5h` |
+| [duration](#durations) | `5s`, `250ms`, `0.5h` |
 
 `_` groups digits and has no meaning. A decimal number needs a digit on both sides of the point.
 
@@ -138,17 +138,18 @@ An integer literal without a type takes the integer type that its surroundings a
 
 ### Durations
 
-A number that ends in a unit of time is a `Duration` of the module [`time`](#time). It needs no `use`, which only the name `Duration` does:
+A number that ends in a unit of time is a [`duration`](#duration):
 
 ```
-use time.{sleep, Duration}
+use time.sleep
 
-const TIMEOUT: Duration = 1m + 30s
+const TIMEOUT: duration = 1m + 30s
 
 fn main() {
   sleep(0.5ms)
   print(TIMEOUT)         //> 1m 30s
   print(-90s)            //> -(1m 30s)
+  print(TIMEOUT * 2)     //> 3m
   print(1.5h.to_mins())  //> 90
 }
 ```
@@ -160,7 +161,7 @@ fn main() {
 
 There is no unit for days, as a day on the calendar can have 23 or 25 hours. `24h` is always as long as it says.
 
-A decimal is worked out exactly. What is no whole number of nanoseconds, such as `0.5ns`, is an error. A duration has one unit, so `1h30m` is written as `1h + 30m`. It has no exponent, and cannot be a pattern. For a number that is not written out, there are functions such as `Duration.from_secs($n)`.
+A decimal is worked out exactly. What is no whole number of nanoseconds, such as `0.5ns`, is an error. A duration has one unit, so `1h30m` is written as `1h + 30m`. It has no exponent, and cannot be a pattern. For a number that is not written out, there are functions such as `duration.from_secs($n)`.
 
 ### Characters
 
@@ -214,6 +215,7 @@ The code is one expression of any type, and is shown as `print` shows it.
 | `char` | One Unicode scalar value |
 | `str` | Text |
 | `uuid` | A UUID |
+| `duration` | A length of time, as in `5s` |
 | `arr<T>` | A list of items of one type |
 | `map<K, V>` | Keys with values, in the order in which the keys were added |
 | `(A, B)`, `(A, B, C)`, .. | A tuple of two or more parts |
@@ -234,7 +236,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 
 | Type | `==` | `<` and `sort!` | Key of a `map` |
 | --- | --- | --- | --- |
-| Integers, `bool`, `char`, `str`, `uuid` | yes | yes | yes |
+| Integers, `bool`, `char`, `str`, `uuid`, `duration` | yes | yes | yes |
 | `f32`, `f64` | yes | yes | no |
 | `nothing` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
@@ -1685,7 +1687,7 @@ fn main() {
 
 The type is always written. Names are in capitals with `_` between words, and any other spelling is an error.
 
-The value can be of any type, and can use operators, `if`, `match` and other constants, also ones further down. It cannot call functions or methods, nor the [operators](#operators) of structs and enums, except for `+` and `-` on [durations](#durations). An error in the value, such as an overflow, stops the program when it starts.
+The value can be of any type, and can use operators, `if`, `match` and other constants, also ones further down. It cannot call functions or methods, nor the [operators](#operators) of structs and enums, except for those of a [`duration`](#duration). An error in the value, such as an overflow, stops the program when it starts.
 
 A constant inside a struct or enum belongs to the type and always has it, or `self`, in front. In a generic type it cannot depend on the type parameters.
 
@@ -2091,13 +2093,46 @@ fn main() {
 | `map($f)`, `map_err($f)`, `and_then($f)` | |
 | `ok() -> option<T>`, `err() -> option<E>` | |
 
-### `time`
+### `duration`
 
-This module comes with the interpreter. `use time` brings it in, or `use time.Instant` one of its types.
+A length of time, which can be negative. A day in it is always 24 hours. It can be [written out](#durations), as in `250ms`.
 
 | Function | |
 | --- | --- |
-| `time.sleep($duration: Duration)` | Waits for at least that long. See [waiting](#waiting) |
+| `duration.from_days($n)`, `from_hours`, `from_mins`, `from_secs`, `from_millis`, `from_micros`, `from_nanos` | `$n` is an `i64` |
+| `duration.ZERO` | |
+
+| Method | |
+| --- | --- |
+| `to_days()`, `to_hours()`, `to_mins()`, `to_secs()`, `to_millis()`, `to_micros()`, `to_nanos() -> i64` | The whole length in that unit, without decimals |
+| `to_secs_f64() -> f64` | |
+| `$a + $b`, `$a - $b`, `$a * $n` | The same as `$a.add($b)`, `$a.sub($b)` and `$a.mul($n)` |
+| `add($duration)`, `sub($duration)`, `mul($n)`, `div($n) -> duration` | `$n` is an `i64` |
+
+```
+fn main() {
+  @pause := 100ms
+  for $try in 1...3 {
+    print($"try {$try}, then wait {@pause}")
+    @pause *= 2
+  }
+  //> try 1, then wait 100ms
+  //> try 2, then wait 200ms
+  //> try 3, then wait 400ms
+}
+```
+
+The duration is always on the left of the `*`, so `2 * 5s` is an error.
+
+It is shown as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`. It is not `Codable`, as there is no usual form for it in JSON, but `extend duration impl Codable<i64> { .. }` can choose one.
+
+### `time`
+
+This module comes with the interpreter. `use time` brings it in, or `use time.Instant` one of its types. The lengths of time in it are of the built-in type [`duration`](#duration).
+
+| Function | |
+| --- | --- |
+| `time.sleep($duration: duration)` | Waits for at least that long. See [waiting](#waiting) |
 
 | Type | Is | Shown as |
 | --- | --- | --- |
@@ -2106,7 +2141,6 @@ This module comes with the interpreter. `use time` brings it in, or `use time.In
 | `DateTime` | A point in time as the clocks of a time zone show it | `2026-12-27T21:00:00+09:00[Asia/Tokyo]` |
 | `TimeZone` | The rules for the clocks in one place | `Asia/Tokyo` |
 | `Calendar` | The days and times of one time zone | |
-| `Duration` | A length of time | `1h 30m` |
 | `Stopwatch` | Measures elapsed time | |
 | `Weekday` | An enum, from `monday` to `sunday` | `sunday` |
 
@@ -2148,10 +2182,10 @@ All times are in nanoseconds. The seconds since 1970 fit in an `i64`, which is a
 Math that would go beyond stops the program, as math with integers does. The methods with `checked_` in front give `none` instead, and those with `saturating_` the first or the last time there is:
 
 ```
-use time.{DateTime, Duration, Instant, TimeZone}
+use time.{DateTime, Instant, TimeZone}
 
 fn main() {
-  $long := Duration.from_days(200_000_000_000_000)
+  $long := duration.from_days(200_000_000_000_000)
   $t := try! Instant.parse("2026-12-27T12:00:00Z")
   print($t.checked_add($long))                   //> none
   print($t.saturating_add($long))                //> +292277026596-12-04T15:30:07.999999999Z
@@ -2161,7 +2195,7 @@ fn main() {
   print(DateTime.max($tokyo).instant() == Instant.MAX)   //> true
 
   $end := try! Instant.parse("2026-12-31T00:00:00Z")
-  print($t.add(Duration.from_days(30)).clamp(latest: $end))   //> 2026-12-31T00:00:00Z
+  print($t.add(duration.from_days(30)).clamp(latest: $end))   //> 2026-12-31T00:00:00Z
 }
 ```
 
@@ -2192,7 +2226,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `checked_add($duration)`, `checked_sub($duration) -> option<Instant>` | |
 | `saturating_add($duration)`, `saturating_sub($duration) -> Instant` | `Instant.MIN` or `Instant.MAX` if it would go beyond |
 | `clamp($earliest = Instant.MIN, $latest = Instant.MAX) -> Instant` | The nearer end if it is outside the two. One end can be left out, as in `$t.clamp(latest: $end)`. If `$earliest` is after `$latest`, it stops the program |
-| `since($other) -> Duration` | Negative if `$other` is later |
+| `since($other) -> duration` | Negative if `$other` is later |
 | `to_zone($zone) -> DateTime` | |
 
 | `Date` | |
@@ -2216,7 +2250,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | As for an `Instant`. The zone makes no difference |
 | `DateTime.parse($text) -> result<DateTime, str>` | Reads what an `Instant` does, and keeps the offset as its zone. The name of a zone can follow in brackets |
 | `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond() -> i64`, `weekday()`, `date()` | What the clocks and calendars there show |
-| `zone() -> TimeZone`, `offset() -> Duration` | The offset is how far the clocks are ahead of UTC at that time |
+| `zone() -> TimeZone`, `offset() -> duration` | The offset is how far the clocks are ahead of UTC at that time |
 | `instant() -> Instant` | |
 | `to_zone($zone) -> DateTime` | The same point in time |
 | `add($duration)`, `sub($duration)`, `since($other)`, `checked_add($duration)` and the like | As for an `Instant`, by the time that passes |
@@ -2257,7 +2291,7 @@ A `DateTime` is ordered by its point in time, but `==` compares the zone too. Co
 | `TimeZone.UTC` | |
 | `TimeZone.local()` | That of the system, or UTC if it has none |
 | `name() -> str` | |
-| `offset($instant) -> Duration` | How far its clocks are ahead of UTC then |
+| `offset($instant) -> duration` | How far its clocks are ahead of UTC then |
 
 The rules come from the time zone data of the system. If it has none, they come from a copy in the interpreter.
 
@@ -2270,35 +2304,24 @@ The rules come from the time zone data of the system. If it has none, they come 
 | `start_of_day($date) -> DateTime` | Midnight, or the first time after it if the clocks skip midnight |
 | `parse($text) -> result<DateTime, str>` | Reads a date and a time without a zone as one there, as in `2026-12-27T21:00`. The seconds can be left out |
 
-A `Duration` can be negative. A day in it is always 24 hours. It can be [written out](#durations), as in `250ms`.
-
-| `Duration` | |
-| --- | --- |
-| `Duration.from_days($n)`, `from_hours`, `from_mins`, `from_secs`, `from_millis`, `from_micros`, `from_nanos` | `$n` is an `i64` |
-| `Duration.ZERO` | |
-| `to_days()`, `to_hours()`, `to_mins()`, `to_secs()`, `to_millis()`, `to_micros()`, `to_nanos() -> i64` | The whole length in that unit, without decimals |
-| `to_secs_f64() -> f64` | |
-| `$a + $b`, `$a - $b` | The same as `$a.add($b)` and `$a.sub($b)`, and gives a `Duration` |
-| `add($duration)`, `sub($duration)`, `mul($n)`, `div($n) -> Duration` | |
-
 A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in the finest steps that the system has, and nothing is rounded. Starting and reading it adds about 0.1 microseconds of its own. To time something as short as that, measure many runs of it at once.
 
 | `Stopwatch` | |
 | --- | --- |
 | `Stopwatch.start()` | A new one, which runs |
-| `elapsed() -> Duration` | What it has measured so far |
+| `elapsed() -> duration` | What it has measured so far |
 | `running?()` | |
-| `stop!() -> Duration` | Stops it, and gives what it has measured |
+| `stop!() -> duration` | Stops it, and gives what it has measured |
 | `resume!()` | Goes on after a `stop!` |
-| `restart!() -> Duration` | Starts from zero again, and gives what it had measured. No time is lost in between, so laps add up |
+| `restart!() -> duration` | Starts from zero again, and gives what it had measured. No time is lost in between, so laps add up |
 
-`Instant`, `Date`, `DateTime` and `Duration` have an order, and can be keys of a `map`. Two durations have `+` and `-`. The others only have methods for it, as in `$now.add(2h)`. Times are shown with 0, 3, 6 or 9 decimals, and a `Duration` as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`.
+`Instant`, `Date` and `DateTime` have an order, and can be keys of a `map`. They have no `+` or `-`, but methods for it, as in `$now.add(2h)`. Times are shown with 0, 3, 6 or 9 decimals.
 
-In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name. A `Duration` is not `Codable`, as there is no usual form for it, but `extend Duration impl Codable<i64> { .. }` can choose one.
+In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name.
 
 #### Waiting
 
-`time.sleep` pauses the [task](#15-tasks) that calls it, or the whole program if there are no others. It takes a `Duration`, because a plain number would not say which unit it is in.
+`time.sleep` pauses the [task](#15-tasks) that calls it, or the whole program if there are no others. It takes a `duration`, because a plain number would not say which unit it is in.
 
 ```
 use time
@@ -2523,8 +2546,8 @@ fn main() -> u8 {
 | Function | |
 | --- | --- |
 | `proc.args() -> arr<str>` | The arguments for the program, without the name of its file |
-| `proc.stop_requested?($wait: Duration = 0s) -> bool` | Whether Ctrl+C or a `SIGTERM` has asked the program to [stop](#stopping-cleanly) |
-| `proc.next_signal($signals: arr<Signal>, $wait: Duration = 0s) -> option<Signal>` | One of these [other signals](#other-signals), if it has arrived |
+| `proc.stop_requested?($wait: duration = 0s) -> bool` | Whether Ctrl+C or a `SIGTERM` has asked the program to [stop](#stopping-cleanly) |
+| `proc.next_signal($signals: arr<Signal>, $wait: duration = 0s) -> option<Signal>` | One of these [other signals](#other-signals), if it has arrived |
 
 Everything after the file on the command line is for the program, also what starts with a `-`. So `cardinal app.card --port 80` gives `["--port", "80"]`. In a [test](#20-tests), there are no arguments. An argument that is not valid UTF-8 stops the program when it calls `proc.args()`.
 

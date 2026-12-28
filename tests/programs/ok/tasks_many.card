@@ -1,5 +1,4 @@
 use time
-use time.Duration
 
 fn depth($n: i64) -> i64 { if $n == 0 { 0 } else { 1 + depth($n - 1) } }
 
@@ -8,7 +7,7 @@ fn main() {
   @total := 0
   for $round in 0..<5 {
     @tasks := []
-    for $i in 0..<2000 { @tasks.push!(spawn { time.sleep(Duration.from_micros($i % 7)); $i }) }
+    for $i in 0..<2000 { @tasks.push!(spawn { time.sleep(duration.from_micros($i % 7)); $i }) }
     for $t in @tasks { @total += $t.wait() }
   }
   print(@total)     //> 9995000

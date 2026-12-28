@@ -1,8 +1,8 @@
 // `time.sleep` waits for at least as long as it is told.
 use time
-use time.{Duration, Instant, Stopwatch}
+use time.{Instant, Stopwatch}
 
-struct Job { name: str, takes: Duration }
+struct Job { name: str, takes: duration }
 
 fn run($job: Job) -> str {
   time.sleep($job.takes)
@@ -12,32 +12,32 @@ fn run($job: Job) -> str {
 fn ticks($n: i64) -> seq<i64> {
   for $i in 1...$n {
     yield $i
-    time.sleep(Duration.from_millis(5))
+    time.sleep(duration.from_millis(5))
   }
 }
 
 fn main() {
   $watch := Stopwatch.start()
-  time.sleep(Duration.from_millis(30))
+  time.sleep(duration.from_millis(30))
   $took := $watch.elapsed()
-  print($took >= Duration.from_millis(30))       //> true
-  print($took < Duration.from_secs(20))          //> true
+  print($took >= duration.from_millis(30))       //> true
+  print($took < duration.from_secs(20))          //> true
 
   // Less than a millisecond counts too.
   @short := Stopwatch.start()
-  time.sleep(Duration.from_micros(1_500))
-  print(@short.stop!() >= Duration.from_micros(1_500))   //> true
+  time.sleep(duration.from_micros(1_500))
+  print(@short.stop!() >= duration.from_micros(1_500))   //> true
 
   // There is nothing to wait for here.
-  time.sleep(Duration.ZERO)
-  time.sleep(Duration.from_days(-1))
+  time.sleep(duration.ZERO)
+  time.sleep(duration.from_days(-1))
   time.sleep(Instant.EPOCH.since(Instant.now()))
-  print(time.sleep(Duration.from_nanos(1)) == nothing)   //> true
+  print(time.sleep(duration.from_nanos(1)) == nothing)   //> true
 
   // In functions, closures and sequences.
-  $jobs := [Job { name: "a", takes: Duration.from_millis(5) }, Job { name: "b", takes: Duration.ZERO }]
+  $jobs := [Job { name: "a", takes: duration.from_millis(5) }, Job { name: "b", takes: duration.ZERO }]
   print($jobs.map(|$j| run($j)))                 //> ["a", "b"]
   @short.restart!()
   print(ticks(3).to_arr())                       //> [1, 2, 3]
-  print(@short.elapsed() >= Duration.from_millis(15))   //> true
+  print(@short.elapsed() >= duration.from_millis(15))   //> true
 }

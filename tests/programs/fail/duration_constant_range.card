@@ -1,3 +1,2 @@
-use time.Duration
-const LONG: Duration = 170141183460469231731687303715884105727ns + 1ns //! the result does not fit in `i128`
+const LONG: duration = 170141183460469231731687303715884105727ns + 1ns //! the result does not fit in `i128`
 fn main() { print(LONG) }

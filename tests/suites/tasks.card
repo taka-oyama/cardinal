@@ -1,7 +1,6 @@
 use time
-use time.Duration
 
-fn after($ms: i64) { time.sleep(Duration.from_millis($ms)) }
+fn after($ms: i64) { time.sleep(duration.from_millis($ms)) }
 
 fn check($n: i64) -> i64 {
   assert($n < 3, $"{$n} is too large")
@@ -27,7 +26,7 @@ test("also if nothing waits for its result") {
 test("an error drops the other tasks") {
   $before := time.Stopwatch.start()
   assert(panics?({ spawn { spawn { after(60_000) }; after(60_000) }; check(3) }))
-  assert($before.elapsed() < Duration.from_secs(30))
+  assert($before.elapsed() < duration.from_secs(30))
 }
 
 test("a test waits for its tasks") {

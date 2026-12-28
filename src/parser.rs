@@ -34,7 +34,6 @@ pub fn parse(text: &str, base: u32) -> R<File> {
         file.items.push(p.item()?);
     }
     file.dot_lines = p.dot_lines;
-    file.durations = p.durations;
     Ok(file)
 }
 
@@ -57,8 +56,6 @@ struct Parser {
     stmt_start: usize,
     /// See `File::dot_lines`.
     dot_lines: Vec<u32>,
-    /// See `File::durations`.
-    durations: bool,
 }
 
 /// Where the methods stand that are being parsed.
@@ -165,7 +162,6 @@ impl Parser {
             depth: 0,
             stmt_start: usize::MAX,
             dot_lines: vec![],
-            durations: false,
         }
     }
 
@@ -1761,10 +1757,7 @@ impl Parser {
         let kind = match t.tok {
             Tok::Int(n, ty) => ExprKind::Int(n, ty),
             Tok::Float(f, ty) => ExprKind::Float(f, ty),
-            Tok::Duration(nanos) => {
-                self.durations = true;
-                ExprKind::Duration(nanos)
-            }
+            Tok::Duration(nanos) => ExprKind::Duration(nanos),
             Tok::Char(c) => ExprKind::Char(c),
             Tok::Str(parts) => {
                 let mut pieces = Vec::new();
@@ -1777,7 +1770,6 @@ impl Parser {
                             sub.in_parens = true;
                             let e = sub.expr()?;
                             self.yields |= sub.yields;
-                            self.durations |= sub.durations;
                             if sub.peek() != &Tok::Eof {
                                 return Err(sub.unexpected("`}`"));
                             }

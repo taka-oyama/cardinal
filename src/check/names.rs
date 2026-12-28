@@ -213,6 +213,7 @@ impl Checker<'_> {
             ("env", "args") if self.is_built_in("env.") => {
                 d.help("write `proc.args`, with `use proc` at the top of the file")
             }
+            ("time", "Duration") if self.is_built_in("time.") => d.help("write `duration`, which needs no `use`"),
             _ => d,
         }
     }
@@ -251,8 +252,9 @@ impl Checker<'_> {
     }
 
     /// Whether the current file is in the module whose names start like this, and so sees what is private there.
+    /// The built-in modules also see what is private in the prelude.
     pub(super) fn is_inside(&self, prefix: &str) -> bool {
-        self.names[self.file].prefix() == prefix
+        self.names[self.file].prefix() == prefix || prefix.is_empty() && self.in_built_in()
     }
 
     /// What the names of the current file's own items start with.
@@ -318,8 +320,6 @@ impl Checker<'_> {
             .all_names
             .iter()
             .filter(|n| n.len() > end.len() && n.ends_with(&end) && self.hidden(n, span).is_none())
-            // A built-in module that one of the program hides.
-            .filter(|n| !n.starts_with('<'))
             .collect();
         others.sort();
         match others.first() {

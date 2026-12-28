@@ -1,2 +1,2 @@
-fn main() { print(5s + 3) } //! expected `Duration`, found `integer`
-//! say which unit it is in, as in `5s`, `250ms` or `Duration.from_secs($n)`
+fn main() { print(5s + 3) } //! expected `duration`, found `integer`
+//! say which unit it is in, as in `5s`, `250ms` or `duration.from_secs($n)`

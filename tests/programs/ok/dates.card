@@ -1,5 +1,5 @@
 // Days, and times in a time zone, from the built-in module `time`.
-use time.{Calendar, Date, DateTime, Duration, Instant, TimeZone, Weekday}
+use time.{Calendar, Date, DateTime, Instant, TimeZone, Weekday}
 
 struct Event { on: Date, at: DateTime, zone: TimeZone, day: Weekday }
 extend Event impl Codable
@@ -96,16 +96,16 @@ fn main() {
   // Adding days keeps what the clock shows. Adding hours goes by the time that passes.
   $eve := try! DateTime.new(2026, 3, 7, hour: 12, zone: $york)
   print($eve.add_days(1))                        //> 2026-03-08T12:00:00-04:00[America/New_York]
-  print($eve.add(Duration.from_hours(24)))       //> 2026-03-08T13:00:00-04:00[America/New_York]
+  print($eve.add(duration.from_hours(24)))       //> 2026-03-08T13:00:00-04:00[America/New_York]
   print($eve.add_days(1).since($eve))            //> 23h
   print($eve.add_months(6))                      //> 2026-09-07T12:00:00-04:00[America/New_York]
-  print($eve.add_years(-1).sub(Duration.from_nanos(1)))   //> 2025-03-07T11:59:59.999999999-05:00[America/New_York]
+  print($eve.add_years(-1).sub(duration.from_nanos(1)))   //> 2025-03-07T11:59:59.999999999-05:00[America/New_York]
   print($eve.add_days(0) == $eve)                //> true
 
   // The clocks skip 02:30 on one day, and show 01:30 twice on another.
   print((try! DateTime.new(2026, 3, 7, 2, 30, zone: $york)).add_days(1))   //> 2026-03-08T03:30:00-04:00[America/New_York]
   $first := try! DateTime.new(2026, 11, 1, 1, 30, zone: $york)
-  $second := $first.add(Duration.from_hours(1))
+  $second := $first.add(duration.from_hours(1))
   print($first)                                  //> 2026-11-01T01:30:00-04:00[America/New_York]
   print($second)                                 //> 2026-11-01T01:30:00-05:00[America/New_York]
   print(($second > $first, $second.hour() == $first.hour()))   //> (true, true)

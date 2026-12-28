@@ -1,13 +1,13 @@
 // The built-in module `time`.
 use time
-use time.{Duration, Instant}
+use time.Instant
 
 struct Order { id: i64, created_at: time.Instant, sent_at: option<Instant> }
 extend Order impl Codable
 
-fn age($t: Instant, $now: Instant = Instant.now()) -> Duration { $now.since($t) }
+fn age($t: Instant, $now: Instant = Instant.now()) -> duration { $now.since($t) }
 
-fn wait($for: Duration = Duration.from_secs(30)) -> str { $"wait {$for}" }
+fn wait($for: duration = duration.from_secs(30)) -> str { $"wait {$for}" }
 
 fn main() {
   // Points in time.
@@ -36,28 +36,28 @@ fn main() {
 
   // Now, by the clock of the system.
   $now := Instant.now()
-  print($now > $t.sub(Duration.from_days(36500)))   //> true
+  print($now > $t.sub(duration.from_days(36500)))   //> true
   print(Instant.parse($"{$now}").unwrap() == $now)   //> true
-  print(age($now) < Duration.from_secs(60))      //> true
+  print(age($now) < duration.from_secs(60))      //> true
 
   // Lengths of time.
-  $h := Duration.from_hours(1)
-  $later := $t.add($h).add(Duration.from_mins(30))
+  $h := duration.from_hours(1)
+  $later := $t.add($h).add(duration.from_mins(30))
   print($later)                                  //> 2026-12-27T13:30:00Z
   print($later.since($t))                        //> 1h 30m
   print($t.since($later))                        //> -(1h 30m)
   print($later.sub($h) > $t)                     //> true
   print(age($t, $later))                         //> 1h 30m
-  print(Duration.from_days(2).add(Duration.from_millis(1_500)))   //> 2d 1.5s
-  print([Duration.from_millis(250), Duration.from_micros(1_500), Duration.from_nanos(7), Duration.ZERO])   //> [250ms, 1.5ms, 7ns, 0s]
-  $d := Duration.from_secs(100_000)
+  print(duration.from_days(2).add(duration.from_millis(1_500)))   //> 2d 1.5s
+  print([duration.from_millis(250), duration.from_micros(1_500), duration.from_nanos(7), duration.ZERO])   //> [250ms, 1.5ms, 7ns, 0s]
+  $d := duration.from_secs(100_000)
   print(($d.to_days(), $d.to_hours(), $d.to_mins(), $d.to_secs()))   //> (1, 27, 1666, 100000)
   print(($d.to_millis(), $d.to_micros(), $d.to_nanos()))   //> (100000000, 100000000000, 100000000000000)
-  print(Duration.from_millis(1_250).to_secs_f64())   //> 1.25
-  print(Duration.from_millis(-1_999).to_secs())  //> -1
+  print(duration.from_millis(1_250).to_secs_f64())   //> 1.25
+  print(duration.from_millis(-1_999).to_secs())  //> -1
   print($h.mul(3).div(2))                        //> 1h 30m
-  print($h.sub(Duration.from_hours(3)))          //> -2h
-  print($h == Duration.from_mins(60))            //> true
+  print($h.sub(duration.from_hours(3)))          //> -2h
+  print($h == duration.from_mins(60))            //> true
   print(wait())                                  //> wait 30s
   print(wait($h))                                //> wait 1h
 
@@ -67,7 +67,7 @@ fn main() {
   print(@all)                                    //> [1970-01-01T00:00:00Z, 2026-12-27T12:00:00Z, 2026-12-27T13:30:00Z]
   $names: map<Instant, str> = [$t: "noon"]
   print($names[$t])                              //> noon
-  print([$h, Duration.ZERO].to_seq().any?(|$x| $x > Duration.ZERO))   //> true
+  print([$h, duration.ZERO].to_seq().any?(|$x| $x > duration.ZERO))   //> true
 
   // JSON.
   $order := Order { id: 1, created_at: $t, sent_at: none }
@@ -82,7 +82,7 @@ fn main() {
   print(@w.running?())                           //> true
   $a := @w.elapsed()
   $b := @w.elapsed()
-  print($a >= Duration.ZERO and $b >= $a)        //> true
+  print($a >= duration.ZERO and $b >= $a)        //> true
   $c := @w.stop!()
   print($c >= $b and @w.elapsed() == $c and @w.stop!() == $c)   //> true
   print(@w.running?())                           //> false
@@ -91,7 +91,7 @@ fn main() {
   print(@w.running?() and @w.elapsed() >= $c)     //> true
   $e := @w.elapsed()
   print(@w.restart!() >= $e)                      //> true
-  print(@w.running?() and @w.elapsed() < Duration.from_secs(60))   //> true
+  print(@w.running?() and @w.elapsed() < duration.from_secs(60))   //> true
   @w.stop!()
   _ = @w.restart!()
   print(@w.running?())                           //> true

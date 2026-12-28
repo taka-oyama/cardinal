@@ -159,7 +159,7 @@ struct Sig {
     inputs: Vec<(Mode, Ty)>,
     ret: Ty,
     /// What the parameters after `self` are called, and whether a call can leave them out. Empty if
-    /// calls cannot name them, as for the functions of the prelude.
+    /// calls cannot name them, as for the functions of the prelude without a `pub`.
     named: Vec<(String, bool)>,
 }
 
@@ -463,7 +463,7 @@ impl<'a> Checker<'a> {
                         name: name.name.clone(),
                         look: match name.name.as_str() {
                             "Instant" if self.in_built_in() => ir::Look::Instant,
-                            "Duration" if self.in_built_in() => ir::Look::Duration,
+                            "duration" if self.in_built_in() => ir::Look::Duration,
                             "Date" if self.in_built_in() => ir::Look::Date,
                             "DateTime" if self.in_built_in() => ir::Look::DateTime,
                             "TimeZone" if self.in_built_in() => ir::Look::TimeZone,
@@ -915,7 +915,7 @@ impl<'a> Checker<'a> {
             .help("write `-> bool`, or drop the `?`"));
         }
         let has_self = f.self_mode.is_some();
-        let names = f.params.iter().filter(|_| self.file != PRELUDE);
+        let names = f.params.iter().filter(|_| self.file != PRELUDE || f.public);
         let named = names.map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         Ok((
             Sig {
