@@ -3288,7 +3288,8 @@ impl<'a> Checker<'a> {
             let key = (Head::Adt(id), name.name.clone());
             let added = self.added_methods.get(&key).map(|(_, fid)| fid);
             let Some(&fid) = self.methods.get(&key).or(added) else {
-                return err(name.span, format!("`{}` has no function `{}`", t.name, name.name));
+                let d = Diag::new(name.span, format!("`{}` has no function `{}`", t.name, name.name));
+                return Err(self.made_with_new(d, id, &name.name));
             };
             self.reach_fn(fid, name.span)?;
             if self.fns[fid as usize].has_self {

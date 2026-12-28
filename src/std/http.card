@@ -128,7 +128,7 @@ fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str
   [..$headers.filter(|$h| $h.0.to_lower() != $lower), ($name, $value)]
 }
 
-// What can say how it is sent as the body of a request. Any other `Codable` value is sent as JSON.
+// What can say how it is sent as a body. Any other `Codable` value is sent as JSON.
 pub trait Body {
   fn content_type($self): str
   fn bytes($self): arr<u8>
@@ -324,12 +324,6 @@ pub struct Request {
       any_status: false,
     }
   }
-  pub fn get($path: Address): self { self.new(.get, $path) }
-  pub fn delete($path: Address): self { self.new(.delete, $path) }
-  // The value is the body, see `with_body`.
-  pub fn post<T: __Body>($path: Address, $value: T): self { self.new(.post, $path).with_body($value) }
-  pub fn put<T: __Body>($path: Address, $value: T): self { self.new(.put, $path).with_body($value) }
-  pub fn patch<T: __Body>($path: Address, $value: T): self { self.new(.patch, $path).with_body($value) }
 
   // In capitals or not. If it was sent several times, this is the first one.
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
@@ -375,32 +369,23 @@ pub struct Request {
   pub fn query_all($self, $name: str): arr<str> { __query($self.search, $name) }
 }
 
+// Each of its `with_..` gives a new one, so there is nothing to finish it with.
 pub struct Response {
   pub status: u16
   pub headers: arr<(str, str)>
   pub body: str
+  // Only counts while `body` is empty, see `Raw`.
+  binary: option<arr<u8>>
+  // What it answers. For the response of another server, this is the last request after all redirects. It is
+  // never sent.
+  pub request: Request
 
-  pub fn new($status: u16, $body: str = "", $headers: arr<(str, str)> = []): self {
-    self { status: $status, headers: $headers, body: $body }
-  }
-  pub fn json<T: Codable>($value: T, $status: u16 = 200): self {
-    self { status: $status, headers: [JSON], body: Json.encode($value) }
-  }
-  pub fn text($body: str, $status: u16 = 200): self {
-    self { status: $status, headers: [(Header.CONTENT_TYPE, "text/plain; charset=utf-8")], body: $body }
-  }
-  pub fn html($body: str, $status: u16 = 200): self {
-    self { status: $status, headers: [(Header.CONTENT_TYPE, "text/html; charset=utf-8")], body: $body }
-  }
-  pub fn redirect($to: Address, $status: u16 = 302): self {
-    self { status: $status, headers: [(Header.LOCATION, $to.address())], body: "" }
+  // Starts with the status 200 and an empty body.
+  pub fn new($request: Request): self {
+    self { status: 200, headers: [], body: "", binary: none, request: $request }
   }
 
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
-  // Takes the place of one with the same name.
-  pub fn with_header($self, $name: str, $value: str): self {
-    self { status: $self.status, headers: set_header($self.headers, $name, $value), body: $self.body }
-  }
   // Reads the body as JSON.
   pub fn decode<T: Codable>($self): result<T, Error> {
     Json.decode<T>($self.body).map_err(|$why| Error {
@@ -408,11 +393,44 @@ pub struct Response {
       message: $"in the answer: {$why}",
       headers: [],
       response: some($self),
+      request: some($self.request),
     })
   }
+
+  pub fn with_status(@self, $status: u16): self {
+    @self.status = $status
+    @self
+  }
+  // Takes the place of one with the same name.
+  pub fn with_header(@self, $name: str, $value: str): self {
+    @self.headers = set_header(@self.headers, $name, $value)
+    @self
+  }
   // Goes beside others with the same name, as several `Set-Cookie` do.
-  pub fn with_added_header($self, $name: str, $value: str): self {
-    self { status: $self.status, headers: [..$self.headers, ($name, $value)], body: $self.body }
+  pub fn with_added_header(@self, $name: str, $value: str): self {
+    @self.headers.push!(($name, $value))
+    @self
+  }
+  // These four take the place of the body, and set the `Content-Type` for it. The first one is as in a `Request`.
+  pub fn with_body<T: __Body>(@self, $value: T): self {
+    ($content_type, $body, $binary) := __body($value)
+    @self.headers = set_header(@self.headers, Header.CONTENT_TYPE, $content_type)
+    @self.body = $body
+    @self.binary = $binary
+    @self
+  }
+  // As JSON in any case.
+  pub fn with_json<T: Codable>($self, $value: T): self {
+    $self.with_body(Raw.new(Json.encode($value), content_type: JSON.1))
+  }
+  pub fn with_text($self, $text: str): self {
+    $self.with_body(Raw.new($text, content_type: "text/plain; charset=utf-8"))
+  }
+  pub fn with_html($self, $html: str): self {
+    $self.with_body(Raw.new($html, content_type: "text/html; charset=utf-8"))
+  }
+  pub fn with_redirect($self, $to: Address, $status: u16 = 302): self {
+    $self.with_status($status).with_header(Header.LOCATION, $to.address())
   }
 }
 
@@ -422,11 +440,12 @@ pub struct Error {
   pub status: u16
   pub message: str
   pub headers: arr<(str, str)>
-  // What another server has answered. A route never sends it.
+  // What another server has answered, and what it was asked. A route never sends them.
   pub response: option<Response>
+  pub request: option<Request>
 
   pub fn new($status: u16, $message: str, $headers: arr<(str, str)> = []): self {
-    self { status: $status, message: $message, headers: $headers, response: none }
+    self { status: $status, message: $message, headers: $headers, response: none, request: none }
   }
   pub fn bad_request($message: str = "bad request"): self { self.new(400, $message) }
   pub fn unauthorized($message: str = "unauthorized"): self { self.new(401, $message) }
@@ -435,9 +454,11 @@ pub struct Error {
   pub fn conflict($message: str = "conflict"): self { self.new(409, $message) }
   pub fn unprocessable($message: str = "unprocessable"): self { self.new(422, $message) }
 
-  pub fn to_response($self): Response {
-    $body := Json.encode(ErrorBody { error: $self.message })
-    Response { status: $self.status, headers: [JSON, ..$self.headers], body: $body }
+  // What a route answers to this request if it gives the error.
+  pub fn to_response($self, $request: Request): Response {
+    @response := Response.new($request).with_status($self.status).with_json(ErrorBody { error: $self.message })
+    @response.headers = [..@response.headers, ..$self.headers]
+    @response
   }
 }
 
@@ -449,8 +470,14 @@ fn route($request: Request): result<Response, Error> { panic($request.path) }
 fn route_with<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
 fn route_shared<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
 
-fn answer($result: result<Response, Error>): Response {
-  match $result { ok($response) => $response, err($e) => $e.to_response() }
+fn answer($request: Request, $result: result<Response, Error>): Response {
+  match $result { ok($response) => $response, err($e) => $e.to_response($request) }
+}
+
+// For an error that stopped the function.
+fn failed($request: Request): Response {
+  __report($request)
+  Error.new(500, "internal server error").to_response($request)
 }
 
 // An error in a function that answers must not stop the server. What the function had changed until
@@ -458,18 +485,16 @@ fn answer($result: result<Response, Error>): Response {
 
 pub fn handle($request: Request): Response {
   @response: option<Response> = none
-  if __caught({ @response = some(answer(route($request))) }) {
-    __report($request)
-    return Error.new(500, "internal server error").to_response()
+  if __caught({ @response = some(answer($request, route($request))) }) {
+    return failed($request)
   }
   @response.unwrap()
 }
 
 pub fn handle_with<S>(&@state: S, $request: Request): Response {
   @response: option<Response> = none
-  if __caught({ @response = some(answer(route_with(&@state, $request))) }) {
-    __report($request)
-    return Error.new(500, "internal server error").to_response()
+  if __caught({ @response = some(answer($request, route_with(&@state, $request))) }) {
+    return failed($request)
   }
   @response.unwrap()
 }
@@ -479,13 +504,10 @@ pub fn handle_with<S>(&@state: S, $request: Request): Response {
 fn handle_shared($request: Request): Response {
   @state := nothing
   @response: option<Response> = none
-  $failed := __caught({ @response = some(answer(route_shared(&@state, $request))) })
+  $failed := __caught({ @response = some(answer($request, route_shared(&@state, $request))) })
   __unlock(@state)
   @state = nothing
-  if $failed {
-    __report($request)
-    return Error.new(500, "internal server error").to_response()
-  }
+  if $failed { return failed($request) }
   @response.unwrap()
 }
 
@@ -648,22 +670,23 @@ pub struct Client {
       message: $"Request failed with status code {$response.status}",
       headers: [],
       response: some($response),
+      request: some($response.request),
     })
   }
 
-  pub fn get($self, $url: Address): result<Response, Error> { $self.send(Request.get($url)) }
-  pub fn delete($self, $url: Address): result<Response, Error> { $self.send(Request.delete($url)) }
+  pub fn get($self, $url: Address): result<Response, Error> { $self.send(Request.new(.get, $url)) }
+  pub fn delete($self, $url: Address): result<Response, Error> { $self.send(Request.new(.delete, $url)) }
   // The value is the body, as in `Request.with_body`.
   pub fn query<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.new(.query, $url).with_body($value))
   }
   pub fn post<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
-    $self.send(Request.post($url, $value))
+    $self.send(Request.new(.post, $url).with_body($value))
   }
   pub fn put<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
-    $self.send(Request.put($url, $value))
+    $self.send(Request.new(.put, $url).with_body($value))
   }
   pub fn patch<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
-    $self.send(Request.patch($url, $value))
+    $self.send(Request.new(.patch, $url).with_body($value))
   }
 }

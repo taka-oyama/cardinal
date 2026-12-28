@@ -1,0 +1,10 @@
+use http.{Request, Response}
+
+fn get(): Request { Request.get("/") }              //! = help: write `Request.new(.get, $url)`
+fn post(): Request { Request.post("/", 1) }         //! = help: write `Request.new(.post, $url).with_body($value)`
+fn json(): Response { Response.json(1) }            //! = help: write `Response.new($request).with_json(..)`
+fn status(): Response { Response.new(204) }         //! expected `Request`, found
+fn made($r: Request): Response {
+  Response { status: 200, headers: [], body: "", request: $r }   //! private
+}
+fn main() {}

@@ -353,7 +353,7 @@ fn a_signal_ends_what_follows() {
 fn keeps_alive(name: &str, time: &str) -> Server {
     let program = r#"
 use http
-use http.{Response, Route}
+use http.{Request, Response, Route}
 use time
 
 #[Route.get("/quick")]
@@ -366,10 +366,10 @@ fn slow(): str {
 }
 
 #[Route.get("/large")]
-fn large(): Response {
+fn large($request: Request): Response {
   @text := "0123456789"
   for $_ in 0..<20 { @text = $"{@text}{@text}" }
-  Response.text(@text)
+  Response.new($request).with_text(@text)
 }
 
 fn main() { http.serve(port: 0, keep_alive_timeout: TIME) }
@@ -451,17 +451,17 @@ use http.{Header, Request, Response, Route}
 
 #[Route.get("/{n}")]
 fn text($n: i64, $request: Request): Response {
-  $r := Response.text((1...$n).to_arr().map(|$_| "Ana ").join(""))
+  $r := Response.new($request).with_text((1...$n).to_arr().map(|$_| "Ana ").join(""))
   match $request.query("kind") {
     some("own") => $r.with_header(Header.CONTENT_ENCODING, "own")
-    some("part") => Response { status: 206, headers: $r.headers, body: $r.body }
+    some("part") => $r.with_status(206)
     some("vary") => $r.with_header(Header.VARY, "Origin, accept-encoding")
     _ => $r
   }
 }
 
 fn main() {
-  print(http.handle(Request.get("/1000").with_header(Header.ACCEPT_ENCODING, "gzip")).headers.len())
+  print(http.handle(Request.new(.get, "/1000").with_header(Header.ACCEPT_ENCODING, "gzip")).headers.len())
   http.serve(port: 0, gzip: true)
 }
 "#;
@@ -512,4 +512,34 @@ fn main() {
         let (head, _) = get("GET", path, "gzip");
         assert!(!head.contains("gzip") && !head.contains(vary), "{head}");
     }
+}
+
+#[test]
+fn bodies_that_are_no_text() {
+    let program = r#"
+use http
+use http.{Raw, Request, Response, Route}
+
+#[Route.get("/image")]
+fn image($request: Request): Response {
+  $bytes: arr<u8> = [137, 80, 0, 255]
+  Response.new($request).with_body(Raw.new($bytes, content_type: "image/png"))
+}
+
+fn main() { http.serve(port: 0) }
+"#;
+    let s = Server::run("binary", program);
+    let mut c = s.connect();
+    // The answer has nothing of the request, such as its headers.
+    c.write_all(b"GET /image HTTP/1.1\r\nHost: a\r\nX-Own: 1\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut all = Vec::new();
+    c.read_to_end(&mut all).unwrap();
+    assert!(all.ends_with(b"\r\n\r\n\x89P\0\xff"), "{all:?}");
+    let head = String::from_utf8_lossy(&all);
+    assert!(
+        head.contains("content-type: image/png\r\n") && head.contains("content-length: 4\r\n"),
+        "{head}"
+    );
+    assert!(!head.contains("x-own"), "{head}");
 }

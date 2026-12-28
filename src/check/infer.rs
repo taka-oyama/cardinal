@@ -352,7 +352,7 @@ impl Checker<'_> {
                     Bound::Hash => "be a map key",
                     Bound::Text => "stand in an address or a form",
                     Bound::Bytes => "be sent as it is",
-                    Bound::Body => "be sent as the body of a request",
+                    Bound::Body => "be sent as a body",
                     ORDERED => "be ordered",
                     Bound::Trait(CODABLE) => "be encoded or decoded",
                     Bound::Trait(id) => {

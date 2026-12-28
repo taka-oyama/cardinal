@@ -2541,23 +2541,23 @@ fn list_users(&$app: App, $search: str = "", $limit: u64 = 20): arr<User> {
 fn show_user(&$app: App, $id: i64): option<User> { $app.users.get($id) }
 
 #[Route.post("/users")]
-fn add_user(&@app: App, $new: NewUser): result<Response, Error> {
+fn add_user(&@app: App, $request: Request, $new: NewUser): result<Response, Error> {
   if $new.name.empty?() { return err(Error.unprocessable("a user needs a name")) }
   $user := User { id: @app.users.len() as i64 + 1, name: $new.name }
   @app.users[$user.id] = $user
-  ok(Response.json($user, status: Status.CREATED))
+  ok(Response.new($request).with_status(Status.CREATED).with_json($user))
 }
 
 fn main() {
   @app := App { users: [:] }
   // `http.serve_with(&@app, port: 8080)` would answer clients. `handle_with` answers one request
   // without a network, which is of use in tests.
-  $made := http.handle_with(&@app, Request.post("/users", NewUser { name: "Ana" }))
+  $made := http.handle_with(&@app, Request.new(.post, "/users").with_body(NewUser { name: "Ana" }))
   print(($made.status, $made.body))        //> (201, "{\"id\":1,\"name\":\"Ana\"}")
-  print(http.handle_with(&@app, Request.get("/users?search=n&limit=5")).body)
+  print(http.handle_with(&@app, Request.new(.get, "/users?search=n&limit=5")).body)
   //> [{"id":1,"name":"Ana"}]
-  print(http.handle_with(&@app, Request.get("/users/2")).status)      //> 404
-  print(http.handle_with(&@app, Request.get("/users/x")).body)
+  print(http.handle_with(&@app, Request.new(.get, "/users/2")).status)      //> 404
+  print(http.handle_with(&@app, Request.new(.get, "/users/x")).body)
   //> {"error":"id: expected a number that fits in `i64`, found \"x\""}
 }
 ```
@@ -2600,7 +2600,7 @@ Types that are text are `str`, `char`, `bool`, `uuid`, numbers, enums whose vari
 | A `Codable` value | 200 and the value as JSON |
 | `nothing` | 204 |
 | `none` | 404 |
-| A `Response` | That response |
+| A [`Response`](#responses) | That response |
 | `err(..)` with an `Error` or a `Response` | That error or response |
 
 These requests never reach a function:
@@ -2619,6 +2619,52 @@ These requests never reach a function:
 
 An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `get` without the body.
 
+#### Responses
+
+A route that only gives a value needs no `Response`. One that decides on the status, the headers or the kind of body takes the request and builds its response from it, step by step:
+
+```
+use http
+use http.{Header, Request, Response, Route, Status}
+
+struct NewUser impl Codable { name: str }
+struct User impl Codable { id: i64, name: str }
+
+#[Route.post("/users")]
+fn add_user($request: Request, $new: NewUser): Response {
+  $user := User { id: 7, name: $new.name }
+  Response.new($request)
+    .with_status(Status.CREATED)
+    .with_header(Header.LOCATION, $"/users/{$user.id}")
+    .with_json($user)
+}
+
+#[Route.get("/me")]
+fn me($request: Request): Response { Response.new($request).with_redirect("/users/7") }
+
+fn main() {
+  $made := http.handle(Request.new(.post, "/users").with_body(NewUser { name: "Ana" }))
+  print(($made.status, $made.header("Location"), $made.body))
+  //> (201, some("/users/7"), "{\"id\":7,\"name\":\"Ana\"}")
+
+  $moved := http.handle(Request.new(.get, "/me"))
+  print($"{$moved.request.method} {$moved.request.path}: {$moved.status}")    //> get /me: 302
+}
+```
+
+`Response.new($request)` is the only way to make one. It starts with the status 200, no headers and an empty body, and each step gives a new `Response`:
+
+| Method | Does |
+| --- | --- |
+| `with_status($status)` | Sets the status |
+| `with_header($name, $value)`, `with_added_header($name, $value)` | Replaces a header of the same name, or leaves it and adds another one |
+| `with_json($value)` | Sets the body to the value as JSON |
+| `with_text($text)`, `with_html($html)` | Sets the body to this text or this page |
+| `with_body($value)` | Sets the body to a [`Raw`](#bodies) or any other type with the trait `Body`, such as an image. Other values are sent as JSON |
+| `with_redirect($to, $status = 302)` | Sends the client to another address, a `str` or a [`Uri`](#uri) |
+
+Those that set the body also set its `Content-Type`.
+
 #### Functions and types
 
 | Function | Does |
@@ -2631,16 +2677,17 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 | Type | Fields | Made with | Methods |
 | --- | --- | --- | --- |
 | `Method` | An enum backed by `str`, with `get`, `head`, `query`, `post`, `put`, `patch`, `delete`, `options`, `trace` and `connect` | A variant, as in `Request.new(.put, $path)` or `$request.method == .post` | `value(): str`, which is `"GET"` and so on, and what else [such enums](#enums-backed-by-values) have |
-| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, `get($path)`, `delete($path)`, and `post`, `put` and `patch` with `($path, $value)`, whose value is the [body](#bodies) | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_body($value)`, which sets the [body](#bodies) and its `Content-Type`, `with_json($value)`, which always takes JSON, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
-| `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str` | `new($status, $body = "", $headers = [])`, `json($value, $status = 200)`, `text($body, $status = 200)`, `html($body, $status = 200)`, `redirect($to, $status = 302)` | `header($name): option<str>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `decode<T>(): result<T, Error>`, which reads the body as JSON |
-| `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>`, which [another server](#errors-from-other-servers) gave | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response(): Response`, which is what a route sends |
+| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, as in `Request.new(.get, "/users")`. `with_body` and `with_json` set the body with its `Content-Type` | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_body($value)`, which sets the [body](#bodies) and its `Content-Type`, `with_json($value)`, which always takes JSON, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
+| `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str`, `request: Request`, which it answers | `new($request)` | `header($name): option<str>`, those that [build it](#responses), and `decode<T>(): result<T, Error>`, which reads the body as JSON |
+| `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>` and `request: option<Request>`, both for [other servers](#errors-from-other-servers) | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response($request): Response`, which is what a route sends |
 | `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, and `with_env_proxy(): Client` |
 | `Session` | none | `new(..)`, see [sessions](#sessions) | `cookies(): arr<Cookie>`, `clear_cookies()`, `close_connections()` |
 | `Cookie` | `name: str`, `value: str`, `domain: str`, `path: str` | None, a [session](#cookies) gives them | |
 
-- `header` finds a name in capitals or not. `with_header` replaces a header of the same name, and `with_added_header` leaves it.
+- `header` finds a name in capitals or not. `with_header` replaces a header of the same name.
+- `print` shows `***` for a header of a request, a response or an error that may hold a secret, so that it does not get into a log. These are the ones with `authorization`, `cookie`, `token`, `secret`, `password`, `api-key` or `apikey` in their name. `header` and `headers` give what it really is. The address and the body are shown as they are.
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
-- Bodies are UTF-8 text, and the server answers others with a 400. Only a request to another server can [send other bytes](#bodies), and its `body` is `""` then.
+- The body of a request that arrives is UTF-8 text, and the server answers others with a 400. A response, and a request to another server, can [send other bytes](#bodies), and its `body` is `""` then.
 - The status of a response is from 200 to 599. The server sets `Content-Length`, `Transfer-Encoding` and `Connection` itself. A function that gives another status or one of these headers has an error, and the client gets a 500.
 
 #### Packed answers
@@ -2655,10 +2702,10 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 use http.{Header, Request, Response, Status}
 
 fn main() {
-  $request := Request.get("/users").with_header(Header.AUTHORIZATION, "Bearer x").with_header("X-Shop", "7")
+  $request := Request.new(.get, "/users").with_header(Header.AUTHORIZATION, "Bearer x").with_header("X-Shop", "7")
   print($request.header(Header.AUTHORIZATION))     //> some("Bearer x")
 
-  $response := Response.new(Status.TOO_MANY_REQUESTS, headers: [(Header.RETRY_AFTER, "30")])
+  $response := Response.new($request).with_status(Status.TOO_MANY_REQUESTS).with_header(Header.RETRY_AFTER, "30")
   print($response.status == Status.TOO_MANY_REQUESTS)     //> true
   print($response.headers)                                //> [("Retry-After", "30")]
 }
@@ -2716,7 +2763,7 @@ fn main() {
 - `parse` refuses an address with a user and a password in it.
 - In JSON, a `Uri` is text.
 
-All that takes an address takes a `Uri` or a `str`: a `Client`, also as its `base_url`, `Request` and `Response.redirect`. A `Uri` without a host goes behind the `base_url`, as `/users` does. Functions of a program can do the same with the trait `http.Address`, which both types have:
+All that takes an address takes a `Uri` or a `str`: a `Client`, also as its `base_url`, `Request` and `with_redirect` of a `Response`. A `Uri` without a host goes behind the `base_url`, as `/users` does. Functions of a program can do the same with the trait `http.Address`, which both types have:
 
 ```
 use http.{Address, Request, Response, Uri}
@@ -2727,9 +2774,9 @@ fn main() {
   $user := Uri.parse("/users").unwrap().with_segments(["a/b"]).with_query("full", true)
   log($user)                                                //> asking /users/a%2Fb?full=true
   log("/users/7")                                           //> asking /users/7
-  $request := Request.get($user)
+  $request := Request.new(.get, $user)
   print(($request.path, $request.query("full")))            //> ("/users/a%2Fb", some("true"))
-  print(Response.redirect($user).header("Location"))        //> some("/users/a%2Fb?full=true")
+  print(Response.new($request).with_redirect($user).header("Location"))    //> some("/users/a%2Fb?full=true")
 }
 ```
 
@@ -2774,9 +2821,9 @@ fn visit(&@app: App): i64 {
 
 fn main() {
   @app := App { visits: 0 }
-  print(http.handle_with(&@app, Request.get("/weather?city=Oslo&city=Rome")).body)
+  print(http.handle_with(&@app, Request.new(.get, "/weather?city=Oslo&city=Rome")).body)
   //> ["sunny in Oslo","sunny in Rome"]
-  print(http.handle_with(&@app, Request.post("/visits", nothing)).body)   //> 1
+  print(http.handle_with(&@app, Request.new(.post, "/visits").with_body(nothing)).body)   //> 1
 }
 ```
 
@@ -2820,7 +2867,7 @@ fn main() {
   print($error.response.unwrap().body)        //> {"error":"not found"}
 
   // A request can have options of its own.
-  $request := Request.get("/weather/Rome").with_timeout(1s).with_any_status()
+  $request := Request.new(.get, "/weather/Rome").with_timeout(1s).with_any_status()
   print((try! $api.send($request)).status)    //> 404
   $server.wait_for(0s)                        // stops it
 }
@@ -2830,12 +2877,13 @@ fn main() {
 | --- | --- |
 | `get($url)`, `delete($url)` | A request without a body |
 | `query($url, $value)`, `post($url, $value)`, `put($url, $value)`, `patch($url, $value)` | The value as JSON, or [in another form](#bodies) |
-| `send($request: Request)` | Any request, as in `$api.send(Request.get($url).with_header("Accept", "text/html"))`. For a `query`, start with `Request.new(.query, $url).with_body($value)` |
+| `send($request: Request)` | Any request, as in `$api.send(Request.new(.get, $url).with_header("Accept", "text/html"))`. For a `query`, start with `Request.new(.query, $url).with_body($value)` |
 
 They all give a `result<Response, Error>`. `$response.decode<T>()` reads the body as JSON, and with [one `try` for the chain](#one-try-for-a-chain) the usual request is a single line, as above. For one request, `Client.new().get($url)` is enough. For more, make a client once and keep it, as it then uses its [connections](#connections) again.
 
 - A URL starts with `http://` or `https://`. Characters that cannot stand in one, such as a space or `é`, are sent as `%20` and the like. A `/`, `?`, `&`, `#` or `%` in a value would mean something else, so build the URL with a [`Uri`](#uri) if a value can hold these, as text from a user can.
 - [Other tasks](#when-tasks-take-turns) and requests run while one waits, so `spawn` sends several at the same time. A request ends early if its task is [cancelled](#cancelling-a-task).
+- `$response.request` is the request that was answered. After redirects it is the last one, so its `path` tells where they led. It has the whole URL as its `path`, without what follows the `?`, and the headers of the client too, but not what is added while it is sent, such as cookies or `User-Agent`.
 - The body of an answer is UTF-8 text of up to 100 MB. That of a request can be [any bytes](#bodies).
 - Servers may pack their answers with gzip or zstd, which the client asks for with `Accept-Encoding: zstd, gzip`. `body` is always the text itself, the 100 MB are for that, and `Content-Encoding` and `Content-Length` are not in the headers then. A request can have an `Accept-Encoding` of its own. One with a `Range` gets none.
 - With `https`, the certificate of the server is always checked, with the certificates that the system trusts. On Linux they are in the package `ca-certificates`, which small Docker images can lack. The environment variable `SSL_CERT_FILE` can name another file with them.
@@ -2845,7 +2893,7 @@ They all give a `result<Response, Error>`. `$response.decode<T>()` reads the bod
 
 ##### Bodies
 
-The value that `post` and the others take is sent as JSON, unless its type says otherwise. Three types in `http` do:
+The value that `with_body` takes, and `post` and the others of a client, is sent as JSON, unless its type says otherwise. Three types in `http` do:
 
 ```
 use http.{Form, Multipart, Raw, Request}
@@ -2855,14 +2903,14 @@ struct User impl Codable { name: str }
 fn show($r: Request) { print($"{$r.header("Content-Type").unwrap()}: {$r.body}") }
 
 fn main() {
-  show(Request.post("/users", User { name: "Ana" }))    //> application/json: {"name":"Ana"}
+  show(Request.new(.post, "/users").with_body(User { name: "Ana" }))    //> application/json: {"name":"Ana"}
 
   // Exactly this text, or the bytes in an `arr<u8>`.
-  show(Request.post("/import", Raw.new("a,b", content_type: "text/csv")))    //> text/csv: a,b
+  show(Request.new(.post, "/import").with_body(Raw.new("a,b", content_type: "text/csv")))    //> text/csv: a,b
 
   // What a form on a website sends, as many APIs for logins and payments want it.
   $form := Form.new().with_field("grant_type", "password").with_field("name", "Ana & Bo")
-  show(Request.post("/token", $form))
+  show(Request.new(.post, "/token").with_body($form))
   //> application/x-www-form-urlencoded: grant_type=password&name=Ana%20%26%20Bo
 
   // A form with files.
@@ -2870,7 +2918,7 @@ fn main() {
   $parts := Multipart.new()
     .with_field("name", "Ana")
     .with_file("photo", $photo, name: "ana.png", content_type: "image/png")
-  $request := Request.post("/photos", $parts)
+  $request := Request.new(.post, "/photos").with_body($parts)
   print($request.header("Content-Type").unwrap().split(";")[0])    //> multipart/form-data
 }
 ```
@@ -2898,7 +2946,7 @@ struct Csv impl Body {
 }
 
 fn main() {
-  $request := Request.post("/import", Csv { rows: [["name", "age"], ["Ana", "31"]] })
+  $request := Request.new(.post, "/import").with_body(Csv { rows: [["name", "age"], ["Ana", "31"]] })
   print($request.header("Content-Type"))    //> some("text/csv")
   print($request.body)
   //> name,age
@@ -2940,10 +2988,14 @@ use http.{Client, Request, Response, Route, Session}
 use time
 
 #[Route.post("/login")]
-fn login(): Response { Response.new(204).with_header("Set-Cookie", "user=ana") }
+fn login($request: Request): Response {
+  Response.new($request).with_status(204).with_header("Set-Cookie", "user=ana")
+}
 
 #[Route.get("/me")]
-fn me($request: Request): Response { Response.text($request.header("Cookie").unwrap_or("nobody")) }
+fn me($request: Request): Response {
+  Response.new($request).with_text($request.header("Cookie").unwrap_or("nobody"))
+}
 
 fn main() {
   $server := spawn http.serve(port: 28374)
@@ -3044,6 +3096,8 @@ $api := Client.new(base_url: "https://api.example", session: $session)
 | `decode` cannot read the body | 502 | Such as ``in the answer: the field `id` is missing (line 1, column 1)`` | The answer |
 
 `status` is what a route should answer in turn, so a `try` in one is enough: its client learns that another server has failed, and does not get a 404 or 401 that is not about its own request. The status of the other server is in `$error.response`, which a route never sends. The messages do not name the other server.
+
+`$error.request` is the request, as in [a response](#requests-to-other-servers), also after a timeout. A route never sends it either.
 
 With `with_any_status()`, every answer is an `ok`, whatever its status.
 

@@ -1,6 +1,6 @@
 use http.Client
 struct User { id: i64 }
 fn main() {
-  _ = Client.new().post("http://localhost", User { id: 1 }) //! `User` cannot be sent as the body of a request
+  _ = Client.new().post("http://localhost", User { id: 1 }) //! `User` cannot be sent as a body
   //! write `struct User impl Codable` to go by its fields, or implement `http.Body` to send it in another way
 }

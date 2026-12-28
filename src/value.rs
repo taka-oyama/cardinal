@@ -6,6 +6,7 @@
 use crate::client::Session;
 use crate::deep::{self, Holds, Shared, share};
 use crate::hash::Keyed;
+use crate::http;
 use crate::ir::{Look, Program};
 use crate::time;
 use crate::types::{FIELD, Head, IntTy, RANGE, SEQ, TASK, TYPE};
@@ -554,8 +555,16 @@ impl Value {
                 let hidden = matches!(*id, TYPE | FIELD) as usize;
                 let shown = &fields[..fields.len() - hidden];
                 for (i, (name, v)) in info.names.iter().zip(shown).enumerate() {
+                    let of_http = info.look == Look::Http;
+                    if of_http && http::is_left_out(info, i, fields) {
+                        continue;
+                    }
+                    // The first field is always shown.
                     write!(out, "{}{name}: ", if i > 0 { ", " } else { " " }).unwrap();
-                    v.show(prog, false, out);
+                    match name.as_str() {
+                        "headers" if of_http => http::without_secrets(v).show(prog, false, out),
+                        _ => v.show(prog, false, out),
+                    }
                 }
                 out.push_str(if fields.is_empty() { "}" } else { " }" });
             }

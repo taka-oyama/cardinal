@@ -90,6 +90,8 @@ pub enum Look {
     Range,
     /// As an address. The fields are those of `uri::Uri`.
     Uri,
+    /// As its fields, but without what is secret in its headers, and without private fields that are not set.
+    Http,
 }
 
 pub struct AdtInfo {
@@ -395,7 +397,7 @@ pub enum Builtin {
     ZonedShown,
     /// A clock that never goes back, in nanoseconds since the program started.
     Clock,
-    /// Finds the function for a request and its arguments, and makes a response of what it gives.
+    /// Finds the function for a request and its arguments, and makes a response of what it gives and the request.
     HttpRoute,
     HttpReply,
     HttpListen,

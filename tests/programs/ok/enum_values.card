@@ -93,6 +93,6 @@ fn main() {
   print(Json.encode(Level.high))           //> "level 2"
   print(Json.decode<Level>(`"level 1"`))   //> ok(low)
 
-  print(http.handle(Request.get("/items/404?color=b")).body)    //> [404,"b"]
-  print(http.handle(Request.get("/items/ok")).status)           //> 400
+  print(http.handle(Request.new(.get, "/items/404?color=b")).body)    //> [404,"b"]
+  print(http.handle(Request.new(.get, "/items/ok")).status)           //> 400
 }

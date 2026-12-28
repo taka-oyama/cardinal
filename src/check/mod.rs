@@ -50,7 +50,7 @@ enum Bound {
     Text,
     /// Is a `str` or an `arr<u8>`, for the same modules, as `__Bytes`.
     Bytes,
-    /// Can be the body of a request: it implements `http.Body` or is `Codable`. This is `__Body`.
+    /// Can be a body: it implements `http.Body` or is `Codable`. This is `__Body`.
     Body,
     Trait(u32),
 }
@@ -481,6 +481,9 @@ impl<'a> Checker<'a> {
                             "TimeZone" if self.in_built_in() => ir::Look::TimeZone,
                             "range" if self.in_built_in() => ir::Look::Range,
                             "Uri" if self.in_built_in() => ir::Look::Uri,
+                            "Request" | "Response" | "Error" if self.prefix() == "http." && self.in_built_in() => {
+                                ir::Look::Http
+                            }
                             _ => ir::Look::Fields,
                         },
                         shown,

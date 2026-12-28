@@ -749,17 +749,15 @@ impl<'m> Vm<'m> {
                 };
                 let nanos = **nanos;
                 if let Some(mut p) = self.tasks.own.request.take() {
-                    return Ok(Some(match p.outcome() {
-                        Some(o) => self.http_outcome(o),
-                        None => self.http_timeout(nanos),
-                    }));
+                    let outcome = p.outcome();
+                    return Ok(Some(self.http_outcome(outcome, &self.stack[args..args + 8], p.last())));
                 }
                 let sent = match self.http_sent(&self.stack[args..args + 8], span)? {
                     Ok(sent) => sent,
                     Err(e) => return Ok(Some(e)),
                 };
                 let Some(length) = time::to_wait(nanos) else {
-                    return Ok(Some(self.http_timeout(nanos)));
+                    return Ok(Some(self.http_outcome(None, &self.stack[args..args + 8], sent.last())));
                 };
                 self.write_before_wait(span)?;
                 self.hear();
@@ -779,10 +777,11 @@ impl<'m> Vm<'m> {
                         outcome = pending.outcome();
                         outcome.is_some()
                     });
-                    return Ok(Some(match outcome {
-                        Some(o) => self.http_outcome(o),
-                        None => self.http_timeout(nanos),
-                    }));
+                    return Ok(Some(self.http_outcome(
+                        outcome,
+                        &self.stack[args..args + 8],
+                        pending.last(),
+                    )));
                 }
                 let w = self.tasks.sleep(end);
                 self.tasks.own.request = Some(client.send(session, sent, Some(w)));

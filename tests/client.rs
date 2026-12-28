@@ -181,7 +181,7 @@ fn servers_that_give_no_answer() {
           print($api.post($at[0], 1).err().unwrap().message)  // does not
           print($api.get($"{$at[0]}/never").err().unwrap().message)
           print($api.get($at[1]).err().unwrap().message.starts_with?("the server did not answer with valid HTTP"))
-          print($api.send(Request.get($at[2]).with_timeout(100ms)).err().unwrap().status)
+          print($api.send(Request.new(.get, $at[2]).with_timeout(100ms)).err().unwrap().status)
         }"#,
     );
     let closed = "the server closed the connection without an answer";
@@ -243,7 +243,7 @@ fn what_redirects_pass_on() {
           $api := Client.new(base_url: $"http://{proc.args()[0]}", headers: [("X-Key", "k"), ("Accept", "a")])
           $other := proc.args()[1]
           for $path in ["/keep", "/get", "/other"] {
-            $request := Request.post($path, [1]).with_header("Authorization", "secret")
+            $request := Request.new(.post, $path).with_body([1]).with_header("Authorization", "secret")
             print($api.send($request).unwrap().body)
           }
           print($api.get($"http://{$other}/full").unwrap().body)
@@ -529,7 +529,8 @@ fn packed_answers() {
         r#"
         fn main() {
           $api := Client.new(base_url: $"http://{proc.args()[0]}")
-          print($api.get("/gzip").unwrap())
+          $gzip := $api.get("/gzip").unwrap()
+          print(($gzip.status, $gzip.headers, $gzip.body))
           print($api.get("/zstd").unwrap().decode<(i64, str)>().unwrap())
           for $path in ["/plain", "/none"] {
             $r := $api.get($path).unwrap()
@@ -539,13 +540,13 @@ fn packed_answers() {
             $e := $api.get($path).err().unwrap()
             print(($e.status, $e.message, $e.response.some?()))
           }
-          print($api.send(Request.get("/zstd").with_header("Accept-Encoding", "br")).unwrap().body)
-          print($api.send(Request.get("/plain").with_header("Range", "bytes=0-9")).unwrap().body)
+          print($api.send(Request.new(.get, "/zstd").with_header("Accept-Encoding", "br")).unwrap().body)
+          print($api.send(Request.new(.get, "/plain").with_header("Range", "bytes=0-9")).unwrap().body)
         }"#,
     );
     prints(
         c.arg(address),
-        "Response { status: 200, headers: [(\"x\", \"y\")], body: \"[1,\\\"é\\\"]\" }\n\
+        "(200, [(\"x\", \"y\")], \"[1,\\\"é\\\"]\")\n\
          (1, \"é\")\n\
          (\"plain\", some(\"identity\"), some(\"5\"))\n\
          (\"\", some(\"gzip\"), some(\"0\"))\n\
@@ -803,7 +804,7 @@ fn cookies() {
           print($same.get($"{$at}/shop/1").unwrap().body)
           print($session.cookies().map(|$c| $"{$c.name}={$c.value} {$c.domain} {$c.path}"))
           print($api.get("/wrong").err().unwrap().response.unwrap().status)
-          print($api.send(Request.get("/").with_header("Cookie", "own=1")).unwrap().body)
+          print($api.send(Request.new(.get, "/").with_header("Cookie", "own=1")).unwrap().body)
           // Others do not get them.
           print($same.get($"http://{proc.args()[1]}/").unwrap().body)
           print(Client.new(base_url: $at, session: Session.new()).get("/").unwrap().body)
@@ -847,15 +848,15 @@ fn answers_that_are_kept() {
           $session := Session.new(cache_size: 1_000_000)
           $api := Client.new(base_url: $at, session: $session)
           $ask := |$r: Request| $api.send($r).unwrap().body
-          $get := |$path: str| $ask(Request.get($path))
+          $get := |$path: str| $ask(Request.new(.get, $path))
           print([$get("/fresh"), $get("/fresh"), Client.new(session: $session).get($"{$at}/fresh").unwrap().body])
           print([$get("/plain"), $get("/plain")])
           print([$get("/tag"), $get("/tag"), $"{$api.get("/tag").unwrap().status}"])
           print($get("/moved"))
           // Each user has their own.
-          $of := |$who: str| $ask(Request.get("/fresh").with_header("Authorization", $who))
+          $of := |$who: str| $ask(Request.new(.get, "/fresh").with_header("Authorization", $who))
           print([$of("a"), $of("b"), $of("a"), $get("/fresh")])
-          print([$ask(Request.get("/fresh").with_header("Cache-Control", "no-cache")), $get("/fresh")])
+          print([$ask(Request.new(.get, "/fresh").with_header("Cache-Control", "no-cache")), $get("/fresh")])
           $api.post("/fresh", 1).unwrap()
           print($get("/fresh"))
           $session.close_connections()
@@ -1005,7 +1006,7 @@ fn a_client_with_a_limit() {
         r#"
         $api := Client.new(base_url: $at, session: Session.new(max_connections: 1))
         $slow := spawn { $api.get("/slow").unwrap().body }
-        $late := spawn { $api.send(Request.get("/late").with_timeout(100ms)).err().unwrap().message }
+        $late := spawn { $api.send(Request.new(.get, "/late").with_timeout(100ms)).err().unwrap().message }
         $cancelled := spawn $api.get("/cancelled").unwrap()
         $rest := (1...9).to_arr().map(|$i| spawn { $api.with_env_proxy().get($"/{$i}").unwrap().body })
         print($cancelled.wait_for(50ms).none?())
@@ -1031,7 +1032,7 @@ fn a_client_with_a_limit() {
         // Another session has a limit of its own.
         $other := Client.new(base_url: $at, session: Session.new(max_connections: 1))
         $slow := spawn { $api.get("/slow").unwrap().body }
-        print($other.send(Request.get("/").with_timeout(300ms)).unwrap().body)
+        print($other.send(Request.new(.get, "/").with_timeout(300ms)).unwrap().body)
         print($slow.wait())
         "#,
         "true\n1\n2\n3\n4\n3\n",
@@ -1206,11 +1207,11 @@ fn a_mistake_in_the_options_stops_the_program() {
             "`proxy`: the address must start with `http://`",
         ),
         (
-            r#"Client.new().send(Request.get("http://a").with_header("a", "\n"))"#,
+            r#"Client.new().send(Request.new(.get, "http://a").with_header("a", "\n"))"#,
             "the header `a` cannot hold",
         ),
         (
-            r#"Client.new().send(Request.get("http://a").with_header("Connection", "close"))"#,
+            r#"Client.new().send(Request.new(.get, "http://a").with_header("Connection", "close"))"#,
             "the client sets the header `Connection` itself",
         ),
         (

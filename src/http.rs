@@ -4,9 +4,9 @@
 //! The rest of the module is in `std/http.card`, and `server.rs` talks to clients.
 
 use crate::builtins::{items, option, result, text};
-use crate::client::{self, Answered, Sent, Session, Way};
+use crate::client::{self, Answered, Last, Sent, Session, Way};
 use crate::deep::share;
-use crate::ir::Builtin;
+use crate::ir::{AdtInfo, Builtin};
 use crate::server::{Answer, Options, Received, Server, wrong_answer, wrong_header};
 use crate::source::Span;
 use crate::time::{self, show_duration};
@@ -228,6 +228,38 @@ fn fits<'p>(route: &Route, parts: &[Cow<'p, str>]) -> Option<Vec<Cow<'p, str>>> 
     Some(found)
 }
 
+/// Whether `print` leaves out this field of a `Request`, a `Response` or an `Error`.
+pub fn is_left_out(info: &AdtInfo, field: usize, all: &[Value]) -> bool {
+    let unset = match &all[field] {
+        Value::Enum(OPTION, _, None) | Value::Bool(false) => true,
+        v => v.text() == Some(""),
+    };
+    // The response of an error shows the request too.
+    let twice = info.names[field] == "request"
+        && info.names[field - 1] == "response"
+        && matches!(all[field - 1], Value::Enum(OPTION, _, Some(_)));
+    info.private[field] && unset || twice
+}
+
+/// These headers as `print` shows them, so that no password or key gets into a log.
+pub fn without_secrets(all: &Value) -> Value {
+    let hidden = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        let secret = [
+            "authorization",
+            "cookie",
+            "token",
+            "secret",
+            "password",
+            "api-key",
+            "apikey",
+        ];
+        secret.iter().any(|s| name.contains(s))
+    };
+    let shown = headers(all).map(|(name, value)| header(name, if hidden(name) { "***" } else { value }));
+    Value::arr(shown.collect())
+}
+
 /// Whether a `Content-Type` says that the body is JSON.
 fn is_json(kind: &str) -> bool {
     let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
@@ -267,8 +299,30 @@ impl Vm<'_> {
     }
 
     fn error(&self, code: u16, message: &str, headers: Vec<Value>) -> Value {
-        let parts = vec![status(code), Value::str(message), Value::arr(headers), option(None)];
+        self.error_about(None, code, message, headers)
+    }
+
+    /// The error for a request to another server.
+    fn error_about(&self, request: Option<Value>, code: u16, message: &str, headers: Vec<Value>) -> Value {
+        let parts = vec![
+            status(code),
+            Value::str(message),
+            Value::arr(headers),
+            option(None),
+            option(request),
+        ];
         Value::Struct(self.http().error, share(parts))
+    }
+
+    fn response(&self, code: u16, headers: Vec<Value>, body: String, request: Value) -> Value {
+        let parts = vec![
+            status(code),
+            Value::arr(headers),
+            Value::str(body),
+            option(None),
+            request,
+        ];
+        Value::Struct(self.http().response, share(parts))
     }
 
     fn refuse<T>(&self, code: u16, message: &str) -> Result<T, Stop> {
@@ -280,8 +334,7 @@ impl Vm<'_> {
     pub fn http_step(&mut self, b: Builtin, v: &Value, span: Span) -> Result<Value, Fail> {
         match b {
             Builtin::HttpRoute => self.http_route(v, span),
-            Builtin::HttpBody => self.http_body(v, span),
-            _ => self.http_reply(v, span),
+            _ => self.http_body(v, span),
         }
     }
 
@@ -395,12 +448,13 @@ impl Vm<'_> {
         }
     }
 
-    /// Makes a `result<Response, Error>` of what a function with a route gave.
-    fn http_reply(&mut self, v: &Value, span: Span) -> Result<Value, Fail> {
+    /// Makes a `result<Response, Error>` of what a function with a route gave for a request.
+    #[inline(never)]
+    pub fn http_reply(&mut self, v: &Value, request: &Value, span: Span) -> Result<Value, Fail> {
         let (response, error) = (self.http().response, self.http().error);
         let (code, headers, body) = match v {
-            Value::Enum(RESULT, _, Some(v)) => return self.http_reply(&v[0], span),
-            Value::Enum(OPTION, _, Some(v)) => return self.http_reply(&v[0], span),
+            Value::Enum(RESULT, _, Some(v)) => return self.http_reply(&v[0], request, span),
+            Value::Enum(OPTION, _, Some(v)) => return self.http_reply(&v[0], request, span),
             Value::Enum(OPTION, _, None) => return Ok(result(Err(self.error(404, "not found", vec![])))),
             Value::Struct(id, parts) if *id == response || *id == error => {
                 let sent = if *id == response { &parts[1] } else { &parts[2] };
@@ -418,8 +472,7 @@ impl Vm<'_> {
                 (200, vec![header("Content-Type", "application/json")], out)
             }
         };
-        let parts = vec![status(code), Value::arr(headers), Value::str(body)];
-        Ok(result(Ok(Value::Struct(response, share(parts)))))
+        Ok(result(Ok(self.response(code, headers, body, request.clone()))))
     }
 
     // ---- the client ----
@@ -466,7 +519,8 @@ impl Vm<'_> {
         }
         let (address, own) = match client::full_address(text(base), &address) {
             Ok(a) => a,
-            Err(why) => return Ok(Err(self.http_outcome(Err(why)))),
+            // It was never sent, so it is as the program made it.
+            Err(why) => return Ok(Err(self.not_sent(request, &why))),
         };
         let mut all = header_map(sent).or_else(|why| panic(span, why))?;
         // Those of the request go before those of the client.
@@ -490,23 +544,57 @@ impl Vm<'_> {
         }))
     }
 
-    /// The `result<Response, Error>` for what became of a request.
-    pub fn http_outcome(&self, outcome: Result<Answered, String>) -> Value {
+    fn not_sent(&self, request: &Value, why: &str) -> Value {
+        result(Err(self.error_about(Some(request.clone()), 502, why, vec![])))
+    }
+
+    /// The `result<Response, Error>` for what became of a request, or for a timeout if there is no outcome.
+    /// `args` are those of `HttpSend`, and `last` is what was sent in the end.
+    pub fn http_outcome(&self, outcome: Option<Result<Answered, String>>, args: &[Value], last: Last) -> Value {
+        let request = self.last_request(&args[0], last);
         result(match outcome {
-            Ok(a) => {
+            Some(Ok(a)) => {
                 let headers = a.headers.iter().map(|(name, value)| header(name, value)).collect();
-                let parts = vec![status(a.status), Value::arr(headers), Value::str(a.body)];
-                Ok(Value::Struct(self.http().response, share(parts)))
+                Ok(self.response(a.status, headers, a.body, request))
             }
-            Err(why) => Err(self.error(502, &why, vec![])),
+            Some(Err(why)) => Err(self.error_about(Some(request), 502, &why, vec![])),
+            None => {
+                let mut why = String::from("timeout of ");
+                show_duration(number(&args[1]), &mut why);
+                why.push_str(" exceeded");
+                Err(self.error_about(Some(request), 504, &why, vec![]))
+            }
         })
     }
 
-    /// The same if it took too long.
-    pub fn http_timeout(&self, nanos: i128) -> Value {
-        let mut time = String::new();
-        show_duration(nanos, &mut time);
-        result(Err(self.error(504, &format!("timeout of {time} exceeded"), vec![])))
+    /// The `Request` that was sent last for one of the program, with its whole address as the path.
+    fn last_request(&self, request: &Value, last: Last) -> Value {
+        let [_, _, _, _, body, binary, options @ ..] = fields(request) else {
+            unreachable!("a request has more fields")
+        };
+        let method = METHODS.iter().position(|m| *m == last.method.as_str());
+        let method = method.expect("it was made of one of them");
+        let address = last.address.to_string();
+        let (path, search) = address.split_once('?').unwrap_or((&address, ""));
+        let shown = |v: &HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
+        let headers = last
+            .headers
+            .iter()
+            .map(|(name, value)| header(name.as_str(), &shown(value)));
+        let (body, binary) = match last.has_body {
+            true => (body.clone(), binary.clone()),
+            false => (Value::str(""), option(None)),
+        };
+        let mut parts = vec![
+            Value::Enum(self.http().method, method as u16, None),
+            Value::str(path),
+            Value::str(search),
+            Value::arr(headers.collect()),
+            body,
+            binary,
+        ];
+        parts.extend_from_slice(options);
+        Value::Struct(self.http().request, share(parts))
     }
 
     // ---- the server ----
@@ -570,13 +658,13 @@ impl Vm<'_> {
     }
 
     pub fn http_respond(&mut self, response: &Value) {
-        let [code, sent, body] = fields(response) else {
-            unreachable!("a response has three fields")
+        let [code, sent, body, binary, _] = fields(response) else {
+            unreachable!("a response has five fields")
         };
         let answer = Answer {
             status: code.num().map_or(500, |(_, n)| n as u16),
             headers: headers(sent).map(|(n, v)| (n.into(), v.into())).collect(),
-            body: text(body).into(),
+            body: content_bytes(body, binary).to_vec(),
         };
         if let Some(client) = self.take_answer() {
             // The client may have gone.

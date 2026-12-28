@@ -65,6 +65,17 @@ pub struct Sent {
     pub way: Way,
 }
 
+/// What a program sees of a request that it has sent. After a redirect, this is the one that followed it.
+#[derive(Clone)]
+pub struct Last {
+    pub method: Method,
+    pub address: Uri,
+    /// Those of the request and of the client, but not what is added here, such as cookies.
+    pub headers: HeaderMap,
+    /// Whether it still has the body that the program gave it.
+    pub has_body: bool,
+}
+
 /// How to reach a server, besides its address.
 #[derive(Default)]
 pub struct Way {
@@ -89,10 +100,16 @@ type Outcome = Result<Answered, String>;
 /// A request that has been sent.
 pub struct Pending {
     outcome: oneshot::Receiver<Outcome>,
+    last: Arc<Mutex<Last>>,
     work: AbortHandle,
 }
 
 impl Pending {
+    /// The request that was sent last, also if there is no outcome yet.
+    pub fn last(&self) -> Last {
+        self.last.lock().expect(NO_PANIC).clone()
+    }
+
     /// Gives nothing if it still waits. Must not be called again after it gave something.
     pub fn outcome(&mut self) -> Option<Outcome> {
         match self.outcome.try_recv() {
@@ -142,8 +159,10 @@ impl Client {
         // Done here, so that requests get their places in the order in which the program sends them.
         let requests = pools.lasting.requests.as_ref();
         let place = requests.map(|l| l.take(&server_name(&request.address)));
+        let last = Arc::new(Mutex::new(request.last()));
+        let seen = Arc::clone(&last);
         let work = runtime.spawn(async move {
-            let _ = sender.send(pools.follow(request, place).await);
+            let _ = sender.send(pools.follow(request, place, &seen).await);
             if let Some(w) = waiter {
                 let _ = done.send(w);
             }
@@ -151,6 +170,7 @@ impl Client {
         });
         Pending {
             outcome,
+            last,
             work: work.abort_handle(),
         }
     }
@@ -485,19 +505,24 @@ impl Pools {
     }
 
     /// Sends a request and those that the answers redirect it to. With a limit, it comes with a place in the
-    /// queue for the first server.
-    async fn follow(&self, mut r: Sent, mut queued: Option<impl Future<Output = OwnedSemaphorePermit>>) -> Outcome {
+    /// queue for the first server. After each redirect, `last` is the request that follows it.
+    async fn follow(
+        &self,
+        mut r: Sent,
+        mut queued: Option<impl Future<Output = OwnedSemaphorePermit>>,
+        last: &Mutex<Last>,
+    ) -> Outcome {
+        let mut added = Vec::new();
         // A part of a packed answer could not be unpacked.
         if !r.headers.contains_key(RANGE) {
-            r.headers
-                .entry(ACCEPT_ENCODING)
-                .or_insert(HeaderValue::from_static(KNOWN));
+            added.push((ACCEPT_ENCODING, KNOWN));
         }
         let proxies = Proxies::new(&r.way)?;
-        r.headers.entry(USER_AGENT).or_insert(HeaderValue::from_static(concat!(
-            "cardinal/",
-            env!("CARGO_PKG_VERSION")
-        )));
+        added.push((USER_AGENT, concat!("cardinal/", env!("CARGO_PKG_VERSION"))));
+        added.retain(|(name, _)| !r.headers.contains_key(name));
+        for (name, value) in &added {
+            r.headers.insert(name, HeaderValue::from_static(value));
+        }
         let lasting = &*self.lasting;
         let mut place = None;
         for n in 0..=r.max_redirects {
@@ -541,6 +566,11 @@ impl Pools {
             }
             let stays = server(&r.address) == server(&to);
             r.redirect(answer.status(), to);
+            let mut next = r.last();
+            for (name, _) in &added {
+                next.headers.remove(name);
+            }
+            *last.lock().expect(NO_PANIC) = next;
             // The head holds the connection, so it has to last as long as the body.
             let (_head, body) = answer.into_parts();
             if body.size_hint().upper().is_some_and(|n| n <= SMALL_BODY) {
@@ -1011,6 +1041,15 @@ pub fn is_harmless(header: &HeaderName) -> bool {
 }
 
 impl Sent {
+    pub fn last(&self) -> Last {
+        Last {
+            method: self.method.clone(),
+            address: self.address.clone(),
+            headers: self.headers.clone(),
+            has_body: !self.body.is_empty(),
+        }
+    }
+
     /// Makes it the request that follows an answer with that status, as browsers do.
     fn redirect(&mut self, status: StatusCode, to: Uri) {
         let becomes_get = match status.as_u16() {

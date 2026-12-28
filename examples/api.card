@@ -26,12 +26,12 @@ fn show_task(&$app: App, $id: i64): option<Task> { $app.tasks.get($id) }
 
 // `$new` is the body, read as JSON.
 #[Route.post("/tasks")]
-fn add_task(&@app: App, $new: NewTask): result<Response, Error> {
+fn add_task(&@app: App, $request: Request, $new: NewTask): result<Response, Error> {
   if $new.title.trim().empty?() { return err(Error.unprocessable("a task needs a title")) }
   @app.last_id += 1
   $task := Task { id: @app.last_id, title: $new.title, done: false }
   @app.tasks[$task.id] = $task
-  ok(Response.json($task, status: Status.CREATED))
+  ok(Response.new($request).with_status(Status.CREATED).with_json($task))
 }
 
 #[Route.put("/tasks/{id}/done")]
@@ -51,11 +51,11 @@ fn main() {
 
 test("adds and finishes a task") {
   @app := new_app()
-  $made := http.handle_with(&@app, Request.post("/tasks", NewTask { title: "Sleep" }))
+  $made := http.handle_with(&@app, Request.new(.post, "/tasks").with_body(NewTask { title: "Sleep" }))
   assert($made.status == Status.CREATED)
   assert($made.body == `{"id":1,"title":"Sleep","done":false}`)
 
   assert(http.handle_with(&@app, Request.new(.put, "/tasks/1/done")).status == Status.OK)
-  assert(http.handle_with(&@app, Request.get("/tasks?done=false")).body == "[]")
-  assert(http.handle_with(&@app, Request.get("/tasks/2")).status == Status.NOT_FOUND)
+  assert(http.handle_with(&@app, Request.new(.get, "/tasks?done=false")).body == "[]")
+  assert(http.handle_with(&@app, Request.new(.get, "/tasks/2")).status == Status.NOT_FOUND)
 }

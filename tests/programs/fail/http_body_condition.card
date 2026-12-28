@@ -7,5 +7,5 @@ extend<T: Prints + Codable> Lines<T> impl Body {
   pub fn bytes($self): arr<u8> { $self.items.map(|$i| $i.show()).join("\n").bytes() }
 }
 fn main() {
-  print(Request.post("/", Lines { items: [1] })) //! `Lines<i64>` cannot be sent as the body of a request
+  print(Request.new(.post, "/").with_body(Lines { items: [1] })) //! `Lines<i64>` cannot be sent as a body
 }

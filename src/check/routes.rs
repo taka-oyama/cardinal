@@ -58,6 +58,21 @@ impl<'a> Checker<'a> {
         Ty::Adt(self.adt_names[&format!("http.{name}")], [].into())
     }
 
+    /// Adds how to make a `Request` or a `Response`, if one would look for a function that does only that.
+    pub(super) fn made_with_new(&self, d: Diag, id: u32, name: &str) -> Diag {
+        let is = |n: &str| self.http_type(n) == Some(id);
+        match name {
+            "get" | "head" | "delete" if is("Request") => d.help(format!("write `Request.new(.{name}, $url)`")),
+            "post" | "put" | "patch" if is("Request") => {
+                d.help(format!("write `Request.new(.{name}, $url).with_body($value)`"))
+            }
+            "json" | "text" | "html" | "redirect" if is("Response") => {
+                d.help(format!("write `Response.new($request).with_{name}(..)`"))
+            }
+            _ => d,
+        }
+    }
+
     /// The trait `http.Body`.
     pub(super) fn body_trait(&self) -> Option<u32> {
         let id = *self.trait_names.get("http.Body")?;
@@ -344,7 +359,7 @@ impl<'a> Checker<'a> {
                 maybe_left_out: f.route.params.iter().any(|p| p.optional),
                 ..call_of(f.at)
             };
-            let mut answer = E::Builtin(B::HttpReply, vec![E::Call(f.fid, Box::new(call))], f.at);
+            let mut answer = E::Builtin(B::HttpReply, vec![E::Call(f.fid, Box::new(call)), load(request)], f.at);
             let state = f.route.params.iter().position(|p| matches!(p.from, From::State));
             if let (Lends::Shared, Some(i)) = (lends, state) {
                 let changes = self.fns[f.fid as usize].inputs[i].0.mutable;

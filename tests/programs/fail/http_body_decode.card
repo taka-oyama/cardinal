@@ -9,5 +9,5 @@ struct Text<T: Codable> impl Body {
   }
 }
 fn main() {
-  print(Request.post("/", Text { text: "1", empty: [1] }).body)
+  print(Request.new(.post, "/").with_body(Text { text: "1", empty: [1] }).body)
 }

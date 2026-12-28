@@ -57,9 +57,9 @@ fn main() {
 
 test("adds a task") {
   @app := App { tasks: [] }
-  $made := http.handle_with(&@app, Request.post("/tasks", NewTask { title: "Sleep" }))
+  $made := http.handle_with(&@app, Request.new(.post, "/tasks").with_body(NewTask { title: "Sleep" }))
   assert($made.body == `{"id":1,"title":"Sleep","done":false}`)
-  assert(http.handle_with(&@app, Request.get("/tasks/2")).status == 404)
+  assert(http.handle_with(&@app, Request.new(.get, "/tasks/2")).status == 404)
 }
 ```
 

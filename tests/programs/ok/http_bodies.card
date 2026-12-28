@@ -26,8 +26,8 @@ struct Lines<T: Prints> impl Body {
 trait Prints { fn show($self): str }
 extend i64 impl Prints { fn show($self): str { $"<{$self}>" } }
 
-fn any<T: Codable>($value: T): Request { Request.post("/", $value) }
-fn own($value: Body): Request { Request.post("/", $value) }
+fn any<T: Codable>($value: T): Request { Request.new(.post, "/").with_body($value) }
+fn own($value: Body): Request { Request.new(.post, "/").with_body($value) }
 
 fn show($r: Request) { print($"{$r.header("Content-Type").unwrap_or("none")}: {$r.body}") }
 
@@ -48,17 +48,17 @@ fn main() {
   $ana := User { id: 7, name: "Ana" }
   $csv := Csv { rows: [["a", "b"], ["c", "é"]] }
 
-  show(Request.post("/", $ana))                 //> application/json: {"id":7,"name":"Ana"}
-  show(Request.post("/", "text"))               //> application/json: "text"
-  show(Request.post("/", nothing))              //> application/json: null
-  show(Request.post("/", (1, [2])))             //> application/json: [1,[2]]
-  show(Request.put("/", $csv))
+  show(Request.new(.post, "/").with_body($ana))                 //> application/json: {"id":7,"name":"Ana"}
+  show(Request.new(.post, "/").with_body("text"))               //> application/json: "text"
+  show(Request.new(.post, "/").with_body(nothing))              //> application/json: null
+  show(Request.new(.post, "/").with_body((1, [2])))             //> application/json: [1,[2]]
+  show(Request.new(.put, "/").with_body($csv))
   //> text/csv: a,b
   //> c,é
-  show(Request.patch("/", Level.low))           //> text/plain: level low
-  show(Request.patch("/", [Level.low]))         //> application/json: ["low"]
-  show(Request.post("/", Level.low).with_json(Level.high))   //> application/json: "high"
-  show(Request.post("/", Lines { items: [1, 2] }))           //> text/plain: <1>;<2>
+  show(Request.new(.patch, "/").with_body(Level.low))           //> text/plain: level low
+  show(Request.new(.patch, "/").with_body([Level.low]))         //> application/json: ["low"]
+  show(Request.new(.post, "/").with_body(Level.low).with_json(Level.high))   //> application/json: "high"
+  show(Request.new(.post, "/").with_body(Lines { items: [1, 2] }))           //> text/plain: <1>;<2>
 
   // In functions that take many types.
   show(any(1.5))                                //> application/json: 1.5
@@ -67,19 +67,19 @@ fn main() {
   show(own(Raw.new("x", content_type: "a/b")))  //> a/b: x
 
   // `Raw`
-  show(Request.post("/", Raw.new("a \"b\"", content_type: "text/plain")))    //> text/plain: a "b"
-  show(Request.post("/", Raw.new([104, 0x69], content_type: "text/plain")))  //> text/plain: hi
+  show(Request.new(.post, "/").with_body(Raw.new("a \"b\"", content_type: "text/plain")))    //> text/plain: a "b"
+  show(Request.new(.post, "/").with_body(Raw.new([104, 0x69], content_type: "text/plain")))  //> text/plain: hi
   print(Raw.new("é", content_type: "a/b").bytes())                           //> [195, 169]
   $png := Raw.new([137, 80, 0], content_type: "image/png")
   print(($png.content_type(), $png.bytes()))    //> ("image/png", [137, 80, 0])
-  show(Request.post("/", $png))                 //> image/png: 
+  show(Request.new(.post, "/").with_body($png))                 //> image/png: 
   print(Raw.new("", content_type: "a/b").bytes().empty?())   //> true
 
   // `Form`
   $form := Form.new().with_field("name", "Ana & é=").with_field("a[]", 1).with_field("a[]", 2.5)
-  show(Request.post("/", $form))
+  show(Request.new(.post, "/").with_body($form))
   //> application/x-www-form-urlencoded: name=Ana%20%26%20%C3%A9%3D&a%5B%5D=1&a%5B%5D=2.5
-  show(Request.post("/", Form.new()))           //> application/x-www-form-urlencoded: 
+  show(Request.new(.post, "/").with_body(Form.new()))           //> application/x-www-form-urlencoded: 
 
   // `Multipart`
   $parts := Multipart.new()
@@ -87,7 +87,7 @@ fn main() {
     .with_field("n", 5)
     .with_file("photo", "hi", name: "é.txt", content_type: "text/plain")
     .with_file("a\"\r\nb", [65, 66], name: "c\"d")
-  $request := Request.post("/", $parts)
+  $request := Request.new(.post, "/").with_body($parts)
   $kind := $request.header("Content-Type").unwrap()
   print($kind.starts_with?("multipart/form-data; boundary="))    //> true
   $boundary := $kind.split("=")[1]
@@ -106,9 +106,9 @@ fn main() {
   show(@r.with_json(true))                      //> application/json: true
 
   // The server takes only text, and so does `handle`.
-  $refused := http.handle(Request.post("/echo", $png))
+  $refused := http.handle(Request.new(.post, "/echo").with_body($png))
   print(($refused.status, $refused.body))       //> (400, "{\"error\":\"the body is not UTF-8\"}")
-  print(http.handle(Request.post("/users", $form)).status)   //> 415
+  print(http.handle(Request.new(.post, "/users").with_body($form)).status)   //> 415
 
   // Through the network.
   $server := spawn http.serve(port: 28374)

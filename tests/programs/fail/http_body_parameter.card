@@ -1,4 +1,4 @@
 use http.Request
-fn send<T>($value: T): Request { Request.post("/", $value) } //! `T` cannot be sent as the body of a request
+fn send<T>($value: T): Request { Request.new(.post, "/").with_body($value) } //! `T` cannot be sent as a body
 //! add a bound: `<T: Codable>`
 fn main() { print(send(1)) }
