@@ -7,7 +7,7 @@ use infer::VarKind;
 pub(super) fn is_function(name: &str) -> bool {
     matches!(
         name,
-        "print" | "panic" | "assert" | "checked" | "unchecked" | "panics?" | "read_line"
+        "print" | "eprint" | "panic" | "assert" | "checked" | "unchecked" | "panics?" | "read_line"
     )
 }
 
@@ -27,6 +27,15 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         "Integer" => d.help("write `Int`"),
         "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
         _ => d,
+    }
+}
+
+/// What the parameters of a built-in function are called, and whether a call can leave them out, as in
+/// `Sig`. Those that it can leave out come last.
+pub(super) fn param_names(function: &str) -> Vec<(String, bool)> {
+    match function {
+        "print" | "eprint" => vec![(String::new(), false), ("newline".into(), true)],
+        _ => vec![],
     }
 }
 
@@ -58,7 +67,8 @@ impl Checker<'_> {
         let (int, wide) = (Ty::Int(IntTy::I64), Ty::Int(IntTy::I128));
         let zoned = Ty::Tuple(vec![wide.clone(), int.clone(), Ty::Str].into());
         Some(match name {
-            "print" => (B::Print, vec![None], Ty::Unit),
+            "print" => (B::Print, vec![None, Some(Ty::Bool)], Ty::Unit),
+            "eprint" => (B::EPrint, vec![None, Some(Ty::Bool)], Ty::Unit),
             "panic" => (B::Panic, vec![Some(Ty::Str)], Ty::Never),
             "read_line" => (B::ReadLine, vec![], option(Ty::Str)),
             // Only the built-in modules can call these.

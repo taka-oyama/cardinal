@@ -13,7 +13,7 @@ use crate::value::{OrdMap, Seq, Value};
 use crate::vm::{Fail, Vm, index, panic};
 use crate::zone;
 use std::ffi::OsString;
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::mem::take;
 use std::rc::Rc;
 
@@ -462,13 +462,27 @@ impl Vm<'_> {
             return v.or_else(|m| panic(span, m));
         }
         let v = match (b, args) {
-            (Print, [v]) => {
+            (Print | EPrint, [v, newline @ ..]) => {
                 let mut s = String::new();
                 v.show(self.prog, true, &mut s);
                 check_depth(span)?;
-                s.push('\n');
-                if self.out.write_all(s.as_bytes()).is_err() {
-                    return panic(span, "cannot write to standard output");
+                if !matches!(newline, [Value::Bool(false)]) {
+                    s.push('\n');
+                }
+                if b == Print {
+                    let mut written = self.out.write_all(s.as_bytes());
+                    if self.in_terminal {
+                        written = written.and_then(|()| self.out.flush());
+                    }
+                    if written.is_err() {
+                        return panic(span, "cannot write to standard output");
+                    }
+                } else {
+                    // What was printed before comes first, if both go to the same place.
+                    let _ = self.out.flush();
+                    if std::io::stderr().write_all(s.as_bytes()).is_err() {
+                        return panic(span, "cannot write to standard error");
+                    }
                 }
                 Value::Unit
             }

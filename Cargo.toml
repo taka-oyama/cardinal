@@ -24,3 +24,7 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 mimalloc = { version = "3.7.3", optional = true }
 tokio = { version = "1.55.0", default-features = false, features = ["rt-multi-thread", "net", "signal", "sync", "time", "macros"] }
 unicode-segmentation = "1.14.0"
+
+# The tests run programs in a terminal.
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"

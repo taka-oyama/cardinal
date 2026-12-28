@@ -24,7 +24,7 @@ use crate::uuid;
 use crate::value::{Equality, FnVal, InFull, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::mem::take;
 use std::rc::Rc;
 use std::slice::from_ref;
@@ -104,6 +104,7 @@ fn start(module: &Module, code: &Code, args: &[OsString], sources: &Sources, out
         prog: module.prog,
         args,
         out,
+        in_terminal: std::io::stdout().is_terminal(),
         stack: vec![],
         frames: vec![],
         consts: vec![],
@@ -181,6 +182,8 @@ pub struct Vm<'m> {
     /// What follows the program on the command line.
     pub args: &'m [OsString],
     pub out: &'m mut dyn Write,
+    /// Whether someone may be watching the output, so that it should not wait.
+    pub in_terminal: bool,
     stack: Vec<Value>,
     frames: Vec<Frame<'m>>,
     pub consts: Vec<Value>,

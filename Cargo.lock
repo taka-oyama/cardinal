@@ -23,6 +23,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff",
+ "libc",
  "mimalloc",
  "tokio",
  "unicode-segmentation",

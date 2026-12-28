@@ -2806,9 +2806,20 @@ impl<'a> Checker<'a> {
             return self.checked(name, args, want, span);
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
-            self.arg_count(&name.name, inputs.len(), args, span)?;
+            let sig = Sig {
+                name: name.name.clone(),
+                params: vec![],
+                outer: 0,
+                unnamed: 0,
+                has_self: false,
+                inputs: vec![],
+                ret: ret.clone(),
+                named: builtins::param_names(&name.name),
+            };
+            let (given, _) = self.match_args(&sig, inputs.len(), args, span)?;
             let mut out = Vec::new();
-            for (a, t) in args.iter().zip(inputs) {
+            // What is left out is at the end.
+            for (a, t) in given.into_iter().flatten().zip(inputs) {
                 if a.by_ref {
                     return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
                 }

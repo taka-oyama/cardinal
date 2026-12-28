@@ -330,7 +330,10 @@ pub enum CharKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {
     // functions
+    /// Its second argument tells whether to end the line. Without one, it does.
     Print,
+    /// The same for standard error.
+    EPrint,
     Panic,
     ReadLine,
     /// An environment variable, by its name.

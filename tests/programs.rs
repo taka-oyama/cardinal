@@ -1,7 +1,7 @@
 //! Runs the programs in `tests/programs`, the examples and the code in `docs/spec.md` and `README.md`.
 //!
-//! `//> text` is a line the program must print, in order. `//! text` is part of
-//! the error it must stop with; a program without one must succeed. `//= exit code 2` is
+//! `//> text` is a line the program must print, in order. `//! text` is part of what it must write
+//! to standard error, which is the error it stops with or comes from `eprint`. `//= exit code 2` is
 //! the exit code it must end with, where that does not follow from the rest.
 
 use std::path::Path;
@@ -37,6 +37,9 @@ fn failure(path: &Path, text: &str) -> Option<String> {
     let code = code.unwrap_or(match shown.split_once("runtime error: ") {
         _ if errors.is_empty() => 0,
         Some((_, e)) if !e.starts_with("main returned err(") => 101,
+        _ if shown.lines().any(|l| l.starts_with("error: ")) => 1,
+        // It only used `eprint`.
+        None => 0,
         _ => 1,
     });
     let ok = stdout.lines().eq(want.iter().map(String::as_str))

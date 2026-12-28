@@ -2,7 +2,7 @@
 
 This is the reference for Cardinal 0.1. It describes the language as the interpreter in this repository runs it, not how the interpreter works. The language is still changing, and a change to it should change this file too.
 
-In the examples, `//> text` is a line that the program prints, and `//! text` is part of the error it stops with. `//= exit code 2` is its exit code, where that needs saying. Examples without a `main` function show statements that would stand in one. `cargo test` runs all of them.
+In the examples, `//> text` is a line that the program prints, and `//! text` is part of what it writes to standard error, mostly the error it stops with. `//= exit code 2` is its exit code, where that needs saying. Examples without a `main` function show statements that would stand in one. `cargo test` runs all of them.
 
 1. [Programs](#1-programs)
 2. [Lexical structure](#2-lexical-structure)
@@ -666,7 +666,7 @@ An argument is named after its parameter, without the `$` or `@`. Any parameter 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the modules [`time`](#time) and [`http`](#http). So do variants whose [fields have names](#fields-with-names). Other built-in functions and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of the modules [`time`](#time) and [`http`](#http). So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one. Other built-in functions and functions in a variable do not.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -1710,7 +1710,8 @@ fn main() {
 
 | Function | |
 | --- | --- |
-| `print($x)` | Writes a value of any type and a newline to standard output |
+| `print($x, $newline: bool = true)` | Writes a value of any type to standard output, and then a newline unless `$newline` is `false` |
+| `eprint($x, $newline: bool = true)` | The same for standard error, for what is not a result of the program, such as an error or its progress |
 | `read_line() -> option<str>` | Reads a line from standard input, without its newline. `none` at the end |
 | `panic($message: str)` | Stops the program |
 | `assert(condition, message)` | See [tests](#19-tests) |
@@ -1721,7 +1722,17 @@ fn main() {
 | `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#18-json) |
 | `Type.of($x)`, `Type.of<T>()` | See [reflection](#17-attributes-and-reflection) |
 
-`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, and sequences other than ranges, shown as `seq(..)`.
+`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, and sequences other than ranges, shown as `seq(..)`. `eprint` does the same.
+
+```
+fn main() {
+  print("1, 2", newline: false)
+  print(", 3")                    //> 1, 2, 3
+  eprint("cannot read the rest")  //! cannot read the rest
+}
+```
+
+In a terminal, what `print` writes shows at once, also without a newline. If the output goes to a file or another program, it is collected and written in larger parts, which is faster. It is written at the latest when the program ends, calls `read_line` or `eprint`, or [waits for a request](#http). `eprint` always writes at once.
 
 In the tables below, methods that end in `!` change the value they are called on.
 
@@ -2172,8 +2183,8 @@ use proc
 
 fn main() -> u8 {
   if proc.args().empty?() {
-    print("usage: hello.card <name>")   //> usage: hello.card <name>
-    return proc.EXIT_USAGE              //= exit code 2
+    eprint("usage: hello.card <name>")   //! usage: hello.card <name>
+    return proc.EXIT_USAGE               //= exit code 2
   }
   print($"hello {proc.args()[0]}")
   proc.EXIT_OK

@@ -1,0 +1,16 @@
+fn yes() -> bool { true }
+
+fn main() {
+  print("a", newline: false)
+  print('b', false)
+  print([1, 2], newline: not yes())
+  print("", newline: false)
+  print("c", newline: true)         //> ab[1, 2]c
+  print("d", yes())                 //> d
+  for $i in 1...3 { print($i, newline: $i == 3) }   //> 123
+  $show := |$x| print($x, newline: false)
+  $show("f")
+  $show("g")
+  print("")                         //> fg
+  print("last", newline: false)     //> last
+}

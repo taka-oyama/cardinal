@@ -169,7 +169,7 @@ fn main() {
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
 | Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar`, `Duration` and `Stopwatch`, with time zones and daylight saving time |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
-| Command line | `proc.args()` for the arguments, and exit codes from `fn main() -> u8`, with names such as `proc.EXIT_USAGE` |
+| Command line | `proc.args()` for the arguments, and exit codes from `fn main() -> u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
 | Collections | `arr`, tuples, and a `map` that keeps the order of its keys |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |

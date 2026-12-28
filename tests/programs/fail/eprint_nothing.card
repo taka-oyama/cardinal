@@ -1,0 +1,3 @@
+fn main() {
+  eprint(newline: false) //! `eprint` is missing argument 1, which has no name
+}
