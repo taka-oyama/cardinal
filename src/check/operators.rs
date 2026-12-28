@@ -5,7 +5,7 @@ use super::forms::Wanted;
 use super::infer::{subst, type_args};
 use super::*;
 use crate::ast::{BinOp, Expr};
-use crate::ir::{Expr as E, Step};
+use crate::ir::{Expr as E, Look, Step};
 use body::Want;
 
 pub(super) fn is_operator(tid: u32) -> bool {
@@ -150,8 +150,19 @@ impl<'a> Checker<'a> {
 
     /// Calls the function for an operator. The first value has the type `t`, which has the operator.
     pub(super) fn call_operator(&mut self, tid: u32, t: &Ty, values: Vec<E>, span: Span) -> R<(E, Ty)> {
-        self.not_in_const(span)?;
         let t = self.shallow(t);
+        if let Ty::Adt(id, _) = t
+            && self.not_in_const(span).is_err()
+            && self.adts[id as usize].look == Look::Duration
+            && matches!(tid, ADD | SUB)
+        {
+            let op = if tid == ADD { BinOp::Add } else { BinOp::Sub };
+            // Constants cannot call functions, so this does what those of `Duration` do.
+            let mut nanos = values.into_iter().map(|v| Box::new(E::Field(Box::new(v), 0)));
+            let (a, b) = (nanos.next().expect("two sides"), nanos.next().expect("two sides"));
+            return Ok((E::Struct(id, vec![(0, E::Binary(op, a, b, span))]), t));
+        }
+        self.not_in_const(span)?;
         let mut call = ir::Call {
             args: values.into_iter().map(ir::Arg::Value).collect(),
             ..call_of(span)

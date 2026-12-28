@@ -1,0 +1,1 @@
+fn main() { print(0.5ns) } //! this is finer than a nanosecond

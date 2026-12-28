@@ -102,12 +102,38 @@ impl Program {
             next += 1;
         }
         if diags.is_empty() {
+            if self.files.iter().any(|f| f.durations) {
+                self.durations();
+            }
             return Ok(());
         }
         diags.sort_by_key(|d| d.span.start);
         Err(Error::Text(
             diags.iter().map(|d| self.sources.render("error", d)).collect(),
         ))
+    }
+
+    /// Loads the built-in module `time` for durations such as `5s`, which need no `use`.
+    fn durations(&mut self) {
+        let named = |f: &&File| f.module.as_ref().is_some_and(|n| n.name == "time");
+        let (built_in, own): (Vec<&File>, Vec<_>) = (self.files.iter().filter(named))
+            .partition(|f| f.module.as_ref().is_some_and(|n| n.span.start < self.entry.start));
+        if !built_in.is_empty() {
+            return;
+        }
+        let hidden = !own.is_empty();
+        let mut file = self.built_in("time").expect("a built-in module");
+        if hidden && let Some(n) = &mut file.module {
+            // No `use` can name this, so it is not mixed up with the program's own `time`.
+            n.name = "<time>".into();
+        }
+        self.files.push(file);
+    }
+
+    fn built_in(&self, name: &str) -> Option<File> {
+        let i = BUILT_IN.iter().position(|(n, _)| *n == name)?;
+        let file = parser::parse(BUILT_IN[i].1, self.built_in[i]);
+        Some(file.expect("a built-in module parses"))
     }
 
     /// Loads what a `use` names: a module, or the one that an item is in.
@@ -161,9 +187,8 @@ impl Program {
             }
         }
         // One of the program itself hides a built-in one.
-        if !found && let Some(i) = BUILT_IN.iter().position(|(n, _)| *n == name) {
-            let file = parser::parse(BUILT_IN[i].1, self.built_in[i]);
-            self.files.push(file.expect("a built-in module parses"));
+        if !found && let Some(file) = self.built_in(name) {
+            self.files.push(file);
             found = true;
         }
         self.modules.insert(name.into(), found);

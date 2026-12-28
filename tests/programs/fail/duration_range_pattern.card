@@ -1,0 +1,1 @@
+fn main() { print(match 5s { -5s...1m => 1, _ => 2 }) } //! a duration cannot be a pattern

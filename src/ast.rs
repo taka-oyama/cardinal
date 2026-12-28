@@ -30,6 +30,8 @@ pub struct File {
     /// Where the names are that follow a `.` at the start of a line, other than in an arm. The
     /// checker uses them to explain what such a line belongs to.
     pub dot_lines: Vec<u32>,
+    /// Whether it has durations such as `5s`, whose type is in the module `time`.
+    pub durations: bool,
 }
 
 /// `use path`, one for each name in `use path.{..}`.
@@ -390,6 +392,8 @@ pub enum ExprKind {
     /// A number, and the type it ends in, as in `5u8`.
     Int(u128, Option<Ty>),
     Float(f64, Option<Ty>),
+    /// `250ms`, in nanoseconds.
+    Duration(i128),
     Bool(bool),
     Char(char),
     Str(Vec<Piece>),

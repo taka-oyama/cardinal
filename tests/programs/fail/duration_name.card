@@ -1,0 +1,2 @@
+fn wait($for: Duration) {} //! unknown type `Duration`
+fn main() { wait(5s) }     //! write `use time.Duration` at the top of the file

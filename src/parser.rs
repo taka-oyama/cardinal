@@ -34,6 +34,7 @@ pub fn parse(text: &str, base: u32) -> R<File> {
         file.items.push(p.item()?);
     }
     file.dot_lines = p.dot_lines;
+    file.durations = p.durations;
     Ok(file)
 }
 
@@ -56,6 +57,8 @@ struct Parser {
     stmt_start: usize,
     /// See `File::dot_lines`.
     dot_lines: Vec<u32>,
+    /// See `File::durations`.
+    durations: bool,
 }
 
 /// Where the methods stand that are being parsed.
@@ -83,6 +86,7 @@ fn ends_in_block(e: &Expr) -> bool {
 fn describe(t: &Tok) -> String {
     match t {
         Tok::Int(..) | Tok::Float(..) => "a number".into(),
+        Tok::Duration(_) => "a duration".into(),
         Tok::Char(_) => "a `char`".into(),
         Tok::Str(_) => "a string".into(),
         Tok::Ident(n) | Tok::Label(n) => format!("`{n}`"),
@@ -161,6 +165,7 @@ impl Parser {
             depth: 0,
             stmt_start: usize::MAX,
             dot_lines: vec![],
+            durations: false,
         }
     }
 
@@ -1713,6 +1718,10 @@ impl Parser {
         let kind = match t.tok {
             Tok::Int(n, ty) => ExprKind::Int(n, ty),
             Tok::Float(f, ty) => ExprKind::Float(f, ty),
+            Tok::Duration(nanos) => {
+                self.durations = true;
+                ExprKind::Duration(nanos)
+            }
             Tok::Char(c) => ExprKind::Char(c),
             Tok::Str(parts) => {
                 let mut pieces = Vec::new();
@@ -1725,6 +1734,7 @@ impl Parser {
                             sub.in_parens = true;
                             let e = sub.expr()?;
                             self.yields |= sub.yields;
+                            self.durations |= sub.durations;
                             if sub.peek() != &Tok::Eof {
                                 return Err(sub.unexpected("`}`"));
                             }
@@ -2130,7 +2140,7 @@ impl Parser {
                     PatKind::Tuple(parts)
                 }
             }
-            Tok::Int(..) | Tok::Float(..) | Tok::Char(_) | Tok::Punct("-" | "..." | "..<") => {
+            Tok::Int(..) | Tok::Float(..) | Tok::Duration(_) | Tok::Char(_) | Tok::Punct("-" | "..." | "..<") => {
                 self.pos -= 1;
                 self.range_pattern()?
             }
@@ -2267,6 +2277,10 @@ impl Parser {
             Tok::Int(value, ty) => PatKind::Int { value, neg, ty },
             Tok::Float(f, ty) => PatKind::Float(if neg { -f } else { f }, ty),
             Tok::Char(c) if !neg => PatKind::Char(c),
+            Tok::Duration(_) => {
+                let d = Diag::new(start.to(self.prev_span()), "a duration cannot be a pattern");
+                return Err(d.help("use a guard, as in `$x if $x < 5s`"));
+            }
             Tok::Var { .. } | Tok::Ident(_) => return Err(no_limit(self.prev_span())),
             tok => {
                 let found = describe(&tok);

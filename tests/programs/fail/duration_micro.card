@@ -1,0 +1,1 @@
+fn main() { print(5µs) } //! microseconds are written as in `5us`

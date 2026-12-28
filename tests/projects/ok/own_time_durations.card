@@ -1,0 +1,6 @@
+// A module `time` of the program does not get in the way of durations.
+use time.Instant
+
+fn main() {
+  print((Instant.now(), 1h + 30m, 5s.to_millis()))   //> (Instant { frame: 7 }, 1h 30m, 5000)
+}

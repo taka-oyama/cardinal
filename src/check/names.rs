@@ -318,6 +318,8 @@ impl Checker<'_> {
             .all_names
             .iter()
             .filter(|n| n.len() > end.len() && n.ends_with(&end) && self.hidden(n, span).is_none())
+            // A built-in module that one of the program hides.
+            .filter(|n| !n.starts_with('<'))
             .collect();
         others.sort();
         match others.first() {

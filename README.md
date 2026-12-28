@@ -165,10 +165,9 @@ fn main() {
 
 ```
 use time
-use time.Duration
 
 fn load($page: i64) -> str {
-  time.sleep(Duration.from_millis(50))   // stands for something slow
+  time.sleep(50ms)   // stands for something slow
   $"page {$page}"
 }
 
@@ -184,7 +183,7 @@ fn main() {
 | --- | --- |
 | HTTP | A server with typed routes, which answers other requests while one waits, and `http.handle` to test routes without a network |
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
-| Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar`, `Duration` and `Stopwatch`, with time zones and daylight saving time. `time.sleep(Duration.from_secs(1))` waits |
+| Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar`, `Duration` and `Stopwatch`, with time zones and daylight saving time. `time.sleep(250ms)` waits, and `1h + 30m` is a `Duration` too |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
 | Command line | `proc.args()` for the arguments, and exit codes from `fn main() -> u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |

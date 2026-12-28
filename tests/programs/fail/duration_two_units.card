@@ -1,0 +1,2 @@
+fn main() { print(1h30m) } //! `h30m` is not a unit of time
+//! add others with `+`, as in `1h + 30m`

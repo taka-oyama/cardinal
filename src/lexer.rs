@@ -8,6 +8,8 @@ pub enum Tok {
     /// A number, and the type it ends in, as in `5u8`.
     Int(u128, Option<Ty>),
     Float(f64, Option<Ty>),
+    /// A number and a unit of time, as in `250ms`, in nanoseconds.
+    Duration(i128),
     Char(char),
     Str(Vec<StrPart>),
     Ident(String),
@@ -51,6 +53,66 @@ const PUNCTS: &[&str] = &[
     "%=", "&=", "|=", "^=", "..", "+", "-", "*", "/", "%", "&", "|", "^", "!", "=", "<", ">", "(", ")", "[", "]", "{",
     "}", ",", ":", ".", "?", ";",
 ];
+
+/// The units of time that a number can end in, and their nanoseconds. There are no days, as those of a
+/// calendar are not always 24 hours long.
+const UNITS: [(&str, u128); 6] = [
+    ("ns", 1),
+    ("us", 1_000),
+    ("ms", 1_000_000),
+    ("s", 1_000_000_000),
+    ("m", 60_000_000_000),
+    ("h", 3_600_000_000_000),
+];
+
+/// The nanoseconds in `number` of a unit, without any rounding. The error is a message and a help.
+fn nanos(number: &str, unit: u128) -> Result<i128, (&'static str, &'static str)> {
+    if number.contains('e') {
+        return Err(("a duration has no exponent", "write all of its digits, as in `1_500ms`"));
+    }
+    let (whole, part) = number.split_once('.').unwrap_or((number, ""));
+    let part = part.trim_end_matches('0');
+    let too_fine = (
+        "this is finer than a nanosecond",
+        "a duration is a whole number of nanoseconds",
+    );
+    let too_long = ("this duration is too long", "its nanoseconds have to fit in an `i128`");
+    // Even of an hour, no more decimals than these can be whole nanoseconds.
+    if part.len() > 13 {
+        return Err(too_fine);
+    }
+    let scale = 10u128.pow(part.len() as u32);
+    let part = part.parse().unwrap_or(0) * unit;
+    if !part.is_multiple_of(scale) {
+        return Err(too_fine);
+    }
+    let whole = whole.parse::<u128>().ok().and_then(|n| n.checked_mul(unit));
+    let all = whole.and_then(|n| n.checked_add(part / scale));
+    all.and_then(|n| n.try_into().ok()).ok_or(too_long)
+}
+
+/// What to write instead of something that is no unit of time, if it was meant as one.
+fn unit_help(name: &str) -> Option<&'static str> {
+    let more = UNITS.iter().any(|(unit, _)| {
+        let after = name.strip_prefix(unit);
+        after.is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+    });
+    if more {
+        return Some("a duration has one unit; add others with `+`, as in `1h + 30m`");
+    }
+    Some(match name.to_lowercase().as_str() {
+        // Both signs that look like this.
+        "\u{b5}s" | "\u{3bc}s" => "microseconds are written as in `5us`",
+        "min" | "mins" | "minute" | "minutes" => "minutes are written as in `5m`",
+        "d" | "day" | "days" => "a day is not always 24 hours long; write `24h` for one that is",
+        "hr" | "hrs" | "hour" | "hours" => "hours are written as in `5h`",
+        "sec" | "secs" | "second" | "seconds" => "seconds are written as in `5s`",
+        "msec" | "millis" | "millisecond" | "milliseconds" => "milliseconds are written as in `5ms`",
+        "usec" | "micros" | "microsecond" | "microseconds" => "microseconds are written as in `5us`",
+        "nsec" | "nanos" | "nanosecond" | "nanoseconds" => "nanoseconds are written as in `5ns`",
+        _ => return None,
+    })
+}
 
 pub fn lex(text: &str, base: u32) -> Result<Vec<Token>, Diag> {
     let mut lx = Lexer {
@@ -273,14 +335,29 @@ impl Lexer<'_> {
             s += &self.take_while(|c| c.is_ascii_digit());
         }
         let digits = self.span(start);
-        let ty = self.suffix(float)?;
         let s = s.replace('_', "");
+        if let Some(unit) = self.unit() {
+            let made = nanos(&s, unit).map(Tok::Duration);
+            return made.map_err(|(msg, help)| Diag::new(self.span(start), msg).help(help));
+        }
+        let ty = self.suffix(float)?;
         let tok = if float || matches!(ty, Some(Ty::F32 | Ty::F64)) {
             s.parse().ok().map(|f| Tok::Float(f, ty))
         } else {
             s.parse().ok().map(|n| Tok::Int(n, ty))
         };
         tok.ok_or_else(|| Diag::new(digits, "invalid number"))
+    }
+
+    /// The unit of time at the end of a number, as in `250ms`, in nanoseconds.
+    fn unit(&mut self) -> Option<u128> {
+        let start = self.pos;
+        let name = self.take_while(|c| c.is_alphanumeric() || c == '_');
+        let unit = UNITS.iter().find(|(unit, _)| *unit == name);
+        if unit.is_none() {
+            self.pos = start;
+        }
+        unit.map(|(_, nanos)| *nanos)
     }
 
     /// The type at the end of a number, as in `5u8`.
@@ -297,8 +374,15 @@ impl Lexer<'_> {
                 format!("a decimal number cannot be `{name}`"),
             )),
             (_, Some(t)) => Ok(Some(Ty::Int(t))),
-            _ => Err(Diag::new(self.span(start), format!("`{name}` is not a number type"))
-                .help("a number can end in its type, as in `5u8` or `2.5f32`")),
+            _ => {
+                let d = match unit_help(&name) {
+                    Some(help) => Diag::new(self.span(start), format!("`{name}` is not a unit of time")).help(help),
+                    None => Diag::new(self.span(start), format!("`{name}` is not a number type")).help(
+                        "a number can end in its type, as in `5u8` or `2.5f32`, or in a unit of time, as in `250ms`",
+                    ),
+                };
+                Err(d)
+            }
         }
     }
 

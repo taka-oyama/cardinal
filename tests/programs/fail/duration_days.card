@@ -1,0 +1,2 @@
+fn main() { print(5d) } //! `d` is not a unit of time
+//! write `24h` for one that is

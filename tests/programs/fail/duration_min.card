@@ -1,0 +1,2 @@
+fn main() { print(5min) } //! `min` is not a unit of time
+//! minutes are written as in `5m`

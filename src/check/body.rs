@@ -1811,6 +1811,13 @@ impl<'a> Checker<'a> {
                 let t = own.clone().unwrap_or_else(|| self.fresh(VarKind::Float, span));
                 (E::Lit(self.lit(t.clone(), Lit::Float(*f), span)), t)
             }
+            ExprKind::Duration(nanos) => self.duration(*nanos),
+            ExprKind::Neg(inner) if matches!(inner.kind, ExprKind::Duration(_)) => {
+                let ExprKind::Duration(nanos) = &inner.kind else {
+                    unreachable!()
+                };
+                self.duration(-nanos)
+            }
             ExprKind::Bool(b) => (self.pooled(Value::Bool(*b)), Ty::Bool),
             ExprKind::Char(c) => (self.pooled(Value::Char(*c)), Ty::Char),
             ExprKind::Str(pieces) => {
@@ -2134,6 +2141,14 @@ impl<'a> Checker<'a> {
             .filter_map(|((head, _), _)| if let Head::Adt(id) = head { Some(*id) } else { None })
             .min()
             .map(|id| self.adts[id as usize].name.as_str())
+    }
+
+    /// `250ms`. The loader has seen to it that the type is there.
+    fn duration(&mut self, nanos: i128) -> (E, Ty) {
+        let id = self.adts.iter().position(|a| a.look == ir::Look::Duration);
+        let id = id.expect("the module `time` is loaded") as u32;
+        let value = Value::Struct(id, share(vec![Value::int(IntTy::I128, nanos)]));
+        (self.pooled(value), Ty::Adt(id, vec![].into()))
     }
 
     fn int_lit(&mut self, neg: bool, value: u128, own: Option<&Ty>, span: Span) -> (E, Ty) {

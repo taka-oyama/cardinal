@@ -1,0 +1,1 @@
+fn main() { print(1e3ms) } //! a duration has no exponent

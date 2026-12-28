@@ -130,10 +130,37 @@ Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`,
 | Hex, binary, octal | `0xff`, `0b1010`, `0o17` |
 | Decimal number | `1.5`, `1e3`, `2.5e-3` |
 | With its type | `5u8`, `0xffu8`, `2.5f32`, `5f32` |
+| [Duration](#durations) | `5s`, `250ms`, `0.5h` |
 
 `_` groups digits and has no meaning. A decimal number needs a digit on both sides of the point.
 
 An integer literal without a type takes the integer type that its surroundings ask for, or `i64` if nothing decides. A decimal literal does the same with `f32` and `f64`, and defaults to `f64`. An integer literal is never a decimal number: `$x: f64 = 1` is an error, and `1.0` or `1f64` is right. A literal that does not fit its type is an error.
+
+### Durations
+
+A number that ends in a unit of time is a `Duration` of the module [`time`](#time). It needs no `use`, which only the name `Duration` does:
+
+```
+use time.{sleep, Duration}
+
+const TIMEOUT: Duration = 1m + 30s
+
+fn main() {
+  sleep(0.5ms)
+  print(TIMEOUT)         //> 1m 30s
+  print(-90s)            //> -(1m 30s)
+  print(1.5h.to_mins())  //> 90
+}
+```
+
+| Unit | |
+| --- | --- |
+| `ns`, `us`, `ms` | Nanoseconds, microseconds and milliseconds |
+| `s`, `m`, `h` | Seconds, minutes and hours |
+
+There is no unit for days, as a day on the calendar can have 23 or 25 hours. `24h` is always as long as it says.
+
+A decimal is worked out exactly. What is no whole number of nanoseconds, such as `0.5ns`, is an error. A duration has one unit, so `1h30m` is written as `1h + 30m`. It has no exponent, and cannot be a pattern. For a number that is not written out, there are functions such as `Duration.from_secs($n)`.
 
 ### Characters
 
@@ -596,7 +623,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `Shape.name(p)` | The same, with the enum written out |
 | `p \| q` | Either one. These cannot declare variables |
 
-A decimal number alone cannot be a pattern, so use a range or a guard. The ends of a range are written out here. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
+A decimal number alone cannot be a pattern, so use a range or a guard. Durations such as `5s` only work in a guard. The ends of a range are written out here. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
 
 ```
 enum Shape { circle(f64), rect(f64, f64), empty }
@@ -1518,11 +1545,11 @@ The slice is an `arr` of its own. So changing it leaves the first one as it is, 
 
 ```
 use time
-use time.{Duration, Stopwatch}
+use time.Stopwatch
 
 // Stands for something slow, such as a request to another server.
 fn load($name: str) -> result<str, str> {
-  time.sleep(Duration.from_millis(50))
+  time.sleep(50ms)
   if $name.empty?() { return err("a name is missing") }
   ok($name.to_upper())
 }
@@ -1540,7 +1567,7 @@ fn main() {
 
   $tasks := ["x", "y", "z"].map(|$name| spawn { load($name).unwrap() })
   print($tasks.map(|$t| $t.wait()))                      //> ["X", "Y", "Z"]
-  print($watch.elapsed() < Duration.from_millis(300))    //> true
+  print($watch.elapsed() < 300ms)                        //> true
 }
 ```
 
@@ -1585,7 +1612,7 @@ fn main() {
 
 All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in `wait()`, at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
 
-So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks, and so does `read_line`. `time.sleep(Duration.ZERO)` in a long loop lets the others have a turn.
+So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks, and so does `read_line`. `time.sleep(0s)` in a long loop lets the others have a turn.
 
 The functions that the interpreter calls itself, such as `order` of [`Sortable`](#sortable), `eq` of `Eq`, and `encode` and `decode` of [`Codable`](#codable), are not interrupted. A sleep in them holds up all tasks, and to wait for a task there stops the program.
 
@@ -1620,7 +1647,7 @@ fn main() {
 
 The type is always written. Names are in capitals with `_` between words, and any other spelling is an error.
 
-The value can be of any type, and can use operators, `if`, `match` and other constants, also ones further down. It cannot call functions or methods. An error in the value, such as an overflow, stops the program when it starts.
+The value can be of any type, and can use operators, `if`, `match` and other constants, also ones further down. It cannot call functions or methods, nor the [operators](#operators) of structs and enums, except for `+` and `-` on [durations](#durations). An error in the value, such as an overflow, stops the program when it starts.
 
 A constant inside a struct or enum belongs to the type and always has it, or `self`, in front. In a generic type it cannot depend on the type parameters.
 
@@ -2046,14 +2073,14 @@ This module comes with the interpreter. `use time` brings it in, or `use time.In
 | `Weekday` | An enum, from `monday` to `sunday` | `sunday` |
 
 ```
-use time.{Calendar, Date, DateTime, Duration, Instant, Stopwatch, TimeZone}
+use time.{Calendar, Date, DateTime, Instant, Stopwatch, TimeZone}
 
 struct Order impl Codable { id: i64, created_at: Instant }
 
 fn main() {
   $t := try! Instant.parse("2026-12-27T21:00:00+09:00")
   print($t)                                      //> 2026-12-27T12:00:00Z
-  print($t.add(Duration.from_mins(90)))          //> 2026-12-27T13:30:00Z
+  print($t.add(90m))                             //> 2026-12-27T13:30:00Z
   print(Json.encode(Order { id: 1, created_at: $t }))
   //> {"id":1,"created_at":"2026-12-27T12:00:00Z"}
 
@@ -2074,7 +2101,7 @@ fn main() {
   print((try! Date.parse("2026-12-27")).years_since($born))   //> 35
 
   $watch := Stopwatch.start()
-  print($watch.elapsed() < Duration.from_secs(60))   //> true
+  print($watch.elapsed() < 1m)                   //> true
 }
 ```
 
@@ -2205,7 +2232,7 @@ The rules come from the time zone data of the system. If it has none, they come 
 | `start_of_day($date) -> DateTime` | Midnight, or the first time after it if the clocks skip midnight |
 | `parse($text) -> result<DateTime, str>` | Reads a date and a time without a zone as one there, as in `2026-12-27T21:00`. The seconds can be left out |
 
-A `Duration` can be negative. A day in it is always 24 hours.
+A `Duration` can be negative. A day in it is always 24 hours. It can be [written out](#durations), as in `250ms`.
 
 | `Duration` | |
 | --- | --- |
@@ -2213,6 +2240,7 @@ A `Duration` can be negative. A day in it is always 24 hours.
 | `Duration.ZERO` | |
 | `to_days()`, `to_hours()`, `to_mins()`, `to_secs()`, `to_millis()`, `to_micros()`, `to_nanos() -> i64` | The whole length in that unit, without decimals |
 | `to_secs_f64() -> f64` | |
+| `$a + $b`, `$a - $b` | The same as `$a.add($b)` and `$a.sub($b)`, and gives a `Duration` |
 | `add($duration)`, `sub($duration)`, `mul($n)`, `div($n) -> Duration` | |
 
 A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in the finest steps that the system has, and nothing is rounded. Starting and reading it adds about 0.1 microseconds of its own. To time something as short as that, measure many runs of it at once.
@@ -2226,7 +2254,7 @@ A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in
 | `resume!()` | Goes on after a `stop!` |
 | `restart!() -> Duration` | Starts from zero again, and gives what it had measured. No time is lost in between, so laps add up |
 
-`Instant`, `Date`, `DateTime` and `Duration` have an order, and can be keys of a `map`. They have no `+` or `-`. Times are shown with 0, 3, 6 or 9 decimals, and a `Duration` as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`.
+`Instant`, `Date`, `DateTime` and `Duration` have an order, and can be keys of a `map`. Two durations have `+` and `-`. The others only have methods for it, as in `$now.add(2h)`. Times are shown with 0, 3, 6 or 9 decimals, and a `Duration` as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`.
 
 In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name. A `Duration` is not `Codable`, as there is no usual form for it, but `extend Duration impl Codable<i64> { .. }` can choose one.
 
@@ -2236,12 +2264,12 @@ In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` 
 
 ```
 use time
-use time.{Duration, Instant, Stopwatch}
+use time.{Instant, Stopwatch}
 
 fn main() {
   $watch := Stopwatch.start()
-  time.sleep(Duration.from_millis(20))
-  print($watch.elapsed() >= Duration.from_millis(20))   //> true
+  time.sleep(20ms)
+  print($watch.elapsed() >= 20ms)                //> true
 
   // Until a point in time. This one has passed, so there is no wait.
   $start := try! Instant.parse("2026-12-27T12:00:00Z")
@@ -2373,13 +2401,12 @@ Requests get the state in the order in which they came.
 use http
 use http.{Request, Route}
 use time
-use time.Duration
 
 struct App { visits: i64 }
 
 // Stands for a slow service.
 fn ask($city: str) -> str {
-  time.sleep(Duration.from_millis(20))
+  time.sleep(20ms)
   $"sunny in {$city}"
 }
 
@@ -2568,7 +2595,7 @@ fn main() {
 
 ## 22. Grammar
 
-`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name` or `@name`, `NL` a newline or `;`, and `LABEL` a name after a `'`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
+`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name` or `@name`, `NL` a newline or `;`, `LABEL` a name after a `'`, and `DURATION` a number with a unit of time. Newlines are otherwise left out here, and follow [the rules above](#newlines).
 
 ```ebnf
 file        = [ "mod" path NL ] { use NL } { item } ;
@@ -2628,7 +2655,7 @@ postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
 type_args   = "<" type % "," ">" ;
 arguments   = "(" ( [ NAME ":" ] [ "&" ] expr ) % "," ")" ;
 
-primary     = NUMBER | CHAR | STRING | "true" | "false" | VAR
+primary     = NUMBER | DURATION | CHAR | STRING | "true" | "false" | VAR
             | NAME [ "!" | "?" ] [ type_args ] [ arguments ]
             | path "{" ( NAME ":" expr ) % "," "}"
             | "." NAME [ arguments ]

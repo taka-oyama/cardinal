@@ -256,7 +256,7 @@ impl Checker<'_> {
             && self.adts[*id as usize].look == Look::Duration
             && (is_num(&got) || bound_of(&got).is_some())
         {
-            d = d.help("say which unit it is in, as in `Duration.from_secs(1)` or `Duration.from_millis(250)`");
+            d = d.help("say which unit it is in, as in `5s`, `250ms` or `Duration.from_secs($n)`");
         } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
             && self.adts[*id as usize].look == Look::TimeZone
         {
@@ -435,6 +435,9 @@ impl Checker<'_> {
                     None => d,
                 },
             },
+            (Need::Negate, Ty::Adt(id, _)) if self.adts[*id as usize].look == Look::Duration => {
+                d.help("use its method `mul`, as in `$x.mul(-1)`, or put the `-` inside, as in `(-5s).add(1s)`")
+            }
             (Need::Negate, Ty::Adt(..)) => self.operator_help(d, NEG, t),
             (Need::Bound(EQUAL), Ty::Adt(..)) => self.operator_help(d, EQ, t),
             (Need::Bound(Bound::Hash), t) if self.has_own_equal(t) => {
@@ -662,9 +665,7 @@ impl Checker<'_> {
 /// The method of a time that does what an operator does for numbers.
 fn time_help(op: BinOp, look: Look) -> Option<&'static str> {
     Some(match (op, look) {
-        (BinOp::Add, Look::Instant | Look::Duration | Look::DateTime) => {
-            "use its method `add`, as in `$x.add($duration)`"
-        }
+        (BinOp::Add, Look::Instant | Look::DateTime) => "use its method `add`, as in `$x.add($duration)`",
         (BinOp::Add, Look::Date) => "use its method `add_days`, as in `$x.add_days(1)`",
         (BinOp::Sub, Look::Date) => {
             "use its method `days_since` for the days between two, or `add_days` for an earlier one, as in `$x.add_days(-1)`"
@@ -672,7 +673,6 @@ fn time_help(op: BinOp, look: Look) -> Option<&'static str> {
         (BinOp::Sub, Look::Instant | Look::DateTime) => {
             "use its method `since` for the time between two, or `sub` for an earlier one, as in `$x.sub($duration)`"
         }
-        (BinOp::Sub, Look::Duration) => "use its method `sub`, as in `$x.sub($duration)`",
         (BinOp::Mul, Look::Duration) => "use its method `mul`, as in `$x.mul(2)`",
         (BinOp::Div, Look::Duration) => "use its method `div`, as in `$x.div(2)`",
         _ => return None,

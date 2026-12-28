@@ -8,6 +8,7 @@
 use crate::compile::{Changed, gives_plain};
 use crate::ir::*;
 use crate::source::Span;
+use crate::value::Value;
 use std::mem::take;
 
 /// How many expressions a function may have.
@@ -269,7 +270,7 @@ impl<'a> Inliner<'a> {
         if let Expr::Load(p) = e
             && let To::Lit(l) = own.to[p.slot as usize]
         {
-            *e = Expr::Lit(l);
+            *e = Expr::Lit(self.part_of(l, p));
             return;
         }
         // The slots of new variables come first, as only here it is known what they hold.
@@ -424,6 +425,22 @@ impl<'a> Inliner<'a> {
             Dest::Parts(parts) => parts.iter_mut().for_each(|d| self.dest(d, own)),
             Dest::Skip => {}
         }
+    }
+
+    /// The literal for a place in a variable that is this one. Only a duration such as `5s` has fields.
+    fn part_of(&mut self, lit: u32, place: &Place) -> u32 {
+        if place.steps.is_empty() {
+            return lit;
+        }
+        let mut value = self.prog.pool[lit as usize].clone();
+        for i in fields(place).expect("a duration cannot be indexed") {
+            let Value::Struct(_, parts) = &value else {
+                unreachable!("checked: it has fields")
+            };
+            value = parts[i as usize].clone();
+        }
+        self.prog.pool.push(value);
+        self.prog.pool.len() as u32 - 1
     }
 
     fn plain(&self, e: &Expr) -> bool {

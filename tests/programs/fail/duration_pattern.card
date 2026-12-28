@@ -1,0 +1,2 @@
+fn main() { print(match 5s { 5s => 1, _ => 2 }) } //! a duration cannot be a pattern
+//! use a guard, as in `$x if $x < 5s`
