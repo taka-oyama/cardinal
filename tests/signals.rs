@@ -508,7 +508,7 @@ fn a_signal_cancels_tasks() {
           $tasks := [spawn { slow() }, spawn { read_line().unwrap_or("") }, spawn { http.serve(port: 0); "served" }]
           $done := spawn { "done" }
           print($done.wait_or_stop())
-          print($tasks[..<2].map(|$t| $t.wait_or_stop()))
+          print($tasks[0..<2].map(|$t| $t.wait_or_stop()))
           // The signal also stops the server, which may be done first.
           print($tasks[2].wait_or_stop().unwrap_or("served"))
           print(proc.stop_requested?())
