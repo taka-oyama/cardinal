@@ -27,11 +27,24 @@ enum Used {
     Item(String),
 }
 
-fn item_name(item: &Item) -> Option<&ast::Ident> {
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum ItemKind {
+    Type,
+    Trait,
+    Fn,
+    Const,
+}
+
+impl ItemKind {
+    const ALL: [ItemKind; 4] = [ItemKind::Type, ItemKind::Trait, ItemKind::Fn, ItemKind::Const];
+}
+
+fn item_info(item: &Item) -> Option<(&ast::Ident, ItemKind)> {
     match item {
-        Item::Struct { name, .. } | Item::Enum { name, .. } | Item::Trait { name, .. } => Some(name),
-        Item::Const(c) => Some(&c.name),
-        Item::Fn(f) => Some(&f.name),
+        Item::Struct { name, .. } | Item::Enum { name, .. } => Some((name, ItemKind::Type)),
+        Item::Trait { name, .. } => Some((name, ItemKind::Trait)),
+        Item::Const(c) => Some((&c.name, ItemKind::Const)),
+        Item::Fn(f) => Some((&f.name, ItemKind::Fn)),
         Item::Extend { .. } | Item::Test(_) => None,
     }
 }
@@ -128,7 +141,7 @@ impl Checker<'_> {
 
     /// Finds out what each `use` brings in. The files it names are loaded already.
     pub(super) fn resolve_uses(&mut self, files: &[ast::File]) -> R<()> {
-        let (mut consts, mut public) = (HashSet::new(), HashSet::new());
+        let mut consts = HashSet::new();
         for (i, f) in files.iter().enumerate() {
             let prefix = match &f.module {
                 Some(n) => format!("{}.", n.name),
@@ -136,15 +149,17 @@ impl Checker<'_> {
                 None => ".".into(),
             };
             for item in &f.items {
-                let Some(name) = item_name(item) else { continue };
+                let Some((name, kind)) = item_info(item) else {
+                    continue;
+                };
                 let full = format!("{prefix}{}", name.name);
                 if let Item::Const(_) = item {
                     consts.insert(full.clone());
                 }
                 if let Some(word) = private_word(item) {
-                    self.private.insert(full.clone(), word);
+                    self.private.insert((full.clone(), kind), word);
                 } else {
-                    public.insert(full.clone());
+                    self.public_names.insert(full.clone());
                 }
                 self.all_names.insert(full);
             }
@@ -157,8 +172,6 @@ impl Checker<'_> {
                 built_in: i == PRELUDE || first.is_some_and(|at| at < self.user_start),
             });
         }
-        // A function and a type can share a name, and then also whether they are `pub`.
-        self.private.retain(|full, _| !public.contains(full));
         for (i, f) in files.iter().enumerate() {
             self.file = i;
             for u in &f.uses {
@@ -182,13 +195,15 @@ impl Checker<'_> {
                     .help("remove this, as a file can use the names of its own module"),
             );
         }
-        let taken = if is_builtin_type(name) || builtins::is_reserved(name) || self.all_names.contains(name) {
-            Some("is a built-in name")
-        } else if self.all_names.contains(&own) || self.names[self.file].used.contains_key(name) {
-            Some("already exists in this file")
-        } else {
-            None
-        };
+        let shadowable = ["Add", "Sub", "Mul", "Div", "Rem", "Neg"].contains(&name.as_str());
+        let taken =
+            if is_builtin_type(name) || builtins::is_reserved(name) || !shadowable && self.all_names.contains(name) {
+                Some("is a built-in name")
+            } else if self.all_names.contains(&own) || self.names[self.file].used.contains_key(name) {
+                Some("already exists in this file")
+            } else {
+                None
+            };
         if let Some(why) = taken {
             return Err(Diag::new(u.name.span, format!("`{name}` {why}"))
                 .help(format!("give this one another name, as in `use {path} as ..`")));
@@ -276,12 +291,23 @@ impl Checker<'_> {
         self.names[self.file].prefix().into()
     }
 
-    /// The error for an item of another module that is not `pub`, given its full name.
-    pub(super) fn hidden(&self, full: &str, span: Span) -> Option<Diag> {
-        let word = self.private.get(full)?;
-        let (module, name) = full.rsplit_once('.')?;
-        let prefix = format!("{module}.");
+    /// The error for an item of a specific kind in another module that is not `pub`.
+    pub(super) fn hidden_kind(&self, full: &str, kind: ItemKind, span: Span) -> Option<Diag> {
+        let word = self.private.get(&(full.into(), kind))?;
+        let (prefix, name) = match full.rsplit_once('.') {
+            Some((module, name)) => (format!("{module}."), name),
+            None if full.starts_with("__") => (String::new(), full),
+            None => return None,
+        };
         (!self.is_inside(&prefix)).then(|| self.private(&format!("`{name}`"), &prefix, &format!("{word} {name}"), span))
+    }
+
+    /// The error for a name in another module when every item with that name is not `pub`.
+    pub(super) fn hidden(&self, full: &str, span: Span) -> Option<Diag> {
+        if self.public_names.contains(full) {
+            return None;
+        }
+        ItemKind::ALL.into_iter().find_map(|k| self.hidden_kind(full, k, span))
     }
 
     /// The full name of this file's own `name`.
@@ -290,13 +316,13 @@ impl Checker<'_> {
     }
 
     /// Finds what a name in this file means in one of the tables.
-    pub(super) fn look<T: Clone>(&self, table: &HashMap<String, T>, name: &str) -> Option<T> {
+    pub(super) fn look<T: Clone>(&self, table: &HashMap<String, T>, kind: ItemKind, name: &str) -> Option<T> {
         let used = &self.names[self.file].used;
         if let Some((space, item)) = name.rsplit_once('.') {
             return match used.get(space) {
                 Some(Used::Module(full)) => {
                     let full = format!("{full}.{item}");
-                    let hidden = self.hidden(&full, Span::default()).is_some();
+                    let hidden = self.hidden_kind(&full, kind, Span::default()).is_some();
                     table.get(&full).filter(|_| !hidden).cloned()
                 }
                 // `Type.Field` and `Type.Variant`
@@ -305,10 +331,18 @@ impl Checker<'_> {
             };
         }
         let found = match used.get(name) {
-            Some(Used::Item(full)) => table.get(full),
+            Some(Used::Item(full)) => {
+                let hidden = self.hidden_kind(full, kind, Span::default()).is_some();
+                table.get(full).filter(|_| !hidden)
+            }
             _ => table.get(&self.own(name)),
         };
-        found.or_else(|| table.get(name)).cloned()
+        found
+            .or_else(|| {
+                let hidden = self.hidden_kind(name, kind, Span::default()).is_some();
+                table.get(name).filter(|_| !hidden)
+            })
+            .cloned()
     }
 
     pub(super) fn is_module(&self, name: &str) -> bool {
@@ -318,15 +352,31 @@ impl Checker<'_> {
     /// The error for a name that means nothing here. `what` tells what it should be.
     pub(super) fn no_such(&self, what: &str, name: &str, span: Span) -> Diag {
         let used = &self.names[self.file].used;
+        let kind = match what {
+            "function" => Some(ItemKind::Fn),
+            "trait" => Some(ItemKind::Trait),
+            "constant" => Some(ItemKind::Const),
+            "type" | "struct" | "enum" | "struct or enum" => Some(ItemKind::Type),
+            _ => None,
+        };
+        let hidden_for = |full: &str| {
+            kind.and_then(|k| self.hidden_kind(full, k, span))
+                .or_else(|| self.hidden(full, span))
+        };
         if let Some((space, item)) = name.rsplit_once('.') {
             return match used.get(space) {
-                Some(Used::Module(full)) => self.hidden(&format!("{full}.{item}"), span).unwrap_or_else(|| {
+                Some(Used::Module(full)) => hidden_for(&format!("{full}.{item}")).unwrap_or_else(|| {
                     let d = Diag::new(span, format!("the module `{full}` has no {what} `{item}`"));
                     self.moved(d, full, item)
                 }),
                 _ if space == "Type" => Diag::new(span, format!("unknown {what} `{name}`")),
                 _ => self.not_used(Diag::new(span, format!("unknown module `{space}`")), space),
             };
+        }
+        if let Some(Used::Item(full)) = used.get(name)
+            && let Some(d) = hidden_for(full)
+        {
+            return d;
         }
         let d = Diag::new(span, format!("unknown {what} `{name}`"));
         let end = format!(".{name}");

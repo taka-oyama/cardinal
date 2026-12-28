@@ -37,6 +37,7 @@ impl<'a> Checker<'a> {
             return Err(Diag::new(name.span, format!("`Type` has no function `{}`", name.name)).help(USE));
         }
         self.not_in_const(span)?;
+        body::no_names("Type.of", args)?;
         let (value, ty) = match (targs, args) {
             ([t], []) => (E::Unit, self.lower_here(t)?),
             ([], [a]) if a.by_ref => return err(a.expr.span, "`of` takes its argument by value"),
@@ -61,13 +62,16 @@ impl<'a> Checker<'a> {
         for r in std::mem::take(&mut self.cx.reflected) {
             let ty = self.apply(&r.ty);
             self.types[r.place as usize] = match &ty {
-                Ty::Param(_) if r.has_value => TypeInfo::OfValue,
-                Ty::Param(p) => {
-                    let name = &self.params[*p as usize].name;
-                    let msg = format!("only the caller knows `{name}`");
-                    return Err(Diag::new(r.span, msg).help(format!(
-                        "pass a value of it: `Type.of($value)`, not `Type.of<{name}>()`"
-                    )));
+                t if let Some(p) = infer::a_param(t) => {
+                    if matches!(t, Ty::Param(_)) && r.has_value {
+                        TypeInfo::OfValue
+                    } else {
+                        let name = &self.params[p as usize].name;
+                        let msg = format!("only the caller knows `{name}`");
+                        return Err(Diag::new(r.span, msg).help(format!(
+                            "pass a value of it: `Type.of($value)`, not `Type.of<{name}>()`"
+                        )));
+                    }
                 }
                 Ty::Adt(id, args) => self.adt_info(*id, args),
                 Ty::Arr(_) => TypeInfo::Plain("arr".into()),

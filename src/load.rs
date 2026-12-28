@@ -19,6 +19,13 @@ const BUILT_IN: [(&str, &str); 5] = [
     ("time", include_str!("std/time.card")),
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModState {
+    Found,
+    Missing,
+    Broken,
+}
+
 pub struct Program {
     pub sources: Sources,
     /// The prelude, the file the program starts with, and those it uses.
@@ -26,12 +33,14 @@ pub struct Program {
     /// Where the text of the file it starts with is.
     pub entry: Span,
     path: PathBuf,
+    /// Canonical path of the entry file (for case-insensitive filesystems).
+    canonical: Option<PathBuf>,
     /// The folder that all modules start from.
     root: PathBuf,
     /// Where the texts of the built-in modules are.
     built_in: Vec<u32>,
-    /// The modules looked for so far, and whether they exist.
-    modules: HashMap<String, bool>,
+    /// The modules looked for so far, and whether they exist or failed to load.
+    modules: HashMap<String, ModState>,
     /// What is in the folders looked at so far.
     folders: HashMap<PathBuf, HashSet<String>>,
     /// Files that a module might be in, but that name none.
@@ -71,6 +80,7 @@ impl Program {
         let show = |d: &Diag| Error::Text(vec![sources.render("error", d)]);
         let file = parser::parse(&text, start).map_err(|d| show(&d))?;
         let path = std::path::absolute(path).map_err(Error::Read)?;
+        let canonical = std::fs::canonicalize(&path).ok();
         let root = match &file.module {
             Some(n) => root_of(&path, &n.name).ok_or_else(|| show(&misplaced(n)))?,
             None => path.parent().unwrap_or(&path).to_path_buf(),
@@ -80,6 +90,7 @@ impl Program {
             files: vec![prelude, file],
             entry: Span { start, end },
             path,
+            canonical,
             root,
             built_in: built_in.into(),
             modules: HashMap::new(),
@@ -120,13 +131,15 @@ impl Program {
     fn find(&mut self, u: &Use, diags: &mut Vec<Diag>) {
         let path = &u.path;
         let (space, _) = path.name.rsplit_once('.').unwrap_or((&path.name, ""));
-        let errors = diags.len();
-        if self.module(path, &path.name, diags) || space != path.name && self.module(path, space, diags) {
-            return;
+        match self.module(path, &path.name, diags) {
+            ModState::Found | ModState::Broken => return,
+            ModState::Missing => {}
         }
-        // A file that cannot be read may be the one that is missing.
-        if diags.len() > errors {
-            return;
+        if space != path.name {
+            match self.module(path, space, diags) {
+                ModState::Found | ModState::Broken => return,
+                ModState::Missing => {}
+            }
         }
         let d = Diag::new(path.span, format!("there is no module `{space}`"));
         let file = self.root.join(parts(space));
@@ -144,10 +157,10 @@ impl Program {
         }));
     }
 
-    /// Loads all files of a module. Gives whether there are any.
-    fn module(&mut self, at: &Ident, name: &str, diags: &mut Vec<Diag>) -> bool {
-        if let Some(found) = self.modules.get(name) {
-            return *found;
+    /// Loads all files of a module.
+    fn module(&mut self, at: &Ident, name: &str, diags: &mut Vec<Diag>) -> ModState {
+        if let Some(state) = self.modules.get(name) {
+            return *state;
         }
         let place = parts(name);
         let mut paths = vec![place.with_extension("card")];
@@ -158,21 +171,35 @@ impl Program {
             paths.extend(inside.iter().map(|n| place.join(n)));
         }
         let mut found = false;
+        let errors = diags.len();
         for path in paths {
             let full = self.root.join(&path);
-            if full == self.path {
+            let same_entry =
+                full == self.path || self.canonical.is_some() && std::fs::canonicalize(&full).ok() == self.canonical;
+            if same_entry {
                 found |= self.files[1].module.as_ref().is_some_and(|n| n.name == name);
             } else if self.exists(&path) && full.is_file() {
                 found |= self.file(at, &full, name, diags);
             }
         }
+        let broken = diags.len() > errors;
         // One of the program itself hides a built-in one.
-        if !found && let Some(file) = self.built_in(name) {
+        if !found
+            && !broken
+            && let Some(file) = self.built_in(name)
+        {
             self.files.push(file);
             found = true;
         }
-        self.modules.insert(name.into(), found);
-        found
+        let state = if broken {
+            ModState::Broken
+        } else if found {
+            ModState::Found
+        } else {
+            ModState::Missing
+        };
+        self.modules.insert(name.into(), state);
+        state
     }
 
     /// Loads a file if it belongs to the module.
@@ -229,7 +256,7 @@ impl Program {
 fn root_of(path: &Path, module: &str) -> Option<PathBuf> {
     let place = parts(module);
     let folder = path.parent()?;
-    [folder.to_path_buf(), path.with_extension("")]
+    [path.with_extension(""), folder.to_path_buf()]
         .into_iter()
         .find(|p| p.ends_with(&place))
         .and_then(|p| p.ancestors().nth(place.iter().count()).map(Path::to_path_buf))

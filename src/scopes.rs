@@ -35,6 +35,65 @@ fn scope(e: &mut Expr, held: &[bool], around: &mut Vec<u32>) {
         wrap(body, of_body);
         return wrap(e, of_cond);
     }
+    if let Expr::For(over, f) = e {
+        let mut own = Vec::new();
+        scope(over, held, &mut own);
+        let mut of_body = Vec::new();
+        for slot in [Some(f.var), f.key].into_iter().flatten() {
+            if held.get(slot as usize) == Some(&true) && !of_body.contains(&slot) {
+                of_body.push(slot);
+            }
+        }
+        scope(&mut f.body, held, &mut of_body);
+        wrap(&mut f.body, of_body);
+        return wrap(e, own);
+    }
+    if let Expr::If(cond, then, else_) = e {
+        let (mut of_cond, mut of_then) = (Vec::new(), Vec::new());
+        scope(cond, held, &mut of_cond);
+        scope(then, held, &mut of_then);
+        of_then.extend(&of_cond);
+        wrap(then, of_then);
+        if let Some(el) = else_ {
+            let mut of_else = Vec::new();
+            scope(el, held, &mut of_else);
+            wrap(el, of_else);
+            if !of_cond.is_empty() {
+                let clear = Expr::Scoped(of_cond.clone(), Box::new(Expr::Unit));
+                **el = Expr::Block(vec![clear, take(&mut **el)]);
+            }
+        }
+        return wrap(e, of_cond);
+    }
+    if let Expr::Match(val, arms) = e {
+        let mut own = Vec::new();
+        scope(val, held, &mut own);
+        for (pat, guard, body) in arms {
+            let mut arm_slots = Vec::new();
+            variables(pat, &mut |slot| {
+                if held.get(slot as usize) == Some(&true) && !arm_slots.contains(&slot) {
+                    arm_slots.push(slot);
+                }
+            });
+            if let Some(g) = guard {
+                let mut of_guard = Vec::new();
+                scope(g, held, &mut of_guard);
+                for slot in of_guard {
+                    if !arm_slots.contains(&slot) {
+                        arm_slots.push(slot);
+                    }
+                    if !own.contains(&slot) {
+                        own.push(slot);
+                    }
+                }
+            }
+            let mut of_body = Vec::new();
+            scope(body, held, &mut of_body);
+            of_body.extend(&arm_slots);
+            wrap(body, of_body);
+        }
+        return wrap(e, own);
+    }
     let mut own = Vec::new();
     let mut declare = |slot: u32| {
         if held.get(slot as usize) == Some(&true) && !own.contains(&slot) {
@@ -44,19 +103,12 @@ fn scope(e: &mut Expr, held: &[bool], around: &mut Vec<u32>) {
     match e {
         Expr::Let(slot, _) => declare(*slot),
         Expr::Unpack(pat, _) | Expr::Is(_, pat) => variables(pat, &mut declare),
-        Expr::Match(_, arms) => arms.iter().for_each(|(pat, ..)| variables(pat, &mut declare)),
-        Expr::For(_, f) | Expr::ForRef(_, f) => [Some(f.var), f.key].into_iter().flatten().for_each(declare),
+        Expr::ForRef(_, f) => [Some(f.var), f.key].into_iter().flatten().for_each(declare),
         _ => {}
     }
     children(e, &mut |e| scope(e, held, &mut own));
     match e {
-        Expr::Block(_)
-        | Expr::If(..)
-        | Expr::Match(..)
-        | Expr::Loop(_)
-        | Expr::For(..)
-        | Expr::ForRef(..)
-        | Expr::ForRange { .. } => wrap(e, own),
+        Expr::Block(_) | Expr::Loop(_) | Expr::ForRef(..) | Expr::ForRange { .. } => wrap(e, own),
         _ => around.extend(own),
     }
 }

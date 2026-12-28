@@ -26,7 +26,7 @@ fn main() {
   player(`{"score": 256}`)              //> score: 256 does not fit in `u8` (line 1, column 11)
   player(`{"score": -1}`)               //> score: -1 does not fit in `u8` (line 1, column 11)
   player(`{"score": 1.5}`)              //> score: expected a whole number, found 1.5 (line 1, column 11)
-  player(`{"score": 01}`)               //> expected `,` or `}`, found a number (line 1, column 12)
+  player(`{"score": 01}`)               //> score: this is not a valid number (line 1, column 11)
   player(`{"score": 1.}`)               //> score: this is not a valid number (line 1, column 11)
   player(`{"tags": ["a", 2]}`)          //> tags[1]: expected a string, found a number (line 1, column 16)
   player(`{"at": [1]}`)                 //> at: expected 2 items, found 1 (line 1, column 8)

@@ -20,12 +20,25 @@ static SUFFIXES: LazyLock<HashSet<&str>> = LazyLock::new(|| {
     rules.filter(|l| !l.starts_with("//")).collect()
 });
 
+/// The longest public suffix of `domain`, ignoring any trailing `.`.
+fn public_suffix(domain: &str) -> &str {
+    let domain = domain.strip_suffix('.').unwrap_or(domain);
+    let mut rest = domain;
+    while let Some((_, parent)) = rest.split_once('.') {
+        if SUFFIXES.contains(&*format!("!{rest}")) {
+            return parent;
+        }
+        if SUFFIXES.contains(rest) || SUFFIXES.contains(&*format!("*.{parent}")) {
+            return rest;
+        }
+        rest = parent;
+    }
+    rest
+}
+
 fn is_public_suffix(domain: &str) -> bool {
-    let Some((_, parent)) = domain.split_once('.') else {
-        return true;
-    };
-    let has = |start: &str, rest: &str| SUFFIXES.contains(&*format!("{start}{rest}"));
-    has("", domain) || has("*.", parent) && !has("!", domain)
+    let trimmed = domain.strip_suffix('.').unwrap_or(domain);
+    trimmed.is_empty() || public_suffix(trimmed) == trimmed
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -115,12 +128,18 @@ impl Cookie {
             secure: false,
             expires: None,
         };
-        let (mut domain, mut max_age) = (String::new(), None);
+        let (mut domain, mut had_domain, mut max_age) = (String::new(), false, None);
         for part in parts {
             let (name, value) = part.split_once('=').unwrap_or((part, ""));
             let value = value.trim();
             match &*name.trim().to_ascii_lowercase() {
-                "domain" => domain = value.strip_prefix('.').unwrap_or(value).to_ascii_lowercase(),
+                "domain" => {
+                    had_domain = true;
+                    let d = value.strip_prefix('.').unwrap_or(value).to_ascii_lowercase();
+                    if !d.is_empty() {
+                        domain = d;
+                    }
+                }
                 "path" if value.starts_with('/') => c.path = value.into(),
                 "path" => c.path = folder(url.path()).into(),
                 "secure" => c.secure = true,
@@ -136,12 +155,14 @@ impl Cookie {
                 n => now.checked_add(Duration::from_secs(n)),
             };
         }
-        let whole_host = domain.is_empty();
-        if !whole_host {
+        if !domain.is_empty() {
             if !in_domain(&host, &domain) {
                 return None;
             }
-            if !is_ip(&host) && !is_public_suffix(&domain) {
+            let suffix = public_suffix(&host);
+            let domain_trimmed = domain.strip_suffix('.').unwrap_or(&domain);
+            let forbidden = is_public_suffix(&domain) || in_domain(suffix, domain_trimmed);
+            if !is_ip(&host) && !forbidden {
                 c.below = true;
                 c.domain = domain;
             } else if host != domain {
@@ -152,7 +173,7 @@ impl Cookie {
         let name = c.name.to_ascii_lowercase();
         let keeps_promise = match &*name {
             n if n.starts_with("__secure-") => c.secure,
-            n if n.starts_with("__host-") => c.secure && whole_host && c.path == "/",
+            n if n.starts_with("__host-") => c.secure && !had_domain && c.path == "/",
             _ => true,
         };
         (keeps_promise && (!c.secure || is_secure(url))).then_some(c)
@@ -228,13 +249,13 @@ impl Jar {
         // Whoever can change what is sent in the open must not replace one that was set in secret.
         let hides = |c: &Cookie| {
             let near = in_domain(&c.domain, &new.domain) || in_domain(&new.domain, &c.domain);
-            c.secure && c.name == new.name && near && in_path(&new.path, &c.path)
+            let paths = in_path(&new.path, &c.path) || in_path(&c.path, &new.path);
+            c.secure && c.name == new.name && near && paths
         };
         if !is_secure(url) && self.0.iter().any(hides) {
             return;
         }
-        let same =
-            |c: &Cookie| (&c.name, &c.domain, &c.path, c.below) == (&new.name, &new.domain, &new.path, new.below);
+        let same = |c: &Cookie| (&c.name, &c.domain, &c.path) == (&new.name, &new.domain, &new.path);
         let old = self.0.iter().position(same);
         match (old, new.has_expired(now)) {
             (Some(i), true) => drop(self.0.remove(i)),
@@ -497,5 +518,61 @@ mod tests {
             set(&mut jar, &format!("http://a{i}.com/"), "a=1");
         }
         assert_eq!(jar.all(at(NOW)).len(), MAX);
+    }
+
+    #[test]
+    fn public_suffix_superdomains_and_edge_cases() {
+        // Superdomains of multi-label / wildcard PSL entries cannot receive cookies.
+        assert_eq!(
+            passed(
+                "https://evil.s3.amazonaws.com/",
+                &["sid=evil; Domain=amazonaws.com"],
+                "https://victim.s3.amazonaws.com/"
+            ),
+            ""
+        );
+        assert_eq!(
+            passed(
+                "https://a.kobe.jp/",
+                &["sid=evil; Domain=kobe.jp"],
+                "https://b.kobe.jp/"
+            ),
+            ""
+        );
+        assert_eq!(
+            passed("https://a.com./", &["sid=evil; Domain=com."], "https://b.com./"),
+            ""
+        );
+        // `__Host-` must reject empty or dot-only Domain attributes.
+        assert_eq!(
+            passed(
+                "https://a.com/",
+                &["__Host-x=1; Secure; Path=/; Domain=."],
+                "https://a.com/"
+            ),
+            ""
+        );
+        assert_eq!(
+            passed(
+                "https://a.com/",
+                &["__Host-x=1; Secure; Path=/; Domain="],
+                "https://a.com/"
+            ),
+            ""
+        );
+        // Cookie identity ignores `below`, so Domain vs host-only replaces cleanly.
+        assert_eq!(
+            passed(
+                "https://a.com/",
+                &["sid=1; Path=/", "sid=2; Domain=a.com; Path=/"],
+                "https://a.com/"
+            ),
+            "sid=2"
+        );
+        // Insecure parent path cannot spoof a Secure cookie on a subpath.
+        let mut jar = Jar::default();
+        set(&mut jar, "https://a.com/app", "sid=real; Secure; Path=/app");
+        set(&mut jar, "http://a.com/", "sid=evil; Path=/");
+        assert_eq!(sent_at(&jar, "https://a.com/app", NOW), "sid=real");
     }
 }

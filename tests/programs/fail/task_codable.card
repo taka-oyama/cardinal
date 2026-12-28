@@ -1,0 +1,2 @@
+extend<T> task<T> impl Codable {} //! only structs and enums can implement `Codable`
+fn main() {}

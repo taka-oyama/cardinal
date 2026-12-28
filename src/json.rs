@@ -48,7 +48,7 @@ impl Vm<'_> {
     pub fn write_json(&mut self, v: &Value, out: &mut String, span: Span) -> Result<(), Fail> {
         self.check_stack(span)?;
         match v {
-            Value::Unit | Value::Enum(OPTION, _, None) => out.push_str("null"),
+            Value::Unit | Value::Missing | Value::Enum(OPTION, _, None) => out.push_str("null"),
             // JSON has no way to write these.
             Value::F32(f) if !f.is_finite() => out.push_str("null"),
             Value::F64(f) if !f.is_finite() => out.push_str("null"),
@@ -213,7 +213,12 @@ impl<'t> Reader<'t> {
 
     fn eat_word(&mut self, word: &str) -> bool {
         self.peek();
-        let found = self.text[self.at..].starts_with(word);
+        let rest = &self.text[self.at..];
+        let ends = rest
+            .as_bytes()
+            .get(word.len())
+            .is_none_or(|b| !b.is_ascii_alphanumeric() && *b != b'_');
+        let found = rest.starts_with(word) && ends;
         self.at += if found { word.len() } else { 0 };
         found
     }
@@ -328,8 +333,9 @@ impl<'t> Reader<'t> {
                 let mut code = high;
                 // A character that needs two of them.
                 if (0xd800..0xdc00).contains(&high) && self.text[self.at..].starts_with("\\u") {
+                    let second = self.at;
                     self.at += 2;
-                    let low = self.hex(at)?;
+                    let low = self.hex(second)?;
                     if (0xdc00..0xe000).contains(&low) {
                         code = 0x10000 + ((high - 0xd800) << 10) + (low - 0xdc00);
                     }
@@ -369,7 +375,7 @@ impl<'t> Reader<'t> {
         // No other digit can follow a 0 at the start.
         let mut ok = if bytes.get(i) == Some(&b'0') {
             i += 1;
-            true
+            !bytes.get(i).is_some_and(u8::is_ascii_digit)
         } else {
             digits(&mut i)
         };
@@ -583,7 +589,7 @@ impl Vm<'_> {
         for (i, f) in fields.into_iter().enumerate() {
             out.push(match (f, &keys[i], &self.prog.shapes[shapes[i] as usize]) {
                 (Some(v), ..) => v,
-                _ if optional.get(i) == Some(&true) => Value::Unit,
+                _ if optional.get(i) == Some(&true) => Value::Missing,
                 (None, None, _) | (None, _, Shape::Option(_)) => builtins::option(None),
                 (None, Some(key), _) => return bad(start, format!("the field `{key}` is missing")),
             });

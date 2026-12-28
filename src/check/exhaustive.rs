@@ -60,6 +60,7 @@ impl Cover {
         match self {
             Cover::Any => true,
             Cover::Tuple(parts) => parts.iter().all(Cover::always),
+            Cover::Or(alts) => alts.iter().any(Cover::always),
             _ => false,
         }
     }

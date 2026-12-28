@@ -1,0 +1,7 @@
+use http.Route
+struct App { n: i64 }
+
+#[Route.get("/")]
+fn bad(&$a: App, &@b: App): i64 { $a.n + @b.n } //! `b` would be the state as well as `a`
+
+fn main() {}

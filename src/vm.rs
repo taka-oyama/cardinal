@@ -211,7 +211,7 @@ pub struct Vm<'m> {
     pub out: &'m mut dyn Write,
     /// Whether someone may be watching the output, so that it should not wait.
     pub in_terminal: bool,
-    stack: Vec<Value>,
+    pub(crate) stack: Vec<Value>,
     frames: Vec<Frame<'m>>,
     pub consts: Vec<Value>,
     handlers: Vec<Handler>,
@@ -353,10 +353,10 @@ impl<'m> Vm<'m> {
         // Whether what the code had changed must get back to where it was taken from.
         let keeps = self.handlers.last().is_some_and(|h| h.stack.is_none());
         loop {
-            if keeps {
-                self.end_loops();
-            }
             if let Some(h) = self.handlers.pop_if(|h| h.frames == self.frames.len()) {
+                if keeps {
+                    self.end_loops(h.lent);
+                }
                 if let Some(stack) = h.stack {
                     let size = self.stack.len();
                     self.stack = stack;
@@ -383,6 +383,9 @@ impl<'m> Vm<'m> {
                 self.stack[at + 1] = Value::arr(notes.into_iter().map(Value::str).collect());
                 self.last_error = Some(p);
                 return Ok(());
+            }
+            if keeps {
+                self.end_loops(0);
             }
             let left = self.frames.pop().expect("a function runs");
             if keeps {
@@ -435,9 +438,11 @@ impl<'m> Vm<'m> {
     }
 
     /// Does the same for the loops of the innermost function, which has stopped in them.
-    fn end_loops(&mut self) {
+    fn end_loops(&mut self, from: usize) {
         let frame = self.frames.len();
-        while let Some(l) = self.lent.pop_if(|l| l.frame == frame) {
+        while self.lent.len() > from
+            && let Some(l) = self.lent.pop_if(|l| l.frame == frame)
+        {
             let f = self.frames.last().expect("a function runs");
             let (code, base) = (f.code, f.base);
             let item = take(&mut self.stack[base + l.var as usize]);
@@ -756,6 +761,7 @@ impl<'m> Vm<'m> {
                 Op::Take { dst, src } => set!(dst, take!(src)),
                 Op::Clear { reg } => set!(reg, Value::Unit),
                 Op::Unit { dst } => set!(dst, Value::Unit),
+                Op::Missing { dst } => set!(dst, Value::Missing),
                 Op::Bool { dst, value } => set!(dst, Value::Bool(value)),
                 Op::Lit { dst, lit } => set!(dst, copy(&self.prog.pool[lit as usize])),
                 Op::Const { dst, id } => set!(dst, self.consts[id as usize].clone()),
@@ -823,7 +829,7 @@ impl<'m> Vm<'m> {
                     Value::Bool(b) => jump_if!(*b == when, to),
                     _ => unreachable!("checked: this is a bool"),
                 },
-                Op::JumpGiven { reg, to } => jump_if!(!matches!(get!(reg), Value::Unit), to),
+                Op::JumpGiven { reg, to } => jump_if!(!matches!(get!(reg), Value::Missing), to),
                 Op::JumpSame { when, a, b, to } => {
                     let same = self.same_at(base, code, [a, b], span!())?;
                     refresh!();
@@ -850,7 +856,10 @@ impl<'m> Vm<'m> {
                 }
                 Op::JumpPat { src, pat, to } => {
                     let v = get!(src).clone();
-                    jump_if!(!self.matches(base, code.pats[pat as usize], &v), to);
+                    let fits = self.matches(base, code.pats[pat as usize], &v);
+                    builtins::check_depth(span!())?;
+                    refresh!();
+                    jump_if!(!fits, to);
                 }
 
                 Op::Part { dst, src, i } => {
@@ -924,7 +933,12 @@ impl<'m> Vm<'m> {
                     let v = match self.slot(base, &code.paths[path as usize])? {
                         Slot::Value(v) => v,
                         Slot::Byte(b) => {
-                            fits!(update_byte(op, wraps, b, &by).or_else(|m| panic(span!(), m)));
+                            let r = update_byte(op, wraps, b, &by).or_else(|m| panic(span!(), m));
+                            if matches!(op, BinOp::Shl | BinOp::Shr) {
+                                r?;
+                            } else {
+                                fits!(r);
+                            }
                             continue;
                         }
                     };
@@ -932,6 +946,9 @@ impl<'m> Vm<'m> {
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
                         (Value::Short(_) | Value::Str(_), b) => v.append(builtins::text(b)),
+                        _ if matches!(op, BinOp::Shl | BinOp::Shr) => {
+                            *v = builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))?;
+                        }
                         _ if wraps && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div) => {
                             *v = match (v.num(), by.num()) {
                                 (Some((t, x)), Some((_, y))) => builtins::wrapping(op, t, x, y),
@@ -1035,7 +1052,8 @@ impl<'m> Vm<'m> {
                     method,
                 } => {
                     let method = &code.traits[method as usize];
-                    let func = self.implementation(method.trait_, method.method, get!(args));
+                    let head = get!(args).head().expect("checked: the type implements the trait");
+                    let func = self.implementation(method.trait_, method.method, head);
                     let f = &module.fns[func as usize];
                     let new = base + args as usize;
                     reserve!(new + f.regs);
@@ -1052,14 +1070,10 @@ impl<'m> Vm<'m> {
                     let Value::Fn(c) = get!(func) else {
                         unreachable!("checked: this is a function")
                     };
+                    let c = Rc::clone(c);
                     let f = &module.fns[c.func as usize];
                     let new = base + args as usize;
                     reserve!(new + f.regs);
-                    // `reserve` may have moved the register that `c` is in.
-                    refresh!();
-                    let Value::Fn(c) = get!(func) else {
-                        unreachable!("checked: this is a function")
-                    };
                     wait!();
                     for (r, v) in &c.captures {
                         self.stack[new + *r as usize] = copy(v);
@@ -1076,7 +1090,7 @@ impl<'m> Vm<'m> {
                         let link = if c.refs.is_empty() {
                             Link::None
                         } else {
-                            Link::Closure(Rc::clone(c))
+                            Link::Closure(c)
                         };
                         enter!(f, new, 0, dst, keep, link);
                     }
@@ -1142,7 +1156,11 @@ impl<'m> Vm<'m> {
                             refresh!();
                             v
                         }
-                        b => fits!(self.builtin(b, window!(args, count), span!())),
+                        b => {
+                            let v = fits!(self.builtin(b, base + args as usize, count as usize, span!()));
+                            refresh!();
+                            v
+                        }
                     };
                     if args >= code.slots {
                         for r in args..args + count as Reg {
@@ -1164,13 +1182,15 @@ impl<'m> Vm<'m> {
                             continue;
                         }
                     }
-                    let args = window!(c.args, c.count);
+                    let count = c.count as usize;
+                    let mut args = [const { Value::Unit }; 2];
+                    for (slot, arg) in (base + c.args as usize..).zip(&mut args[..count]) {
+                        *arg = take(&mut self.stack[slot]);
+                    }
                     let prog = self.prog;
                     let recv = self.place(base, &c.path)?;
-                    let v = builtins::change(prog, c.builtin, recv, args, span!())?;
-                    for r in c.args..c.args + c.count {
-                        set!(r, Value::Unit);
-                    }
+                    let v = builtins::change(prog, c.builtin, recv, &mut args[..count], span!())?;
+                    refresh!();
                     set!(dst, v);
                 }
                 Op::Push { arr, val } => {
@@ -1502,11 +1522,18 @@ impl<'m> Vm<'m> {
     /// Sets the variables of a pattern and says whether the value fits it.
     #[inline(never)]
     fn matches(&mut self, base: usize, p: &Pat, v: &Value) -> bool {
+        let mut bound = Vec::new();
+        self.matches_with(base, p, v, &mut bound)
+    }
+
+    fn matches_with(&mut self, base: usize, p: &Pat, v: &Value, bound: &mut Vec<u32>) -> bool {
+        let mark = bound.len();
         let pool = &self.prog.pool;
-        match p {
+        let ok = match p {
             Pat::Wild => true,
             Pat::Bind(slot) => {
                 self.stack[base + *slot as usize] = v.clone();
+                bound.push(*slot);
                 true
             }
             Pat::Lit(i) => pool[*i as usize] == *v,
@@ -1516,19 +1543,31 @@ impl<'m> Vm<'m> {
                 lo.is_none_or(|i| end(i).is_some_and(|o| o.is_ge()))
                     && hi.is_none_or(|i| end(i).is_some_and(|o| o.is_lt() || *inclusive && o.is_eq()))
             }
-            Pat::Or(alts) => alts.iter().any(|a| self.matches(base, a, v)),
+            Pat::Or(alts) => alts.iter().any(|a| self.matches_with(base, a, v, bound)),
             Pat::Variant(i, parts) => match v {
                 Value::Enum(_, j, payload) if *i == *j as u32 => match payload {
-                    Some(vals) => parts.iter().zip(vals.iter()).all(|(p, v)| self.matches(base, p, v)),
+                    Some(vals) => parts
+                        .iter()
+                        .zip(vals.iter())
+                        .all(|(p, v)| self.matches_with(base, p, v, bound)),
                     None => true,
                 },
                 _ => false,
             },
             Pat::Tuple(parts) => match v {
-                Value::Tuple(vals) => parts.iter().zip(vals.iter()).all(|(p, v)| self.matches(base, p, v)),
+                Value::Tuple(vals) => parts
+                    .iter()
+                    .zip(vals.iter())
+                    .all(|(p, v)| self.matches_with(base, p, v, bound)),
                 _ => unreachable!("checked: this is a tuple"),
             },
+        };
+        if !ok {
+            for slot in bound.drain(mark..) {
+                self.stack[base + slot as usize] = Value::Unit;
+            }
         }
+        ok
     }
 
     // ---- places ----
@@ -1616,8 +1655,7 @@ impl<'m> Vm<'m> {
 
     /// The function that implements a method of a trait for this value.
     #[inline(always)]
-    fn implementation(&mut self, trait_: u32, method: u32, v: &Value) -> u32 {
-        let head = v.head().expect("checked: the type implements the trait");
+    fn implementation(&mut self, trait_: u32, method: u32, head: Head) -> u32 {
         let n = match head {
             Head::Adt(id) => id as usize + 16,
             Head::Int(t) => t as usize,
@@ -1798,7 +1836,7 @@ impl<'m> Vm<'m> {
             Value::Arr(items) => Value::arr(self.keys(items, span)?),
             Value::Tuple(parts) => Value::Tuple(share(self.keys(parts, span)?)),
             _ => {
-                let order = self.implementation(SORTABLE, 0, v);
+                let order = self.implementation(SORTABLE, 0, v.head().expect("checked: this is Sortable"));
                 let by = self.call_with(order, from_ref(v), span)?;
                 // It may be sorted by something that has an `order` as well.
                 self.key(&by, span)?

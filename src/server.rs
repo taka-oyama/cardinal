@@ -9,7 +9,7 @@ use crate::packed::{gzip, takes_gzip};
 use crate::signals;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Incoming};
-use hyper::header::{CONTENT_ENCODING, CONTENT_TYPE, HeaderName, HeaderValue, VARY};
+use hyper::header::{CONTENT_ENCODING, CONTENT_TYPE, ETAG, HeaderName, HeaderValue, VARY};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, StatusCode};
@@ -96,8 +96,8 @@ impl Server {
         let listener = runtime.block_on(TcpListener::bind((host, port))).map_err(cannot)?;
         let address = listener.local_addr().map_err(cannot)?;
         // Before anyone knows the address, so that a signal is never missed.
-        signals::set_serves(true);
         let signals = signals::listen().map_err(|e| format!("cannot start a server: {e}"))?;
+        signals::set_serves(true);
         let (queue, requests) = mpsc::channel(QUEUE);
         let (noticed, program_noticed) = oneshot::channel();
         runtime.spawn(accept(listener, signals.subscribe(), queue, options, program_noticed));
@@ -229,6 +229,7 @@ async fn serve(stream: TcpStream, queue: mpsc::Sender<Received>, mut stopped: wa
         seen: 0,
         waits: Waits::Head,
         since: None,
+        write_since: None,
         blocked: false,
         timer: Box::pin(sleep(HEAD_TIME)),
     };
@@ -265,6 +266,8 @@ struct Line {
     waits: Waits,
     /// Set once it waits. Asking for the time takes a moment, so this is left for when it has to.
     since: Option<Instant>,
+    /// Set while a write is blocked waiting for a slow client.
+    write_since: Option<Instant>,
     /// Whether the client has not taken all of the last answer yet.
     blocked: bool,
     timer: Pin<Box<Sleep>>,
@@ -325,6 +328,20 @@ impl AsyncRead for Line {
 impl Line {
     fn wrote(&mut self, cx: &mut Context, result: Poll<io::Result<usize>>) -> Poll<io::Result<usize>> {
         let was_blocked = std::mem::replace(&mut self.blocked, result.is_pending());
+        if result.is_pending() {
+            let end = *self.write_since.get_or_insert_with(Instant::now) + HEAD_TIME;
+            if self.timer.deadline() > end.into() {
+                self.timer.as_mut().reset(end.into());
+            }
+            while self.timer.as_mut().poll(cx).is_ready() {
+                if Instant::now() >= end {
+                    return Poll::Ready(Err(io::Error::new(io::ErrorKind::TimedOut, "write timed out")));
+                }
+                self.timer.as_mut().reset(end.into());
+            }
+            return Poll::Pending;
+        }
+        self.write_since = None;
         if was_blocked && self.waits() && self.waits == Waits::Request {
             // There may be no more reads until the timer rings, so this sets it.
             self.since = None;
@@ -437,6 +454,13 @@ async fn packed(r: Response, unpacks: bool) -> Response {
         gzip(&text)
     };
     head.headers.insert(CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    // Representations with different content codings cannot share a strong ETag (RFC 9110 §8.8.3.2).
+    if let Some(etag) = head.headers.get(ETAG).and_then(|v| v.to_str().ok())
+        && etag.starts_with('"')
+        && let Ok(weak) = HeaderValue::from_str(&format!("W/{etag}"))
+    {
+        head.headers.insert(ETAG, weak);
+    }
     Response::from_parts(head, Full::new(small.into()))
 }
 

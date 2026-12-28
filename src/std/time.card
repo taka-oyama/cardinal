@@ -10,7 +10,7 @@ const FAR: str = "the time is out of range"
 const FAR_DAY: str = "the date is out of range"
 
 // The same length, or one that is too long to add to any instant. Math with it cannot overflow.
-fn limited($duration: dur): i128 { $duration.nanos.max(FIRST - LAST).min(LAST - FIRST) }
+fn limited($duration: dur): i128 { $duration.nanos.max(FIRST - LAST - 1).min(LAST - FIRST + 1) }
 
 // A point in time, in nanoseconds since 1970 in UTC. The interpreter shows it as RFC 3339 has it,
 // `2026-12-27T12:00:00Z`.

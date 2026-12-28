@@ -252,6 +252,8 @@ pub struct Inline {
 pub enum Expr {
     #[default]
     Unit,
+    /// An omitted optional argument.
+    Missing,
     Lit(u32),
     Const(u32),
     Load(Place),

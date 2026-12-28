@@ -560,6 +560,9 @@ impl Pools {
                     _ => answer,
                 });
             };
+            if let (Some(c), Some(asked)) = (&lasting.cache, asked) {
+                c.lock().expect(NO_PANIC).discard(asked);
+            }
             let to = join(&r.address, &to).map_err(|e| format!("cannot follow a redirect: {e}"))?;
             if n == r.max_redirects {
                 break;
@@ -684,14 +687,15 @@ fn read_proxy(text: &str) -> Result<Option<Proxy>, String> {
     if !scheme.eq_ignore_ascii_case("http") {
         return Err("the address must start with `http://`, as other proxies cannot be used".into());
     }
-    let (login, host) = match rest.rsplit_once('@') {
-        Some((login, host)) => (Some(login), host),
-        None => (None, rest),
-    };
-    let address = address(&format!("http://{host}"))?;
-    if address.path_and_query().is_some_and(|p| p.as_str() != "/") {
+    let (auth, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    if !tail.is_empty() && tail != "/" {
         return Err("the address must end after the port".into());
     }
+    let (login, host) = match auth.rsplit_once('@') {
+        Some((login, host)) => (Some(login), host),
+        None => (None, auth),
+    };
+    let address = address(&format!("http://{host}"))?;
     let login = login.map(|login| {
         let (name, password) = login.split_once(':').unwrap_or((login, ""));
         let login = format!("{}:{}", decode(name), decode(password));
@@ -1036,8 +1040,18 @@ fn same_server(a: &Uri, b: &Uri) -> bool {
 /// Whether a server that a header is not meant for can have it. Any other may hold what lets the program
 /// in, such as `Authorization`, `Cookie` or `X-Api-Key`.
 pub fn is_harmless(header: &HeaderName) -> bool {
-    let name = header.as_str();
-    name == "user-agent" || name.starts_with("accept") || name.starts_with("content-")
+    matches!(
+        header.as_str(),
+        "user-agent"
+            | "accept"
+            | "accept-charset"
+            | "accept-encoding"
+            | "accept-language"
+            | "content-type"
+            | "content-encoding"
+            | "content-language"
+            | "content-location"
+    )
 }
 
 impl Sent {
@@ -1432,5 +1446,15 @@ mod tests {
         }
         r.redirect(StatusCode::SEE_OTHER, address("http://a/b").unwrap());
         assert!(r.method == Method::GET && r.body.is_empty());
+
+        // Custom headers starting with `accept` or `content-` are not treated as harmless.
+        assert!(!is_harmless(&HeaderName::from_static("accept-token")));
+        assert!(!is_harmless(&HeaderName::from_static("content-secret")));
+        assert!(is_harmless(&ACCEPT));
+        assert!(is_harmless(&CONTENT_TYPE));
+
+        // Proxy URLs with paths/queries/fragments containing `@` are rejected.
+        assert!(read_proxy("http://proxy:8080/?a@b").is_err());
+        assert!(read_proxy("http://proxy:8080#frag").is_err());
     }
 }

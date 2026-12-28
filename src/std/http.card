@@ -349,6 +349,7 @@ pub struct Request {
     @new
   }
   pub fn with_timeout($self, $timeout: dur): self {
+    if $timeout < 0s { panic("`timeout` cannot be negative") }
     @new := $self
     @new.timeout = some($timeout)
     @new
@@ -457,6 +458,8 @@ pub struct Error {
   // What a route answers to this request if it gives the error.
   pub fn to_response($self, $request: Request): Response {
     @response := Response.new($request).with_status($self.status).with_json(ErrorBody { error: $self.message })
+    $has_type := $self.headers.any?(|$h| $h.0.to_lower() == "content-type")
+    if $has_type { @response.headers = [] }
     @response.headers = [..@response.headers, ..$self.headers]
     @response
   }
@@ -626,6 +629,7 @@ pub struct Client {
     $proxy: option<str> = none,
     $session: Session = Session.of_client(),
   ): self {
+    if $timeout < 0s { panic("`timeout` cannot be negative") }
     // A variable of the environment that is empty means that there is none.
     $proxy := $proxy.unwrap_or("")
     $base_url := $base_url.address()

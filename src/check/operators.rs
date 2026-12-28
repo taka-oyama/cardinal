@@ -86,7 +86,7 @@ impl<'a> Checker<'a> {
         let Head::Adt(id @ JSON..) = owner.head else {
             return err(span, format!("only your own structs and enums can implement `{name}`"));
         };
-        if id == JSON || tid == EQ && self.is_built_in(&self.adts[id as usize].module) {
+        if id == JSON || !self.in_built_in() && self.is_built_in(&self.adts[id as usize].module) {
             return err(span, format!("only your own structs and enums can implement `{name}`"));
         }
         if self.impls.contains_key(&(tid, owner.head)) {
@@ -347,6 +347,7 @@ impl<'a> Checker<'a> {
                     AdtKind::Struct(fields) => fields.iter().for_each(|(_, t)| look(t)),
                     AdtKind::Enum(variants) => variants.iter().flat_map(|(_, t)| t).for_each(look),
                 }
+                seen.pop();
             }
             Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Secret | Ty::Unit | Ty::Never | Ty::Fn(..) => {}
         }

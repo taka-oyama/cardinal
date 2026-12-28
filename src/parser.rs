@@ -39,7 +39,10 @@ pub fn parse(text: &str, base: u32) -> R<File> {
 
 /// Only reads the module of a file, so that the rest may have errors.
 pub fn module(text: &str) -> R<Option<Ident>> {
-    Parser::new(lex(text, 0)?).module()
+    let Some(header) = crate::lexer::module_header(text)? else {
+        return Ok(None);
+    };
+    Parser::new(header).module()
 }
 
 struct Parser {
@@ -342,7 +345,8 @@ impl Parser {
             if self.eat("{") {
                 let start = self.prev_span();
                 let names = self.list("}", |p| {
-                    let name = p.ident("a name")?;
+                    let mut name = p.ident("a name")?;
+                    p.mark(&mut name);
                     let full = Ident {
                         name: format!("{}.{}", path.name, name.name),
                         span: name.span,
@@ -355,7 +359,12 @@ impl Parser {
                 out.extend(names);
                 return self.end_of_stmt();
             }
-            path = path.join(&self.ident("a name")?);
+            let mut part = self.ident("a name")?;
+            let marked = self.mark(&mut part);
+            path = path.join(&part);
+            if marked {
+                break;
+            }
         }
         out.push(self.used(path)?);
         self.not_slash()?;
@@ -364,7 +373,9 @@ impl Parser {
 
     fn used(&mut self, path: Ident) -> R<Use> {
         let name = if self.eat("as") {
-            self.ident("a new name")?
+            let mut name = self.ident("a new name")?;
+            self.mark(&mut name);
+            name
         } else {
             Ident {
                 name: path.name.rsplit('.').next().unwrap_or_default().into(),
@@ -613,7 +624,7 @@ impl Parser {
         let mut out = Vec::new();
         while self.is("#[") {
             let start = self.bump().span;
-            let new = self.list("]", Self::expr)?;
+            let new = self.context(true, false, |p| p.list("]", Self::expr))?;
             if new.is_empty() {
                 return Err(Diag::new(start.to(self.prev_span()), "`#[]` holds no attribute"));
             }
@@ -861,10 +872,13 @@ impl Parser {
     /// Whether a method or a constant is next, or an `impl`, which has an error of its own.
     fn at_member(&self) -> bool {
         let mut n = 0;
-        while let Tok::Ident(word) = self.peek_at(n)
-            && (word == "pub" || self.marks_over(n))
-        {
-            n += 1;
+        while let Tok::Ident(word) = self.peek_at(n) {
+            let same_line = self.toks.get(self.pos + n + 1).is_some_and(|t| !t.nl);
+            if same_line && word == "pub" || self.marks_over(n) {
+                n += 1;
+            } else {
+                break;
+            }
         }
         matches!(self.peek_at(n), Tok::Kw("fn" | "const" | "impl"))
     }
@@ -1200,6 +1214,24 @@ impl Parser {
             return Ok((mode, ty));
         }
         match self.peek().clone() {
+            Tok::Var { name, mutable } if name == "fn" && self.peek_at(1) == &Tok::Punct("(") => {
+                mode.mutable = mutable;
+                self.depth += 1;
+                let start = self.bump().span;
+                self.expect("(")?;
+                let params = self.list(")", Self::fn_type_param)?;
+                let ret = self.result()?;
+                self.depth -= 1;
+                Ok((
+                    mode,
+                    TypeExpr {
+                        name: "fn".into(),
+                        args: vec![],
+                        func: Some(Box::new(FnType { params, ret })),
+                        span: start.to(self.prev_span()),
+                    },
+                ))
+            }
             Tok::Var { name, mutable } => {
                 mode.mutable = mutable;
                 self.depth += 1;
@@ -1257,7 +1289,9 @@ impl Parser {
 
     fn stmt(&mut self) -> R<Stmt> {
         if matches!(self.peek(), Tok::Ident(n) if n == "test")
+            && self.peek_at(1) == &Tok::Punct("(")
             && matches!(self.peek_at(2), Tok::Str(_))
+            && self.peek_at(3) == &Tok::Punct(")")
             && matches!(self.peek_at(4), Tok::Punct("{"))
         {
             return Err(
@@ -1609,7 +1643,7 @@ impl Parser {
                     continue;
                 }
                 let mut name = self.member("a field or method name")?;
-                let targs = self.marked_type_args(&mut name);
+                let targs = self.marked_type_args(&mut name, is_path(&e));
                 if self.continues("(") {
                     self.bump();
                     ExprKind::Method {
@@ -1673,13 +1707,22 @@ impl Parser {
         true
     }
 
-    /// Reads the `!` or `?` of a called function's name, then its type arguments.
-    /// Without a call after it the mark is not part of the name, as in `$a.b!=$c`.
-    fn marked_type_args(&mut self, name: &mut Ident) -> Vec<TypeExpr> {
+    /// Reads the `!` or `?` of a function's name, then its type arguments.
+    /// `as_value` allows keeping `!`/`?` when referencing a function without calling it.
+    fn marked_type_args(&mut self, name: &mut Ident, as_value: bool) -> Vec<TypeExpr> {
         let (pos, plain) = (self.pos, name.clone());
         let marked = self.mark(name);
         let targs = self.call_type_args();
-        if marked && !self.continues("(") {
+        let ternary = name.name.ends_with('?') && {
+            let next = &self.toks[self.pos];
+            let chooses = match &next.tok {
+                Tok::Eof => false,
+                Tok::Punct(p) => matches!(*p, "(" | "[" | "-" | "!"),
+                _ => true,
+            };
+            chooses && !next.nl
+        };
+        if marked && !self.continues("(") && (!as_value || ternary) {
             self.pos = pos;
             *name = plain;
         }
@@ -1751,12 +1794,25 @@ impl Parser {
         }
         // A guard ends in `=>`, and the condition of a new statement in `{`.
         let mut open = 0;
-        for t in &self.toks[end..] {
+        let mut braces = 0;
+        let mut after_block = false;
+        for t in &self.toks[end + 1..] {
+            if after_block && t.nl && t.tok == Tok::Punct(".") {
+                return false;
+            }
+            after_block = false;
             match t.tok {
                 Tok::Punct("(" | "[") => open += 1,
                 Tok::Punct(")" | "]") => open -= 1,
-                Tok::Punct("=>") if open == 0 => return true,
-                Tok::Punct("{" | "}") if open == 0 => return false,
+                Tok::Punct("{") => braces += 1,
+                Tok::Punct("}") if braces > 0 => {
+                    braces -= 1;
+                    if braces == 0 && open == 0 {
+                        after_block = true;
+                    }
+                }
+                Tok::Punct("=>") if open == 0 && braces == 0 => return true,
+                Tok::Punct("}" | ";") if open == 0 && braces == 0 => return false,
                 _ => {}
             }
         }
@@ -1798,6 +1854,7 @@ impl Parser {
                             if sub.peek() != &Tok::Eof {
                                 return Err(sub.unexpected("`}`"));
                             }
+                            self.dot_lines.extend(sub.dot_lines);
                             Piece::Expr(e)
                         }
                     });
@@ -1821,7 +1878,7 @@ impl Parser {
             }
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: start };
-                if matches!(name.name.as_str(), "checked" | "unchecked") && self.continues("{") {
+                if !self.in_head && matches!(name.name.as_str(), "checked" | "unchecked") && self.continues("{") {
                     let block = self.block()?;
                     let expr = Expr {
                         span: block.span,
@@ -1858,7 +1915,7 @@ impl Parser {
                         span: start.to(self.prev_span()),
                     });
                 }
-                let targs = self.marked_type_args(&mut name);
+                let targs = self.marked_type_args(&mut name, true);
                 if self.continues("(") {
                     self.bump();
                     ExprKind::Call {
@@ -1998,7 +2055,7 @@ impl Parser {
     fn begins_task(&self) -> bool {
         let next = &self.toks[self.pos];
         let fits = match next.tok {
-            Tok::Punct(p) => p == "{",
+            Tok::Punct(p) => p == "{" && !self.in_head,
             Tok::Kw(k) => k == "try",
             Tok::Label(_) | Tok::Eof => false,
             _ => true,
@@ -2228,7 +2285,7 @@ impl Parser {
                 _ => return Err(Diag::new(self.prev_span(), "expected a variable after `&`")),
             },
             Tok::Punct("(") => {
-                let mut parts = self.parts("a pattern", Self::pattern)?;
+                let mut parts = self.context(true, false, |p| p.parts("a pattern", Self::pattern))?;
                 if parts.len() == 1 {
                     parts.remove(0).kind
                 } else {
@@ -2287,7 +2344,7 @@ impl Parser {
     fn variant_pattern(&mut self, enum_: Option<Ident>, dot: bool, name: Ident) -> R<PatKind> {
         let args = if self.continues("(") {
             self.bump();
-            let args = self.list(")", |p| Ok((p.arg_name(), p.pattern()?)))?;
+            let args = self.context(true, false, |p| p.list(")", |p| Ok((p.arg_name(), p.pattern()?))))?;
             let named = args.iter().filter(|(field, _)| field.is_some()).count();
             if let Some((_, p)) = args.iter().find(|(field, _)| field.is_none())
                 && named > 0
@@ -2333,7 +2390,9 @@ impl Parser {
     fn range_pattern(&mut self) -> R<PatKind> {
         let first = !self.is("...") && !self.is("..<");
         let lo = if first { Some(self.pattern_end()?) } else { None };
-        self.not_foreign()?;
+        if !self.toks[self.pos].nl || self.in_parens {
+            self.not_foreign()?;
+        }
         let inclusive = self.is("...");
         if inclusive || self.is("..<") {
             let op = self.bump().span;
@@ -2441,4 +2500,13 @@ fn add_value_fns(enum_: &Ident, ty: &TypeExpr, variants: &[Variant], members: &m
         .push(add("value", Some((mode, enum_.span)), vec![], ty.clone()));
     members.fns.push(add("from", None, vec![value], found));
     Ok(())
+}
+
+/// Whether an expression is a module/type path such as `proc` or `a.b`.
+fn is_path(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Name(_) => true,
+        ExprKind::Field(base, _) => is_path(base),
+        _ => false,
+    }
 }

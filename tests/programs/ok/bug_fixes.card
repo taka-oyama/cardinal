@@ -1,0 +1,102 @@
+use time
+use time.Instant
+use http.{Error, Request}
+use rand.shuffle!
+use proc.stop_requested?
+
+fn even?($n: i64): bool { $n % 2 == 0 }
+
+struct Pt { x: i64 }
+
+enum Choice {
+  a
+  b
+}
+
+enum HasPub {
+  pub
+  fn label($self): str { "ok" }
+}
+
+fn takes_ref_fn($f: fn(&$fn(): i64): i64): i64 {
+  $inner := || 42
+  $f(&$inner)
+}
+
+fn call_ref_fn(&$g: fn(): i64): i64 { $g() }
+
+fn with_nothing_default($x: nothing = panic("ran default")): i64 { 7 }
+
+fn diverge_annotated(): i64 {
+  $x: i64 = return 99
+}
+
+fn main() {
+  // i128/u128 slice end == len
+  print("abc".slice(0i128, 3i128))              //> abc
+  print([1, 2, 3].slice(0u128, 3u128))          //> [1, 2, 3]
+  $empty: arr<i64> = []
+  print($empty.slice(0i128, 0i128))             //> []
+
+  // Type.of(seq).variant_of(seq) does not panic
+  $s := (1...3).to_seq()
+  print(Type.of($s).variant_of($s))             //> none
+
+  // Explicit nothing does not trigger default (inlined and via value)
+  $u := nothing
+  print(with_nothing_default(nothing))          //> 7
+  print(with_nothing_default($u))               //> 7
+  $f := with_nothing_default
+  print($f(nothing))                            //> 7
+
+  // Open range with mutated inclusive = false
+  @r := 254u8...
+  @r.inclusive = false
+  print(@r.take(2).to_arr())                    //> [254, 255]
+  print(@r.to_seq())                            //> 254...
+
+  // Instant.MIN / MAX checked_add / checked_sub off-by-one clamp
+  $huge := dur.from_days(250_000_000_000_000)
+  print(Instant.MIN.checked_add($huge))         //> none
+  print(Instant.MAX.checked_sub($huge))         //> none
+
+  // Marked function imports and first-class marked function values
+  @xs := [1]
+  shuffle!(&@xs)
+  print(@xs)                                    //> [1]
+  print(stop_requested?())                      //> false
+  print([1, 2, 3, 4].filter(even?))             //> [2, 4]
+
+  // Match guard with struct literal `{ ... }` without comma
+  $p := Pt { x: 1 }
+  $res := match Choice.b {
+    .a => 1
+    .b if $p == Pt { x: 1 } => 2
+    .b => 3
+  }
+  print($res)                                   //> 2
+
+  // Range pattern followed by `||` closure on next line
+  $ok := 1 is 1
+  $cl := || 5
+  print(($ok, $cl()))                           //> (true, 5)
+
+  // Enum variant named `pub` before a method
+  print(HasPub.pub.label())                     //> ok
+
+  // Reference-to-fn type
+  print(takes_ref_fn(call_ref_fn))              //> 42
+
+  // Float exponent with underscore and `*//` comment
+  print(1e1_0 == 10000000000.0)                 //> true
+  print(3 *// multiply
+    4)                                          //> 12
+
+  // Annotated let with diverging RHS
+  print(diverge_annotated())                    //> 99
+
+  // Error.to_response does not duplicate Content-Type
+  $err := Error.new(400, "bad", [("Content-Type", "application/problem+json")])
+  $resp := $err.to_response(Request.new(.get, "/"))
+  print($resp.headers.len())                    //> 1
+}

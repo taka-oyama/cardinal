@@ -189,7 +189,7 @@ impl<'a> Inliner<'a> {
                 }
                 // It is left out, and `Default` gives it a value. Without a default, it is a `nothing`
                 // that the call gives, and its variable must hold that, not what was there before.
-                Arg::Value(Expr::Unit) if facts.defaults[p] => continue,
+                Arg::Value(Expr::Missing) if facts.defaults[p] => continue,
                 Arg::Value(Expr::Closure(c, uses)) if closures[p] => {
                     // The checker makes sure that no later argument changes one of these.
                     let uses = uses.iter().map(|c| (c.from, c.to, c.by_ref));
@@ -577,6 +577,7 @@ pub fn children(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
     });
     match e {
         Expr::Unit
+        | Expr::Missing
         | Expr::Lit(_)
         | Expr::Const(_)
         | Expr::Load(_)

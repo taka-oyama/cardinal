@@ -157,7 +157,7 @@ impl Cache {
             match &*name {
                 "no-store" => return None,
                 "no-cache" => max_age = None,
-                "max-age" => max_age = max_age.map(|_| seconds(value)).filter(|age| !age.is_zero()),
+                "max-age" => max_age = max_age.map(|old| old.min(seconds(value))).filter(|age| !age.is_zero()),
                 _ => {}
             }
         }
@@ -167,7 +167,7 @@ impl Cache {
             .map(|(name, value)| [name.as_str().as_bytes(), b":", value.as_bytes(), b"\n"].concat())
             .collect();
         secrets.sort();
-        let key = (url.to_string(), secrets.concat());
+        let key = (cache_url(url), secrets.concat());
         let stored = self.find(&key, headers);
         Some(Asked {
             key,
@@ -202,13 +202,23 @@ impl Cache {
     /// Forgets the answers from an address, as a request may have changed what is there.
     pub fn forget(&mut self, url: &Uri) {
         self.changes += 1;
-        let start = (url.to_string(), vec![]);
+        let start = (cache_url(url), vec![]);
         let of_url = self
             .places
             .range(start.clone()..)
             .take_while(|(key, _)| key.0 == start.0);
         let places: Vec<u64> = of_url.flat_map(|(_, places)| places).copied().collect();
         places.into_iter().for_each(|p| self.remove(p));
+    }
+
+    /// Drops a stored answer that is no longer valid (for instance, because the URL now redirects).
+    pub fn discard(&mut self, asked: Asked) {
+        if let Some(stored) = asked.stored {
+            let same = |p: &&u64| Arc::ptr_eq(&self.all[p], &stored);
+            if let Some(place) = self.places.get(&asked.key).and_then(|places| places.iter().find(same)) {
+                self.remove(*place);
+            }
+        }
     }
 
     /// Keeps an answer, if that is allowed and there is room for it. Gives what the program gets, which is the
@@ -224,8 +234,9 @@ impl Cache {
             let new = answer.headers;
             answer = old.answer.clone();
             let about_body = |name: &str| matches!(name, "content-length" | "content-encoding" | "transfer-encoding");
-            (answer.headers)
-                .retain(|(name, _)| name != "age" && (about_body(name) || new.iter().all(|(n, _)| n != name)));
+            (answer.headers).retain(|(name, _)| {
+                name != "age" && name != "date" && (about_body(name) || new.iter().all(|(n, _)| n != name))
+            });
             answer
                 .headers
                 .extend(new.into_iter().filter(|(name, _)| !about_body(name)));
@@ -286,15 +297,32 @@ impl Cache {
     }
 }
 
+/// Normalizes scheme, host case, and default port so equivalent URLs share a cache key.
+fn cache_url(url: &Uri) -> String {
+    let scheme = url.scheme_str().unwrap_or("http").to_ascii_lowercase();
+    let host = url.host().unwrap_or_default().to_ascii_lowercase();
+    let default_port = if scheme == "https" { 443 } else { 80 };
+    let port = url.port_u16().filter(|p| *p != default_port);
+    let path = url.path_and_query().map_or("/", |p| p.as_str());
+    match port {
+        Some(port) => format!("{scheme}://{host}:{port}{path}"),
+        None => format!("{scheme}://{host}{path}"),
+    }
+}
+
 /// The headers of the request that the answer depends on. Gives nothing if it depends on more than them.
 fn varies(answer: &Answered, headers: &HeaderMap) -> Option<Vec<(HeaderName, Vec<HeaderValue>)>> {
     let names = parts(values(answer, "vary")).filter(|(name, _)| !name.is_empty());
-    let all = names.map(|(name, _)| {
-        let name = HeaderName::try_from(name).ok().filter(|n| n != "*")?;
-        let values = headers.get_all(&name).iter().cloned().collect();
-        Some((name, values))
-    });
-    all.collect()
+    let mut all: Vec<(HeaderName, Vec<HeaderValue>)> = names
+        .map(|(name, _)| {
+            let name = HeaderName::try_from(name).ok().filter(|n| n != "*")?;
+            let values = headers.get_all(&name).iter().cloned().collect();
+            Some((name, values))
+        })
+        .collect::<Option<_>>()?;
+    all.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
+    all.dedup_by(|a, b| a.0 == b.0);
+    Some(all)
 }
 
 /// Until which age an answer counts without asking again. Gives nothing if it cannot be kept.
@@ -544,5 +572,44 @@ mod tests {
         c.gets(&url(4), "", 200, "etag: a", &body.repeat(6));
         assert_eq!(c.all.len(), 3);
         c.is_right();
+    }
+
+    #[test]
+    fn normalized_keys_and_304_date() {
+        let mut c = Cache::new(10_000);
+        c.gets("https://Example.COM:443/x", "", 200, "cache-control: max-age=10", "v1");
+        assert_eq!(c.has("https://example.com/x", "", 1), Some("v1".into()));
+        c.forget(&"https://example.com/x".parse().unwrap());
+        assert!(c.has("https://Example.COM:443/x", "", 1).is_none());
+
+        // A 304 without Date must not inherit the old Date and inflate Age.
+        let old = "date: Thu, 01 Jan 1970 00:00:00 GMT|etag: \"e\"|cache-control: max-age=5";
+        c.gets(URL, "", 200, old, "body");
+        let asked = c.asks(URL, "");
+        c.keep(asked, answer(304, "cache-control: max-age=10", ""), at(100), at(100));
+        assert_eq!(c.has(URL, "", 105), Some("body".into()));
+
+        // Multiple request max-age values take the minimum.
+        let mut c = Cache::new(10_000);
+        c.gets(URL, "", 200, "cache-control: max-age=100", "v2");
+        assert!(c.has(URL, "cache-control: max-age=5, max-age=60", 10).is_none());
+
+        // Reordered Vary headers replace instead of duplicating.
+        let mut c = Cache::new(10_000);
+        c.gets(
+            URL,
+            "accept: a|accept-language: en",
+            200,
+            "cache-control: max-age=10|vary: accept, accept-language",
+            "1",
+        );
+        c.gets(
+            URL,
+            "accept: a|accept-language: en",
+            200,
+            "cache-control: max-age=10|vary: accept-language, accept",
+            "2",
+        );
+        assert_eq!(c.all.len(), 1);
     }
 }

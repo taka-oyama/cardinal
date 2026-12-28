@@ -130,6 +130,8 @@ enum ConstState {
     New,
     /// Its value is being checked, so it cannot be needed for that.
     Open,
+    /// Checking it failed earlier, so return its diagnostic without re-checking.
+    Failed(Diag),
     /// Where its code is, and its type.
     Done(u32, Ty),
 }
@@ -250,8 +252,10 @@ pub struct Checker<'a> {
     file: usize,
     names: Vec<Names>,
     all_names: HashSet<String>,
-    /// The items that are not `pub`, and the word each starts with.
-    private: HashMap<String, &'static str>,
+    /// The full names of items that are `pub`.
+    public_names: HashSet<String>,
+    /// The items that are not `pub`, by name and kind, and the word each starts with.
+    private: HashMap<(String, names::ItemKind), &'static str>,
     modules: HashSet<String>,
     /// See `ast::File::dot_lines`.
     dot_lines: HashSet<u32>,
@@ -322,6 +326,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         file: PRELUDE,
         names: vec![],
         all_names: HashSet::new(),
+        public_names: HashSet::new(),
         private: HashMap::new(),
         modules: HashSet::new(),
         dot_lines: files.iter().flat_map(|f| f.dot_lines.iter().copied()).collect(),
@@ -694,7 +699,7 @@ impl<'a> Checker<'a> {
                     let name = &c.name;
                     let full = self.own(&name.name);
                     // In `Size.small`, the name must be either a type or a value.
-                    if self.look(&self.adt_names, &name.name).is_some() {
+                    if self.look(&self.adt_names, names::ItemKind::Type, &name.name).is_some() {
                         return err(name.span, format!("type `{}` already exists", name.name));
                     }
                     let id = self.add_const(c, Scope::new(), false);
@@ -729,8 +734,10 @@ impl<'a> Checker<'a> {
         let n = &name.name;
         // `Add` and the like are words that programs may well need, so their own go first.
         let hides = |tid: &u32| matches!(*tid, ADD..=NEG);
-        let taken = self.look(&self.adt_names, n).is_some()
-            || self.look(&self.trait_names, n).is_some_and(|tid| !hides(&tid))
+        let taken = self.look(&self.adt_names, names::ItemKind::Type, n).is_some()
+            || self
+                .look(&self.trait_names, names::ItemKind::Trait, n)
+                .is_some_and(|tid| !hides(&tid))
             || is_builtin_type(n)
             || ["Hash", "Self"].contains(&n.as_str());
         if n.contains('.') && self.file != PRELUDE {
@@ -850,7 +857,7 @@ impl<'a> Checker<'a> {
             "__Bytes" if self.in_built_in() => Bound::Bytes,
             "__Body" if self.in_built_in() => Bound::Body,
             "__Count" if self.in_built_in() => Bound::Count,
-            n => match self.look(&self.trait_names, n) {
+            n => match self.look(&self.trait_names, names::ItemKind::Trait, n) {
                 Some(t) => Bound::Trait(t),
                 None => return Err(self.no_such("trait", n, b.span)),
             },
@@ -917,7 +924,7 @@ impl<'a> Checker<'a> {
             self.type_needs.push((args[0].clone(), Bound::Hash, t.args[0].span));
             return Ok(Ty::Map(args[0].clone().into(), args[1].clone().into()));
         }
-        if let Some(id) = self.look(&self.adt_names, &t.name) {
+        if let Some(id) = self.look(&self.adt_names, names::ItemKind::Type, &t.name) {
             let params = self.adts[id as usize].params.clone();
             count(params.len())?;
             let given: Subst = params.iter().copied().zip(args.iter().cloned()).collect();
@@ -935,7 +942,7 @@ impl<'a> Checker<'a> {
             }
             return Ok(Ty::Adt(id, args.into()));
         }
-        if let Some(trait_) = self.look(&self.trait_names, &t.name) {
+        if let Some(trait_) = self.look(&self.trait_names, names::ItemKind::Trait, &t.name) {
             let Some(unnamed) = &mut self.unnamed else {
                 let d = Diag::new(t.span, format!("`{}` is a trait, not a type", t.name));
                 return Err(d.help(match t.args.first().filter(|_| trait_ == ITERABLE) {
@@ -1195,15 +1202,20 @@ impl<'a> Checker<'a> {
             m.map(|(m, _)| (&t.name, m))
         });
         let mut named: Option<Vec<(String, bool)>> = None;
-        let mut giver = "";
+        let mut givers: Vec<&str> = Vec::new();
         for (trait_, sig) in sigs {
             let Some(named) = &mut named else {
                 named = Some(sig.named.clone());
-                giver = trait_;
+                givers = sig
+                    .named
+                    .iter()
+                    .map(|(_, opt)| if *opt { trait_.as_str() } else { "" })
+                    .collect();
                 continue;
             };
             for (i, ((name, optional), (_, also))) in named.iter_mut().zip(&sig.named).enumerate() {
                 if *optional && *also {
+                    let giver = givers[i];
                     let msg = format!("`{giver}` and `{trait_}` both give `{name}` a default");
                     return Err(Diag::new(f.params[i].name.span, msg).help(format!(
                         "write a `{}` for each, one of them in an `extend`",
@@ -1212,7 +1224,7 @@ impl<'a> Checker<'a> {
                 }
                 if *also {
                     *optional = true;
-                    giver = trait_;
+                    givers[i] = trait_;
                 }
             }
         }
@@ -1341,7 +1353,7 @@ impl<'a> Checker<'a> {
         let mut traits = Vec::new();
         for t in &members.traits {
             let ast::Ident { name, span } = &t.name;
-            let tid = self.look(&self.trait_names, name);
+            let tid = self.look(&self.trait_names, names::ItemKind::Trait, name);
             traits.push((tid.ok_or_else(|| self.no_such("trait", name, *span))?, t));
         }
         let mut fns = Fns::new();
@@ -1430,10 +1442,11 @@ impl<'a> Checker<'a> {
             sub.insert(*x, Ty::Param(*y));
         }
         a.len() == b.len()
+            && want.unnamed == got.unnamed
             && a.iter().zip(b).all(|(x, y)| {
                 let (x, y) = (&self.params[*x as usize], &self.params[*y as usize]);
-                x.bounds.len() == y.bounds.len()
-                    && x.bounds.iter().all(|b| y.bounds.contains(b))
+                x.bounds.iter().all(|b| y.bounds.contains(b))
+                    && y.bounds.iter().all(|b| x.bounds.contains(b))
                     && x.item.as_ref().map(|t| infer::subst(t, &sub)) == y.item
             })
             && want.inputs.len() == got.inputs.len()
@@ -1442,7 +1455,7 @@ impl<'a> Checker<'a> {
                 .inputs
                 .iter()
                 .zip(&got.inputs)
-                .all(|(x, y)| x.0 == y.0 && infer::subst(&x.1, &sub) == y.1)
+                .all(|(x, y)| body::caller_mode(x.0) == body::caller_mode(y.0) && infer::subst(&x.1, &sub) == y.1)
             && infer::subst(&want.ret, &sub) == got.ret
     }
 

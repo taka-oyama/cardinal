@@ -114,6 +114,74 @@ fn unit_help(name: &str) -> Option<&'static str> {
     })
 }
 
+/// Lexes only a leading `mod a.b` line, ignoring the rest of the file.
+pub fn module_header(text: &str) -> Result<Option<Vec<Token>>, Diag> {
+    let mut lx = Lexer {
+        text,
+        pos: 0,
+        base: 0,
+        code: None,
+    };
+    let nl = lx.skip_space()?;
+    let start = lx.pos;
+    if !lx.peek().is_some_and(|c| c.is_alphabetic() || c == '_') {
+        return Ok(None);
+    }
+    if lx.ident() != "mod" {
+        return Ok(None);
+    }
+    let mut out = vec![Token {
+        tok: Tok::Ident("mod".into()),
+        span: lx.span(start),
+        nl,
+    }];
+    loop {
+        let nl = lx.skip_space()?;
+        if nl {
+            break;
+        }
+        let start = lx.pos;
+        match lx.peek() {
+            Some('.') => {
+                lx.pos += 1;
+                out.push(Token {
+                    tok: Tok::Punct("."),
+                    span: lx.span(start),
+                    nl,
+                });
+            }
+            Some(';') => {
+                lx.pos += 1;
+                out.push(Token {
+                    tok: Tok::Punct(";"),
+                    span: lx.span(start),
+                    nl,
+                });
+                break;
+            }
+            Some(c) if c.is_alphabetic() || c == '_' => {
+                let name = lx.ident();
+                let tok = match KEYWORDS.iter().find(|k| **k == name) {
+                    Some(k) => Tok::Kw(k),
+                    None => Tok::Ident(name),
+                };
+                out.push(Token {
+                    tok,
+                    span: lx.span(start),
+                    nl,
+                });
+            }
+            _ => break,
+        }
+    }
+    out.push(Token {
+        tok: Tok::Eof,
+        span: lx.span(lx.pos),
+        nl: true,
+    });
+    Ok(Some(out))
+}
+
 pub fn lex(text: &str, base: u32) -> Result<Vec<Token>, Diag> {
     let mut lx = Lexer {
         text,
@@ -157,6 +225,24 @@ impl Lexer<'_> {
         s
     }
 
+    /// Skips whitespace and comments. Gives whether a newline was passed.
+    fn skip_space(&mut self) -> Result<bool, Diag> {
+        let mut nl = false;
+        loop {
+            match self.peek() {
+                Some(c) if c.is_whitespace() => {
+                    nl |= c == '\n';
+                    self.pos += c.len_utf8();
+                }
+                Some('/') if self.rest().starts_with("//") => {
+                    self.take_while(|c| c != '\n');
+                }
+                Some('/') if self.rest().starts_with("/*") => nl |= self.block_comment()?,
+                _ => return Ok(nl),
+            }
+        }
+    }
+
     /// Lexes to the end of the text, or in a string to the `close` braces that end the code.
     fn tokens(&mut self, close: usize) -> Result<Vec<Token>, Diag> {
         let mut out = Vec::new();
@@ -167,20 +253,7 @@ impl Lexer<'_> {
             self.code = Some((self.span(self.pos - close), close));
         }
         loop {
-            let mut nl = false;
-            loop {
-                match self.peek() {
-                    Some(c) if c.is_whitespace() => {
-                        nl |= c == '\n';
-                        self.pos += c.len_utf8();
-                    }
-                    Some('/') if self.rest().starts_with("//") => {
-                        self.take_while(|c| c != '\n');
-                    }
-                    Some('/') if self.rest().starts_with("/*") => nl |= self.block_comment()?,
-                    _ => break,
-                }
-            }
+            let nl = self.skip_space()?;
             let start = self.pos;
             let Some(c) = self.peek() else {
                 if nested {
@@ -225,7 +298,10 @@ impl Lexer<'_> {
                     Some(k) => Tok::Kw(k),
                     None => Tok::Ident(name),
                 }
-            } else if self.rest().starts_with("*/") && !self.rest().starts_with("*/*") {
+            } else if self.rest().starts_with("*/")
+                && !self.rest().starts_with("*/*")
+                && !self.rest().starts_with("*//")
+            {
                 self.pos += 2;
                 return Err(Diag::new(self.span(start), "this `*/` closes no comment")
                     .help("a comment ends at the `*/` that matches its `/*`"));
@@ -325,14 +401,23 @@ impl Lexer<'_> {
             s += &self.take_while(|c| c.is_ascii_digit() || c == '_');
         }
         if matches!(self.peek(), Some('e' | 'E')) {
-            float = true;
-            self.pos += 1;
-            s.push('e');
-            if let Some(c @ ('+' | '-')) = self.peek() {
+            let mut exp = self.rest().chars().skip(1);
+            let next = exp.next();
+            let has_digits = match next {
+                Some('+' | '-') => exp.next().is_some_and(|c| c.is_ascii_digit()),
+                Some(c) => c.is_ascii_digit(),
+                None => false,
+            };
+            if has_digits {
+                float = true;
                 self.pos += 1;
-                s.push(c);
+                s.push('e');
+                if let Some(c @ ('+' | '-')) = self.peek() {
+                    self.pos += 1;
+                    s.push(c);
+                }
+                s += &self.take_while(|c| c.is_ascii_digit() || c == '_');
             }
-            s += &self.take_while(|c| c.is_ascii_digit());
         }
         let digits = self.span(start);
         let s = s.replace('_', "");

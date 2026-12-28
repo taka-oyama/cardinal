@@ -28,13 +28,19 @@ impl<'a> Checker<'a> {
         let (head, span) = (*head, trait_.name.span);
         let sorts = tid == SORTABLE;
         let trait_name = &trait_.name.name;
+        if sorts && head == Head::Secret {
+            return err(span, "`secret` cannot be ordered");
+        }
         if sorts && !matches!(head, Head::Adt(_) | Head::Map) {
             return err(span, format!("`{name}` has an order already"));
+        }
+        if sorts && matches!(head, Head::Adt(SEQ | TASK)) {
+            return err(span, "only structs and enums can implement `Sortable`");
         }
         if !sorts && !matches!(head, Head::Adt(_)) {
             return err(span, format!("`{name}` is `Codable` already"));
         }
-        if !sorts && matches!(head, Head::Adt(id) if id <= RANGE) {
+        if !sorts && matches!(head, Head::Adt(id) if id <= RANGE || id == TASK) {
             return err(span, "only structs and enums can implement `Codable`");
         }
         if self.impls.contains_key(&(tid, head)) {

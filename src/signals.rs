@@ -126,6 +126,12 @@ impl Signals {
         others.find(|&i| self.others[i].arrived.swap(false, Ordering::SeqCst))
     }
 
+    /// Puts back a signal that a cancelled task took before its turn.
+    pub fn put_back(&self, other: usize) {
+        self.others[other].arrived.store(true, Ordering::SeqCst);
+        bell().ring();
+    }
+
     async fn count_all(&'static self, mut sources: Sources) {
         loop {
             sources.next().await;
@@ -178,6 +184,8 @@ struct Sources {
     interrupt: tokio::signal::unix::Signal,
     #[cfg(unix)]
     terminate: tokio::signal::unix::Signal,
+    #[cfg(windows)]
+    ctrl_c: tokio::signal::windows::CtrlC,
 }
 
 #[cfg(unix)]
@@ -198,7 +206,20 @@ impl Sources {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+impl Sources {
+    fn new() -> Result<Sources> {
+        Ok(Sources {
+            ctrl_c: tokio::signal::windows::ctrl_c()?,
+        })
+    }
+
+    async fn next(&mut self) {
+        let _ = self.ctrl_c.recv().await;
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
 impl Sources {
     fn new() -> Result<Sources> {
         Ok(Sources {})

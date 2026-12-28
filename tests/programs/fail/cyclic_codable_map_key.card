@@ -1,0 +1,9 @@
+struct A impl Codable<A> { //! this writes `A` as itself, over and over
+  n: i64
+  pub fn encode($self): A { $self }
+  pub fn decode($a: A): result<self, str> { ok($a) }
+}
+struct B impl Codable {
+  m: map<A, i64>
+}
+fn main() {}

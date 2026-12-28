@@ -192,11 +192,18 @@ impl Tasks<'_> {
 
     /// Gives the state to those that have waited longest, if they can have it now.
     fn pass_on_state(&mut self) {
-        let s = &mut self.state;
-        while let Some((w, change)) = s
-            .queue
-            .pop_front_if(|(_, change)| !s.writing && !(*change && s.reading > 0))
-        {
+        loop {
+            let s = &mut self.state;
+            let Some((w, change)) = s
+                .queue
+                .pop_front_if(|(_, change)| !s.writing && !(*change && s.reading > 0))
+            else {
+                return;
+            };
+            if !self.is_waiting(w) {
+                continue;
+            }
+            let s = &mut self.state;
             if change {
                 s.writing = true;
             } else {
@@ -464,9 +471,24 @@ impl<'m> Vm<'m> {
                 Ok(()) => return Ok(()),
                 Err(e) => p = e,
             }
-            let Some((owner, group)) = take(&mut self.tasks.own).owner else {
+            let own = take(&mut self.tasks.own);
+            let Some((owner, group)) = own.owner else {
                 return Err(p);
             };
+            if let Some(shared) = own.shared {
+                let waiting = {
+                    let mut s = shared.borrow_mut();
+                    s.cancelled = true;
+                    take(&mut s.waiting)
+                };
+                self.tasks.wake(waiting);
+            }
+            if self.tasks.serving == Some(self.tasks.current) {
+                self.server = None;
+                let t = &mut self.tasks;
+                (t.serving, t.listening, t.received) = (None, None, None);
+                t.state = State::default();
+            }
             // Unlike after a result, its registers may still have values.
             self.stack.clear();
             self.lent.clear();
@@ -475,6 +497,9 @@ impl<'m> Vm<'m> {
             // It no longer waits for what it did.
             self.tasks.groups.iter_mut().for_each(|g| g.waiting = None);
             self.tasks.own.request = None;
+            if self.tasks.listening.is_some_and(|w| w.task == owner) {
+                self.tasks.listening = None;
+            }
             self.tasks.groups[group].running -= 1;
         }
     }
@@ -520,6 +545,12 @@ impl<'m> Vm<'m> {
             take(&mut s.waiting)
         };
         self.tasks.wake(waiting);
+        if let Some(sig) = t.own.signal
+            && let Some(signals) = self.signals
+        {
+            signals.put_back(sig);
+            self.wake_for_signals();
+        }
         if self.tasks.serving == Some(task) {
             // Its requests are tasks of this one, so they are dropped too.
             self.server = None;
@@ -563,6 +594,7 @@ impl<'m> Vm<'m> {
                     line = input().next_now();
                 }
                 let Some(line) = line else {
+                    self.hear();
                     let w = self.tasks.wait();
                     self.tasks.reading.push(w);
                     return Ok(None);
@@ -722,15 +754,14 @@ impl<'m> Vm<'m> {
             }
             Builtin::HttpLock => {
                 let change = self.stack[args] == Value::Bool(true);
-                let w = self.tasks.wait();
-                let s = &mut self.tasks.state;
                 if !woken {
-                    // It may get it at once.
-                    s.queue.push_back((w, change));
-                    if s.queue.len() > 1 || s.writing || change && s.reading > 0 {
+                    let s = &mut self.tasks.state;
+                    if !s.queue.is_empty() || s.writing || change && s.reading > 0 {
+                        self.can_wait(span)?;
+                        let w = self.tasks.wait();
+                        self.tasks.state.queue.push_back((w, change));
                         return Ok(None);
                     }
-                    s.queue.clear();
                     if change {
                         s.writing = true;
                     } else {
@@ -738,6 +769,7 @@ impl<'m> Vm<'m> {
                     }
                 }
                 self.tasks.own.lock = Some(change);
+                let s = &mut self.tasks.state;
                 return Ok(Some(match change {
                     true => take(&mut s.value),
                     false => s.value.clone(),

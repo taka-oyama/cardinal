@@ -30,13 +30,15 @@ fn adt_of(v: &Value) -> Option<(u32, usize)> {
     match v {
         Value::Struct(id, _) => Some((*id, 0)),
         Value::Enum(id, variant, _) => Some((*id, *variant as usize)),
+        Value::Seq(_) => Some((SEQ, 0)),
+        Value::Task(_) => Some((TASK, 0)),
         _ => None,
     }
 }
 
 fn plain_name(v: &Value) -> &'static str {
     match v {
-        Value::Unit => "nothing",
+        Value::Unit | Value::Missing => "nothing",
         Value::Bool(_) => "bool",
         Value::Char(_) => "char",
         Value::Int(t, _) | Value::Wide(t, _) => t.name(),

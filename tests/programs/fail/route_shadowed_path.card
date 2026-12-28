@@ -1,0 +1,6 @@
+use http.{Request, Route}
+
+#[Route.get("/users/{req}")]
+fn bad($req: Request): str { $req.path } //! `bad` has no parameter for `{req}`
+
+fn main() {}

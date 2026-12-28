@@ -146,7 +146,8 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
             BinOp::Shl | BinOp::Shr => {
                 let (neg, by) = u.parts(y);
                 if neg || by >= t.bits() as u128 {
-                    return Err(format!("cannot shift an `{}` by {y}", t.name()));
+                    let shown = if neg { format!("-{by}") } else { format!("{by}") };
+                    return Err(format!("cannot shift an `{}` by {shown}", t.name()));
                 }
                 match op {
                     BinOp::Shl => t.wrap(x << by),
@@ -481,6 +482,7 @@ fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize),
     let end = |v: &Value| match v {
         // One past the last index is a valid end.
         Value::Int(_, i) if *i == len as i64 => Ok(len),
+        Value::Wide(_, i) if **i == len as i128 => Ok(len),
         _ => index(v, len, span),
     };
     let (a, b) = (end(a)?, end(b)?);
@@ -529,7 +531,7 @@ impl Vm<'_> {
         match found {
             Some(places) => Ok(part(arr, places)),
             None => {
-                let dots = if inclusive { "..." } else { "..<" };
+                let dots = if inclusive || hi.is_none() { "..." } else { "..<" };
                 let hi = hi.map_or(String::new(), |hi| self.show(hi));
                 let range = format!("{}{dots}{hi}", self.show(lo));
                 panic(span, format!("the slice {range} is out of range for length {len}"))
@@ -538,8 +540,9 @@ impl Vm<'_> {
     }
 
     #[inline(never)]
-    pub fn builtin(&mut self, b: Builtin, args: &[Value], span: Span) -> Result<Value, Fail> {
+    pub fn builtin(&mut self, b: Builtin, start: usize, count: usize, span: Span) -> Result<Value, Fail> {
         use Builtin::*;
+        let args = &self.stack[start..start + count];
         if let Some((t, x)) = args.first().and_then(Value::num)
             && let Some(v) = integer(b, t, x, args.get(1).and_then(Value::num).map_or(0, |(_, y)| y))
         {
@@ -576,7 +579,10 @@ impl Vm<'_> {
 
             (Now, _) => wide(time::now()),
             (NewTasks, _) => self.new_tasks(),
-            (Spawn, [tasks, code]) => self.spawn(tasks, code, span)?,
+            (Spawn, [tasks, code]) => {
+                let (tasks, code) = (tasks.clone(), code.clone());
+                self.spawn(&tasks, &code, span)?
+            }
             (Clock, _) => int(self.started.elapsed().as_nanos() as i64),
             (ParseInstant, [s]) => result(time::parse_instant(text(s)).map(wide).map_err(Value::str)),
             (ParseDate, [s]) => result(time::parse_date(text(s)).map(int).map_err(Value::str)),
@@ -598,26 +604,33 @@ impl Vm<'_> {
             (ZonedAt, [z, Value::Wide(_, n)]) => result(zone::at(text(z), **n).map(zoned).map_err(Value::str)),
             (ZonedShown, [z, Value::Wide(_, n)]) => result(zone::shown(text(z), **n).map(zoned).map_err(Value::str)),
 
-            (HttpListen, [host, rest @ ..]) => self.http_listen(text(host), rest, span)?,
+            (HttpListen, [host, rest @ ..]) => {
+                let (host, rest) = (text(host).to_owned(), rest.to_vec());
+                self.http_listen(&host, &rest, span)?
+            }
             (HttpDone, _) => {
                 self.http_done();
                 Value::Unit
             }
             (HttpShare, [state]) => {
-                self.share_state(state);
+                let state = state.clone();
+                self.share_state(&state);
                 Value::Unit
             }
             (HttpUnshare, _) => self.unshare_state(),
             (HttpUnlock, [state]) => {
-                self.unlock_state(state);
+                let state = state.clone();
+                self.unlock_state(&state);
                 Value::Unit
             }
             (HttpRespond, [r]) => {
-                self.http_respond(r);
+                let r = r.clone();
+                self.http_respond(&r);
                 Value::Unit
             }
             (HttpReport, [r]) => {
-                self.http_report(r);
+                let r = r.clone();
+                self.http_report(&r);
                 Value::Unit
             }
             (HttpSession, [max, keep_alive, Value::Bool(cookies), cache]) => {
@@ -717,7 +730,10 @@ impl Vm<'_> {
                 Some((lo, hi, inclusive)) => Seq::Range(value::Range::new(lo, hi, inclusive)),
                 None => Seq::Items(v.clone()),
             })),
-            (TypeOf(place), [v]) => self.type_of(place, v),
+            (TypeOf(place), [v]) => {
+                let v = v.clone();
+                self.type_of(place, &v)
+            }
             (Attribute(adt), [v]) => option(self.attribute(v, adt)),
             (Attributes(adt), [v]) => self.all_attributes(v, adt),
             (FieldGet(asked), [f, v, module]) => option(self.field_get(f, v, asked, text(module), span)?),

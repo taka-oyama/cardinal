@@ -220,7 +220,7 @@ pub(super) enum Want {
 }
 
 /// Refuses names in front of arguments, for what has no names for them.
-fn no_names(what: &str, args: &[ast::Arg]) -> R<()> {
+pub(super) fn no_names(what: &str, args: &[ast::Arg]) -> R<()> {
     match args.iter().find_map(|a| a.name.as_ref()) {
         Some(n) => Err(Diag::new(n.span, format!("the arguments of `{what}` have no names"))
             .help("it takes them by position only")),
@@ -251,11 +251,18 @@ fn wrong_count(name: &str, least: usize, most: usize, got: usize, span: Span) ->
 }
 
 /// A parameter's mode as far as callers care: whether a value is mutable inside is private.
-fn caller_mode(m: ast::Mode) -> ast::Mode {
+pub(super) fn caller_mode(m: ast::Mode) -> ast::Mode {
     ast::Mode {
         mutable: m.by_ref && m.mutable,
         ..m
     }
+}
+
+fn no_type_args(name: &ast::Ident, targs: &[TypeExpr]) -> R<()> {
+    if !targs.is_empty() {
+        return err(name.span, format!("`{}` takes no type arguments", name.name));
+    }
+    Ok(())
 }
 
 /// A `seq` may be used after the call that made it, so it cannot hold references or immediate functions.
@@ -462,6 +469,7 @@ impl<'a> Checker<'a> {
     /// Whether a value of this type may have one of the struct `inner` in it.
     fn may_hold(&self, t: &Ty, inner: u32, seen: &mut Vec<u32>) -> bool {
         match self.shallow(t) {
+            Ty::Adt(SEQ, _) => true,
             Ty::Adt(id, args) => {
                 if id == inner || args.iter().any(|t| self.may_hold(t, inner, seen)) {
                     return true;
@@ -567,17 +575,24 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn check_consts(&mut self) {
+        let mut failed = Vec::new();
         for id in 0..self.consts.len() as u32 {
             let span = self.consts[id as usize].decl.name.span;
             if let Err(d) = self.constant(id, span) {
-                self.diags.push(d);
+                self.diags.push(d.clone());
+                failed.push((id, d));
+            }
+        }
+        for (id, d) in failed {
+            if matches!(self.consts[id as usize].state, ConstState::New) {
+                self.consts[id as usize].state = ConstState::Failed(d);
             }
         }
     }
 
     /// The constant that a path names, as `LIMIT`, `shop.LIMIT` or `Player.MAX_HP` do.
     fn find_const(&self, path: &str) -> Option<u32> {
-        self.look(&self.const_names, path).or_else(|| {
+        self.look(&self.const_names, names::ItemKind::Const, path).or_else(|| {
             let (type_, name) = path.rsplit_once('.')?;
             self.type_const(self.head_named(type_)?, name)
         })
@@ -600,7 +615,8 @@ impl<'a> Checker<'a> {
 
     /// Whether the current file can use a constant.
     pub(super) fn sees_const(&self, id: u32) -> bool {
-        self.consts[id as usize].decl.public || self.in_module_of(id)
+        let c = &self.consts[id as usize];
+        !c.added && c.decl.public || self.in_module_of(id)
     }
 
     /// Refuses a constant of a type that is private to another module.
@@ -642,6 +658,10 @@ impl<'a> Checker<'a> {
         match std::mem::replace(&mut c.state, ConstState::Open) {
             ConstState::New => {}
             ConstState::Open => return err(span, format!("the constant `{}` needs its own value", name.name)),
+            ConstState::Failed(d) => {
+                c.state = ConstState::Failed(d.clone());
+                return Err(d);
+            }
             ConstState::Done(i, ty) => {
                 c.state = ConstState::Done(i, ty.clone());
                 return Ok((E::Const(i), ty));
@@ -1233,14 +1253,18 @@ impl<'a> Checker<'a> {
                     if let ExprKind::If(_, _, None) = value.kind {
                         return Err(no_else(value.span));
                     }
-                    let (e, t) = match ty {
+                    let (e, t, got) = match ty {
                         Some(t) => {
                             let t = self.lower_here(t)?;
-                            (self.expr(value, &Want::Ty(t.clone()))?.0, t)
+                            let (e, got) = self.expr(value, &Want::Ty(t.clone()))?;
+                            (e, t, got)
                         }
-                        None => self.expr(value, &Want::Any)?,
+                        None => {
+                            let (e, t) = self.expr(value, &Want::Any)?;
+                            (e, t.clone(), t)
+                        }
                     };
-                    never |= self.shallow(&t) == Ty::Never;
+                    never |= self.shallow(&got) == Ty::Never;
                     out.push(match &pat.kind {
                         PatKind::Var { name, mutable } => {
                             E::Let(self.declare_local(name, *mutable, t, pat.span)?, Box::new(e))
@@ -1969,7 +1993,7 @@ impl<'a> Checker<'a> {
                 };
                 let adt = &self.adts[*id as usize];
                 if let Some(n) = enum_ {
-                    let named = self.look(&self.adt_names, &n.name);
+                    let named = self.look(&self.adt_names, names::ItemKind::Type, &n.name);
                     let is_self = n.name == "self" && self.cx.types.get("self").and_then(Ty::head) == t.head();
                     if named != Some(*id) && !is_self {
                         let d = Diag::new(n.span, format!("expected a variant of `{shown}`, found `{}`", n.name));
@@ -1996,7 +2020,11 @@ impl<'a> Checker<'a> {
                 let fields = adt.fields[i].names.clone();
                 // By name, or without any, fields that have names can be left out.
                 let by_name = !fields.is_empty() && args.iter().all(|(field, _)| field.is_some());
-                if payload.len() != args.len() && !by_name && args.iter().all(|(field, _)| field.is_none()) {
+                let too_many = args.len() > payload.len();
+                if (too_many
+                    || payload.len() != args.len() && !by_name && args.iter().all(|(field, _)| field.is_none()))
+                    && !args.iter().any(|(field, _)| field.is_some())
+                {
                     let msg = format!("`{}` holds {} value(s), found {}", name.name, payload.len(), args.len());
                     let d = Diag::new(p.span, msg);
                     return Err(match fields.first() {
@@ -2009,15 +2037,34 @@ impl<'a> Checker<'a> {
                 }
                 let mut parts = vec![(ir::Pat::Wild, Cover::Any); payload.len()];
                 let mut given = HashSet::new();
-                for (i, (field, a)) in args.iter().enumerate() {
-                    let i = match field {
-                        Some(f) => field_at(&name.name, &fields, f)?,
-                        None => i,
+                let mut had_name = false;
+                for (pos, (field, a)) in args.iter().enumerate() {
+                    let idx = match field {
+                        Some(f) => {
+                            had_name = true;
+                            field_at(&name.name, &fields, f)?
+                        }
+                        None => {
+                            if had_name {
+                                return err(a.span, "an argument without a name cannot follow one with a name");
+                            }
+                            if pos >= payload.len() {
+                                return err(
+                                    p.span,
+                                    format!("`{}` holds {} value(s), found {}", name.name, payload.len(), args.len()),
+                                );
+                            }
+                            pos
+                        }
                     };
-                    if let Some(f) = field.as_ref().filter(|_| !given.insert(i)) {
-                        return err(f.span, format!("`{}` is given twice", f.name));
+                    if !given.insert(idx) {
+                        let (span, dup) = match field {
+                            Some(f) => (f.span, f.name.as_str()),
+                            None => (a.span, fields.get(idx).map_or("this", String::as_str)),
+                        };
+                        return err(span, format!("`{dup}` is given twice"));
                     }
-                    parts[i] = self.pattern(a, &payload[i], in_or)?;
+                    parts[idx] = self.pattern(a, &payload[idx], in_or)?;
                 }
                 let (pats, covers) = parts.into_iter().unzip();
                 (ir::Pat::Variant(i as u32, pats), Cover::Variant(i as u32, covers))
@@ -2333,7 +2380,10 @@ impl<'a> Checker<'a> {
                 return next.is_none().then_some(path);
             }
             let n = &path.name;
-            if self.find_const(n).is_some() || self.look(&self.fn_names, n).is_some() || builtins::is_reserved(n) {
+            if self.find_const(n).is_some()
+                || self.look(&self.fn_names, names::ItemKind::Fn, n).is_some()
+                || builtins::is_reserved(n)
+            {
                 return None;
             }
             let Some(next) = next else {
@@ -2399,9 +2449,10 @@ impl<'a> Checker<'a> {
         if n == "none" {
             return self.variant(OPTION, NONE, None, want, span);
         }
-        if let Some(fid) = self.look(&self.fn_names, n) {
+        if let Some(fid) = self.look(&self.fn_names, names::ItemKind::Fn, n) {
             let sig = self.fns[fid as usize].clone();
             let s = self.instantiate(&sig.params, span);
+            self.check_http_call(fid, &s, span)?;
             let params = sig.inputs.iter().map(|(m, t)| (caller_mode(*m), subst(t, &s)));
             let ty = Ty::Fn(params.collect(), subst(&sig.ret, &s).into());
             let value = self.fn_value(fid);
@@ -2577,7 +2628,9 @@ impl<'a> Checker<'a> {
             None => (E::Assign(p.ir, v), Ty::Unit),
             Some(op) => {
                 self.need(&p.ty, Need::Arith(op), span);
-                self.math(&p.ty);
+                if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) {
+                    self.math(&p.ty);
+                }
                 (E::AssignOp(p.ir, op, v, span), Ty::Unit)
             }
         })
@@ -2787,6 +2840,7 @@ impl<'a> Checker<'a> {
 
     /// Calls `to_seq` of a value whose type is `Iterable`.
     fn items_of(&mut self, value: E, t: &Ty, span: Span) -> R<(E, Ty)> {
+        self.not_in_const(span)?;
         let info = &self.traits[ITERABLE as usize];
         let (sig, self_param) = (info.methods[0].0.clone(), info.self_param);
         self.need(t, Need::Bound(Bound::Trait(ITERABLE)), span);
@@ -2845,7 +2899,7 @@ impl<'a> Checker<'a> {
         {
             return Some(*id);
         }
-        self.look(&self.adt_names, name)
+        self.look(&self.adt_names, names::ItemKind::Type, name)
     }
 
     /// The type with this name, which can also be a built-in one.
@@ -2874,7 +2928,8 @@ impl<'a> Checker<'a> {
     /// The trait with this name, unless a type parameter hides it.
     fn find_trait(&self, name: &str) -> Option<u32> {
         let hidden = self.cx.types.contains_key(name);
-        self.look(&self.trait_names, name).filter(|_| !hidden)
+        self.look(&self.trait_names, names::ItemKind::Trait, name)
+            .filter(|_| !hidden)
     }
 
     fn adt_named(&self, t: &ast::Ident) -> R<u32> {
@@ -3116,7 +3171,7 @@ impl<'a> Checker<'a> {
             && let Some(v) = self.variant_named(id, &name.name)
         {
             let adt = &self.adts[id as usize];
-            if let Some(d) = self.hidden(&format!("{}{}", adt.module, adt.name), span) {
+            if let Some(d) = self.hidden_kind(&format!("{}{}", adt.module, adt.name), names::ItemKind::Type, span) {
                 return Err(d);
             }
             return self.variant(id, v, args, want, span);
@@ -3311,6 +3366,7 @@ impl<'a> Checker<'a> {
                 return self.type_of(name, targs, args, span);
             }
             if let Some((b, takes, ty)) = self.type_fn(t, name)? {
+                no_type_args(name, targs)?;
                 self.not_in_const(span)?;
                 self.arg_count(&name.name, takes.len(), args, span)?;
                 let mut given = Vec::new();
@@ -3327,10 +3383,12 @@ impl<'a> Checker<'a> {
             }
             let id = self.adt_in_path(t)?;
             if let Some(v) = self.variant_named(id, &name.name) {
+                no_type_args(name, targs)?;
                 return self.variant(id, v, Some(args), want, span);
             }
             self.not_in_const(span)?;
             if let Some(c) = self.type_const(Head::Adt(id), &name.name) {
+                no_type_args(name, targs)?;
                 self.reach_const(c, name.span)?;
                 let full = t.join(name).name;
                 let (f, t) = self.constant(c, name.span)?;
@@ -3358,17 +3416,39 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         if let Some((id, v)) = variant {
+            no_type_args(name, targs)?;
             return self.variant(id, v, Some(args), want, span);
         }
         self.not_in_const(span)?;
         if name.name == "assert" {
-            let (cond, msg) = self.assertion(name, args, "a condition and a message", &Want::Ty(Ty::Bool), span)?;
+            no_type_args(name, targs)?;
+            let (cond, msg) =
+                self.assertion(name, args, "a condition and a message", &Want::Ty(Ty::Bool), true, span)?;
             return Ok((E::Assert(cond, msg, span), Ty::Unit));
         }
         if name.name == "panics?" {
+            no_type_args(name, targs)?;
             if !self.cx.in_test {
                 return Err(Diag::new(name.span, "`panics?` only works in a test")
                     .help("a program cannot go on after it stops"));
+            }
+            no_names(&name.name, args)?;
+            let (first, text_arg) = match args {
+                [a] => (a, None),
+                [a, b] => (a, Some(b)),
+                _ => {
+                    let n = args.len();
+                    return err(
+                        span,
+                        format!(
+                            "`{}` takes code and the message of its error, found {n} arguments",
+                            name.name
+                        ),
+                    );
+                }
+            };
+            if let Some(a) = args.iter().find(|a| a.by_ref) {
+                return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
             }
             // Errors in it are its own to handle.
             let math = if self.cx.f.wraps { None } else { self.cx.f.math.take() };
@@ -3377,22 +3457,28 @@ impl<'a> Checker<'a> {
             f.scopes.push(HashMap::new());
             let around = (f.tasks.take(), f.tasks_scope, f.in_panics);
             (f.tasks_scope, f.in_panics) = (f.scopes.len() - 1, true);
-            let (code, text) = self.assertion(name, args, "code and the message of its error", &Want::Any, span)?;
+            let code = self.expr(&first.expr, &Want::Any)?.0;
             let f = &mut self.cx.f;
             f.scopes.pop();
-            let code = Box::new(with_tasks(f.tasks, *code));
+            let code = Box::new(with_tasks(f.tasks, code));
             (f.tasks, f.tasks_scope, f.in_panics) = around;
             if !self.cx.f.wraps {
                 self.cx.f.math = math;
             }
+            let text = match text_arg {
+                Some(t) => Some(Box::new(self.expr(&t.expr, &Want::Ty(Ty::Str))?.0)),
+                None => None,
+            };
             return Ok((E::Panics(code, text), Ty::Bool));
         }
         if name.name == "__caught" && self.in_built_in() {
+            no_type_args(name, targs)?;
             self.arg_count(&name.name, 1, args, span)?;
             let (code, _) = self.expr(&args[0].expr, &Want::Any)?;
             return Ok((E::Caught(Box::new(code)), Ty::Bool));
         }
         if matches!(name.name.as_str(), "__share" | "__unshare") && self.in_built_in() {
+            no_type_args(name, targs)?;
             self.arg_count(&name.name, 1, args, span)?;
             let place = self.mutable_place(&args[0].expr, "change")?.ir;
             // It is moved, as a copy would have to be made in full at the first change.
@@ -3409,9 +3495,11 @@ impl<'a> Checker<'a> {
             return Ok((e, Ty::Unit));
         }
         if name.name == "checked" || name.name == "unchecked" {
+            no_type_args(name, targs)?;
             return self.checked(name, args, want, span);
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
+            no_type_args(name, targs)?;
             let named = builtins::param_names(&name.name);
             let (given, _) = self.match_args(&name.name, &named, inputs.len(), args, span)?;
             let mut out = Vec::new();
@@ -3425,10 +3513,11 @@ impl<'a> Checker<'a> {
             return Ok((E::Builtin(b, out, span), ret));
         }
         if let Some(c) = self.find_const(&name.name) {
+            no_type_args(name, targs)?;
             let (f, t) = self.constant(c, name.span)?;
             return self.call_value(f, &t, name.name.clone(), None, args, name.span, span);
         }
-        match self.look(&self.fn_names, &name.name) {
+        match self.look(&self.fn_names, names::ItemKind::Fn, &name.name) {
             Some(fid) => self.call_fn(fid, name, targs, args, span),
             None => {
                 let d = self.no_such("function", &name.name, name.span);
@@ -3501,6 +3590,7 @@ impl<'a> Checker<'a> {
         args: &'a [ast::Arg],
         takes: &str,
         want: &Want,
+        show: bool,
         span: Span,
     ) -> R<(Box<E>, Option<Box<E>>)> {
         no_names(&name.name, args)?;
@@ -3515,8 +3605,12 @@ impl<'a> Checker<'a> {
         if let Some(a) = args.iter().find(|a| a.by_ref) {
             return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
         }
-        self.cx.shown = Some(first.expr.span);
+        let prev = self.cx.shown;
+        if show {
+            self.cx.shown = Some(first.expr.span);
+        }
         let first = Box::new(self.expr(&first.expr, want)?.0);
+        self.cx.shown = prev;
         let text = match text {
             Some(t) => Some(Box::new(self.expr(&t.expr, &Want::Ty(Ty::Str))?.0)),
             None => None,
@@ -3748,7 +3842,7 @@ impl<'a> Checker<'a> {
                         if matches!(open, Ty::Param(p) if self.params[*p as usize].unnamed) {
                             self.unify(&ty, &Ty::Str);
                         }
-                        out.push(ir::Arg::Value(E::Unit));
+                        out.push(ir::Arg::Value(E::Missing));
                         continue;
                     };
                     (o, span, "call a method that changes")
@@ -4304,12 +4398,15 @@ impl<'a> Checker<'a> {
             return Err(self.no_trait_method(tid, name));
         };
         if matches!(tid, SORTABLE | CODABLE) || operators::is_operator(tid) {
+            no_type_args(name, targs)?;
             return self.form_fn(tid, m, name, args, span);
         }
         let tr = &self.traits[tid as usize];
         let (mut sig, self_param) = (tr.methods[m].0.clone(), tr.self_param);
         // Here `self` is a parameter like the others, but without a name.
-        sig.named.insert(0, (String::new(), false));
+        if !sig.named.is_empty() {
+            sig.named.insert(0, (String::new(), false));
+        }
         let value = self.fresh(VarKind::Any, name.span);
         let s = self.instantiate_from(Subst::from([(self_param, value)]), &sig.params, name.span);
         self.apply_targs(&sig, &s, targs, name.span)?;
@@ -4332,7 +4429,10 @@ impl<'a> Checker<'a> {
         }
         let (value, t) = self.expr(&arg.expr, &Want::Any)?;
         let t = self.known(&t, arg.expr.span)?;
-        let fns = t.head().and_then(|h| self.impl_fns.get(&(tid, h)));
+        let fns = t
+            .head()
+            .filter(|h| self.impls.contains_key(&(tid, *h)))
+            .and_then(|h| self.impl_fns.get(&(tid, h)));
         let Some(fid) = fns.map(|fns| fns[m]) else {
             let msg = format!("`{}` has no `{}` of its own", self.show(&self.apply(&t)), name.name);
             return Err(Diag::new(arg.expr.span, msg).help(match tid {
@@ -4343,7 +4443,8 @@ impl<'a> Checker<'a> {
         };
         let sig = self.fns[fid as usize].clone();
         let s = self.instantiate(&sig.params, name.span);
-        self.unify(&subst(&sig.inputs[0].1, &s), &t);
+        let first = subst(&sig.inputs[0].1, &s);
+        self.coerce(&t, &first, arg.expr.span)?;
         let mut values = vec![ir::Arg::Value(value)];
         for (arg, (_, t)) in args.iter().zip(&sig.inputs).skip(1) {
             values.push(ir::Arg::Value(self.expr(&arg.expr, &Want::Ty(subst(t, &s)))?.0));

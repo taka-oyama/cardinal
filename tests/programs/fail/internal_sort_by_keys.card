@@ -1,0 +1,4 @@
+fn main() {
+  @xs := [3, 1, 2]
+  @xs.__sort_by_keys!([1, 2, 3]) //! has no method `__sort_by_keys!`
+}

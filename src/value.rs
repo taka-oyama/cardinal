@@ -26,6 +26,8 @@ use std::rc::Rc;
 pub enum Value {
     #[default]
     Unit,
+    /// An omitted optional argument, so `nothing` can still be passed explicitly.
+    Missing,
     Bool(bool),
     /// An integer of up to 64 bits. A `u64` is stored as the `i64` with the same bits.
     Int(IntTy, i64),
@@ -242,7 +244,7 @@ impl Range {
             ty,
             lo,
             hi: hi.map_or(ty.map_or(char::MAX as i128, IntTy::max), |hi| end(hi).1),
-            inclusive,
+            inclusive: inclusive || hi.is_none(),
             open: hi.is_none(),
         }
     }
@@ -299,7 +301,10 @@ impl Value {
     #[inline(always)]
     pub fn is_plain(&self) -> bool {
         use Value::*;
-        matches!(self, Unit | Bool(_) | Int(..) | F32(_) | F64(_) | Char(_) | Short(_))
+        matches!(
+            self,
+            Unit | Missing | Bool(_) | Int(..) | F32(_) | F64(_) | Char(_) | Short(_)
+        )
     }
 
     #[inline]
@@ -404,7 +409,9 @@ impl Value {
 
     pub fn head(&self) -> Option<Head> {
         Some(match self {
-            Value::Unit | Value::Tuple(_) | Value::Fn(_) | Value::Session(_) | Value::Iter(_) => return None,
+            Value::Unit | Value::Missing | Value::Tuple(_) | Value::Fn(_) | Value::Session(_) | Value::Iter(_) => {
+                return None;
+            }
             Value::Bool(_) => Head::Bool,
             Value::Char(_) => Head::Char,
             Value::Int(t, _) | Value::Wide(t, _) => Head::Int(*t),
@@ -486,7 +493,7 @@ impl Value {
             }
         };
         match self {
-            Value::Unit => out.push_str("nothing"),
+            Value::Unit | Value::Missing => out.push_str("nothing"),
             Value::Bool(b) => write!(out, "{b}").unwrap(),
             Value::Int(IntTy::U64, v) => write!(out, "{}", *v as u64).unwrap(),
             Value::Wide(IntTy::U128, v) => write!(out, "{}", **v as u128).unwrap(),
@@ -581,7 +588,7 @@ impl Value {
             Value::Seq(s) => match &***s {
                 Seq::Range(r) => {
                     r.item(r.lo).show(prog, false, out);
-                    out.push_str(if r.inclusive { "..." } else { "..<" });
+                    out.push_str(if r.inclusive || r.open { "..." } else { "..<" });
                     if !r.open {
                         r.item(r.hi).show(prog, false, out);
                     }
@@ -705,7 +712,7 @@ impl Value {
         // The last part is compared by going round again, so that a linked list takes no stack.
         loop {
             let (a, b) = match (this, other) {
-                (Value::Unit, Value::Unit) => return true,
+                (Value::Unit, Value::Unit) | (Value::Missing, Value::Missing) => return true,
                 (Value::Bool(a), Value::Bool(b)) => return a == b,
                 (Value::Char(a), Value::Char(b)) => return a == b,
                 (Value::Int(_, a), Value::Int(_, b)) => return a == b,
@@ -767,7 +774,7 @@ impl Hash for Value {
         // As in `eq`.
         loop {
             let parts = match this {
-                Value::Unit => return,
+                Value::Unit | Value::Missing => return,
                 Value::Bool(b) => return b.hash(h),
                 Value::Char(c) => return c.hash(h),
                 Value::Int(_, v) => return v.hash(h),
@@ -844,7 +851,7 @@ impl OrdMap {
     }
 
     fn find(&self, k: &Value) -> Option<usize> {
-        if self.entries.len() > SMALL {
+        if self.entries.len() > SMALL && !self.index.is_empty() {
             let last = self.last.get();
             if matches!(self.entries.get(last), Some(Some((key, _))) if key == k) {
                 return Some(last);
@@ -878,8 +885,13 @@ impl OrdMap {
             return;
         }
         self.len += 1;
-        if self.entries.len() > SMALL {
+        if self.entries.len() > SMALL && !self.index.is_empty() {
             self.index.insert(k.clone(), self.entries.len());
+            if deep::has_stopped() {
+                self.index.clear();
+                self.len -= 1;
+                return;
+            }
         }
         self.entries.push(Some((k, v)));
         if self.entries.len() == SMALL + 1 {
@@ -900,6 +912,9 @@ impl OrdMap {
         if self.entries.len() > 2 * self.len + SMALL {
             self.entries.retain(Option::is_some);
             self.make_index();
+            if deep::has_stopped() {
+                self.index.clear();
+            }
         }
         Some(v)
     }

@@ -181,13 +181,13 @@ pub fn with_query(all: &str, name: &str, value: &str, add: bool) -> String {
 /// nothing in one of them can start the next one. A scheme and a port need a host.
 pub fn show(u: &Uri<&str>, out: &mut String) {
     let path = tidy_path(u.path);
-    if let Some(host) = u.host {
+    if let Some(host) = u.host.filter(|h| !h.is_empty()) {
         let keep = |fits: bool, s: &str, out: &mut String| match fits {
             true => out.push_str(s),
             false => escape(s, "-._", out),
         };
-        let scheme = u.scheme.unwrap_or("https");
-        keep(is_scheme(scheme), scheme, out);
+        let scheme = u.scheme.filter(|s| is_scheme(s)).unwrap_or("https");
+        out.push_str(scheme);
         out.push_str("://");
         keep(is_host(host), host, out);
         if let Some(port) = u.port {

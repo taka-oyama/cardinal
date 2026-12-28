@@ -119,6 +119,9 @@ pub enum Op {
     Unit {
         dst: Reg,
     },
+    Missing {
+        dst: Reg,
+    },
     Bool {
         dst: Reg,
         value: bool,

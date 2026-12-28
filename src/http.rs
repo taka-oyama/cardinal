@@ -235,7 +235,8 @@ pub fn is_left_out(info: &AdtInfo, field: usize, all: &[Value]) -> bool {
         v => v.text() == Some(""),
     };
     // The response of an error shows the request too.
-    let twice = info.names[field] == "request"
+    let twice = field > 0
+        && info.names[field] == "request"
         && info.names[field - 1] == "response"
         && matches!(all[field - 1], Value::Enum(OPTION, _, Some(_)));
     info.private[field] && unset || twice
@@ -426,7 +427,7 @@ impl Vm<'_> {
                 From::Query(shape, Shown::Many) => {
                     let all = query(text(search), &p.name).map(|s| self.param(&p.name, s, shape, span));
                     match all.collect::<Result<Vec<_>, _>>()? {
-                        none if none.is_empty() && p.optional => Value::Unit,
+                        none if none.is_empty() && p.optional => Value::Missing,
                         all => Value::arr(all),
                     }
                 }
@@ -436,12 +437,12 @@ impl Vm<'_> {
                     match (value, shown) {
                         (Some(v), Shown::Maybe) => option(Some(v)),
                         (Some(v), _) => v,
-                        (None, _) if p.optional => Value::Unit,
+                        (None, _) if p.optional => Value::Missing,
                         (None, Shown::Maybe) => option(None),
                         (None, _) => return self.refuse(400, &format!("`{}` is missing after the `?`", p.name)),
                     }
                 }
-                From::Body(_) if p.optional && text(body).is_empty() => Value::Unit,
+                From::Body(_) if p.optional && text(body).is_empty() => Value::Missing,
                 From::Body(shape) => {
                     // This also keeps out forms on other websites, which browsers send without asking.
                     let mut kinds = headers(sent).filter(|(name, _)| name.eq_ignore_ascii_case("content-type"));

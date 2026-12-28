@@ -75,10 +75,15 @@ impl Sources {
         let at = ((d.span.start - file.start) as usize).min(file.text.len());
         let line_start = file.text[..at].rfind('\n').map_or(0, |i| i + 1);
         let line_end = file.text[at..].find('\n').map_or(file.text.len(), |i| at + i);
+        let line_end = if line_end > line_start && file.text.as_bytes()[line_end - 1] == b'\r' {
+            line_end - 1
+        } else {
+            line_end
+        };
         let line_no = file.text[..at].matches('\n').count() + 1;
         let col = file.text[line_start..at].chars().count() + 1;
         let line = &file.text[line_start..line_end];
-        let end = ((d.span.end - file.start) as usize).clamp(at, line_end);
+        let end = (d.span.end.saturating_sub(file.start) as usize).clamp(at, line_end);
         let width = file.text[at..end].chars().count().max(1);
         let pad: String = file.text[line_start..at]
             .chars()

@@ -72,6 +72,8 @@ enum Scope<'p> {
         value: Option<Reg>,
         /// Temporaries from here on belong to the loop.
         temps: usize,
+        /// Temporaries from here on belong to the loop's body.
+        body_temps: usize,
         /// For a loop that moves its items: its state, its variable and where the items are from.
         moved: Option<(Reg, Reg, Path)>,
     },
@@ -125,6 +127,7 @@ struct Compiler<'p> {
 impl<'p> Compiler<'p> {
     fn new(prog: &'p Program, slots: u32) -> Self {
         let slots = slots as usize;
+        let span = prog.main.as_ref().map_or(Span::default(), |(_, call)| call.span);
         Compiler {
             prog,
             code: Code {
@@ -137,8 +140,8 @@ impl<'p> Compiler<'p> {
             labels: vec![],
             scopes: vec![],
             overflow: Overflow::Stops,
-            span: prog.main.as_ref().map_or(Span::default(), |(_, call)| call.span),
-            too_large: None,
+            span,
+            too_large: (slots >= NO_REG as usize).then_some(span),
         }
     }
 
@@ -380,9 +383,10 @@ impl<'p> Compiler<'p> {
                 if parts.iter().all(|p| matches!(p, Pat::Wild | Pat::Bind(_))) =>
             {
                 if let (Pat::Variant(i, _), Some(to)) = (p, fails) {
+                    let variant = self.small(*i as usize);
                     self.op(Op::JumpVariant {
                         src,
-                        variant: *i as u16,
+                        variant,
                         to: to.0 as u32,
                     });
                 }
@@ -429,7 +433,19 @@ impl<'p> Compiler<'p> {
             // The arms cover every value, so what gets to the last one fits.
             self.test(pat, v, if last { None } else { Some(next) });
             if let Some(g) = guard {
-                self.cond(g, false, next);
+                let mut bound = Vec::new();
+                pat_slots(pat, &mut bound);
+                if bound.is_empty() {
+                    self.cond(g, false, next);
+                } else {
+                    let ok = self.label();
+                    self.cond(g, true, ok);
+                    for slot in bound {
+                        self.op(Op::Clear { reg: slot as Reg });
+                    }
+                    self.jump(next);
+                    self.place(ok);
+                }
             }
             self.done_with(v, value);
             arm(self, body);
@@ -705,6 +721,9 @@ impl<'p> Compiler<'p> {
     /// Sets the parameters of a function that was put in its place. What an overflow does around it
     /// does not go for its code.
     fn start_inline(&mut self, i: &'p ir::Inline) -> Overflow {
+        if !i.clear.is_empty() {
+            self.scopes.push(Scope::Variables(&i.clear));
+        }
         for (slot, e) in &i.lets {
             self.into(e, *slot as Reg);
         }
@@ -714,6 +733,9 @@ impl<'p> Compiler<'p> {
 
     fn end_inline(&mut self, i: &ir::Inline, around: Overflow) {
         self.overflow = around;
+        if !i.clear.is_empty() {
+            self.scopes.pop();
+        }
         for slot in &i.clear {
             self.op(Op::Clear { reg: *slot as Reg });
         }
@@ -930,7 +952,7 @@ impl<'p> Compiler<'p> {
     fn effect(&mut self, e: &'p Expr) {
         let top = self.top;
         match e {
-            Expr::Unit | Expr::Lit(_) => {}
+            Expr::Unit | Expr::Missing | Expr::Lit(_) => {}
             Expr::Block(es) => es.iter().for_each(|e| self.effect(e)),
             Expr::Drop(e) => match &**e {
                 e @ (Expr::Block(_)
@@ -1013,7 +1035,9 @@ impl<'p> Compiler<'p> {
                     let path = self.add_path(path);
                     let (op, wraps) = (*op, matches!(self.overflow, Overflow::Wraps));
                     self.emit(Op::Update { op, wraps, path, val }, *span);
-                    self.on_overflow();
+                    if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) {
+                        self.on_overflow();
+                    }
                     self.done_with(val, e);
                     self.done_path(&steps, p);
                 }
@@ -1053,6 +1077,8 @@ impl<'p> Compiler<'p> {
                     to: start.0 as u32,
                 });
                 self.place(end);
+                self.op(Op::Clear { reg: at });
+                self.op(Op::Clear { reg: at + 1 });
             }
             Expr::For(over, f) => {
                 let at = self.temps(2);
@@ -1114,16 +1140,11 @@ impl<'p> Compiler<'p> {
             }
             Expr::Continue(n) => {
                 let to = self.loop_at(*n);
-                let Scope::Loop { next, .. } = self.scopes[to] else {
+                let Scope::Loop { next, body_temps, .. } = self.scopes[to] else {
                     unreachable!("this is a loop")
                 };
                 self.leave(to + 1);
-                // The temporaries of loops inside that one.
-                let inner = self.scopes[to + 1..].iter().find_map(|s| match s {
-                    Scope::Loop { temps, .. } => Some(*temps),
-                    Scope::Catch | Scope::Tasks(_) | Scope::Variables(_) | Scope::Inline { .. } => None,
-                });
-                for r in inner.unwrap_or(top)..top {
+                for r in body_temps..top {
                     self.op(Op::Clear { reg: r as Reg });
                 }
                 self.jump(next);
@@ -1158,6 +1179,7 @@ impl<'p> Compiler<'p> {
             next,
             value,
             temps,
+            body_temps: self.top,
             moved: None,
         });
         self.effect(body);
@@ -1188,6 +1210,7 @@ impl<'p> Compiler<'p> {
             next,
             value: None,
             temps,
+            body_temps: self.top,
             moved: from.clone().map(|p| (at, var, p)),
         });
         self.effect(&f.body);
@@ -1366,6 +1389,7 @@ impl<'p> Compiler<'p> {
         let top = self.top;
         match e {
             Expr::Unit => self.op(Op::Unit { dst }),
+            Expr::Missing => self.op(Op::Missing { dst }),
             Expr::Lit(i) => self.op(Op::Lit { dst, lit: *i }),
             Expr::Const(i) => self.op(Op::Const { dst, id: *i }),
             Expr::Load(p) if p.steps.is_empty() && p.slot == dst as u32 => {}
@@ -1522,9 +1546,10 @@ impl<'p> Compiler<'p> {
             Expr::Variant(id, v, es) => {
                 let args = self.list(es.iter());
                 let count = self.small(es.len());
+                let variant = self.small(*v as usize);
                 self.op(Op::Enum {
                     count,
-                    variant: *v as u16,
+                    variant,
                     dst,
                     args,
                     id: *id,
@@ -1762,15 +1787,13 @@ fn compare_int(op: BinOp, when: bool, a: Reg, n: i32, to: u32) -> Op {
 /// if that is not clear.
 pub fn gives_plain(e: &Expr) -> bool {
     match e {
-        Expr::Unit
-        | Expr::Not(_)
-        | Expr::And(..)
-        | Expr::Or(..)
-        | Expr::Is(..)
-        | Expr::Compare(..)
-        | Expr::Neg(..)
-        | Expr::Cast(..) => true,
-        Expr::Binary(op, ..) => *op != BinOp::Add,
+        Expr::Unit | Expr::Missing | Expr::Not(_) | Expr::And(..) | Expr::Or(..) | Expr::Is(..) | Expr::Compare(..) => {
+            true
+        }
+        Expr::Binary(op, ..) => matches!(
+            op,
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
+        ),
         Expr::Builtin(b, ..) => matches!(
             b,
             Builtin::Len | Builtin::IsEmpty | Builtin::ByteLen | Builtin::Between | Builtin::InRange
@@ -1778,6 +1801,19 @@ pub fn gives_plain(e: &Expr) -> bool {
         Expr::Inline(i) => !i.returns && gives_plain(&i.body),
         Expr::Scoped(_, e) => gives_plain(e),
         _ => false,
+    }
+}
+
+fn pat_slots(p: &Pat, out: &mut Vec<u32>) {
+    match p {
+        Pat::Bind(slot) if !out.contains(slot) => out.push(*slot),
+        Pat::Or(alts) => {
+            if let Some(first) = alts.first() {
+                pat_slots(first, out);
+            }
+        }
+        Pat::Variant(_, parts) | Pat::Tuple(parts) => parts.iter().for_each(|p| pat_slots(p, out)),
+        _ => {}
     }
 }
 
@@ -1829,7 +1865,7 @@ fn changes_nothing(e: &Expr, left: &mut u32) -> bool {
     }
     *left -= 1;
     match e {
-        Expr::Unit | Expr::Lit(_) | Expr::Const(_) => true,
+        Expr::Unit | Expr::Missing | Expr::Lit(_) | Expr::Const(_) => true,
         Expr::Load(p) => p.steps.iter().filter_map(index_of).all(|e| changes_nothing(e, left)),
         Expr::Binary(_, a, b, _)
         | Expr::Compare(_, a, b, ..)
@@ -1885,7 +1921,7 @@ impl Changed<'_> {
                 i.lets.iter().for_each(|(_, e)| self.expr(e));
                 self.expr(&i.body);
             }
-            Expr::Unit | Expr::Lit(_) | Expr::Const(_) | Expr::Continue(_) => {}
+            Expr::Unit | Expr::Missing | Expr::Lit(_) | Expr::Const(_) | Expr::Continue(_) => {}
             Expr::Load(p) => self.place(p, false),
             Expr::Interp(pieces) => {
                 for p in pieces {

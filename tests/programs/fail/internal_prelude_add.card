@@ -1,0 +1,3 @@
+fn main() {
+  print(__add(1, 2)) //! unknown function `__add`
+}

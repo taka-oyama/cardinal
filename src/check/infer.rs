@@ -614,6 +614,12 @@ impl Checker<'_> {
             return false;
         }
         seen.push((t.clone(), b));
+        let ok = self.satisfies_inner(t, b, seen);
+        seen.pop();
+        ok
+    }
+
+    fn satisfies_inner(&self, t: &Ty, b: Bound, seen: &mut Vec<(Ty, Bound)>) -> bool {
         if let Ty::Param(p) = t {
             let bounds = &self.params[*p as usize].bounds;
             // What every number type has.
@@ -676,13 +682,17 @@ impl Checker<'_> {
             let equal = b != ORDERED || self.satisfies(t, EQUAL, seen);
             // As a bound, an operator takes the same type on both sides.
             let same = !matches!(id, ADD..=NEG) || self.form(id, t).is_none_or(|right| right == *t);
+            let args = type_args(t);
+            let sub: Subst = imp.arg_params.iter().copied().zip(args.iter().cloned()).collect();
             return equal
                 && same
-                && imp.arg_params.iter().zip(type_args(t)).all(|(p, arg)| {
-                    self.params[*p as usize]
-                        .bounds
-                        .iter()
-                        .all(|b| self.satisfies(&arg, *b, seen))
+                && imp.arg_params.iter().zip(&args).all(|(p, arg)| {
+                    let info = &self.params[*p as usize];
+                    info.bounds.iter().all(|b| self.satisfies(arg, *b, seen))
+                        && info
+                            .item
+                            .as_ref()
+                            .is_none_or(|want| self.item_of(arg).is_some_and(|got| got == subst(want, &sub)))
                 });
         }
         match t {
@@ -695,6 +705,9 @@ impl Checker<'_> {
             Ty::Tuple(parts) => parts.iter().all(|t| self.satisfies(t, b, seen)),
             Ty::Adt(SEQ | TASK, _) | Ty::Fn(..) => false,
             Ty::Adt(RESULT, _) if codable => false,
+            Ty::Adt(RANGE, args) if codable => {
+                (self.is_num(&args[0]) || args[0] == Ty::Char) && self.satisfies(&args[0], b, seen)
+            }
             Ty::Adt(id, args) => {
                 let adt = &self.adts[*id as usize];
                 let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();

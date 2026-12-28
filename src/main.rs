@@ -76,7 +76,7 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        ["check", path] => Task::Check(path.to_string()),
+        ["check", path] if !path.starts_with('-') => Task::Check(path.to_string()),
         ["test"] => Task::Test(vec![".".into()]),
         ["test", paths @ ..] if !paths.iter().any(|p| p.starts_with('-')) => {
             Task::Test(paths.iter().map(|p| p.to_string()).collect())
@@ -270,7 +270,7 @@ fn find_files(path: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
             if !hidden {
                 find_files(&e.path(), files)?;
             }
-        } else if e.path().extension().is_some_and(|x| x == "card") && e.path().is_file() {
+        } else if !hidden && e.path().extension().is_some_and(|x| x == "card") && e.path().is_file() {
             files.push(e.path());
         }
     }

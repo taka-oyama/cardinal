@@ -142,12 +142,27 @@ impl<'a> Checker<'a> {
             params.push(self.route_param(p, *mode, t, (method, &names), &sig.name)?);
         }
         for name in &names {
-            if !f.params.iter().any(|p| p.name.name == *name) {
+            if !params
+                .iter()
+                .any(|p| p.name == *name && matches!(p.from, From::Path(..)))
+            {
                 return Err(
                     Diag::new(a.span(), format!("`{}` has no parameter for `{{{name}}}`", sig.name))
                         .help(format!("add one, as in `${name}: str`")),
                 );
             }
+        }
+        let mut states = f
+            .params
+            .iter()
+            .zip(&params)
+            .filter(|(_, p)| matches!(p.from, From::State));
+        if let (Some((first, _)), Some((second, _))) = (states.next(), states.next()) {
+            let msg = format!(
+                "`{}` would be the state as well as `{}`",
+                second.name.name, first.name.name
+            );
+            return Err(Diag::new(second.name.span, msg).help("a route can take the state only once"));
         }
         let bodies = f.params.iter().zip(&params);
         let mut bodies = bodies.filter(|(_, p)| matches!(p.from, From::Body(_)));

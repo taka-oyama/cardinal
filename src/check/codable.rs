@@ -48,11 +48,29 @@ impl<'a> Checker<'a> {
 
     /// Whether a type can be the key of a map that is written down, where keys are text.
     pub(super) fn is_text_key(&self, t: &Ty) -> bool {
+        self.is_text_in(t, false, &mut vec![])
+    }
+
+    /// Whether a type can be a part of an address. Unlike a key, this can be a decimal number.
+    pub(super) fn is_text(&self, t: &Ty) -> bool {
+        self.is_text_in(t, true, &mut vec![])
+    }
+
+    fn is_text_in(&self, t: &Ty, float: bool, seen: &mut Vec<Ty>) -> bool {
         match t {
             Ty::Str | Ty::Char | Ty::Uuid | Ty::Bool | Ty::Int(_) => true,
-            Ty::Param(_) => self.is_int(t),
+            Ty::F32 | Ty::F64 => float,
+            Ty::Param(_) => self.is_int(t) || float && self.is_num(t),
             Ty::Adt(id, _) => match (self.form(CODABLE, t), &self.adts[*id as usize].kind) {
-                (Some(form), _) => self.is_text_key(&form),
+                (Some(form), _) => {
+                    if seen.contains(t) || seen.len() > 200 {
+                        return false;
+                    }
+                    seen.push(t.clone());
+                    let ok = self.is_text_in(&form, float, seen);
+                    seen.pop();
+                    ok
+                }
                 (None, AdtKind::Enum(v)) => {
                     self.impls.contains_key(&(CODABLE, Head::Adt(*id))) && v.iter().all(|(_, values)| values.is_empty())
                 }
@@ -60,11 +78,6 @@ impl<'a> Checker<'a> {
             },
             _ => false,
         }
-    }
-
-    /// Whether a type can be a part of an address. Unlike a key, this can be a decimal number.
-    pub(super) fn is_text(&self, t: &Ty) -> bool {
-        matches!(t, Ty::F32 | Ty::F64) || self.is_text_key(t)
     }
 
     /// What to write so that a type, or the part of it that is not `Codable`, gets to be it.

@@ -332,7 +332,7 @@ impl Checker<'_> {
                     "clear!" => change(B::Clear, vec![], Ty::Unit),
                     "reverse!" => change(B::Reverse, vec![], Ty::Unit),
                     // Only for `sort_by!` in the prelude.
-                    "__sort_by_keys!" => {
+                    "__sort_by_keys!" if self.in_built_in() => {
                         let k = self.fresh(VarKind::Any, span);
                         let needs = Some((k.clone(), Need::Bound(ORDERED)));
                         Method {
