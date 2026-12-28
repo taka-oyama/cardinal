@@ -1,0 +1,5 @@
+fn less($a: i64, $x: i64): i64 {
+  $a
+    - $x   //! a line that starts with `-` does not go on with the line before
+}
+fn main() { print(less(10, 3)) }

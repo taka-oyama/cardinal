@@ -1,0 +1,8 @@
+fn main() {
+  $a := 10
+  $x := 3
+  $s := $a
+    - $x   //! a line that starts with `-` does not go on with the line before
+  print($s)
+}
+//! help: end the line before with `-`, or put it all in parentheses; to negate, write no space after `-`
