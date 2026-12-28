@@ -8,7 +8,7 @@ struct Stack {
   }
 }
 
-fn count_down($n: i64) -> seq<i64> {
+fn count_down($n: i64): seq<i64> {
   @n := $n
   loop {
     yield 10 / @n
@@ -16,11 +16,11 @@ fn count_down($n: i64) -> seq<i64> {
   }
 }
 
-fn each_part(&@parts: arr<i64>, $f: fn(i64) -> i64) {
+fn each_part(&@parts: arr<i64>, $f: fn(i64): i64) {
   for &@p in &@parts { @p = $f(@p) }
 }
 
-fn forever($n: i64) -> i64 { 1 + forever($n + 1) }
+fn forever($n: i64): i64 { 1 + forever($n + 1) }
 
 test("built-in errors") {
   $xs := [1, 2, 3]
@@ -60,7 +60,7 @@ test("variables are as they were") {
 
 struct Seat { row: i64 }
 extend Seat impl Sortable<i64> {
-  pub fn order($self) -> i64 { if $self.row == 13 { panic("there is no row 13") } else { $self.row } }
+  pub fn order($self): i64 { if $self.row == 13 { panic("there is no row 13") } else { $self.row } }
 }
 
 test("a sort that stops leaves the `arr` as it was") {
@@ -72,11 +72,11 @@ test("a sort that stops leaves the `arr` as it was") {
 struct Half { n: i64 }
 extend Half impl Codable<i64> {
   // Goes deep enough to need more room for variables.
-  pub fn encode($self) -> i64 { if $self.n > 5000 { panic("too much") } else { count($self.n) / 2 } }
-  pub fn decode($n: i64) -> result<self, str> { if $n < 0 { panic("below zero") } else { ok(Half { n: count($n) * 2 }) } }
+  pub fn encode($self): i64 { if $self.n > 5000 { panic("too much") } else { count($self.n) / 2 } }
+  pub fn decode($n: i64): result<self, str> { if $n < 0 { panic("below zero") } else { ok(Half { n: count($n) * 2 }) } }
 }
 
-fn count($n: i64) -> i64 { if $n == 0 { 0 } else { 1 + count($n - 1) } }
+fn count($n: i64): i64 { if $n == 0 { 0 } else { 1 + count($n - 1) } }
 
 test("code of a type stops while it is written or read") {
   @halves := [Half { n: 2 }, Half { n: 5000 }]

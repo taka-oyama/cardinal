@@ -1,2 +1,2 @@
-fn f($a: nothing = yield 5) -> seq<i64> { yield 1 } //! `yield` cannot leave the function from the default
+fn f($a: nothing = yield 5): seq<i64> { yield 1 } //! `yield` cannot leave the function from the default
 fn main() { print(f().to_arr()) }

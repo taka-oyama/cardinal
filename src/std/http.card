@@ -6,12 +6,12 @@ pub enum Route { get(str), post(str), put(str), patch(str), delete(str) }
 
 const JSON: (str, str) = ("Content-Type", "application/json")
 
-fn find_header($headers: arr<(str, str)>, $name: str) -> option<str> {
+fn find_header($headers: arr<(str, str)>, $name: str): option<str> {
   $name := $name.to_lower()
   $headers.find(|$h| $h.0.to_lower() == $name).map(|$h| $h.1)
 }
 
-fn set_header($headers: arr<(str, str)>, $name: str, $value: str) -> arr<(str, str)> {
+fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str)> {
   $lower := $name.to_lower()
   [..$headers.filter(|$h| $h.0.to_lower() != $lower), ($name, $value)]
 }
@@ -26,7 +26,7 @@ pub struct Request {
   pub headers: arr<(str, str)>
   pub body: str
 
-  pub fn new($method: str, $path: str, $body: str = "", $headers: arr<(str, str)> = []) -> self {
+  pub fn new($method: str, $path: str, $body: str = "", $headers: arr<(str, str)> = []): self {
     $parts := $path.split("?")
     self {
       method: $method.to_upper(),
@@ -36,16 +36,16 @@ pub struct Request {
       body: $body,
     }
   }
-  pub fn get($path: str) -> self { self.new("GET", $path) }
-  pub fn delete($path: str) -> self { self.new("DELETE", $path) }
+  pub fn get($path: str): self { self.new("GET", $path) }
+  pub fn delete($path: str): self { self.new("DELETE", $path) }
   // These send the value as JSON.
-  pub fn post<T: Codable>($path: str, $value: T) -> self { self.new("POST", $path, Json.encode($value), [JSON]) }
-  pub fn put<T: Codable>($path: str, $value: T) -> self { self.new("PUT", $path, Json.encode($value), [JSON]) }
-  pub fn patch<T: Codable>($path: str, $value: T) -> self { self.new("PATCH", $path, Json.encode($value), [JSON]) }
+  pub fn post<T: Codable>($path: str, $value: T): self { self.new("POST", $path, Json.encode($value), [JSON]) }
+  pub fn put<T: Codable>($path: str, $value: T): self { self.new("PUT", $path, Json.encode($value), [JSON]) }
+  pub fn patch<T: Codable>($path: str, $value: T): self { self.new("PATCH", $path, Json.encode($value), [JSON]) }
 
   // In capitals or not. If it was sent several times, this is the first one.
-  pub fn header($self, $name: str) -> option<str> { find_header($self.headers, $name) }
-  pub fn with_header($self, $name: str, $value: str) -> self {
+  pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
+  pub fn with_header($self, $name: str, $value: str): self {
     self {
       method: $self.method,
       path: $self.path,
@@ -55,8 +55,8 @@ pub struct Request {
     }
   }
   // What follows the `?` in the address.
-  pub fn query($self, $name: str) -> option<str> { __query($self.search, $name).get(0) }
-  pub fn query_all($self, $name: str) -> arr<str> { __query($self.search, $name) }
+  pub fn query($self, $name: str): option<str> { __query($self.search, $name).get(0) }
+  pub fn query_all($self, $name: str): arr<str> { __query($self.search, $name) }
 }
 
 pub struct Response {
@@ -64,29 +64,29 @@ pub struct Response {
   pub headers: arr<(str, str)>
   pub body: str
 
-  pub fn new($status: u16, $body: str = "", $headers: arr<(str, str)> = []) -> self {
+  pub fn new($status: u16, $body: str = "", $headers: arr<(str, str)> = []): self {
     self { status: $status, headers: $headers, body: $body }
   }
-  pub fn json<T: Codable>($value: T, $status: u16 = 200) -> self {
+  pub fn json<T: Codable>($value: T, $status: u16 = 200): self {
     self { status: $status, headers: [JSON], body: Json.encode($value) }
   }
-  pub fn text($body: str, $status: u16 = 200) -> self {
+  pub fn text($body: str, $status: u16 = 200): self {
     self { status: $status, headers: [("Content-Type", "text/plain; charset=utf-8")], body: $body }
   }
-  pub fn html($body: str, $status: u16 = 200) -> self {
+  pub fn html($body: str, $status: u16 = 200): self {
     self { status: $status, headers: [("Content-Type", "text/html; charset=utf-8")], body: $body }
   }
-  pub fn redirect($to: str, $status: u16 = 302) -> self {
+  pub fn redirect($to: str, $status: u16 = 302): self {
     self { status: $status, headers: [("Location", $to)], body: "" }
   }
 
-  pub fn header($self, $name: str) -> option<str> { find_header($self.headers, $name) }
+  pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
   // Takes the place of one with the same name.
-  pub fn with_header($self, $name: str, $value: str) -> self {
+  pub fn with_header($self, $name: str, $value: str): self {
     self { status: $self.status, headers: set_header($self.headers, $name, $value), body: $self.body }
   }
   // Goes beside others with the same name, as several `Set-Cookie` do.
-  pub fn with_added_header($self, $name: str, $value: str) -> self {
+  pub fn with_added_header($self, $name: str, $value: str): self {
     self { status: $self.status, headers: [..$self.headers, ($name, $value)], body: $self.body }
   }
 }
@@ -97,17 +97,17 @@ pub struct Error {
   pub message: str
   pub headers: arr<(str, str)>
 
-  pub fn new($status: u16, $message: str, $headers: arr<(str, str)> = []) -> self {
+  pub fn new($status: u16, $message: str, $headers: arr<(str, str)> = []): self {
     self { status: $status, message: $message, headers: $headers }
   }
-  pub fn bad_request($message: str = "bad request") -> self { self.new(400, $message) }
-  pub fn unauthorized($message: str = "unauthorized") -> self { self.new(401, $message) }
-  pub fn forbidden($message: str = "forbidden") -> self { self.new(403, $message) }
-  pub fn not_found($message: str = "not found") -> self { self.new(404, $message) }
-  pub fn conflict($message: str = "conflict") -> self { self.new(409, $message) }
-  pub fn unprocessable($message: str = "unprocessable") -> self { self.new(422, $message) }
+  pub fn bad_request($message: str = "bad request"): self { self.new(400, $message) }
+  pub fn unauthorized($message: str = "unauthorized"): self { self.new(401, $message) }
+  pub fn forbidden($message: str = "forbidden"): self { self.new(403, $message) }
+  pub fn not_found($message: str = "not found"): self { self.new(404, $message) }
+  pub fn conflict($message: str = "conflict"): self { self.new(409, $message) }
+  pub fn unprocessable($message: str = "unprocessable"): self { self.new(422, $message) }
 
-  pub fn response($self) -> Response {
+  pub fn response($self): Response {
     $body := Json.encode(ErrorBody { error: $self.message })
     Response { status: $self.status, headers: [JSON, ..$self.headers], body: $body }
   }
@@ -117,18 +117,18 @@ struct ErrorBody impl Codable { error: str }
 
 // The checker writes these three: they find the route and call its function. `route` is for programs
 // whose functions take no state, and `route_shared` first waits until its function can have the state.
-fn route($request: Request) -> result<Response, Error> { panic($request.path) }
-fn route_with<S>(&@state: S, $request: Request) -> result<Response, Error> { panic($request.path) }
-fn route_shared<S>(&@state: S, $request: Request) -> result<Response, Error> { panic($request.path) }
+fn route($request: Request): result<Response, Error> { panic($request.path) }
+fn route_with<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
+fn route_shared<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
 
-fn answer($result: result<Response, Error>) -> Response {
+fn answer($result: result<Response, Error>): Response {
   match $result { ok($response) => $response, err($e) => $e.response() }
 }
 
 // An error in a function that answers must not stop the server. What the function had changed until
 // then stays changed, as undoing it would mean to copy the state for every request.
 
-pub fn handle($request: Request) -> Response {
+pub fn handle($request: Request): Response {
   @response: option<Response> = none
   if __caught({ @response = some(answer(route($request))) }) {
     __report($request)
@@ -137,7 +137,7 @@ pub fn handle($request: Request) -> Response {
   @response.unwrap()
 }
 
-pub fn handle_with<S>(&@state: S, $request: Request) -> Response {
+pub fn handle_with<S>(&@state: S, $request: Request): Response {
   @response: option<Response> = none
   if __caught({ @response = some(answer(route_with(&@state, $request))) }) {
     __report($request)
@@ -148,7 +148,7 @@ pub fn handle_with<S>(&@state: S, $request: Request) -> Response {
 
 // The same for `serve_with`, whose state is shared by all requests. `route_shared` puts it in `@state`,
 // whatever its type is, once the function can have it, and `__unlock` lets others have it.
-fn handle_shared($request: Request) -> Response {
+fn handle_shared($request: Request): Response {
   @state := nothing
   @response: option<Response> = none
   $failed := __caught({ @response = some(answer(route_shared(&@state, $request))) })

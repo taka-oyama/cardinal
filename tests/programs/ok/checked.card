@@ -1,8 +1,8 @@
 // `checked` gives `none` if math in it overflows, instead of stopping the program.
 struct Item { price: u32, count: u32 }
 
-fn double($n: i64) -> i64 { $n * 2 }
-fn total($items: arr<Item>) -> option<u32> {
+fn double($n: i64): i64 { $n * 2 }
+fn total($items: arr<Item>): option<u32> {
   checked {
     @sum := 0u32
     for $item in $items { @sum += $item.price * $item.count }

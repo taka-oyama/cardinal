@@ -1,4 +1,4 @@
-fn yes() -> bool { true }
+fn yes(): bool { true }
 
 fn main() {
   print("a", newline: false)

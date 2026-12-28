@@ -7,7 +7,7 @@ struct Outer {
     @self.a.items.push!($n)
     add_all(&@self.b.items, $n)
   }
-  fn early(&@self) -> i64 {
+  fn early(&@self): i64 {
     @self.a.name = "early"
     for &@x in &@self.a.items {
       @x += 1
@@ -27,9 +27,9 @@ fn swap<T>(&@a: T, &@b: T) {
   @b = $old
 }
 
-fn len_of(&$xs: arr<i64>) -> u64 { $xs.len() }
+fn len_of(&$xs: arr<i64>): u64 { $xs.len() }
 
-fn set_and_count(&@total: i64, $n: i64) -> i64 {
+fn set_and_count(&@total: i64, $n: i64): i64 {
   @total += $n
   @total
 }

@@ -1,4 +1,4 @@
-trait T1 { fn f($self) -> i64 }
+trait T1 { fn f($self): i64 }
 struct S {}
-extend S impl T1 { fn f($self) -> str { "" } }     //! does not match its trait
+extend S impl T1 { fn f($self): str { "" } }     //! does not match its trait
 fn main() {}

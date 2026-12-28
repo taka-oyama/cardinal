@@ -1,10 +1,10 @@
 struct Stack<T> {
   items: arr<T>,
 
-  fn new() -> Stack<T> { Stack { items: [] } }
+  fn new(): Stack<T> { Stack { items: [] } }
   fn push!(&@self, $x: T) { @self.items.push!($x) }
-  fn pop!(&@self) -> option<T> { @self.items.pop!() }
-  fn swap_with<U>($self, $other: Stack<U>) -> Pair<Stack<U>, Stack<T>> { Pair { a: $other, b: $self } }
+  fn pop!(&@self): option<T> { @self.items.pop!() }
+  fn swap_with<U>($self, $other: Stack<U>): Pair<Stack<U>, Stack<T>> { Pair { a: $other, b: $self } }
 }
 
 struct Pair<A, B> { a: A, b: B }
@@ -12,15 +12,15 @@ struct Pair<A, B> { a: A, b: B }
 struct Set<T: Hash> {
   items: map<T, bool>,
 
-  fn of($items: arr<T>) -> self {
+  fn of($items: arr<T>): self {
     @s: self = self { items: [:] }
     for $i in $items { @s.items[$i] = true }
     @s
   }
-  fn len($self) -> u64 { $self.items.len() }
+  fn len($self): u64 { $self.items.len() }
 }
 
-fn largest<T: Sortable>(&$items: arr<T>) -> option<T> {
+fn largest<T: Sortable>(&$items: arr<T>): option<T> {
   @best: option<T> = none
   for $item in $items {
     match @best {
@@ -31,25 +31,25 @@ fn largest<T: Sortable>(&$items: arr<T>) -> option<T> {
   @best
 }
 
-trait Named { fn name($self) -> str }
+trait Named { fn name($self): str }
 trait Loud {
-  fn shout($self) -> str
+  fn shout($self): str
 }
 
-extend i64 impl Named { fn name($self) -> str { $"i64 {$self}" } }
-extend str impl Named { fn name($self) -> str { $"str {$self}" } }
+extend i64 impl Named { fn name($self): str { $"i64 {$self}" } }
+extend str impl Named { fn name($self): str { $"str {$self}" } }
 extend<T: Named> arr<T> impl Named {
-  fn name($self) -> str {
+  fn name($self): str {
     @parts: arr<str> = []
     for $x in $self { @parts.push!($x.name()) }
     "[" + @parts.join("; ") + "]"
   }
 }
 
-extend<T: Named> Stack<T> impl Named { fn name($self) -> str { "stack of " + $self.items.name() } }
+extend<T: Named> Stack<T> impl Named { fn name($self): str { "stack of " + $self.items.name() } }
 
-fn intro<T: Named>($x: T) -> str { "I am " + $x.name() }
-fn same<T: Eq>($a: T, $b: T) -> bool { $a == $b }
+fn intro<T: Named>($x: T): str { "I am " + $x.name() }
+fn same<T: Eq>($a: T, $b: T): bool { $a == $b }
 
 trait Counter {
   fn bump(&@self)
@@ -64,7 +64,7 @@ enum Tree<T: Sortable> {
   Leaf,
   Node(Tree<T>, T, Tree<T>),
 
-  fn insert($self, $x: T) -> Tree<T> {
+  fn insert($self, $x: T): Tree<T> {
     match $self {
       Leaf => Tree.Node(Tree.Leaf, $x, Tree.Leaf),
       Node($l, $v, $r) => if $x < $v {
@@ -74,7 +74,7 @@ enum Tree<T: Sortable> {
       }
     }
   }
-  fn list($self) -> arr<T> {
+  fn list($self): arr<T> {
     @out: arr<T> = []
     $self.collect(&@out)
     @out

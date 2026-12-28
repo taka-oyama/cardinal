@@ -1,2 +1,2 @@
-fn f() -> seq<i64> { yield 1 }
+fn f(): seq<i64> { yield 1 }
 fn main() { print(f() == f()) }   //! `seq<i64>` cannot be compared

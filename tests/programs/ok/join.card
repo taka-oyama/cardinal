@@ -1,33 +1,33 @@
-fn text($s: str) -> str {
+fn text($s: str): str {
   print($"text {$s}")
   $s
 }
 
-fn items() -> arr<str> {
+fn items(): arr<str> {
   print("items")
   ["a", "b"]
 }
 
-fn grow(&@list: arr<str>) -> str {
+fn grow(&@list: arr<str>): str {
   @list.push!("x")
   "+"
 }
 
-fn row<T: Prints>($items: arr<T>) -> str {
+fn row<T: Prints>($items: arr<T>): str {
   $items.map(|$x| $x.show()).join(" | ", prefix: "| ", suffix: " |")
 }
 
 trait Prints {
-  fn show($self) -> str
+  fn show($self): str
 }
 
 struct Card impl Prints {
   id: i64
 
-  fn show($self) -> str { $"#{$self.id}" }
+  fn show($self): str { $"#{$self.id}" }
 }
 
-fn lines($groups: arr<arr<str>>) -> seq<str> {
+fn lines($groups: arr<arr<str>>): seq<str> {
   for $g in $groups {
     yield $g.join("+", suffix: text(")"), prefix: text("("))
   }

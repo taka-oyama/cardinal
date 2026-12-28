@@ -1,2 +1,2 @@
-extend arr<i64> impl Add { pub fn add($self, $other: self) -> self { $self } }     //! must cover every version
+extend arr<i64> impl Add { pub fn add($self, $other: self): self { $self } }     //! must cover every version
 fn main() {}

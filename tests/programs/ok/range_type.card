@@ -6,36 +6,36 @@ struct Band {
 
   const TEEN: range<u8> = 13...19
 
-  fn fits?($self, $age: i64) -> bool { $self.ages.contains?($age) }
+  fn fits?($self, $age: i64): bool { $self.ages.contains?($age) }
 }
 
 trait Shown {
-  fn shown($self) -> str
+  fn shown($self): str
 }
 
 trait Counted {
-  fn counted($self) -> str
+  fn counted($self): str
 }
 
-extend<T> range<T> impl Shown { fn shown($self) -> str { $"from {$self.start}" } }
-extend<T> seq<T> impl Counted { fn counted($self) -> str { $"{$self.count()} items" } }
+extend<T> range<T> impl Shown { fn shown($self): str { $"from {$self.start}" } }
+extend<T> seq<T> impl Counted { fn counted($self): str { $"{$self.count()} items" } }
 
 const ADULT: range<i64> = 18...64
 const FIRST: i64 = 1
 
-fn total<T: Int>($r: range<T>) -> T {
+fn total<T: Int>($r: range<T>): T {
   @sum := 0 as T
   for $x in $r { @sum += $x }
   @sum
 }
-fn clamp<T: Number>($x: T, $r: range<T>) -> T { if $x.between?($r) { $x } else { $r.start } }
-fn upto($n: i64) -> seq<i64> { 1...$n }
-fn pages($r: range<i64> = 1...3, $rest: seq<i64> = 7..<9) -> arr<i64> { [..$r.to_arr(), ..$rest.to_arr()] }
-fn noted($x: i64) -> i64 {
+fn clamp<T: Number>($x: T, $r: range<T>): T { if $x.between?($r) { $x } else { $r.start } }
+fn upto($n: i64): seq<i64> { 1...$n }
+fn pages($r: range<i64> = 1...3, $rest: seq<i64> = 7..<9): arr<i64> { [..$r.to_arr(), ..$rest.to_arr()] }
+fn noted($x: i64): i64 {
   print($"noted {$x}")
   $x
 }
-fn grow($x: i64, &@n: i64) -> i64 {
+fn grow($x: i64, &@n: i64): i64 {
   @n += 100
   $x
 }

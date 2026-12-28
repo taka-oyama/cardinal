@@ -489,7 +489,7 @@ impl Checker<'_> {
             Ty::Adt(id, args) if *id > RANGE => {
                 if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
                     return Some(format!(
-                        "write {} with `pub fn order($self) -> i64`, or with another type",
+                        "write {} with `pub fn order($self): i64`, or with another type",
                         self.impl_for(*id, "Sortable<i64>", " { .. }")
                     ));
                 }
@@ -646,7 +646,7 @@ impl Checker<'_> {
                 let ret = if ret == "nothing" {
                     String::new()
                 } else {
-                    format!(" -> {ret}")
+                    format!(": {ret}")
                 };
                 format!("fn({}){ret}", params.join(", "))
             }

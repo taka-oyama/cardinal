@@ -1,26 +1,26 @@
 mod slugs
 
 pub trait Slug {
-  fn slug($self) -> str
-  fn slug_in($self, $dir: str = "posts") -> str { $"{$dir}/{$self.slug()}" }
+  fn slug($self): str
+  fn slug_in($self, $dir: str = "posts"): str { $"{$dir}/{$self.slug()}" }
 }
-extend str impl Slug { pub fn slug($self) -> str { $self.to_lower().replace(" ", "-") } }
-extend<T: Slug> arr<T> impl Slug { pub fn slug($self) -> str { $self.map(|$x| $x.slug()).join("_") } }
+extend str impl Slug { pub fn slug($self): str { $self.to_lower().replace(" ", "-") } }
+extend<T: Slug> arr<T> impl Slug { pub fn slug($self): str { $self.map(|$x| $x.slug()).join("_") } }
 
 // Another trait with a method of the same name.
-pub trait Short { fn slug($self) -> str }
-extend str impl Short { pub fn slug($self) -> str { "short" } }
+pub trait Short { fn slug($self): str }
+extend str impl Short { pub fn slug($self): str { "short" } }
 
-trait Hidden { fn slug($self) -> str }
-extend str impl Hidden { fn slug($self) -> str { "hidden" } }
+trait Hidden { fn slug($self): str }
+extend str impl Hidden { fn slug($self): str { "hidden" } }
 
 pub struct Post impl Slug {
   pub title: str,
 
-  pub fn slug($self) -> str { $self.title.slug_in(dir: "post") }
+  pub fn slug($self): str { $self.title.slug_in(dir: "post") }
 }
 
 pub struct Tag { pub name: str }
-extend Tag impl Slug { pub fn slug($self) -> str { $"tag-{$self.name}" } }
+extend Tag impl Slug { pub fn slug($self): str { $"tag-{$self.name}" } }
 
-pub fn both<A: Slug, B: Slug>($a: A, $b: B) -> str { $"{$a.slug()} {$b.slug()}" }
+pub fn both<A: Slug, B: Slug>($a: A, $b: B): str { $"{$a.slug()} {$b.slug()}" }

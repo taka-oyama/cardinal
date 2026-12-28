@@ -4,7 +4,7 @@ enum Id { id(i64) }
 
 const ORIGIN: (i64, i64) = (0, 0)
 
-fn min_max($xs: arr<i64>) -> option<(i64, i64)> {
+fn min_max($xs: arr<i64>): option<(i64, i64)> {
   @out := ($xs.get(0), $xs.get(0))
   for $x in $xs {
     @out = match @out {
@@ -15,14 +15,14 @@ fn min_max($xs: arr<i64>) -> option<(i64, i64)> {
   match @out { (some($lo), some($hi)) => some(($lo, $hi)), _ => none }
 }
 
-fn swap<A, B>(($a, $b): (A, B)) -> (B, A) { ($b, $a) }
+fn swap<A, B>(($a, $b): (A, B)): (B, A) { ($b, $a) }
 
-fn scaled(_: str, ($x, $y): (i64, i64), $by: i64) -> seq<i64> {
+fn scaled(_: str, ($x, $y): (i64, i64), $by: i64): seq<i64> {
   yield $x * $by
   yield $y * $by
 }
 
-fn numbered<T>($xs: arr<T>) -> seq<(u64, T)> {
+fn numbered<T>($xs: arr<T>): seq<(u64, T)> {
   @i: u64 = 0
   for $x in $xs {
     yield (@i, $x)
@@ -35,15 +35,15 @@ fn apply(&@p: (i64, i64), $f: fn(&@(i64, i64))) { $f(&@p) }
 
 fn exchange!(&@a: f64, &@b: f64) { (@a, @b) = (@b, @a) }
 
-fn load($n: i64) -> result<(i64, str), str> { if $n > 0 { ok(($n, "fine")) } else { err("bad") } }
+fn load($n: i64): result<(i64, str), str> { if $n > 0 { ok(($n, "fine")) } else { err("bad") } }
 
-fn run() -> result<nothing, str> {
+fn run(): result<nothing, str> {
   ($n, $text) := try load(3)
   print($"{$n} {$text}")
   ok(nothing)
 }
 
-fn sign($a: bool, $b: bool) -> str {
+fn sign($a: bool, $b: bool): str {
   match ($a, $b) {
     (true, true) => "both",
     (true, false) | (false, true) => "one",
@@ -156,7 +156,7 @@ fn main() {
   print(@pairs)                       //> [(10, "a"), (20, "b")]
   print(@pairs.map(|($n, _)| $n + 1)) //> [11, 21]
   print(@pairs.fold(0, |$sum, ($n, _)| $sum + $n))   //> 30
-  $add := fn(($l, $r): (i64, i64)) -> i64 { $l + $r }
+  $add := fn(($l, $r): (i64, i64)): i64 { $l + $r }
   print($add((2, 3)))                 //> 5
   $flip := |($l, $r)| ($r, $l)
   print($flip((1, true)))             //> (true, 1)

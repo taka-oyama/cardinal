@@ -1,11 +1,11 @@
 enum Shape { circle(f64), rect(f64, f64), empty }
 
-fn find($xs: arr<str>, $x: str) -> option<u64> {
+fn find($xs: arr<str>, $x: str): option<u64> {
   for ($i, $y) in $xs.enumerate() { if $x == $y { return some($i) } }
   none
 }
 
-fn kind($c: char) -> str {
+fn kind($c: char): str {
   if $c is 'a' | 'e' | 'i' | 'o' | 'u' { "vowel" }
   else if $c is 'a'...'z' { "consonant" }
   else { "other" }
@@ -78,7 +78,7 @@ fn main() {
   print($add(1))                                       //> 2
 
   // A closure takes the variables with it.
-  @adders: arr<fn(i64) -> i64> = []
+  @adders: arr<fn(i64): i64> = []
   @more := [some(1), none, some(3)]
   for $m in @more { if $m is some($k) { @adders.push!(|$y| $y + $k) } }
   print(@adders.map(|$f| $f(10)))                      //> [11, 13]

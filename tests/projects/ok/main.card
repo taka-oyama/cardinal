@@ -9,7 +9,7 @@ use util.text.shout
 // A name of its own that a module also has.
 struct Note { text: str }
 
-fn total() -> str { "the total of main" }
+fn total(): str { "the total of main" }
 
 fn main() {
   $items := [
@@ -47,7 +47,7 @@ fn main() {
 }
 
 extend Note impl shop.Area {
-  pub fn area(&$self) -> i64 { $self.text.len() as i64 }
+  pub fn area(&$self): i64 { $self.text.len() as i64 }
 }
 
-fn describe<T: Area>($x: T) -> str { $"area {$x.area()}" }
+fn describe<T: Area>($x: T): str { $"area {$x.area()}" }

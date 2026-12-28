@@ -1,12 +1,12 @@
 struct User { id: uuid, name: str }
 
-trait Tagged { fn tag(&$self) -> str }
+trait Tagged { fn tag(&$self): str }
 
 extend uuid impl Tagged {
-  fn tag(&$self) -> str { $"#{$self}" }
+  fn tag(&$self): str { $"#{$self}" }
 }
 
-fn find($users: map<uuid, str>, $id: str) -> result<str, str> {
+fn find($users: map<uuid, str>, $id: str): result<str, str> {
   $id := try $id.parse<uuid>()
   match $users.get($id) {
     some($name) => ok($name),

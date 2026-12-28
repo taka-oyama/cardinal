@@ -4,9 +4,9 @@ use time.{Calendar, Date, DateTime, Instant, TimeZone, Weekday}
 struct Event { on: Date, at: DateTime, zone: TimeZone, day: Weekday }
 extend Event impl Codable
 
-fn zone($name: str) -> TimeZone { try! TimeZone.new($name) }
+fn zone($name: str): TimeZone { try! TimeZone.new($name) }
 
-fn plan($day: Weekday) -> str {
+fn plan($day: Weekday): str {
   match $day { .saturday | .sunday => "rest", _ => "work" }
 }
 

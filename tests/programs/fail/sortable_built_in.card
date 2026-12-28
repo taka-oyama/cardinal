@@ -1,2 +1,2 @@
-extend i64 impl Sortable<i64> { pub fn order($self) -> i64 { -$self } } //! `i64` has an order already
+extend i64 impl Sortable<i64> { pub fn order($self): i64 { -$self } } //! `i64` has an order already
 fn main() {}

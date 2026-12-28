@@ -9,7 +9,7 @@ struct P {
 struct Other { n: i64 }
 enum Shape { dot, circle(i64), label(str, i64) }
 
-fn numbers<T>($x: T) -> arr<option<i64>> { Type.of($x).fields.map(|$f| $f.get<i64>($x)) }
+fn numbers<T>($x: T): arr<option<i64>> { Type.of($x).fields.map(|$f| $f.get<i64>($x)) }
 
 fn main() {
   $p := P { x: 5, y: "why", z: [1, 2] }

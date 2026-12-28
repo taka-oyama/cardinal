@@ -18,7 +18,7 @@ enum Shape {
   rect(f64, f64)
 }
 
-fn read<T: Codable + Number>($text: str, $like: T) -> str {
+fn read<T: Codable + Number>($text: str, $like: T): str {
   $page: result<Page<T>, str> = Json.decode($text)
   $"{$page}"
 }

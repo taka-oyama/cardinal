@@ -912,7 +912,7 @@ impl<'a> Checker<'a> {
                 f.name.span,
                 format!("`{}` must return `bool`, because it ends in `?`", f.name.name),
             )
-            .help("write `-> bool`, or drop the `?`"));
+            .help("write `: bool`, or drop the `?`"));
         }
         let has_self = f.self_mode.is_some();
         let names = f.params.iter().filter(|_| self.file != PRELUDE || f.public);
@@ -1370,7 +1370,7 @@ impl<'a> Checker<'a> {
         let ret = if sig.ret == Ty::Unit {
             String::new()
         } else {
-            format!(" -> {}", self.show(&sig.ret))
+            format!(": {}", self.show(&sig.ret))
         };
         format!("`fn {}({}){ret}`", sig.name, inputs.join(", "))
     }

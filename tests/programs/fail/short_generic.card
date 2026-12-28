@@ -1,5 +1,5 @@
 enum Status { open, sent(str), closed }
-fn same<T>($x: T) -> T { $x }
+fn same<T>($x: T): T { $x }
 fn main() {
   print(same(.open)) //! write it in front, as in `Status.open`
 }

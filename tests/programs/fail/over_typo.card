@@ -1,11 +1,11 @@
 trait Shape {
-  fn area($self) -> f64
-  fn describe($self) -> str { "a shape" }
+  fn area($self): f64
+  fn describe($self): str { "a shape" }
 }
 
 struct Circle impl Shape {
-  fn area($self) -> f64 { 3.14 }
-  over fn descrbe($self) -> str { "a circle" }  //! no trait of `Circle` has a method `descrbe` to replace
+  fn area($self): f64 { 3.14 }
+  over fn descrbe($self): str { "a circle" }  //! no trait of `Circle` has a method `descrbe` to replace
   //! there are defaults for `describe`
 }
 fn main() {}

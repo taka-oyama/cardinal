@@ -1,2 +1,2 @@
-fn checked($n: i64) -> i64 { $n } //! function `checked` already exists
+fn checked($n: i64): i64 { $n } //! function `checked` already exists
 fn main() {}

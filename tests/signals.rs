@@ -88,7 +88,7 @@ fn the_program_finishes_its_work() {
         let mut p = Program::start(
             &format!("finishes_{signal}"),
             r#"
-            fn main() -> u8 {
+            fn main(): u8 {
               while not proc.stop_requested?(wait: 10ms) { print("job") }
               $watch := time.Stopwatch.start()
               time.sleep(300ms)                  // not cut short
@@ -133,7 +133,7 @@ fn a_signal_ends_a_wait_in_a_function_that_compares() {
         r#"
         struct Slow impl Sortable<i64> {
           n: i64
-          pub fn order($self) -> i64 { print("ready"); if proc.stop_requested?(wait: 24h) { -$self.n } else { $self.n } }
+          pub fn order($self): i64 { print("ready"); if proc.stop_requested?(wait: 24h) { -$self.n } else { $self.n } }
         }
         fn main() { @all := [Slow { n: 1 }, Slow { n: 2 }]; @all.sort!(); print(@all.map(|$s| $s.n)) }"#,
     );
@@ -176,10 +176,10 @@ use http
 use http.Route
 
 #[Route.get("/slow")]
-fn slow() -> str { print("asked"); time.sleep(700ms); print("answered"); "done" }
+fn slow(): str { print("asked"); time.sleep(700ms); print("answered"); "done" }
 
 #[Route.get("/quick")]
-fn quick() -> bool { proc.stop_requested?() }
+fn quick(): bool { proc.stop_requested?() }
 
 fn work() {
   @rounds := 0
@@ -277,7 +277,7 @@ fn other_signals_do_not_end_the_work() {
     let mut p = Program::start(
         "progress",
         r#"
-        fn main() -> u8 {
+        fn main(): u8 {
           @done := 0
           print(proc.next_signal([.usr1]))
           while not proc.stop_requested?(wait: 1ms) {
@@ -399,7 +399,7 @@ fn another_signal_in_a_function_that_compares() {
         r#"
         struct Slow impl Sortable<i64> {
           n: i64
-          pub fn order($self) -> i64 {
+          pub fn order($self): i64 {
             print("ready")
             if proc.next_signal([.usr1], wait: 24h) is some(_) { -$self.n } else { $self.n }
           }

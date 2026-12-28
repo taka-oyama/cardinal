@@ -1,2 +1,2 @@
-fn f($a: i64 = $a) -> i64 { $a } //! a default can only use the parameters before its own
+fn f($a: i64 = $a): i64 { $a } //! a default can only use the parameters before its own
 fn main() { print(f()) }

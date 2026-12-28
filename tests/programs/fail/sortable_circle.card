@@ -1,5 +1,5 @@
 struct A { n: i64 }
 struct B { n: i64 }
-extend A impl Sortable<B> { pub fn order($self) -> B { B { n: $self.n } } } //! this sorts `A` by itself, over and over
-extend B impl Sortable<A> { pub fn order($self) -> A { A { n: $self.n } } }
+extend A impl Sortable<B> { pub fn order($self): B { B { n: $self.n } } } //! this sorts `A` by itself, over and over
+extend B impl Sortable<A> { pub fn order($self): A { A { n: $self.n } } }
 fn main() {}

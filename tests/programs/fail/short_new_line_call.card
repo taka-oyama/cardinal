@@ -1,5 +1,5 @@
 enum Status { open, sent(str), closed }
-fn next($n: i64) -> Status {
+fn next($n: i64): Status {
   print($n)
   .sent("Rome") //! `nothing` has no method `sent`
 }

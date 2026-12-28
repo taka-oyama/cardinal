@@ -5,69 +5,69 @@ struct Post {
   replies: arr<self>
 
   const LIMIT: u64 = 2
-  fn new($title: str) -> self { self { title: $title, parent: none, replies: [] } }
+  fn new($title: str): self { self { title: $title, parent: none, replies: [] } }
 
-  fn reply!(&@self, $title: str) -> bool {
+  fn reply!(&@self, $title: str): bool {
     if @self.full?() { return false }
     @self.replies.push!(self { title: $title, parent: some(Post.new(@self.title)), replies: [] })
     true
   }
   // `LIMIT` is above and `NONE` below.
-  fn full?(&$self) -> bool { $self.replies.len() >= self.LIMIT }
+  fn full?(&$self): bool { $self.replies.len() >= self.LIMIT }
   const NONE: self = self { title: self.EMPTY, parent: none, replies: [] }
   const EMPTY: str = "(none)"
 
-  fn count($self) -> u64 { $self.replies.fold(1, |$n, $r| $n + $r.count()) }
+  fn count($self): u64 { $self.replies.fold(1, |$n, $r| $n + $r.count()) }
 }
 
 extend Post impl Codable
 
 extend Post impl Sortable<u64> {
-  pub fn order($self) -> u64 { $self.count() }
+  pub fn order($self): u64 { $self.count() }
 }
 
 enum Tree<T> {
   leaf,
   node(self, T, self)
 
-  fn of($x: T) -> self { .node(.leaf, $x, .leaf) }
-  fn values($self) -> arr<T> {
+  fn of($x: T): self { .node(.leaf, $x, .leaf) }
+  fn values($self): arr<T> {
     match $self {
       .leaf => []
       .node($l, $x, $r) => [..$l.values(), $x, ..$r.values()]
     }
   }
-  fn map<U>($self, $f: fn(T) -> U) -> Tree<U> {
+  fn map<U>($self, $f: fn(T): U): Tree<U> {
     match $self {
       .leaf => .leaf
       .node($l, $x, $r) => .node($l.map($f), $f($x), $r.map($f))
     }
   }
-  fn total<A: Add>($self, $start: A, $f: fn(T) -> A) -> A {
+  fn total<A: Add>($self, $start: A, $f: fn(T): A): A {
     $self.values().fold($start, |$sum, $x| $sum.plus($f($x)))
   }
 }
 
-trait Add { fn plus($self, $other: self) -> self }
-extend i64 impl Add { fn plus($self, $other: i64) -> i64 { $self + $other } }
+trait Add { fn plus($self, $other: self): self }
+extend i64 impl Add { fn plus($self, $other: i64): i64 { $self + $other } }
 
 // The bound of the type holds in its methods too.
 struct Bag<T: Hash> {
   counts: map<T, i64>,
 
-  fn new($items: arr<T>) -> self {
+  fn new($items: arr<T>): self {
     @bag: self = self { counts: [:] }
     for $x in $items { @bag.counts[$x] = @bag.counts.get($x).unwrap_or(0) + 1 }
     @bag
   }
-  fn most($self) -> i64 { $self.counts.values().fold(0, |$a, $b| $a.max($b)) }
+  fn most($self): i64 { $self.counts.values().fold(0, |$a, $b| $a.max($b)) }
 }
 
-struct Tools { const TWO: i64 = 2; fn twice($n: i64) -> i64 { $n * self.TWO } fn none() {} }
-enum Way { up, down fn back($self) -> self { if $self is .up { .down } else { .up } } }
+struct Tools { const TWO: i64 = 2; fn twice($n: i64): i64 { $n * self.TWO } fn none() {} }
+enum Way { up, down fn back($self): self { if $self is .up { .down } else { .up } } }
 
 // Neither of these is a word of the language.
-struct Words { pub: str, test: str, pub fn pub($self) -> str { $self.pub } }
+struct Words { pub: str, test: str, pub fn pub($self): str { $self.pub } }
 
 fn main() {
   @post := Post.new("a")

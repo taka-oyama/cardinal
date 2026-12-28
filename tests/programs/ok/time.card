@@ -5,9 +5,9 @@ use time.Instant
 struct Order { id: i64, created_at: time.Instant, sent_at: option<Instant> }
 extend Order impl Codable
 
-fn age($t: Instant, $now: Instant = Instant.now()) -> duration { $now.since($t) }
+fn age($t: Instant, $now: Instant = Instant.now()): duration { $now.since($t) }
 
-fn wait($for: duration = duration.from_secs(30)) -> str { $"wait {$for}" }
+fn wait($for: duration = duration.from_secs(30)): str { $"wait {$for}" }
 
 fn main() {
   // Points in time.

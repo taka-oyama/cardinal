@@ -5,14 +5,14 @@ struct Player {
   hp: i32
   scores: arr<i64>
 
-  fn total($self) -> i64 {
+  fn total($self): i64 {
     @sum := 0
     for $s in $self.scores { @sum += $s }
     @sum
   }
 }
 
-fn weakened(@p: Player) -> Player {   // works on its own copy
+fn weakened(@p: Player): Player {   // works on its own copy
   @p.hp -= 10
   @p
 }

@@ -1,7 +1,7 @@
 use tagged.show
 
-pub trait Tagged { fn tag($self) -> str }
-extend str impl Tagged { pub fn tag($self) -> str { "a" } }
+pub trait Tagged { fn tag($self): str }
+extend str impl Tagged { pub fn tag($self): str { "a" } }
 
 fn main() { print(show("a")) } //! `tag` comes from the trait `Tagged`, which is in a file without a module
 //! start that file with a `mod` line to use the trait in others

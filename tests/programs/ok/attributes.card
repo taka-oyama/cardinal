@@ -7,8 +7,8 @@ struct Column { name: str, unique: bool }
 struct Secret {}
 
 // An attribute can hold a function.
-struct Rule { test: fn(str) -> bool, hint: str }
-fn has_at($s: str) -> bool { $s.contains?("@") }
+struct Rule { test: fn(str): bool, hint: str }
+fn has_at($s: str): bool { $s.contains?("@") }
 
 const LIMIT: i64 = 100
 const NAME: Column = Column { name: "full_name", unique: false }
@@ -39,7 +39,7 @@ enum Status {
 struct Pair<A, B> { first: A, second: arr<B> }
 
 // Works for every struct, as the attributes say what to do.
-fn problems<T>($value: T) -> arr<str> {
+fn problems<T>($value: T): arr<str> {
   @out: arr<str> = []
   for $f in Type.of($value).fields {
     for $check in $f.attributes<Check>() {
@@ -57,12 +57,12 @@ fn problems<T>($value: T) -> arr<str> {
   @out
 }
 
-fn columns<T>($value: T) -> str {
+fn columns<T>($value: T): str {
   Type.of($value).fields.map(|$f| $f.attribute<Column>().map(|$c| $c.name).unwrap_or($f.name)).join(", ")
 }
 
-fn label($field: Type.Field) -> str { $"{$field.name}: {$field.type_name}" }
-fn kind<T>($x: T) -> str { Type.of($x).name }
+fn label($field: Type.Field): str { $"{$field.name}: {$field.type_name}" }
+fn kind<T>($x: T): str { Type.of($x).name }
 
 fn main() {
   $user := User { id: 1, name: "", age: 130, email: "ana", password: some("x") }
@@ -130,8 +130,8 @@ fn main() {
   //> i64
 }
 
-fn names<T>($x: T) -> arr<str> { Type.of($x).fields.map(label) }
-fn noisy() -> i64 {
+fn names<T>($x: T): arr<str> { Type.of($x).fields.map(label) }
+fn noisy(): i64 {
   print("made")
   1
 }

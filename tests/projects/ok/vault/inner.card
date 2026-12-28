@@ -1,7 +1,7 @@
 // Files of one module see what is private in each other.
 mod vault
 
-fn start() -> i64 { 1 }
+fn start(): i64 { 1 }
 
 fn grow!(&@safe: Safe, $by: i64) { @safe.count += $by }
 

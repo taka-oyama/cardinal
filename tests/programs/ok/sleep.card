@@ -4,12 +4,12 @@ use time.{Instant, Stopwatch}
 
 struct Job { name: str, takes: duration }
 
-fn run($job: Job) -> str {
+fn run($job: Job): str {
   time.sleep($job.takes)
   $job.name
 }
 
-fn ticks($n: i64) -> seq<i64> {
+fn ticks($n: i64): seq<i64> {
   for $i in 1...$n {
     yield $i
     time.sleep(duration.from_millis(5))

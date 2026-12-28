@@ -1,4 +1,4 @@
-fn half($n: i64) -> result<i64, str> { ok($n / 2) }
+fn half($n: i64): result<i64, str> { ok($n / 2) }
 fn each($f: fn(i64)) { $f(1) }
 fn main() {
   each(|$x| { try half($x); print($x) })     //! needs a function that returns a `result`

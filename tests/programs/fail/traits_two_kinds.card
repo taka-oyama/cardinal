@@ -1,7 +1,7 @@
-trait Prints { fn show($self) -> str }
-trait Draws { fn show($self, $scale: i64) -> str }
+trait Prints { fn show($self): str }
+trait Draws { fn show($self, $scale: i64): str }
 struct Card impl Prints, Draws {
   title: str,
-  fn show($self) -> str { $self.title } //! `show` does not match its trait
+  fn show($self): str { $self.title } //! `show` does not match its trait
 }
-fn main() {} //! `Draws` declares `fn show($self, $scale: i64) -> str`; `extend Card impl Draws` can have a version of its own
+fn main() {} //! `Draws` declares `fn show($self, $scale: i64): str`; `extend Card impl Draws` can have a version of its own

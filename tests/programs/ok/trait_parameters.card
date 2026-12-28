@@ -1,35 +1,35 @@
 // A trait as the type of a parameter is short for a type parameter without a name.
 
 trait Prints {
-  fn show($self) -> str
-  fn both($self, $other: Prints, $end: str = ".") -> str { $"{$self.show()} and {$other.show()}{$end}" }
+  fn show($self): str
+  fn both($self, $other: Prints, $end: str = "."): str { $"{$self.show()} and {$other.show()}{$end}" }
 }
 trait Grows { fn grow!(&@self) }
 
 struct Card impl Prints, Grows {
   title: str
-  fn show($self) -> str { $self.title }
+  fn show($self): str { $self.title }
   fn grow!(&@self) { @self.title = @self.title + "!" }
 }
 struct Dot impl Prints {
-  fn show($self) -> str { "." }
-  over fn both($self, $other: Prints, $end: str) -> str { $"dot, {$other.show()}{$end}" }
+  fn show($self): str { "." }
+  over fn both($self, $other: Prints, $end: str): str { $"dot, {$other.show()}{$end}" }
 }
-extend i64 impl Prints { fn show($self) -> str { $"number {$self}" } }
+extend i64 impl Prints { fn show($self): str { $"number {$self}" } }
 struct Box<T> {
   item: T
-  fn with($self, $x: Prints) -> str { $"{$self.item} {$x.show()}" }
+  fn with($self, $x: Prints): str { $"{$self.item} {$x.show()}" }
 }
 
-fn show($x: Prints) -> str { $x.show() }
-fn two($a: Prints, $b: Prints) -> str { show($a) + show($b) }
-fn all($xs: arr<Prints>) -> str { $xs.map(|$x| $x.show()).join(" ") }
-fn maybe($x: option<Prints>) -> str { match $x { some($x) => Prints.show($x), none => "-" } }
+fn show($x: Prints): str { $x.show() }
+fn two($a: Prints, $b: Prints): str { show($a) + show($b) }
+fn all($xs: arr<Prints>): str { $xs.map(|$x| $x.show()).join(" ") }
+fn maybe($x: option<Prints>): str { match $x { some($x) => Prints.show($x), none => "-" } }
 fn change!(&@x: Grows) { @x.grow!(); @x.grow!() }
-fn mixed<T: Prints>($x: Prints, $y: T) -> T { print($x.show()); $y }
-fn lowest($xs: arr<Sortable>) -> str { @xs := $xs; @xs.sort!(); $"{@xs[0]}" }
-fn json($x: Codable, $count: Int = 1) -> str { $"{Json.encode($x)} {$count + 1}" }
-fn each($xs: arr<Prints>) -> seq<str> { for $x in $xs { yield $x.show() } }
+fn mixed<T: Prints>($x: Prints, $y: T): T { print($x.show()); $y }
+fn lowest($xs: arr<Sortable>): str { @xs := $xs; @xs.sort!(); $"{@xs[0]}" }
+fn json($x: Codable, $count: Int = 1): str { $"{Json.encode($x)} {$count + 1}" }
+fn each($xs: arr<Prints>): seq<str> { for $x in $xs { yield $x.show() } }
 
 fn main() {
   @card := Card { title: "Ace" }

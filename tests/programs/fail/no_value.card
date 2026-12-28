@@ -1,2 +1,2 @@
-fn f() -> i64 { $x := 1 }   //! must end with a value of type `i64`
+fn f(): i64 { $x := 1 }   //! must end with a value of type `i64`
 fn main() {}

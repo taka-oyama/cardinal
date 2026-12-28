@@ -19,13 +19,13 @@ extend State impl Codable
 // What is left out does not have to be `Codable`, or an `option` if the type is only written.
 struct Job {
   name: str,
-  #[Json.skip] run: fn() -> i64,
+  #[Json.skip] run: fn(): i64,
 }
 extend Job impl Codable
 
 struct Cache {
   n: i64,
-  #[Json.skip] build: option<fn() -> i64>,
+  #[Json.skip] build: option<fn(): i64>,
 }
 extend Cache impl Codable
 

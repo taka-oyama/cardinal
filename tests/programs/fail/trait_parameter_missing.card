@@ -1,4 +1,4 @@
-trait Prints { fn show($self) -> str }
-extend i64 impl Prints { fn show($self) -> str { "i" } }
-fn show($x: Prints) -> str { $x.show() }
+trait Prints { fn show($self): str }
+extend i64 impl Prints { fn show($self): str { "i" } }
+fn show($x: Prints): str { $x.show() }
 fn main() { print(show("a")) }    //! `str` does not implement `Prints`

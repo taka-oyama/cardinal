@@ -6,45 +6,45 @@ enum option<T> {
   some(T)
   none
 
-  fn some?($self) -> bool { match $self { some(_) => true, none => false } }
-  fn none?($self) -> bool { not $self.some?() }
-  fn unwrap($self) -> T { match $self { some($v) => $v, none => panic("unwrap on none") } }
-  fn expect($self, $msg: str) -> T { match $self { some($v) => $v, none => panic($msg) } }
-  fn unwrap_or($self, $default: T) -> T { match $self { some($v) => $v, none => $default } }
-  fn or($self, $other: option<T>) -> option<T> { match $self { some(_) => $self, none => $other } }
-  fn unwrap_or_else($self, $f: fn() -> T) -> T { match $self { some($v) => $v, none => $f() } }
-  fn map<U>($self, $f: fn(T) -> U) -> option<U> { match $self { some($v) => some($f($v)), none => none } }
-  fn and_then<U>($self, $f: fn(T) -> option<U>) -> option<U> { match $self { some($v) => $f($v), none => none } }
-  fn ok_or<E>($self, $err: E) -> result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
+  fn some?($self): bool { match $self { some(_) => true, none => false } }
+  fn none?($self): bool { not $self.some?() }
+  fn unwrap($self): T { match $self { some($v) => $v, none => panic("unwrap on none") } }
+  fn expect($self, $msg: str): T { match $self { some($v) => $v, none => panic($msg) } }
+  fn unwrap_or($self, $default: T): T { match $self { some($v) => $v, none => $default } }
+  fn or($self, $other: option<T>): option<T> { match $self { some(_) => $self, none => $other } }
+  fn unwrap_or_else($self, $f: fn(): T): T { match $self { some($v) => $v, none => $f() } }
+  fn map<U>($self, $f: fn(T): U): option<U> { match $self { some($v) => some($f($v)), none => none } }
+  fn and_then<U>($self, $f: fn(T): option<U>): option<U> { match $self { some($v) => $f($v), none => none } }
+  fn ok_or<E>($self, $err: E): result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
 }
 
 enum result<T, E> {
   ok(T)
   err(E)
 
-  fn ok?($self) -> bool { match $self { ok(_) => true, err(_) => false } }
-  fn err?($self) -> bool { not $self.ok?() }
-  fn unwrap($self) -> T { match $self { ok($v) => $v, err($e) => panic($"unwrap on err({$e})") } }
-  fn expect($self, $msg: str) -> T { match $self { ok($v) => $v, err($e) => panic($"{$msg}: {$e}") } }
-  fn unwrap_or($self, $default: T) -> T { match $self { ok($v) => $v, err(_) => $default } }
-  fn unwrap_or_else($self, $f: fn(E) -> T) -> T { match $self { ok($v) => $v, err($e) => $f($e) } }
-  fn map<U>($self, $f: fn(T) -> U) -> result<U, E> { match $self { ok($v) => ok($f($v)), err($e) => err($e) } }
-  fn map_err<F>($self, $f: fn(E) -> F) -> result<T, F> { match $self { ok($v) => ok($v), err($e) => err($f($e)) } }
-  fn and_then<U>($self, $f: fn(T) -> result<U, E>) -> result<U, E> {
+  fn ok?($self): bool { match $self { ok(_) => true, err(_) => false } }
+  fn err?($self): bool { not $self.ok?() }
+  fn unwrap($self): T { match $self { ok($v) => $v, err($e) => panic($"unwrap on err({$e})") } }
+  fn expect($self, $msg: str): T { match $self { ok($v) => $v, err($e) => panic($"{$msg}: {$e}") } }
+  fn unwrap_or($self, $default: T): T { match $self { ok($v) => $v, err(_) => $default } }
+  fn unwrap_or_else($self, $f: fn(E): T): T { match $self { ok($v) => $v, err($e) => $f($e) } }
+  fn map<U>($self, $f: fn(T): U): result<U, E> { match $self { ok($v) => ok($f($v)), err($e) => err($e) } }
+  fn map_err<F>($self, $f: fn(E): F): result<T, F> { match $self { ok($v) => ok($v), err($e) => err($f($e)) } }
+  fn and_then<U>($self, $f: fn(T): result<U, E>): result<U, E> {
     match $self { ok($v) => $f($v), err($e) => err($e) }
   }
-  fn ok($self) -> option<T> { match $self { ok($v) => some($v), err(_) => none } }
-  fn err($self) -> option<E> { match $self { ok(_) => none, err($e) => some($e) } }
+  fn ok($self): option<T> { match $self { ok($v) => some($v), err(_) => none } }
+  fn err($self): option<E> { match $self { ok(_) => none, err($e) => some($e) } }
 }
 
 // Only a function that uses `yield`, or `to_seq`, makes one.
 enum seq<T> {
-  fn to_arr($self) -> arr<T> {
+  fn to_arr($self): arr<T> {
     @out: arr<T> = []
     for $x in $self { @out.push!($x) }
     @out
   }
-  fn take($self, $n: u64) -> seq<T> {
+  fn take($self, $n: u64): seq<T> {
     if $n == 0 { return }
     @left := $n
     for $x in $self {
@@ -53,52 +53,52 @@ enum seq<T> {
       if @left == 0 { return }
     }
   }
-  fn skip($self, $n: u64) -> seq<T> {
+  fn skip($self, $n: u64): seq<T> {
     @left := $n
     for $x in $self {
       if @left == 0 { yield $x } else { @left -= 1 }
     }
   }
-  fn first($self) -> option<T> {
+  fn first($self): option<T> {
     for $x in $self { return some($x) }
     none
   }
-  fn count($self) -> u64 {
+  fn count($self): u64 {
     @n: u64 = 0
     for $x in $self { @n += 1 }
     @n
   }
-  fn enumerate($self) -> seq<(u64, T)> {
+  fn enumerate($self): seq<(u64, T)> {
     @i: u64 = 0
     for $x in $self {
       yield (@i, $x)
       @i += 1
     }
   }
-  fn map<U>($self, $f: deferred fn(T) -> U) -> seq<U> { for $x in $self { yield $f($x) } }
-  fn filter($self, $f: deferred fn(T) -> bool) -> seq<T> {
+  fn map<U>($self, $f: deferred fn(T): U): seq<U> { for $x in $self { yield $f($x) } }
+  fn filter($self, $f: deferred fn(T): bool): seq<T> {
     for $x in $self { if $f($x) { yield $x } }
   }
-  fn flat_map<U>($self, $f: deferred fn(T) -> seq<U>) -> seq<U> {
+  fn flat_map<U>($self, $f: deferred fn(T): seq<U>): seq<U> {
     for $x in $self { for $y in $f($x) { yield $y } }
   }
-  fn take_while($self, $f: deferred fn(T) -> bool) -> seq<T> {
+  fn take_while($self, $f: deferred fn(T): bool): seq<T> {
     for $x in $self {
       if not $f($x) { return }
       yield $x
     }
   }
-  fn fold<A>($self, $start: A, $f: fn(A, T) -> A) -> A {
+  fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
     @acc := $start
     for $x in $self { @acc = $f(@acc, $x) }
     @acc
   }
-  fn find($self, $f: fn(T) -> bool) -> option<T> {
+  fn find($self, $f: fn(T): bool): option<T> {
     for $x in $self { if $f($x) { return some($x) } }
     none
   }
-  fn any?($self, $f: fn(T) -> bool) -> bool { $self.find($f).some?() }
-  fn all?($self, $f: fn(T) -> bool) -> bool {
+  fn any?($self, $f: fn(T): bool): bool { $self.find($f).some?() }
+  fn all?($self, $f: fn(T): bool): bool {
     for $x in $self { if not $f($x) { return false } }
     true
   }
@@ -154,30 +154,30 @@ struct duration impl Sortable<i128>, Add, Sub, Mul<i64> {
 
   pub const ZERO: self = self { nanos: 0 }
 
-  pub fn from_days($n: i64) -> self { self { nanos: $n as i128 * 86_400_000_000_000 } }
-  pub fn from_hours($n: i64) -> self { self { nanos: $n as i128 * 3_600_000_000_000 } }
-  pub fn from_mins($n: i64) -> self { self { nanos: $n as i128 * 60_000_000_000 } }
-  pub fn from_secs($n: i64) -> self { self { nanos: $n as i128 * 1_000_000_000 } }
-  pub fn from_millis($n: i64) -> self { self { nanos: $n as i128 * 1_000_000 } }
-  pub fn from_micros($n: i64) -> self { self { nanos: $n as i128 * 1_000 } }
-  pub fn from_nanos($n: i64) -> self { self { nanos: $n as i128 } }
+  pub fn from_days($n: i64): self { self { nanos: $n as i128 * 86_400_000_000_000 } }
+  pub fn from_hours($n: i64): self { self { nanos: $n as i128 * 3_600_000_000_000 } }
+  pub fn from_mins($n: i64): self { self { nanos: $n as i128 * 60_000_000_000 } }
+  pub fn from_secs($n: i64): self { self { nanos: $n as i128 * 1_000_000_000 } }
+  pub fn from_millis($n: i64): self { self { nanos: $n as i128 * 1_000_000 } }
+  pub fn from_micros($n: i64): self { self { nanos: $n as i128 * 1_000 } }
+  pub fn from_nanos($n: i64): self { self { nanos: $n as i128 } }
 
   // These leave out what is less than one of the unit.
-  pub fn to_days($self) -> i64 { ($self.nanos / 86_400_000_000_000) as i64 }
-  pub fn to_hours($self) -> i64 { ($self.nanos / 3_600_000_000_000) as i64 }
-  pub fn to_mins($self) -> i64 { ($self.nanos / 60_000_000_000) as i64 }
-  pub fn to_secs($self) -> i64 { ($self.nanos / 1_000_000_000) as i64 }
-  pub fn to_millis($self) -> i64 { ($self.nanos / 1_000_000) as i64 }
-  pub fn to_micros($self) -> i64 { ($self.nanos / 1_000) as i64 }
-  pub fn to_nanos($self) -> i64 { $self.nanos as i64 }
-  pub fn to_secs_f64($self) -> f64 { $self.nanos as f64 / 1e9 }
+  pub fn to_days($self): i64 { ($self.nanos / 86_400_000_000_000) as i64 }
+  pub fn to_hours($self): i64 { ($self.nanos / 3_600_000_000_000) as i64 }
+  pub fn to_mins($self): i64 { ($self.nanos / 60_000_000_000) as i64 }
+  pub fn to_secs($self): i64 { ($self.nanos / 1_000_000_000) as i64 }
+  pub fn to_millis($self): i64 { ($self.nanos / 1_000_000) as i64 }
+  pub fn to_micros($self): i64 { ($self.nanos / 1_000) as i64 }
+  pub fn to_nanos($self): i64 { $self.nanos as i64 }
+  pub fn to_secs_f64($self): f64 { $self.nanos as f64 / 1e9 }
 
-  pub fn add($self, $duration: self) -> self { self { nanos: $self.nanos + $duration.nanos } }
-  pub fn sub($self, $duration: self) -> self { self { nanos: $self.nanos - $duration.nanos } }
-  pub fn mul($self, $n: i64) -> self { self { nanos: $self.nanos * $n as i128 } }
-  pub fn div($self, $n: i64) -> self { self { nanos: $self.nanos / $n as i128 } }
+  pub fn add($self, $duration: self): self { self { nanos: $self.nanos + $duration.nanos } }
+  pub fn sub($self, $duration: self): self { self { nanos: $self.nanos - $duration.nanos } }
+  pub fn mul($self, $n: i64): self { self { nanos: $self.nanos * $n as i128 } }
+  pub fn div($self, $n: i64): self { self { nanos: $self.nanos / $n as i128 } }
 
-  pub fn order($self) -> i128 { $self.nanos }
+  pub fn order($self): i128 { $self.nanos }
 }
 
 // The traits must stay first and in this order too.
@@ -185,13 +185,13 @@ struct duration impl Sortable<i128>, Add, Sub, Mul<i64> {
 // They can name a type, as in `struct Player impl Sortable<i64>`, and the checker knows which
 // functions it needs then.
 //
-// What `<`, `sort!` and the like go by, lowest first: `pub fn order($self) -> i64`, or whichever type
+// What `<`, `sort!` and the like go by, lowest first: `pub fn order($self): i64`, or whichever type
 // is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
 trait Sortable {}
 
 // How a value is written down, for `Json`. `impl Codable` goes by the fields, and
-// `struct Color impl Codable<str>` needs `pub fn encode($self) -> str` and
-// `pub fn decode($value: str) -> result<Color, str>`.
+// `struct Color impl Codable<str>` needs `pub fn encode($self): str` and
+// `pub fn decode($value: str): result<Color, str>`.
 trait Codable {}
 
 // What `i8` to `i128` and `u8` to `u128` have in common. No other type can have it.
@@ -205,75 +205,75 @@ trait Number {}
 
 // The operators that a struct or an enum can have. The checker knows their functions too.
 //
-// Its own `==`: `pub fn eq($self, $other: self) -> bool`. Without it, all fields are compared.
+// Its own `==`: `pub fn eq($self, $other: self): bool`. Without it, all fields are compared.
 trait Eq {}
 
-// `+`, `-`, `*`, `/` and `%`. `struct Vec2 impl Add, Mul<f64>` needs `pub fn add($self, $other: self) -> self`
-// and `pub fn mul($self, $other: f64) -> self`.
+// `+`, `-`, `*`, `/` and `%`. `struct Vec2 impl Add, Mul<f64>` needs `pub fn add($self, $other: self): self`
+// and `pub fn mul($self, $other: f64): self`.
 trait Add {}
 trait Sub {}
 trait Mul {}
 trait Div {}
 trait Rem {}
 
-// `-$x`: `pub fn neg($self) -> self`.
+// `-$x`: `pub fn neg($self): self`.
 trait Neg {}
 
 // What numbers do for a `T: Add` and the like, and `+` for a `str` too, as the run looks at the values.
-fn __add<T: Number>($a: T, $b: T) -> T { $a + $b }
-fn __sub<T: Number>($a: T, $b: T) -> T { $a - $b }
-fn __mul<T: Number>($a: T, $b: T) -> T { $a * $b }
-fn __div<T: Number>($a: T, $b: T) -> T { $a / $b }
-fn __rem<T: Number>($a: T, $b: T) -> T { $a % $b }
-fn __neg<T: Float>($a: T) -> T { -$a }
+fn __add<T: Number>($a: T, $b: T): T { $a + $b }
+fn __sub<T: Number>($a: T, $b: T): T { $a - $b }
+fn __mul<T: Number>($a: T, $b: T): T { $a * $b }
+fn __div<T: Number>($a: T, $b: T): T { $a / $b }
+fn __rem<T: Number>($a: T, $b: T): T { $a % $b }
+fn __neg<T: Float>($a: T): T { -$a }
 
 // Only here can an `extend` stand without a trait, as nothing declares these two types.
 extend<T> arr<T> {
-  fn enumerate($self) -> seq<(u64, T)> { $self.to_seq().enumerate() }
-  fn map<U>($self, $f: fn(T) -> U) -> arr<U> {
+  fn enumerate($self): seq<(u64, T)> { $self.to_seq().enumerate() }
+  fn map<U>($self, $f: fn(T): U): arr<U> {
     @out: arr<U> = []
     for $x in $self { @out.push!($f($x)) }
     @out
   }
-  fn filter($self, $f: fn(T) -> bool) -> arr<T> {
+  fn filter($self, $f: fn(T): bool): arr<T> {
     @out: arr<T> = []
     for $x in $self { if $f($x) { @out.push!($x) } }
     @out
   }
-  fn fold<A>($self, $start: A, $f: fn(A, T) -> A) -> A {
+  fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
     @acc := $start
     for $x in $self { @acc = $f(@acc, $x) }
     @acc
   }
-  fn find($self, $f: fn(T) -> bool) -> option<T> {
+  fn find($self, $f: fn(T): bool): option<T> {
     for $x in $self { if $f($x) { return some($x) } }
     none
   }
-  fn any?($self, $f: fn(T) -> bool) -> bool { $self.find($f).some?() }
-  fn all?($self, $f: fn(T) -> bool) -> bool {
+  fn any?($self, $f: fn(T): bool): bool { $self.find($f).some?() }
+  fn all?($self, $f: fn(T): bool): bool {
     for $x in $self { if not $f($x) { return false } }
     true
   }
-  fn sort_by!<K: Sortable>(&@self, $key: fn(T) -> K) {
+  fn sort_by!<K: Sortable>(&@self, $key: fn(T): K) {
     $keys := @self.map($key)
     @self.__sort_by_keys!($keys)
   }
 }
 
 extend<K: Hash, V> map<K, V> {
-  fn enumerate($self) -> seq<(u64, (K, V))> {
+  fn enumerate($self): seq<(u64, (K, V))> {
     @i: u64 = 0
     for ($k, $v) in $self {
       yield (@i, ($k, $v))
       @i += 1
     }
   }
-  fn filter($self, $f: fn(K, V) -> bool) -> map<K, V> {
+  fn filter($self, $f: fn(K, V): bool): map<K, V> {
     @out: map<K, V> = [:]
     for ($k, $v) in $self { if $f($k, $v) { @out[$k] = $v } }
     @out
   }
-  fn map_values<U>($self, $f: fn(V) -> U) -> map<K, U> {
+  fn map_values<U>($self, $f: fn(V): U): map<K, U> {
     @out: map<K, U> = [:]
     for ($k, $v) in $self { @out[$k] = $f($v) }
     @out

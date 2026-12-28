@@ -4,8 +4,8 @@ struct Item { name: str }
 const LOW: arr<i64> = [1, 2]
 const ALL: arr<i64> = [0, ..LOW, 3, ..LOW]
 
-fn both<T>($a: arr<T>, $b: arr<T>) -> arr<T> { [..$a, ..$b] }
-fn note($name: str) -> arr<str> {
+fn both<T>($a: arr<T>, $b: arr<T>): arr<T> { [..$a, ..$b] }
+fn note($name: str): arr<str> {
   print($"made {$name}")
   [$name]
 }

@@ -1,7 +1,7 @@
 // Going through a value that is nested too deeply for the stack is an error like any other.
 enum List { end, node(List, i64) }
 
-fn list($n: i64) -> List {
+fn list($n: i64): List {
   @l := List.end
   for $i in 0..<$n { @l = List.node(@l, $i) }
   @l

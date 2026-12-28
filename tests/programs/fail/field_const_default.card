@@ -1,4 +1,4 @@
-fn one() -> i64 { 1 }
+fn one(): i64 { 1 }
 enum Block { card(page: i64 = one()) }
 const FIRST: Block = .card() //! a constant cannot use the default of `page`
 fn main() {}

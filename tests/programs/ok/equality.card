@@ -9,56 +9,56 @@ enum Tree { leaf(f64), node(arr<Tree>) }
 // Only the first letter counts.
 struct Tag impl Eq {
   text: str
-  pub fn eq($self, $other: self) -> bool { $self.text.slice(0, 1) == $other.text.slice(0, 1) }
+  pub fn eq($self, $other: self): bool { $self.text.slice(0, 1) == $other.text.slice(0, 1) }
 }
 // Not even equal to itself.
 struct Never impl Eq {
   id: i64
-  pub fn eq($self, $other: self) -> bool { false }
+  pub fn eq($self, $other: self): bool { false }
 }
 // Holds a function, so it has no `==` without this.
 struct Job impl Eq {
   id: i64
   run: deferred_fn
-  pub fn eq($self, $other: self) -> bool { $self.id == $other.id }
+  pub fn eq($self, $other: self): bool { $self.id == $other.id }
 }
-struct deferred_fn { f: fn(i64) -> i64 }
+struct deferred_fn { f: fn(i64): i64 }
 struct Loud impl Eq {
   id: i64
-  pub fn eq($self, $other: self) -> bool { print($"{$self.id} {$other.id}"); $self.id == $other.id }
+  pub fn eq($self, $other: self): bool { print($"{$self.id} {$other.id}"); $self.id == $other.id }
 }
 struct Cell<T> impl Eq {
   value: arr<T>
-  pub fn eq($self, $other: self) -> bool { $self.value.len() == $other.value.len() }
+  pub fn eq($self, $other: self): bool { $self.value.len() == $other.value.len() }
 }
 struct Boxed<T> { value: T }
 extend<T: Eq> Boxed<T> impl Eq {
-  pub fn eq($self, $other: self) -> bool { $self.value == $other.value }
+  pub fn eq($self, $other: self): bool { $self.value == $other.value }
 }
 
-trait Same { fn same?($self, $other: self) -> bool }
-extend<T: Eq> arr<T> impl Same { fn same?($self, $other: self) -> bool { $self == $other } }
-trait Twin { fn twin?($self) -> bool }
+trait Same { fn same?($self, $other: self): bool }
+extend<T: Eq> arr<T> impl Same { fn same?($self, $other: self): bool { $self == $other } }
+trait Twin { fn twin?($self): bool }
 struct Reading impl Twin {
   value: f64
-  fn twin?($self) -> bool { $self == $self }
+  fn twin?($self): bool { $self == $self }
 }
 
-fn same<T: Eq>($a: T, $b: T) -> bool { $a == $b }
-fn differ<T: Eq>($a: arr<T>, $b: arr<T>) -> bool { $a != $b }
-fn through<T: Eq>($a: T) -> bool { same([$a], [$a]) and same($a, $a) }
-fn copied<T: Eq>($a: T) -> bool { $b := $a; $a == $b }
-fn copied_map<V: Eq>($a: map<str, V>) -> bool { copied($a) }
-fn first<A: Eq, B>($a: A, $b: B) -> bool { copied(($a, 1)) }
-fn within<T: Eq>($xs: arr<T>, $x: T) -> bool { $xs.contains?($x) }
-fn by_closure<T: Eq>($a: arr<T>) -> bool { [$a].all?(|$x| $x == $a) }
-fn by_trait<T: Same>($a: T) -> bool { $a.same?($a) }
-fn by_trait_of<T: Eq>($a: T) -> bool { [$a].same?([$a]) }
-fn with_literal<T: Number>($a: T) -> bool { $xs := [$a + 1]; copied($xs) and $xs == $xs }
-fn floats<T: Float>($a: T) -> bool { $xs := [$a]; $xs == $xs }
-fn ordered<T: Sortable>($a: arr<T>) -> bool { $a == $a }
-fn keys<K: Hash>($a: arr<K>) -> bool { $a == $a }
-fn nested<T: Eq>($a: T, $n: i64) -> bool { if $n == 0 { copied($a) } else { nested($a, $n - 1) and copied([$a]) } }
+fn same<T: Eq>($a: T, $b: T): bool { $a == $b }
+fn differ<T: Eq>($a: arr<T>, $b: arr<T>): bool { $a != $b }
+fn through<T: Eq>($a: T): bool { same([$a], [$a]) and same($a, $a) }
+fn copied<T: Eq>($a: T): bool { $b := $a; $a == $b }
+fn copied_map<V: Eq>($a: map<str, V>): bool { copied($a) }
+fn first<A: Eq, B>($a: A, $b: B): bool { copied(($a, 1)) }
+fn within<T: Eq>($xs: arr<T>, $x: T): bool { $xs.contains?($x) }
+fn by_closure<T: Eq>($a: arr<T>): bool { [$a].all?(|$x| $x == $a) }
+fn by_trait<T: Same>($a: T): bool { $a.same?($a) }
+fn by_trait_of<T: Eq>($a: T): bool { [$a].same?([$a]) }
+fn with_literal<T: Number>($a: T): bool { $xs := [$a + 1]; copied($xs) and $xs == $xs }
+fn floats<T: Float>($a: T): bool { $xs := [$a]; $xs == $xs }
+fn ordered<T: Sortable>($a: arr<T>): bool { $a == $a }
+fn keys<K: Hash>($a: arr<K>): bool { $a == $a }
+fn nested<T: Eq>($a: T, $n: i64): bool { if $n == 0 { copied($a) } else { nested($a, $n - 1) and copied([$a]) } }
 
 fn main() {
   $nan := 0.0 / 0.0
@@ -115,7 +115,7 @@ fn main() {
   $n := Never { id: 1 }
   $ns := [$n]
   print(($n == $n, $ns == $ns, same($ns, $ns), $ns.contains?($n)))   //> (false, false, false, false)
-  $id := fn($x: i64) -> i64 { $x }
+  $id := fn($x: i64): i64 { $x }
   $job := Job { id: 1, run: deferred_fn { f: $id } }
   print(($job == $job, [$job] == [Job { id: 2, run: $job.run }]))   //> (true, false)
   print([Loud { id: 1 }, Loud { id: 2 }, Loud { id: 3 }] == [Loud { id: 1 }, Loud { id: 9 }, Loud { id: 3 }])
@@ -131,5 +131,5 @@ fn main() {
   print($a.eq($b) and Eq.eq($a, $b))    //> true
 }
 
-struct deferred_eq { f: fn(arr<f64>, arr<f64>) -> bool }
-struct deferred_eq_int { f: fn(arr<i64>, arr<i64>) -> bool }
+struct deferred_eq { f: fn(arr<f64>, arr<f64>): bool }
+struct deferred_eq_int { f: fn(arr<i64>, arr<i64>): bool }

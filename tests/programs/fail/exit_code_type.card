@@ -1,1 +1,1 @@
-fn main() -> i64 { 3 }   //! `main` takes no parameters and returns nothing, a `u8` or a `result` with one of them
+fn main(): i64 { 3 }   //! `main` takes no parameters and returns nothing, a `u8` or a `result` with one of them

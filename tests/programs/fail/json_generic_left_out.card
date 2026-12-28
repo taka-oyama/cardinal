@@ -1,4 +1,4 @@
 struct User impl Codable { name: str, #[Json.skip] password: str }
-fn load<T: Codable>($text: str) -> result<T, str> { Json.decode<T>($text) }
-fn count<T: Codable>($text: str) -> u64 { (try! load<arr<T>>($text)).len() }
+fn load<T: Codable>($text: str): result<T, str> { Json.decode<T>($text) }
+fn count<T: Codable>($text: str): u64 { (try! load<arr<T>>($text)).len() }
 fn main() { print(count<User>("[]")) } //! `User` cannot be decoded, as its field `password` is left out

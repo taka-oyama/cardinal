@@ -1,7 +1,7 @@
 // A module or a file of tests needs no `main`.
 mod more.only
 
-pub fn helper() -> i64 { 2 }
+pub fn helper(): i64 { 2 }
 
 test("runs without `main`") {
   assert(['a', 'b'].contains?('b'))

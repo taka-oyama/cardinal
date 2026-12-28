@@ -1,2 +1,2 @@
-fn f() -> arr<i64> { yield 1 }   //! `f` uses `yield`, so it must return a `seq`
+fn f(): arr<i64> { yield 1 }   //! `f` uses `yield`, so it must return a `seq`
 fn main() {}

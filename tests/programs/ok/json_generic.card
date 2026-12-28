@@ -2,79 +2,79 @@
 struct Post impl Codable { id: i64, title: str }
 struct User impl Codable { name: str }
 
-fn load<T: Codable>($text: str) -> result<T, str> { Json.decode<T>($text) }
+fn load<T: Codable>($text: str): result<T, str> { Json.decode<T>($text) }
 
 // The type can also come from what the value is used for.
-fn load_or<T: Codable>($text: str, $other: T) -> T { Json.decode($text).unwrap_or($other) }
+fn load_or<T: Codable>($text: str, $other: T): T { Json.decode($text).unwrap_or($other) }
 
 // Through other generic functions, with types made of `T`.
-fn load_all<T: Codable>($text: str) -> result<arr<T>, str> { load<arr<T>>($text) }
-fn both<A: Codable, B: Codable>($a: str, $b: str) -> result<(B, A), str> { ok((try load<B>($b), try load<A>($a))) }
+fn load_all<T: Codable>($text: str): result<arr<T>, str> { load<arr<T>>($text) }
+fn both<A: Codable, B: Codable>($a: str, $b: str): result<(B, A), str> { ok((try load<B>($b), try load<A>($a))) }
 
 // Two functions that call each other.
-fn even<T: Codable>($texts: arr<str>, $at: u64) -> arr<T> {
+fn even<T: Codable>($texts: arr<str>, $at: u64): arr<T> {
   if $at >= $texts.len() { return [] }
   [try! load<T>($texts[$at]), ..odd<T>($texts, $at + 1)]
 }
-fn odd<T: Codable>($texts: arr<str>, $at: u64) -> arr<T> {
+fn odd<T: Codable>($texts: arr<str>, $at: u64): arr<T> {
   if $at >= $texts.len() { [] } else { even<T>($texts, $at + 1) }
 }
 
 // In closures, also in one inside another, and in a `seq`.
-fn load_each<T: Codable>($texts: arr<str>) -> arr<option<T>> {
+fn load_each<T: Codable>($texts: arr<str>): arr<option<T>> {
   $texts.map(|$t| Json.decode<T>($t).ok())
 }
-fn loader<T: Codable>($start: str) -> fn(str) -> arr<result<T, str>> {
+fn loader<T: Codable>($start: str): fn(str): arr<result<T, str>> {
   |$text| $text.split(",").map(|$t| load<T>($start + $t))
 }
-fn lines<T: Codable>($text: str) -> seq<T> {
+fn lines<T: Codable>($text: str): seq<T> {
   for $line in $text.split("\n") { yield try! Json.decode<T>($line) }
 }
 
 // In the default of a parameter.
-fn start<T: Codable>($text: str, $value: T = try! load<T>($text)) -> T { $value }
+fn start<T: Codable>($text: str, $value: T = try! load<T>($text)): T { $value }
 
 // In methods of a generic type, with a type parameter of their own too.
 struct Store<T: Codable> {
   texts: arr<str>
 
   fn add!(&@self, $value: T) { @self.texts.push!(Json.encode($value)) }
-  fn get($self, $i: u64) -> T { try! Json.decode<T>($self.texts[$i]) }
-  fn with<U: Codable>($self, $i: u64, $other: str) -> (T, U) { ($self.get($i), try! load<U>($other)) }
-  fn read($text: str) -> result<T, str> { load<T>($text) }
+  fn get($self, $i: u64): T { try! Json.decode<T>($self.texts[$i]) }
+  fn with<U: Codable>($self, $i: u64, $other: str): (T, U) { ($self.get($i), try! load<U>($other)) }
+  fn read($text: str): result<T, str> { load<T>($text) }
 }
 
 // In methods of traits: the type parameter of a method, and that of the type.
 trait Source {
-  fn text($self) -> str
-  fn read<T: Codable>($self) -> result<T, str> { Json.decode<T>($self.text()) }
-  fn read_or<T: Codable>($self, $other: T, $again: T = $self.read<T>().unwrap_or($other)) -> T { $again }
+  fn text($self): str
+  fn read<T: Codable>($self): result<T, str> { Json.decode<T>($self.text()) }
+  fn read_or<T: Codable>($self, $other: T, $again: T = $self.read<T>().unwrap_or($other)): T { $again }
 }
-struct File impl Source { body: str, fn text($self) -> str { $self.body } }
+struct File impl Source { body: str, fn text($self): str { $self.body } }
 struct Twice impl Source {
   body: str
-  fn text($self) -> str { $self.body }
-  over fn read<U: Codable>($self) -> result<U, str> { Json.decode<U>($"[{$self.body},{$self.body}]") }
+  fn text($self): str { $self.body }
+  over fn read<U: Codable>($self): result<U, str> { Json.decode<U>($"[{$self.body},{$self.body}]") }
 }
-extend str impl Source { fn text($self) -> str { $self } }
-fn read_from<S: Source, T: Codable>($s: S) -> result<T, str> { $s.read<T>() }
+extend str impl Source { fn text($self): str { $self } }
+fn read_from<S: Source, T: Codable>($s: S): result<T, str> { $s.read<T>() }
 
-trait Refill { fn refill($self, $text: str) -> self }
+trait Refill { fn refill($self, $text: str): self }
 struct Box<T> { value: T }
 extend<T: Codable> Box<T> impl Refill {
-  fn refill($self, $text: str) -> self { self { value: load<T>($text).unwrap_or($self.value) } }
+  fn refill($self, $text: str): self { self { value: load<T>($text).unwrap_or($self.value) } }
 }
-extend i64 impl Refill { fn refill($self, $text: str) -> self { $self + 1 } }
-fn refill_all<R: Refill>($all: arr<R>, $text: str) -> arr<R> { $all.map(|$r| Refill.refill($r, $text)) }
+extend i64 impl Refill { fn refill($self, $text: str): self { $self + 1 } }
+fn refill_all<R: Refill>($all: arr<R>, $text: str): arr<R> { $all.map(|$r| Refill.refill($r, $text)) }
 
 // In a `decode` of a type's own.
 struct Wrapped<T> { inner: T }
 extend<T: Codable> Wrapped<T> impl Codable<str> {
-  pub fn encode($self) -> str { Json.encode($self.inner) }
-  pub fn decode($text: str) -> result<Wrapped<T>, str> { ok(Wrapped { inner: try load<T>($text) }) }
+  pub fn encode($self): str { Json.encode($self.inner) }
+  pub fn decode($text: str): result<Wrapped<T>, str> { ok(Wrapped { inner: try load<T>($text) }) }
 }
 
-const LOAD: fn(str) -> result<Post, str> = load
+const LOAD: fn(str): result<Post, str> = load
 
 fn main() {
   $post := `{"id": 1, "title": "Hi"}`
@@ -124,7 +124,7 @@ fn main() {
   print(Json.decode<arr<Wrapped<i64>>>($wrapped))           //> ok([Wrapped { inner: 1 }])
   print(load<Wrapped<Wrapped<bool>>>(`"\"true\""`))         //> ok(Wrapped { inner: Wrapped { inner: true } })
 
-  $f: fn(str) -> result<u8, str> = load
+  $f: fn(str): result<u8, str> = load
   print($f("8"))                                //> ok(8)
   $numbers: arr<result<arr<u8>, str>> = ["[1]", "2"].map(load_all)
   print($numbers[0])                            //> ok([1])

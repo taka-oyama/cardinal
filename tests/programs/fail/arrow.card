@@ -1,0 +1,5 @@
+fn load($id: i64) -> result<str, str> { ok("user") }     //! arrow.card:1:19
+//! the type of a result stands after a `:`, not a `->`
+//! write `: result<str, str>`
+
+fn main() {}

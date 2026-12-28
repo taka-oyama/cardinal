@@ -1,2 +1,2 @@
-fn f() -> result<i64, str> { .ok() }     //! `ok()` is short for `ok(nothing)`
+fn f(): result<i64, str> { .ok() }     //! `ok()` is short for `ok(nothing)`
 fn main() { print(f()) }

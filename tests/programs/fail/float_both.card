@@ -1,2 +1,2 @@
-fn half<T: Int + Float>($x: T) -> T { $x }    //! no type is both an `Int` and a `Float`
+fn half<T: Int + Float>($x: T): T { $x }    //! no type is both an `Int` and a `Float`
 fn main() { print(half(3)) }

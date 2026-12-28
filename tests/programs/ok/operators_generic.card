@@ -2,21 +2,21 @@
 
 struct V<T: Number> impl Add, Eq {
   x: T
-  pub fn add($self, $other: self) -> self { self { x: $self.x + $other.x + 1 - 1 } }
-  pub fn eq($self, $other: self) -> bool { $self.x == $other.x }
+  pub fn add($self, $other: self): self { self { x: $self.x + $other.x + 1 - 1 } }
+  pub fn eq($self, $other: self): bool { $self.x == $other.x }
 }
 struct Num impl Add { n: i64
-  pub fn add($self, $other: self) -> self { self { n: $self.n + $other.n } } }
+  pub fn add($self, $other: self): self { self { n: $self.n + $other.n } } }
 struct L { v: f64, next: option<L> }
-fn sum<T: Add>($start: T, $items: arr<T>) -> T {
+fn sum<T: Add>($start: T, $items: arr<T>): T {
   @out := $start
   for $x in $items { @out += $x }
   @out
 }
-fn sums<T: Add>($xs: arr<T>) -> seq<T> { @s := $xs[0]; for $x in $xs { @s = @s + $x; yield @s } }
-fn both<T: Number>($x: T) -> T { sum($x + 1, [$x]) }
-trait Total { fn total($self, $o: self) -> self }
-extend<T: Add> arr<T> impl Total { fn total($self, $o: self) -> self { [$self[0] + $o[0]] } }
+fn sums<T: Add>($xs: arr<T>): seq<T> { @s := $xs[0]; for $x in $xs { @s = @s + $x; yield @s } }
+fn both<T: Number>($x: T): T { sum($x + 1, [$x]) }
+trait Total { fn total($self, $o: self): self }
+extend<T: Add> arr<T> impl Total { fn total($self, $o: self): self { [$self[0] + $o[0]] } }
 fn main() {
   print((sum(1, [2]), sum(V { x: 1 }, [V { x: 2 }]), sum(V { x: 0.5 }, [V { x: 2.0 }]), sum("a", ["b"])))    //> (3, V { x: 3 }, V { x: 2.5 }, "ab")
   print(sums([Num { n: 1 }, Num { n: 2 }]).to_arr())    //> [Num { n: 2 }, Num { n: 4 }]

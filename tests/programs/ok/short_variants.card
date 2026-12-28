@@ -5,15 +5,15 @@ enum Status {
   sent(str),
   closed,
 
-  fn next($self) -> self {
+  fn next($self): self {
     match $self {
       .open => .sent("Oslo")
       .sent(_) => .closed
       .closed => .closed
     }
   }
-  fn open?($self) -> bool { $self is .open }
-  fn default() -> self { .open }
+  fn open?($self): bool { $self is .open }
+  fn default(): self { .open }
 }
 
 enum Size { small, big(i64, i64) }
@@ -21,7 +21,7 @@ enum Tree<T> {
   leaf,
   node(Tree<T>, T, Tree<T>),
 
-  fn depth($self) -> i64 {
+  fn depth($self): i64 {
     match $self {
       .leaf => 0,
       .node($l, _, $r) => 1 + $l.depth().max($r.depth()),
@@ -35,7 +35,7 @@ const FIRST: Status = .open
 const STEPS: arr<Status> = [.open, .sent("x"), .closed]
 const NAMES: map<str, Status> = ["new": .open, "done": .closed]
 
-fn show($s: Status) -> str {
+fn show($s: Status): str {
   match $s {
     .open | .closed => "still",
     .sent($to) if $to == "Oslo" => "home",
@@ -44,7 +44,7 @@ fn show($s: Status) -> str {
 }
 
 // Each arm is on a line of its own, without commas.
-fn lines($s: Status, $x: i64) -> i64 {
+fn lines($s: Status, $x: i64): i64 {
   match $s {
     .open => $x
     .sent("a")
@@ -64,7 +64,7 @@ fn lines($s: Status, $x: i64) -> i64 {
 }
 
 // A statement that ends in a block does not go on in the next line.
-fn early($n: i64) -> Status {
+fn early($n: i64): Status {
   if $n > 10 { return .closed }
   if $n > 5 { print("big") } else { print("small") }
   for $i in 0..<1 { print($i) }
@@ -75,19 +75,19 @@ fn early($n: i64) -> Status {
   .open
 }
 
-fn wrapped($n: i32) -> Status {
+fn wrapped($n: i32): Status {
   unchecked {
     $m := $n + 2147483647
     if $m < 0 { .closed } else { .open }
   }
 }
 
-fn load($ok: bool) -> result<Status, Size> {
+fn load($ok: bool): result<Status, Size> {
   if not $ok { return .err(.big(1, 2)) }
   .ok(.open)
 }
 
-fn all() -> seq<Status> {
+fn all(): seq<Status> {
   yield .open
   yield .sent("all")
 }
@@ -137,9 +137,9 @@ fn main() {
   print(load(true))                         //> ok(open)
   print(load(false))                        //> err(big(1, 2))
   print(all().to_arr())                     //> [open, sent("all")]
-  $f: fn(i64) -> Status = |$n| if $n > 1 { .open } else { .closed }
+  $f: fn(i64): Status = |$n| if $n > 1 { .open } else { .closed }
   print($f(2))                              //> open
-  $pick := |$n: i64| -> Status { .sent($"{$n}") }
+  $pick := |$n: i64|: Status { .sent($"{$n}") }
   print($pick(4))                           //> sent("4")
   print(@xs.map(|$x| match $x { .closed => 1, _ => 2 }))   //> [1, 1, 2]
 

@@ -22,7 +22,7 @@ enum Tree { leaf, node(value: i64, left: Tree = .leaf, right: Tree = .leaf) }
 
 enum Amount<T: Number> { of(value: T, more: T = 1) }
 
-enum Handler { on(name: str, run: fn(i64) -> i64 = |$x| $x * 2) }
+enum Handler { on(name: str, run: fn(i64): i64 = |$x| $x * 2) }
 
 struct Count { n: i64 }
 
@@ -31,7 +31,7 @@ const SECOND: Block = Block.card(page: 2, title: "Second")
 const EMPTY: Page<i64> = .full([])
 const TREE: Tree = .node(1, right: .node(2))
 
-fn say($b: Block) -> str {
+fn say($b: Block): str {
   match $b {
     .card(page: 1) => "page one"
     .card(title: $t, page: 2 | 3) => $"{$t}, soon"
@@ -40,7 +40,7 @@ fn say($b: Block) -> str {
   }
 }
 
-fn go($m: Move) -> str {
+fn go($m: Move): str {
   match $m {
     .step($x, $y) if $x == $y => $"diagonal {$x}"
     Move.step(y: $y) => $"to {$y}"
@@ -51,21 +51,21 @@ fn go($m: Move) -> str {
   }
 }
 
-fn loud($n: i64) -> i64 {
+fn loud($n: i64): i64 {
   print($"arg {$n}")
   $n
 }
 
-fn sum($t: Tree) -> i64 {
+fn sum($t: Tree): i64 {
   match $t {
     .leaf => 0
     .node($value, $left, $right) => $value + sum($left) + sum($right)
   }
 }
 
-fn wrap<T>($items: arr<T>) -> Page<T> { .counted(count: 9, items: $items) }
+fn wrap<T>($items: arr<T>): Page<T> { .counted(count: 9, items: $items) }
 
-fn next<T: Number>($x: T) -> Amount<T> { .of($x) }
+fn next<T: Number>($x: T): Amount<T> { .of($x) }
 
 fn main() {
   $a := Block.card(title: "Intro", page: 3)

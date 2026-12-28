@@ -16,40 +16,40 @@ struct Add { by: i64 }
 extend Add impl Codable
 
 #[Route.post("/add")]
-fn add(&@app: App, $a: Add) -> i64 {
+fn add(&@app: App, $a: Add): i64 {
   print($"adding {$a.by}")
   @app.count += $a.by
   @app.count
 }
 
 #[Route.get("/count")]
-fn count(&$app: App) -> i64 { $app.count }
+fn count(&$app: App): i64 { $app.count }
 
 #[Route.get("/fail")]
-fn fail(&@app: App) -> i64 { [1][@app.count] }
+fn fail(&@app: App): i64 { [1][@app.count] }
 
 #[Route.get("/slow")]
-fn slow() -> str {
+fn slow(): str {
   @i := 0
   while @i < 3_000_000 { @i += 1 }
   "done"
 }
 
 #[Route.get("/sleep")]
-fn sleep() -> str {
+fn sleep(): str {
   time.sleep(duration.from_millis(500))
   "slept"
 }
 
 #[Route.get("/look")]
-fn look(&$app: App) -> i64 {
+fn look(&$app: App): i64 {
   $before := $app.count
   time.sleep(duration.from_millis(500))
   $app.count - $before
 }
 
 #[Route.get("/hold")]
-fn hold(&@app: App) -> i64 {
+fn hold(&@app: App): i64 {
   $before := @app.count
   time.sleep(duration.from_millis(500))
   @app.count = $before + 1
@@ -57,13 +57,13 @@ fn hold(&@app: App) -> i64 {
 }
 
 #[Route.get("/parts")]
-fn parts() -> result<i64, http.Error> {
+fn parts(): result<i64, http.Error> {
   $parts := [1, 2, 3].map(|$n| spawn { time.sleep(duration.from_millis(300)); $n })
   ok($parts.map(|$t| $t.wait()).fold(0, |$a, $b| $a + $b))
 }
 
 #[Route.get("/broken")]
-fn broken(&@app: App) -> i64 {
+fn broken(&@app: App): i64 {
   @app.count += 1
   spawn { time.sleep(duration.from_days(1)) }
   $n := @app.count

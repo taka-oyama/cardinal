@@ -402,7 +402,7 @@ impl<'a> Checker<'a> {
                 let span = job.func.ret.as_ref().map_or(job.func.name.span, |t| t.span);
                 return Err(
                     Diag::new(span, format!("`{}` uses `yield`, so it must return a `seq`", sig.name))
-                        .help("write `-> seq<T>`, where `T` is the type of what it yields"),
+                        .help("write `: seq<T>`, where `T` is the type of what it yields"),
                 );
             };
             let own = job.func.self_mode.into_iter();

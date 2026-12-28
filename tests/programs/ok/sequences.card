@@ -1,21 +1,21 @@
 struct Bag<T> {
   items: arr<T>,
 
-  fn each($self) -> seq<T> { for $x in $self.items { yield $x } }
+  fn each($self): seq<T> { for $x in $self.items { yield $x } }
 }
 
 trait Steps {
-  fn steps($self) -> seq<str>
-  fn twice($self) -> seq<str> {
+  fn steps($self): seq<str>
+  fn twice($self): seq<str> {
     for $s in $self.steps() { yield $s; yield $s }
   }
 }
 
 extend i64 impl Steps {
-  fn steps($self) -> seq<str> { for $i in 0..<$self { yield $"step {$i}" } }
+  fn steps($self): seq<str> { for $i in 0..<$self { yield $"step {$i}" } }
 }
 
-fn noisy($n: i64) -> seq<i64> {
+fn noisy($n: i64): seq<i64> {
   print("start")
   for $i in 0..<$n {
     print($"make {$i}")
@@ -24,7 +24,7 @@ fn noisy($n: i64) -> seq<i64> {
   print("end")
 }
 
-fn find($xs: seq<i64>, $want: i64) -> option<i64> {
+fn find($xs: seq<i64>, $want: i64): option<i64> {
   @at := 0
   for $x in $xs {
     if $x == $want { return some(@at) }
@@ -34,7 +34,7 @@ fn find($xs: seq<i64>, $want: i64) -> option<i64> {
 }
 
 // The loops here belong to different functions, and each stops only itself.
-fn chunks($xs: seq<i64>, $size: u64) -> seq<arr<i64>> {
+fn chunks($xs: seq<i64>, $size: u64): seq<arr<i64>> {
   @chunk: arr<i64> = []
   for $x in $xs {
     @chunk.push!($x)
@@ -46,7 +46,7 @@ fn chunks($xs: seq<i64>, $size: u64) -> seq<arr<i64>> {
   yield @chunk
 }
 
-fn doubled($xs: arr<i64>) -> seq<i64> {
+fn doubled($xs: arr<i64>): seq<i64> {
   @own := $xs
   for &@x in &@own {
     @x *= 2
@@ -59,9 +59,9 @@ fn add_all(&@total: i64, $xs: seq<i64>) {
   for $x in $xs { @total += $x }
 }
 
-fn pick($first: bool) -> seq<i64> { if $first { noisy(1) } else { [7, 8].to_seq() } }
+fn pick($first: bool): seq<i64> { if $first { noisy(1) } else { [7, 8].to_seq() } }
 
-fn first_two($xs: seq<i64>) -> result<i64, str> {
+fn first_two($xs: seq<i64>): result<i64, str> {
   for $x in $xs {
     $s := $"{$x}"
     $n := try (if $x == 1 { "bad" } else { $s }).parse<i64>()

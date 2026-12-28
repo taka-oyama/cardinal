@@ -1,5 +1,5 @@
 // `test` is a name like any other away from the top level.
-fn test($name: str) -> str { $"testing {$name}" }
+fn test($name: str): str { $"testing {$name}" }
 
 test("does not run here") {
   assert(false)

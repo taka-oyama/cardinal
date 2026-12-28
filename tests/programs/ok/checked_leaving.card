@@ -1,11 +1,11 @@
 // An overflow in a `checked` leaves what it is in the middle of.
 struct P { n: u8, tags: arr<str> }
-fn sum($xs: arr<i64>) -> i64 { @n := 0; for $x in $xs { @n += $x }; @n }
-fn early($n: u8) -> str {
+fn sum($xs: arr<i64>): i64 { @n := 0; for $x in $xs { @n += $x }; @n }
+fn early($n: u8): str {
   $r := checked { if $n == 0 { return "early" }; $n + 200 }
   $"{$r}"
 }
-fn three($n: u8) -> seq<option<u8>> {
+fn three($n: u8): seq<option<u8>> {
   for $i in 0u8..<3 { yield checked($n * ($i + 1)) }
 }
 

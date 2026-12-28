@@ -1,2 +1,2 @@
-fn f(&$a: i64 = 5) -> i64 { $a } //! a parameter that takes a reference cannot have a default
+fn f(&$a: i64 = 5): i64 { $a } //! a parameter that takes a reference cannot have a default
 fn main() { print(f()) }

@@ -19,11 +19,11 @@ fn pass_on($f: fn(i64)) { $f(1); each([2, 3], $f); each([4], |$x| $f($x * 10)) }
 fn with(&@n: i64, $f: fn(&@i64)) { $f(&@n); $f(&@n) }
 fn nest($n: i64, $f: fn(i64)) { if $n > 0 { $f($n); nest($n - 1, $f) } }
 fn hand($f: fn(fn(i64))) { @seen := 0; $f(|$x| @seen += $x); print($"seen {@seen}") }
-fn numbers() -> seq<i64> { yield 1; yield 2; yield 3 }
-fn keep($f: deferred fn() -> i64) -> fn() -> i64 { $f }
-fn maybe($f: fn() -> i64) -> i64 { $f() }
+fn numbers(): seq<i64> { yield 1; yield 2; yield 3 }
+fn keep($f: deferred fn(): i64): fn(): i64 { $f }
+fn maybe($f: fn(): i64): i64 { $f() }
 
-fn early($xs: arr<i64>) -> i64 {
+fn early($xs: arr<i64>): i64 {
   @n := 0
   each($xs, |$x| { if $x < 0 { return }; @n += $x })
   @n
@@ -77,7 +77,7 @@ fn main() {
   print(early([1, 2, -5, 4]))     //> 7
 
   // A deferred closure inside an immediate one copies.
-  @fs: arr<fn() -> i64> = []
+  @fs: arr<fn(): i64> = []
   @i := 0
   each([1, 2], |$x| { @i += $x; @fs.push!(keep(|| @i)) })
   @i = 100

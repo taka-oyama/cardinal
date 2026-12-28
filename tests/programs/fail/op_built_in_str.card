@@ -1,2 +1,2 @@
-extend str impl Mul<i64> { pub fn mul($self, $n: i64) -> self { $self } }     //! only your own structs and enums can implement `Mul`
+extend str impl Mul<i64> { pub fn mul($self, $n: i64): self { $self } }     //! only your own structs and enums can implement `Mul`
 fn main() {}

@@ -1,3 +1,3 @@
-trait Twice { fn twice($self) -> i64 }
-extend i64 impl Twice { fn twice($self) -> i64 { self.pow(2) } } //! `self` alone is the type
+trait Twice { fn twice($self): i64 }
+extend i64 impl Twice { fn twice($self): i64 { self.pow(2) } } //! `self` alone is the type
 fn main() {}

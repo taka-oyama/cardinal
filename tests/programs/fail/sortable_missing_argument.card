@@ -1,5 +1,5 @@
 struct P { n: i64 }
 struct Box<T> { it: T }
-extend<T: Sortable> Box<T> impl Sortable<i64> { pub fn order($self) -> i64 { 1 } }
+extend<T: Sortable> Box<T> impl Sortable<i64> { pub fn order($self): i64 { 1 } }
 fn main() { print(Box { it: P { n: 1 } } < Box { it: P { n: 2 } }) } //! `Box<P>` cannot be ordered
 //! write `struct P impl Sortable<i64> { .. }`

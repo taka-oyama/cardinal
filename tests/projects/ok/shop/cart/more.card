@@ -7,14 +7,14 @@ pub enum Size { small, big(i64) }
 // The same name as in `main.card`, but another type.
 struct Note { cents: i64 }
 
-pub fn note() -> Note { Note { cents: 5 } }
+pub fn note(): Note { Note { cents: 5 } }
 
 // The default is private, but calls from other modules still get it.
 const FEE: i64 = 4
-fn fee() -> i64 { FEE + 1 }
-pub fn ship($cents: i64, $fee: i64 = fee(), $size: Size = .small) -> str { $"{$cents + $fee} {$size}" }
+fn fee(): i64 { FEE + 1 }
+pub fn ship($cents: i64, $fee: i64 = fee(), $size: Size = .small): str { $"{$cents + $fee} {$size}" }
 
-pub fn largest<T: Sortable>($xs: arr<T>) -> option<T> {
+pub fn largest<T: Sortable>($xs: arr<T>): option<T> {
   @best: option<T> = none
   for $x in $xs {
     if not (@best is some($b) and $b > $x) { @best = some($x) }

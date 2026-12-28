@@ -1,0 +1,3 @@
+fn twice($f: fn(i64) -> i64) -> i64 { $f($f(1)) }     //! arrow_type.card:1:22
+
+fn main() { print(twice(|$x| $x)) }

@@ -1,7 +1,7 @@
 // `self` alone is the type, and `$self` or `@self` is the value.
 trait Same {
-  fn copy($self) -> self
-  fn both($self, $other: self) -> (self, self) { ($self, $other) }
+  fn copy($self): self
+  fn both($self, $other: self): (self, self) { ($self, $other) }
 }
 
 struct Point {
@@ -9,27 +9,27 @@ struct Point {
   y: i64,
 
   const ZERO: self = self { x: 0, y: 0 }
-  fn new($x: i64, $y: i64) -> self { self { x: $x, y: $y } }
-  fn all($self) -> arr<self> { [self.ZERO, $self, self.new($self.y, $self.x)] }
+  fn new($x: i64, $y: i64): self { self { x: $x, y: $y } }
+  fn all($self): arr<self> { [self.ZERO, $self, self.new($self.y, $self.x)] }
   fn reset!(&@self) { @self = self.ZERO }
 }
 
-extend Point impl Same { fn copy($self) -> self { $self } }
-extend i64 impl Same { fn copy($self) -> self { $self } }
+extend Point impl Same { fn copy($self): self { $self } }
+extend i64 impl Same { fn copy($self): self { $self } }
 
 enum Turn {
   left,
   right,
 
-  fn other($self) -> self { match $self { self.left => self.right, right => self.left } }
-  fn left?($self) -> bool { $self is self.left }
+  fn other($self): self { match $self { self.left => self.right, right => self.left } }
+  fn left?($self): bool { $self is self.left }
 }
 
 struct Stack<T> {
   items: arr<T>,
 
-  fn new() -> self { self { items: [] } }
-  fn with($self, $x: T) -> self {
+  fn new(): self { self { items: [] } }
+  fn with($self, $x: T): self {
     @s := $self
     @s.items.push!($x)
     @s

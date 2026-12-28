@@ -1,7 +1,7 @@
 const LIMIT: u8 = 200
 const MASK: i64 = 0xff & (1 << 4) | 1
 
-fn takes_u8($n: u8) -> u8 { $n }
+fn takes_u8($n: u8): u8 { $n }
 
 fn main() {
   print(127 as i8)                                          //> 127

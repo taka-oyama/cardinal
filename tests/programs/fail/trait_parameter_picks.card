@@ -1,5 +1,5 @@
-trait Prints { fn show($self) -> str }
-extend i64 impl Prints { fn show($self) -> str { "i" } }
-fn change(@x: Prints) -> str { @x = "a"; @x.show() }    //! expected `Prints`, found `str`
+trait Prints { fn show($self): str }
+extend i64 impl Prints { fn show($self): str { "i" } }
+fn change(@x: Prints): str { @x = "a"; @x.show() }    //! expected `Prints`, found `str`
 //! `Prints` is one type here, which each call of the function picks
 fn main() { print(change(1)) }

@@ -1,4 +1,4 @@
-fn get($path: str, $timeout: i64 = 30, $retries: i64 = 3) -> str { $"{$path} {$timeout} {$retries}" }
+fn get($path: str, $timeout: i64 = 30, $retries: i64 = 3): str { $"{$path} {$timeout} {$retries}" }
 fn main() {
   print(get(path: "a", 5)) //! an argument without a name cannot follow one with a name
 }

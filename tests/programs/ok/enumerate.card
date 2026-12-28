@@ -1,4 +1,4 @@
-fn letters() -> seq<str> {
+fn letters(): seq<str> {
   yield "a"
   print("made a")
   yield "b"

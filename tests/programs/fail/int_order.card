@@ -1,5 +1,5 @@
 struct Money<T: Int> impl Sortable<T> {
   cents: T
-  pub fn order($self) -> T { $self.cents + 1 }    //! `order` cannot make a `T`, as it only gets the value
+  pub fn order($self): T { $self.cents + 1 }    //! `order` cannot make a `T`, as it only gets the value
 }
 fn main() { print(Money { cents: 1 } < Money { cents: 2 }) }

@@ -1,7 +1,7 @@
 // The first and last times of the module `time`, and math that would go beyond them.
 use time.{Date, DateTime, Instant, TimeZone}
 
-fn zone($name: str) -> TimeZone { try! TimeZone.new($name) }
+fn zone($name: str): TimeZone { try! TimeZone.new($name) }
 
 fn main() {
   $hour := duration.from_hours(1)

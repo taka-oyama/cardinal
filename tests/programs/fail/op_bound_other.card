@@ -1,2 +1,2 @@
-fn less<T: Add>($x: T) -> T { $x - $x }     //! `T` cannot be used in arithmetic
+fn less<T: Add>($x: T): T { $x - $x }     //! `T` cannot be used in arithmetic
 fn main() {}

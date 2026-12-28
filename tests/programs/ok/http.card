@@ -12,31 +12,31 @@ struct Point { x: i64, y: i64 }
 extend Point impl Codable
 
 #[Route.get("/users/{name}")]
-fn user($name: str) -> str { $name }
+fn user($name: str): str { $name }
 
 // Fixed parts win, wherever the function stands.
 #[Route.get("/users/me")]
-fn me() -> str { "it is me" }
+fn me(): str { "it is me" }
 
 #[Route.get("/search")]
-fn search($tag: arr<str>, $day: option<Date>, $color: Color = .red, $limit: i64 = 10) -> (arr<str>, option<Date>, Color, i64) {
+fn search($tag: arr<str>, $day: option<Date>, $color: Color = .red, $limit: i64 = 10): (arr<str>, option<Date>, Color, i64) {
   ($tag, $day, $color, $limit)
 }
 
 #[Route.get("/must")]
-fn must($q: f64) -> f64 { $q }
+fn must($q: f64): f64 { $q }
 
 #[Route.post("/points"), Route.put("/points")]
-fn point($p: Point = Point { x: 0, y: 0 }) -> i64 { $p.x + $p.y }
+fn point($p: Point = Point { x: 0, y: 0 }): i64 { $p.x + $p.y }
 
 #[Route.get("/found/{n}")]
-fn found($n: i64) -> result<option<str>, Error> {
+fn found($n: i64): result<option<str>, Error> {
   if $n < 0 { return err(Error.new(401, "log in", headers: [("WWW-Authenticate", "Bearer")])) }
   ok(if $n == 0 { none } else { some("yes") })
 }
 
 #[Route.get("/raw")]
-fn raw($r: Request) -> Response {
+fn raw($r: Request): Response {
   Response.text($r.header("x-name").unwrap_or("?") + $r.query("a").unwrap_or("?"))
     .with_header("content-type", "text/csv").with_added_header("Set-Cookie", "a=1").with_added_header("Set-Cookie", "b=2")
 }
@@ -45,7 +45,7 @@ fn raw($r: Request) -> Response {
 fn quiet() {}
 
 #[Route.get("/count")]
-fn count(&$app: App) -> i64 { $app.count }
+fn count(&$app: App): i64 { $app.count }
 
 fn fill(&@row: Row, &@count: i64) {
   for &@cell in &@row.cells {
@@ -65,7 +65,7 @@ fn fill_all(&@app: App) {
 }
 
 #[Route.get("/bad_header")]
-fn bad_header() -> Response { Response.new(200, headers: [("X", "a\nSet-Cookie: b")]) }
+fn bad_header(): Response { Response.new(200, headers: [("X", "a\nSet-Cookie: b")]) }
 
 fn main() {
   @app := App { count: 0, rows: [Row { cells: [1, 2, 3] }] }

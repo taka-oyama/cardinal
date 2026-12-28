@@ -3,7 +3,7 @@ const SOME: arr<i64> = NUMBERS[1...2]
 
 struct Page { rows: arr<str> }
 
-fn middle<T, I: Int>($xs: arr<T>, $r: range<I>) -> arr<T> { $xs[$r] }
+fn middle<T, I: Int>($xs: arr<T>, $r: range<I>): arr<T> { $xs[$r] }
 
 fn main() {
   $xs := [10, 20, 30, 40]

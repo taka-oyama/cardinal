@@ -20,7 +20,7 @@ struct SignUp impl Codable {
 enum Check { filled, min(i64), max(i64) }
 
 // Checks a value of any struct.
-fn problems<T>($value: T) -> arr<str> {
+fn problems<T>($value: T): arr<str> {
   @out: arr<str> = []
   for $field in Type.of($value).fields {
     for $check in $field.attributes<Check>() {

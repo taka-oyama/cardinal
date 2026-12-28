@@ -6,7 +6,7 @@ use rand.{Generator, Secure, Xoshiro}
 struct Same impl Generator {
   inner: Xoshiro
 
-  pub fn next(&@self) -> u64 { @self.inner.next() }
+  pub fn next(&@self): u64 { @self.inner.next() }
 }
 
 // Gives the same numbers over and over.
@@ -14,14 +14,14 @@ struct Fixed impl Generator {
   numbers: arr<u64>
   at: u64
 
-  pub fn next(&@self) -> u64 {
+  pub fn next(&@self): u64 {
     $n := @self.numbers[@self.at % @self.numbers.len()]
     @self.at += 1
     $n
   }
 }
 
-fn picks(&@from: Generator) -> str {
+fn picks(&@from: Generator): str {
   @dice: arr<i64> = []
   for _ in 0..<8 { @dice.push!(@from.pick(1...6)) }
   $byte: u8 = @from.pick(0...255)
@@ -31,13 +31,13 @@ fn picks(&@from: Generator) -> str {
   $"{@dice} {$byte} {$wide} {$decimals} {$other}"
 }
 
-fn mixed(&@from: Generator, $items: arr<i64>) -> arr<i64> {
+fn mixed(&@from: Generator, $items: arr<i64>): arr<i64> {
   @items := $items
   @from.shuffle!(&@items)
   @from.shuffle(@items)
 }
 
-fn sorted(@items: arr<i64>) -> arr<i64> {
+fn sorted(@items: arr<i64>): arr<i64> {
   @items.sort!()
   @items
 }

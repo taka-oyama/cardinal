@@ -1,2 +1,2 @@
-fn keep($f: fn()) -> fn() { || $f() }     //! may not be used after this call
+fn keep($f: fn()): fn() { || $f() }     //! may not be used after this call
 fn main() {}

@@ -1,25 +1,25 @@
 // Generic code states what it needs from a type with a trait.
 
 trait Shape {
-  fn area($self) -> f64
-  fn describe($self) -> str { $"a shape of area {$self.area()}" }
+  fn area($self): f64
+  fn describe($self): str { $"a shape of area {$self.area()}" }
 }
 
 struct Square impl Shape {
   side: f64
 
-  fn area($self) -> f64 { $self.side * $self.side }
+  fn area($self): f64 { $self.side * $self.side }
 }
 
 struct Rect impl Shape {
   w: f64
   h: f64
 
-  fn area($self) -> f64 { $self.w * $self.h }
-  over fn describe($self) -> str { $"a {$self.w} by {$self.h} rectangle" }
+  fn area($self): f64 { $self.w * $self.h }
+  over fn describe($self): str { $"a {$self.w} by {$self.h} rectangle" }
 }
 
-fn total_area<T: Shape>(&$shapes: arr<T>) -> f64 {
+fn total_area<T: Shape>(&$shapes: arr<T>): f64 {
   @sum := 0.0
   for $s in $shapes { @sum += $s.area() }
   @sum

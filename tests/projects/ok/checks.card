@@ -5,7 +5,7 @@ pub enum Check { min(i64), max(i64) }
 pub const ADULT: Check = Check.min(18)
 
 // Only needs the fields that have a check, so others can be private.
-pub fn problems<T>($value: T) -> arr<str> {
+pub fn problems<T>($value: T): arr<str> {
   @out: arr<str> = []
   for $f in Type.of($value).fields {
     for $check in $f.attributes<Check>() {
@@ -17,4 +17,4 @@ pub fn problems<T>($value: T) -> arr<str> {
   @out
 }
 
-pub fn public<T>($value: T) -> arr<str> { Type.of($value).fields.filter(|$f| $f.public).map(|$f| $f.name) }
+pub fn public<T>($value: T): arr<str> { Type.of($value).fields.filter(|$f| $f.public).map(|$f| $f.name) }

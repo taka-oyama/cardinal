@@ -1,6 +1,6 @@
 // A function that uses `yield` returns a `seq`, which runs only as far as it is looped over.
 
-fn naturals() -> seq<i64> {
+fn naturals(): seq<i64> {
   @n := 0
   loop {
     yield @n
@@ -8,7 +8,7 @@ fn naturals() -> seq<i64> {
   }
 }
 
-fn evens($xs: seq<i64>) -> seq<i64> {
+fn evens($xs: seq<i64>): seq<i64> {
   for $x in $xs {
     if $x % 2 == 0 { yield $x }
   }
@@ -18,7 +18,7 @@ enum Tree {
   Leaf
   Node(Tree, i64, Tree)
 
-  fn walk($self) -> seq<i64> {
+  fn walk($self): seq<i64> {
     match $self {
       Leaf => {}
       Node($left, $value, $right) => {

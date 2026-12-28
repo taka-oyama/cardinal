@@ -1,5 +1,5 @@
-fn run($f: fn() -> seq<i64>) -> seq<i64> { $f() }
+fn run($f: fn(): seq<i64>): seq<i64> { $f() }
 fn main() {
   @n := 0
-  $s := run(fn() -> seq<i64> { @n += 1; yield @n })     //! a closure that may run later has its own copy
+  $s := run(fn(): seq<i64> { @n += 1; yield @n })     //! a closure that may run later has its own copy
 }

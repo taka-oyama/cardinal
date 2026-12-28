@@ -1,6 +1,6 @@
 const LIMIT: u16 = 500u16
 
-fn name($n: u8) -> str {
+fn name($n: u8): str {
   match $n {
     0u8 => "none",
     1u8...9u8 => "few",

@@ -7,7 +7,7 @@ struct Player {
   name: str
   hp: i32
 
-  fn strong?($self) -> bool { $self.hp > 95 }
+  fn strong?($self): bool { $self.hp > 95 }
 }
 
 fn weaken!(&@p: Player) { @p.hp -= 10 }     // `&` passes by reference
@@ -36,15 +36,15 @@ struct NewTask impl Codable { title: str }
 struct App { tasks: arr<Task> }
 
 #[Route.get("/tasks")]
-fn list_tasks(&$app: App, $limit: u64 = 20) -> arr<Task> {
+fn list_tasks(&$app: App, $limit: u64 = 20): arr<Task> {
   $app.tasks.to_seq().take($limit).to_arr()
 }
 
 #[Route.get("/tasks/{id}")]
-fn show_task(&$app: App, $id: u64) -> option<Task> { $app.tasks.find(|$t| $t.id == $id) }
+fn show_task(&$app: App, $id: u64): option<Task> { $app.tasks.find(|$t| $t.id == $id) }
 
 #[Route.post("/tasks")]
-fn add_task(&@app: App, $new: NewTask) -> Task {
+fn add_task(&@app: App, $new: NewTask): Task {
   $task := Task { id: @app.tasks.len() + 1, title: $new.title, done: false }
   @app.tasks.push!($task)
   $task
@@ -81,7 +81,7 @@ $ curl localhost:8080/tasks --json '{"name": "?"}'
 ```
 enum Payment { cash, card(str), invoice(str, i64) }
 
-fn describe($p: Payment) -> str {
+fn describe($p: Payment): str {
   match $p {
     .cash => "cash"
     .card($number) => $"card {$number}"
@@ -98,7 +98,7 @@ fn main() {
 **Errors are values.** There is no null and there are no exceptions. `try` passes an error on, `try?` turns it into an `option`, and a `result` that nobody looks at is an error:
 
 ```
-fn port($text: str) -> result<u16, str> {
+fn port($text: str): result<u16, str> {
   $port := try $text.parse<u16>()
   if $port < 1024 { return err($"port {$port} is reserved") }
   ok($port)
@@ -124,19 +124,19 @@ print($most + 1)              //! the result does not fit in `u8`
 
 ```
 trait Shape {
-  fn area($self) -> f64
-  fn describe($self) -> str { $"area {$self.area()}" }
+  fn area($self): f64
+  fn describe($self): str { $"area {$self.area()}" }
 }
 
 struct Square impl Shape {
   side: f64
 
-  fn area($self) -> f64 { $self.side * $self.side }
+  fn area($self): f64 { $self.side * $self.side }
 }
 
-fn show($shape: Shape) -> str { $shape.describe() }
+fn show($shape: Shape): str { $shape.describe() }
 
-fn sum<T: Number>($xs: arr<T>) -> T { $xs.fold(0, |$sum, $x| $sum + $x) }
+fn sum<T: Number>($xs: arr<T>): T { $xs.fold(0, |$sum, $x| $sum + $x) }
 
 fn main() {
   print(show(Square { side: 2.0 }))           //> area 4.0
@@ -147,7 +147,7 @@ fn main() {
 **Sequences do only the work you ask for.** A function that uses `yield` gives a lazy `seq`, and a range works as one too, even without an end:
 
 ```
-fn powers($of: i64) -> seq<i64> {
+fn powers($of: i64): seq<i64> {
   @n := 1
   loop {
     yield @n
@@ -166,7 +166,7 @@ fn main() {
 ```
 use time
 
-fn load($page: i64) -> str {
+fn load($page: i64): str {
   time.sleep(50ms)   // stands for something slow
   $"page {$page}"
 }
@@ -185,7 +185,7 @@ fn main() {
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
 | Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar` and `Stopwatch`, with time zones and daylight saving time. `1h + 30m` is a `duration`, a built-in type, and `time.sleep(250ms)` waits |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
-| Command line | `proc.args()` for the arguments, and exit codes from `fn main() -> u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line. `while not proc.stop_requested?(wait: 1s) { .. }` ends on Ctrl+C or `SIGTERM`, with time to clean up, and `proc.next_signal([.usr1])` asks for other signals |
+| Command line | `proc.args()` for the arguments, and exit codes from `fn main(): u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line. `while not proc.stop_requested?(wait: 1s) { .. }` ends on Ctrl+C or `SIGTERM`, with time to clean up, and `proc.next_signal([.usr1])` asks for other signals |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
 | Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)` |
 | Random numbers | `rand.pick(1...6)`, `rand.sample($names)`, `rand.shuffle($cards)` and `rand.token(32)`, which cannot be guessed, and `rand.Xoshiro.new(seed: 42)` for the same numbers on every run |

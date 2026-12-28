@@ -1,4 +1,4 @@
-fn size($n: i64) -> str { if $n > 10 { "big" } else { "small" } }
+fn size($n: i64): str { if $n > 10 { "big" } else { "small" } }
 fn main() {
   $score := 72
   $grade := if $score >= 90 { "A" } else if $score >= 70 { "B" } else { "C" }

@@ -1,2 +1,2 @@
-fn f() -> result<nothing, str> { .ok }     //! `ok` holds 1 value(s), found 0
+fn f(): result<nothing, str> { .ok }     //! `ok` holds 1 value(s), found 0
 fn main() { print(f()) }

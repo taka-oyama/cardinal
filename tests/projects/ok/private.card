@@ -3,10 +3,10 @@ use vault
 use vault.Safe
 
 // A method that this file adds, with the name of one there that it cannot see.
-trait Extra { fn start($self) -> str }
-extend Safe impl Extra { fn start($self) -> str { $"{$self.label}?" } }
+trait Extra { fn start($self): str }
+extend Safe impl Extra { fn start($self): str { $"{$self.label}?" } }
 
-fn start() -> i64 { 7 }
+fn start(): i64 { 7 }
 
 fn main() {
   @s := Safe.new("a")

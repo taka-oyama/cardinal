@@ -1,4 +1,4 @@
-fn page($title: str, $items: arr<str>) -> str {
+fn page($title: str, $items: arr<str>): str {
   $"""
   <h1>{$title}</h1>
     <p>{$items.map(|$i| $"<b>{$i}</b>").join(", ")}</p>

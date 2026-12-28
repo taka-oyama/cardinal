@@ -3,10 +3,10 @@ struct Point {
   x: i64,
   y: i64,
 
-  fn sum($self) -> i64 { $self.x + $self.y }
+  fn sum($self): i64 { $self.x + $self.y }
   fn grow!(&@self, $by: i64) { @self.x += $by; @self.y += $by }
-  fn moved(@self, $by: i64) -> self { @self.x += $by; @self }
-  fn larger?($self, $than: i64) -> bool { $self.sum() > $than }
+  fn moved(@self, $by: i64): self { @self.x += $by; @self }
+  fn larger?($self, $than: i64): bool { $self.sum() > $than }
 }
 
 struct Line {
@@ -14,34 +14,34 @@ struct Line {
   to: Point,
   names: arr<str>,
 
-  fn name!(&@self, $name: str) -> u64 { @self.names.push!($name); @self.names.len() }
-  fn last($self) -> option<str> { $self.names.get(1) }
+  fn name!(&@self, $name: str): u64 { @self.names.push!($name); @self.names.len() }
+  fn last($self): option<str> { $self.names.get(1) }
 }
 
-fn say($text: str, $n: i64) -> i64 { print($text); $n }
-fn first($a: i64, $b: i64) -> i64 { $a }
-fn pair($a: i64, $b: i64) -> (i64, i64) { ($b, $a) }
-fn add_one(&@n: i64) -> i64 { @n += 1; @n }
-fn both(&@n: i64, $old: i64) -> i64 { @n = 100; $old + @n }
-fn own(@xs: arr<i64>) -> arr<i64> { @xs.push!(9); @xs }
-fn sign($n: i64) -> str {
+fn say($text: str, $n: i64): i64 { print($text); $n }
+fn first($a: i64, $b: i64): i64 { $a }
+fn pair($a: i64, $b: i64): (i64, i64) { ($b, $a) }
+fn add_one(&@n: i64): i64 { @n += 1; @n }
+fn both(&@n: i64, $old: i64): i64 { @n = 100; $old + @n }
+fn own(@xs: arr<i64>): arr<i64> { @xs.push!(9); @xs }
+fn sign($n: i64): str {
   if $n < 0 { return "below" }
   if $n == 0 { return "zero" }
   "above"
 }
 
-fn index($xs: arr<i64>, $want: i64) -> option<i64> {
+fn index($xs: arr<i64>, $want: i64): option<i64> {
   for $x in $xs { if $x == $want { return some($x) } }
   none
 }
 
-fn half($n: i64) -> result<i64, str> { if $n % 2 == 0 { ok($n / 2) } else { err($"{$n} is odd") } }
-fn quarter($n: i64) -> result<i64, str> { half(try half($n)) }
-fn wide($n: i64, $by: i64 = $n * 2) -> i64 { $n + $by }
-fn shout($s: str) -> str { @t := $s; @t += "!"; @t }
-fn count_to($n: i64) -> seq<i64> { for $i in 0..<$n { yield first($i, 0) } }
-fn even?($n: i64) -> bool { if $n == 0 { true } else { odd?($n - 1) } }
-fn odd?($n: i64) -> bool { if $n == 0 { false } else { even?($n - 1) } }
+fn half($n: i64): result<i64, str> { if $n % 2 == 0 { ok($n / 2) } else { err($"{$n} is odd") } }
+fn quarter($n: i64): result<i64, str> { half(try half($n)) }
+fn wide($n: i64, $by: i64 = $n * 2): i64 { $n + $by }
+fn shout($s: str): str { @t := $s; @t += "!"; @t }
+fn count_to($n: i64): seq<i64> { for $i in 0..<$n { yield first($i, 0) } }
+fn even?($n: i64): bool { if $n == 0 { true } else { odd?($n - 1) } }
+fn odd?($n: i64): bool { if $n == 0 { false } else { even?($n - 1) } }
 
 fn main() {
   @p := Point { x: 1, y: 2 }
@@ -104,7 +104,7 @@ fn main() {
   @words := ["ccc", "a", "bb"]
   @words.sort_by!(|$w| $w.len())
   print(@words)                                       //> ["a", "bb", "ccc"]
-  $adders := [1, 2].map(|$x| fn($y: i64) -> i64 { $x + $y })
+  $adders := [1, 2].map(|$x| fn($y: i64): i64 { $x + $y })
   print($adders[1](5) + $adders[0](5))                //> 13
   print(some(4).map(|$x| $x + 1).unwrap_or(0))        //> 5
   print(count_to(3).map(|$x| $x * $x).to_arr())       //> [0, 1, 4]

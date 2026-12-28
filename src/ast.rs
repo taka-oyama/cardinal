@@ -45,7 +45,7 @@ pub struct TypeExpr {
     /// Empty for a tuple, whose parts are in `args`.
     pub name: String,
     pub args: Vec<TypeExpr>,
-    /// The parameters and return type of `fn(..) -> ..`.
+    /// The parameters and return type of `fn(..): ..`.
     pub func: Option<Box<FnType>>,
     pub span: Span,
 }
@@ -199,7 +199,7 @@ impl fmt::Display for TypeExpr {
                 _ => t.to_string(),
             });
             write!(f, "fn({})", list(params.collect()))?;
-            return func.ret.iter().try_for_each(|t| write!(f, " -> {t}"));
+            return func.ret.iter().try_for_each(|t| write!(f, ": {t}"));
         }
         match (self.name.is_empty(), self.args.is_empty()) {
             (true, _) => write!(f, "({})", args()),

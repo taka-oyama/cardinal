@@ -1,6 +1,6 @@
 // A tuple groups a few values without naming a struct for them.
 
-fn min_max($xs: arr<i64>) -> (i64, i64) {
+fn min_max($xs: arr<i64>): (i64, i64) {
   @low := $xs[0]
   @high := $xs[0]
   for $x in $xs {

@@ -4,8 +4,8 @@ use http.{Request, Route}
 
 const GONE: i64 = 410
 
-trait HasValue { fn value($self) -> i64 }
-trait Named { fn value($self) -> str }
+trait HasValue { fn value($self): i64 }
+trait Named { fn value($self): str }
 
 enum Status: i64 impl Codable, HasValue {
   ok = 200
@@ -14,14 +14,14 @@ enum Status: i64 impl Codable, HasValue {
 
   const ODD: i64 = -1
 
-  fn failed?($self) -> bool { $self.value() >= 400 }
+  fn failed?($self): bool { $self.value() >= 400 }
 }
 
 enum Color: str impl Codable { red = "r", blue = "b", none = "" }
 
 // With and without a line of its own, and with names that methods and built-in variants have.
 enum Small: u8 { value = 0, some = 0xff }
-extend Small impl Named { fn value($self) -> str { $"small {$self.value()}" } }
+extend Small impl Named { fn value($self): str { $"small {$self.value()}" } }
 enum Wide: u128 impl Codable { top = 340282366920938463463374607431768211455, low = 0 }
 enum Lone: i64 {}
 enum Tagged<T: Codable>: str { a = "x" }
@@ -30,8 +30,8 @@ enum Tagged<T: Codable>: str { a = "x" }
 enum Level: i64 impl Codable<str> {
   low = 1, high = 2
 
-  pub fn encode($self) -> str { $"level {$self.value()}" }
-  pub fn decode($text: str) -> result<self, str> {
+  pub fn encode($self): str { $"level {$self.value()}" }
+  pub fn decode($text: str): result<self, str> {
     match $text.replace("level ", "").parse<i64>() {
       ok($n) => match self.from($n) { some($l) => ok($l), none => err("no such level") }
       err($e) => err($e)
@@ -47,11 +47,11 @@ enum Many: i64 {
 
 struct Item impl Codable { status: Status, color: option<Color>, by: map<Status, Color> }
 
-fn shown($x: HasValue) -> i64 { $x.value() }
-fn read<T: Codable>($text: str) -> result<T, str> { Json.decode<T>($text) }
+fn shown($x: HasValue): i64 { $x.value() }
+fn read<T: Codable>($text: str): result<T, str> { Json.decode<T>($text) }
 
 #[Route.get("/items/{status}")]
-fn items($status: Status, $color: Color = .red) -> (Status, Color) { ($status, $color) }
+fn items($status: Status, $color: Color = .red): (Status, Color) { ($status, $color) }
 
 fn main() {
   print(Status.not_found)                  //> not_found

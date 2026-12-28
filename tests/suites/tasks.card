@@ -2,12 +2,12 @@ use time
 
 fn after($ms: i64) { time.sleep(duration.from_millis($ms)) }
 
-fn check($n: i64) -> i64 {
+fn check($n: i64): i64 {
   assert($n < 3, $"{$n} is too large")
   $n
 }
 
-fn all($ns: arr<i64>) -> arr<i64> {
+fn all($ns: arr<i64>): arr<i64> {
   $tasks := $ns.map(|$n| spawn { after($n); check($n) })
   $tasks.map(|$t| $t.wait())
 }

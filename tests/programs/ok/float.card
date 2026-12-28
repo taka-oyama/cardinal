@@ -1,31 +1,31 @@
 // `Float` is what `f32` and `f64` share, as a bound and as the type of a parameter.
 
-fn half<T: Float>($x: T) -> T { $x / 2.0 }
-fn mean<T: Float>($xs: arr<T>) -> T {
+fn half<T: Float>($x: T): T { $x / 2.0 }
+fn mean<T: Float>($xs: arr<T>): T {
   @sum: T = 0.0
   for $x in $xs { @sum += $x }
   @sum / ($xs.len() as T)
 }
-fn length<T: Float>($x: T, $y: T) -> T { ($x * $x + $y * $y).sqrt() }
-fn both($a: Float, $b: Float) -> f64 { $a as f64 + $b as f64 }
-fn minus($x: Float) -> str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
-fn methods<T: Float>($x: T) -> (T, T, T, T, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
-fn whole($x: Float) -> i64 { $x as i64 }
-fn from<T: Float>($x: Int) -> T { $x as T }
-fn kind($x: Float) -> str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small", _ => "other" } }
-fn read<T: Float>($text: str) -> option<T> { $text.parse<T>().ok() }
-fn load<T: Float>($text: str) -> result<arr<T>, str> { Json.decode<arr<T>>($text) }
-fn json($x: Float) -> str { Json.encode($x) }
-fn largest<T: Float>($xs: arr<T>) -> T { @xs := $xs; @xs.sort!(); @xs[@xs.len() - 1] }
-fn rest<T: Float>($x: T) -> T { $x % 1.0 }
-fn shown($x: Float = 2.5) -> str { $"{$x}" }
+fn length<T: Float>($x: T, $y: T): T { ($x * $x + $y * $y).sqrt() }
+fn both($a: Float, $b: Float): f64 { $a as f64 + $b as f64 }
+fn minus($x: Float): str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
+fn methods<T: Float>($x: T): (T, T, T, T, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
+fn whole($x: Float): i64 { $x as i64 }
+fn from<T: Float>($x: Int): T { $x as T }
+fn kind($x: Float): str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small", _ => "other" } }
+fn read<T: Float>($text: str): option<T> { $text.parse<T>().ok() }
+fn load<T: Float>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }
+fn json($x: Float): str { Json.encode($x) }
+fn largest<T: Float>($xs: arr<T>): T { @xs := $xs; @xs.sort!(); @xs[@xs.len() - 1] }
+fn rest<T: Float>($x: T): T { $x % 1.0 }
+fn shown($x: Float = 2.5): str { $"{$x}" }
 
 struct Vec<T: Float> {
   x: T
   y: T
 
-  fn zero() -> self { self { x: 0.0, y: 0.0 } }
-  fn scale($self, $by: Float) -> self { self { x: $self.x * ($by as T), y: $self.y + 1.0 } }
+  fn zero(): self { self { x: 0.0, y: 0.0 } }
+  fn scale($self, $by: Float): self { self { x: $self.x * ($by as T), y: $self.y + 1.0 } }
 }
 
 fn main() {

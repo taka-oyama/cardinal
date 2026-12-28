@@ -1,8 +1,8 @@
 use proc.EXIT_USAGE
 
-fn code($text: str) -> result<u8, str> { ok(try $text.parse<u8>()) }
+fn code($text: str): result<u8, str> { ok(try $text.parse<u8>()) }
 
-fn main() -> result<u8, str> {
+fn main(): result<u8, str> {
   print(code("300"))              //> err("\"300\" is not a valid u8")
   print(EXIT_USAGE)               //> 2
   $code := try code("200")

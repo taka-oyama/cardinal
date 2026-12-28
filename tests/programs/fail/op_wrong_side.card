@@ -1,6 +1,6 @@
 struct Vec2 impl Mul<f64> {
   x: f64
-  pub fn mul($self, $by: f64) -> self { self { x: $self.x * $by } }
+  pub fn mul($self, $by: f64): self { self { x: $self.x * $by } }
 }
 fn main() { print(2.0 * Vec2 { x: 1.0 }) }     //! expected `decimal`, found `Vec2`
 //! help: the type on the left decides what `*` does

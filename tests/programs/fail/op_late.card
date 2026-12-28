@@ -1,6 +1,6 @@
 struct Money impl Add {
   cents: i64
-  pub fn add($self, $other: self) -> self { $self }
+  pub fn add($self, $other: self): self { $self }
 }
 fn main() {
   @add := |$a, $b| $a + $b     //! the type of this is only known later on

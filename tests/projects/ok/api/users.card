@@ -2,19 +2,19 @@ mod api.users
 use http.Route as On
 
 pub struct App { count: i64 }
-pub fn new_app() -> App { App { count: 0 } }
+pub fn new_app(): App { App { count: 0 } }
 
 struct Id { n: i64 }
 extend Id impl Codable<i64> {
-  pub fn encode($self) -> i64 { $self.n }
-  pub fn decode($n: i64) -> result<self, str> { ok(self { n: $n }) }
+  pub fn encode($self): i64 { $self.n }
+  pub fn decode($n: i64): result<self, str> { ok(self { n: $n }) }
 }
 
 #[On.get("/users/{id}")]
-fn show(&@app: App, $id: Id) -> str {
+fn show(&@app: App, $id: Id): str {
   @app.count += 2
   $"user {$id.n} of {@app.count}"
 }
 
 #[On.get("/users/first")]
-fn first() -> str { "first" }
+fn first(): str { "first" }

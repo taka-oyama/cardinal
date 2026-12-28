@@ -1,7 +1,7 @@
-struct A impl Sortable<i64> { n: i64, fn order($self) -> i64 { 1 } } //! `order` is for the built-in trait `Sortable`, so it needs a `pub`
+struct A impl Sortable<i64> { n: i64, fn order($self): i64 { 1 } } //! `order` is for the built-in trait `Sortable`, so it needs a `pub`
 struct B { n: i64 }
 extend B impl Codable<i64> {
-  fn encode($self) -> i64 { 1 } //! `encode` is for the built-in trait `Codable`, so it needs a `pub`
-  fn decode($n: i64) -> result<self, str> { err("") } //! write `pub fn decode`
+  fn encode($self): i64 { 1 } //! `encode` is for the built-in trait `Codable`, so it needs a `pub`
+  fn decode($n: i64): result<self, str> { err("") } //! write `pub fn decode`
 }
 fn main() { print(A { n: 1 } < A { n: 2 }) }

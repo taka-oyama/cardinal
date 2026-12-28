@@ -1,6 +1,6 @@
 use rand.Generator
 struct Zero impl Generator {
-  pub fn next(&@self) -> u64 { 0 }
+  pub fn next(&@self): u64 { 0 }
 }
 fn main() {
   @rng := Zero {}

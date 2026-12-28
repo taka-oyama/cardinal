@@ -1,5 +1,5 @@
 enum Status { open, sent(str), closed }
-fn next($n: i64) -> Status {
+fn next($n: i64): Status {
   $m := $n + 1
   .open //! a line that starts with `.` goes on with the line before; for the variant, write `Status.open`
 }

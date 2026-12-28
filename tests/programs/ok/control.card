@@ -1,6 +1,6 @@
 enum Cmd { Go(i64, bool), Say(str), Stop }
 
-fn run($c: Cmd) -> str {
+fn run($c: Cmd): str {
   match $c {
     Go(0, _) => "nowhere"
     Go($n, true) if $n > 10 => "far"
@@ -11,7 +11,7 @@ fn run($c: Cmd) -> str {
   }
 }
 
-fn find($xs: arr<i64>, $x: i64) -> option<u64> {
+fn find($xs: arr<i64>, $x: i64): option<u64> {
   @i: u64 = 0
   loop {
     if @i == $xs.len() { return none }
@@ -20,19 +20,19 @@ fn find($xs: arr<i64>, $x: i64) -> option<u64> {
   }
 }
 
-fn second($xs: arr<i64>) -> option<i64> { some(add(try $xs.get(0), try $xs.get(1))) }
-fn add($a: i64, $b: i64) -> i64 { $a + $b }
+fn second($xs: arr<i64>): option<i64> { some(add(try $xs.get(0), try $xs.get(1))) }
+fn add($a: i64, $b: i64): i64 { $a + $b }
 
-fn sign($n: i64) -> i64 {
+fn sign($n: i64): i64 {
   if $n < 0 { -1 } else if $n == 0 { 0 } else { 1 }
 }
 
-fn fail_first() -> result<i64, str> {
+fn fail_first(): result<i64, str> {
   $n := try "x".parse<i64>()
   ok($n)
 }
 
-fn main() -> result<nothing, str> {
+fn main(): result<nothing, str> {
   for $c in [Cmd.Go(0, true), Cmd.Go(11, true), Cmd.Go(3, false), Cmd.Say("hi"), Cmd.Say("yo"), Cmd.Stop] {
     print(run($c))
   }

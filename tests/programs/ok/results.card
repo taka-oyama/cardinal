@@ -1,0 +1,31 @@
+// The type of a result stands after a `:`, also in function types and next to the other uses of `:`.
+trait Area { fn area($self): f64 }
+
+struct Square impl Area {
+  side: f64,
+  scale: fn(f64): f64
+  pub fn area($self): f64 { ($self.scale)($self.side) * $self.side }
+}
+
+fn retry(
+  $times: i64,
+  $action: fn(i64): result<str, str>,
+): result<str, str> {
+  for $i in 0..<$times {
+    if $action($i) is ok($text) { return ok($text) }
+  }
+  err("gave up")
+}
+
+fn adder($n: i64): fn(i64): fn(i64): i64 { |$x| |$y| $x + $y + $n }
+
+fn main() {
+  print(Square { side: 2.0, scale: |$x|: f64 { $x * 3.0 } }.area())                    //> 12.0
+  print(retry(3, fn($i: i64): result<str, str> { if $i == 2 { ok("third") } else { err("no") } }))  //> ok("third")
+  print(retry(1, |$i| err("no")))                                                      //> err("gave up")
+  print(adder(1)(2)(3))                                                                //> 6
+  $by_name := ["add": fn($a: i64, $b: i64): i64 { $a + $b }, "sub": |$a, $b|: i64 { $a - $b }]
+  print(($by_name["sub"])(5, 3))                                                       //> 2
+  $one := ||: i64 { 1 }
+  print($one())                                                                        //> 1
+}

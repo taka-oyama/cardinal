@@ -1,4 +1,4 @@
-trait Prints { fn show($self) -> str }
-trait Draws { fn show($self) -> str }
-fn f<T: Prints + Draws>($x: T) -> str { $x.show() } //! say which one, with `Prints.show(..)` or `Draws.show(..)`
+trait Prints { fn show($self): str }
+trait Draws { fn show($self): str }
+fn f<T: Prints + Draws>($x: T): str { $x.show() } //! say which one, with `Prints.show(..)` or `Draws.show(..)`
 fn main() {}

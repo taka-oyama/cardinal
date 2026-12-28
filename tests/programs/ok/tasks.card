@@ -3,20 +3,20 @@ use time.Stopwatch
 
 fn after($ms: i64) { time.sleep(duration.from_millis($ms)) }
 
-fn load($id: i64, $ms: i64) -> result<i64, str> {
+fn load($id: i64, $ms: i64): result<i64, str> {
   after($ms)
   print($"loaded {$id}")
   if $id == 13 { err("bad") } else { ok($id * 10) }
 }
 
-fn both($a: i64, $b: i64) -> result<i64, str> {
+fn both($a: i64, $b: i64): result<i64, str> {
   $x := spawn { load($a, 20) }
   $y := spawn { load($b, 60) }
   ok(try $x.wait() + try $y.wait())
 }
 
 // Every way out waits for the tasks.
-fn early($n: i64) -> i64 {
+fn early($n: i64): i64 {
   spawn { after(10); print($"early {$n}") }
   if $n == 1 { return 10 }
   for $i in 0..<3 {
@@ -26,7 +26,7 @@ fn early($n: i64) -> i64 {
   $n * 10
 }
 
-fn sum<T: Number>($xs: arr<T>, $zero: T) -> T {
+fn sum<T: Number>($xs: arr<T>, $zero: T): T {
   if $xs.len() < 2 { return $xs.get(0).unwrap_or($zero) }
   $half := $xs.len() / 2
   $a := spawn { sum($xs.slice(0, $half), $zero) }
@@ -128,8 +128,8 @@ fn main() {
 }
 
 // A function can give back a task that it got.
-fn same<T>($x: T) -> T { $x }
-fn both_ways<T>($t: task<T>) -> T { $t.wait() }
+fn same<T>($x: T): T { $x }
+fn both_ways<T>($t: task<T>): T { $t.wait() }
 
 test("tasks go into functions") {
   assert(both_ways(same(spawn { 1 })) == 1)

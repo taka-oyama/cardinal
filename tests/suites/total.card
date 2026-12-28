@@ -1,6 +1,6 @@
 const RATE: f64 = 0.5
 
-fn total($xs: arr<i64>) -> i64 {
+fn total($xs: arr<i64>): i64 {
   @sum := 0
   for $x in $xs { @sum += $x }
   @sum

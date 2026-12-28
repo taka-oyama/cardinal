@@ -8,12 +8,12 @@ struct Player {
   const START: self = self { name: self.NAMES[0], hp: self.MAX_HP }
   const HALF: i32 = Player.MAX_HP / STEP
 
-  fn new($name: str) -> Player { Player { name: $name, hp: self.MAX_HP } }
+  fn new($name: str): Player { Player { name: $name, hp: self.MAX_HP } }
   fn heal!(&@self, $by: i32) {
     @self.hp += $by
     if @self.hp > self.MAX_HP { @self.hp = Player.MAX_HP }
   }
-  fn full?($self) -> bool { $self.hp == self.MAX_HP }
+  fn full?($self): bool { $self.hp == self.MAX_HP }
 
   // After the methods, and from another constant of the type
   const DOUBLE: i32 = self.MAX_HP * 2
@@ -36,12 +36,12 @@ struct Stack<T> {
 
   const LIMIT: u64 = 3
   const SAMPLE: Stack<i64> = Stack { items: [1, 2] }
-  fn full?($self) -> bool { $self.items.len() >= self.LIMIT }
+  fn full?($self): bool { $self.items.len() >= self.LIMIT }
 }
 
-struct Ops { const TWICE: fn(i64) -> i64 = |$x| $x * 2 }
+struct Ops { const TWICE: fn(i64): i64 = |$x| $x * 2 }
 
-fn sum(&$names: arr<str>) -> u64 { $names.map(|$n| $n.len()).fold(0, |$a, $b| $a + $b) }
+fn sum(&$names: arr<str>): u64 { $names.map(|$n| $n.len()).fold(0, |$a, $b| $a + $b) }
 
 fn main() {
   print(Player.MAX_HP)                     //> 100

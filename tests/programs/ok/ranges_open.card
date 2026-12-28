@@ -1,4 +1,4 @@
-fn sign($n: i64) -> str {
+fn sign($n: i64): str {
   match $n {
     ..<0 => "minus",
     0 => "zero",
@@ -6,7 +6,7 @@ fn sign($n: i64) -> str {
   }
 }
 
-fn grade($score: u8) -> str {
+fn grade($score: u8): str {
   match $score {
     90... => "A",
     70..<90 => "B",
@@ -14,7 +14,7 @@ fn grade($score: u8) -> str {
   }
 }
 
-fn heat($t: f64) -> str {
+fn heat($t: f64): str {
   match $t {
     ..<0.0 => "ice",
     100.0... => "steam",

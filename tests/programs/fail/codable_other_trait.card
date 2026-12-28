@@ -1,4 +1,4 @@
-trait Named { fn name($self) -> str }
+trait Named { fn name($self): str }
 struct C {}
-extend C impl Named<str> { fn name($self) -> str { "" } } //! traits do not take type arguments
+extend C impl Named<str> { fn name($self): str { "" } } //! traits do not take type arguments
 fn main() {}

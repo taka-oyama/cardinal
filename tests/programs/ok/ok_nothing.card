@@ -5,21 +5,21 @@ const FINE: result<nothing, str> = ok()
 
 struct Job { id: i64, done: result<nothing, str> }
 
-fn check($n: i64) -> result<nothing, str> {
+fn check($n: i64): result<nothing, str> {
   if $n < 0 { return err("negative") }
   if $n == 0 { return ok() }
   ok()
 }
 
-fn both($a: i64, $b: i64) -> result<nothing, str> {
+fn both($a: i64, $b: i64): result<nothing, str> {
   try check($a)
   try check($b)
   return .ok()
 }
 
-fn run<T>($f: fn() -> result<T, str>) -> result<T, str> { $f() }
+fn run<T>($f: fn(): result<T, str>): result<T, str> { $f() }
 
-fn show($r: result<nothing, str>) -> str {
+fn show($r: result<nothing, str>): str {
   match $r {
     ok() => "fine"
     err($e) => $e

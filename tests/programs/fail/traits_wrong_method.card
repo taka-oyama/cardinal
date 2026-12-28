@@ -1,6 +1,6 @@
-trait Shape { fn area($self) -> f64 }
+trait Shape { fn area($self): f64 }
 struct Square impl Shape {
   side: f64,
-  fn area($self, $unit: str) -> str { $unit } //! `area` does not match its trait
+  fn area($self, $unit: str): str { $unit } //! `area` does not match its trait
 }
-fn main() {} //! the trait declares `fn area($self) -> f64`
+fn main() {} //! the trait declares `fn area($self): f64`

@@ -4,29 +4,29 @@ struct User {
   tags: arr<str>,
 
   fn rename!(&@self, $name: str) { @self.name = $name }
-  fn rename($self, $name: str) -> User { User { name: $name, email: $self.email, tags: $self.tags } }
-  fn tagged?($self, $tag: str) -> bool { $self.tags.contains?($tag) }
-  fn domain($self) -> option<str> { (try $self.email).split("@").get(1) }
-  fn both($self) -> option<bool> { some($self.tagged?("a") and (try $self.email).len() > 3) }
-  fn first_tag($self) -> option<str> {
+  fn rename($self, $name: str): User { User { name: $name, email: $self.email, tags: $self.tags } }
+  fn tagged?($self, $tag: str): bool { $self.tags.contains?($tag) }
+  fn domain($self): option<str> { (try $self.email).split("@").get(1) }
+  fn both($self): option<bool> { some($self.tagged?("a") and (try $self.email).len() > 3) }
+  fn first_tag($self): option<str> {
     $tag := try $self.tags.get(0)
     some($tag)
   }
-  fn admin?() -> bool { false }
+  fn admin?(): bool { false }
 }
 
 trait Reset {
   fn reset!(&@self)
-  fn fresh?($self) -> bool
+  fn fresh?($self): bool
 }
 
 extend User impl Reset {
   fn reset!(&@self) { @self.tags.clear!() }
-  fn fresh?($self) -> bool { $self.tags.empty?() }
+  fn fresh?($self): bool { $self.tags.empty?() }
 }
 
 fn clear!<T>(&@xs: arr<T>) { @xs.clear!() }
-fn has?<T: Eq>($xs: arr<T>, $x: T) -> bool { $xs.contains?($x) }
+fn has?<T: Eq>($xs: arr<T>, $x: T): bool { $xs.contains?($x) }
 
 fn main() {
   @u := User { name: "Ana", email: some("a@b.c"), tags: ["a"] }

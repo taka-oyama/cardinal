@@ -1,2 +1,2 @@
-fn text<T: Codable>($x: T) -> str { $x.encode() } //! `T` may be a built-in type, which has no `encode`
+fn text<T: Codable>($x: T): str { $x.encode() } //! `T` may be a built-in type, which has no `encode`
 fn main() { print(text(1)) } //! write `Json.encode(..)`

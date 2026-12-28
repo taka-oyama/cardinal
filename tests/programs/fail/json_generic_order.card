@@ -1,6 +1,6 @@
 struct Row<T> { text: str, other: option<T> }
-fn load<T: Codable>($text: str) -> result<T, str> { Json.decode<T>($text) }
+fn load<T: Codable>($text: str): result<T, str> { Json.decode<T>($text) }
 extend<T: Codable> Row<T> impl Sortable<bool> {
-  pub fn order($self) -> bool { load<T>($self.text).ok?() } //! `order` cannot decode a `T`, as it only gets the value
+  pub fn order($self): bool { load<T>($self.text).ok?() } //! `order` cannot decode a `T`, as it only gets the value
 }
 fn main() { print(nothing) }

@@ -1,6 +1,6 @@
 struct C { n: i64 }
 extend C impl Codable<str> {
-  pub fn encode($self) -> i64 { $self.n } //! `encode` does not match `Codable`
-  pub fn decode($s: str) -> result<C, str> { err($s) }
+  pub fn encode($self): i64 { $self.n } //! `encode` does not match `Codable`
+  pub fn decode($s: str): result<C, str> { err($s) }
 }
-fn main() {} //! it must be `pub fn encode($self) -> str`
+fn main() {} //! it must be `pub fn encode($self): str`

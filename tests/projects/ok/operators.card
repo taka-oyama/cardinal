@@ -2,14 +2,14 @@
 use money.Money
 
 extend Money impl Sub, Eq {
-  pub fn sub($self, $other: self) -> self { $self + Money.new(-$other.cents) }
-  pub fn eq($self, $other: self) -> bool { $self.cents == $other.cents }
+  pub fn sub($self, $other: self): self { $self + Money.new(-$other.cents) }
+  pub fn eq($self, $other: self): bool { $self.cents == $other.cents }
 }
 
 // A type of the program goes before the trait of this name.
 struct Add { by: i64 }
-trait Neg { fn neg?($self) -> bool }
-extend Money impl Neg { fn neg?($self) -> bool { $self.cents < 0 } }
+trait Neg { fn neg?($self): bool }
+extend Money impl Neg { fn neg?($self): bool { $self.cents < 0 } }
 
 fn main() {
   $a := Money.new(5)

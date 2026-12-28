@@ -1,5 +1,5 @@
 mod parts
 
-fn sum($xs: arr<i64>) -> i64 { $xs.to_seq().fold(0, |$a, $x| $a + $x) }
+fn sum($xs: arr<i64>): i64 { $xs.to_seq().fold(0, |$a, $x| $a + $x) }
 
 test("adds") { assert(sum([1, 2]) == 3) }

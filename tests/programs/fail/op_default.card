@@ -1,5 +1,5 @@
 struct Vec2 impl Mul<f64> {
   x: f64
-  pub fn mul($self, $by: f64 = 1.0) -> self { $self }     //! only the trait `Mul` can give this a default
+  pub fn mul($self, $by: f64 = 1.0): self { $self }     //! only the trait `Mul` can give this a default
 }
 fn main() {}

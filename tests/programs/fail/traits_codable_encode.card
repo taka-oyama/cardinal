@@ -1,5 +1,5 @@
 struct P impl Codable { //! this does not say what `P` is written as
   n: i64,
-  pub fn encode($self) -> i64 { $self.n }
+  pub fn encode($self): i64 { $self.n }
 }
 fn main() {} //! write `impl Codable<i64>`

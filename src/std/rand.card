@@ -5,34 +5,34 @@ const ANY: range<u64> = 0...18_446_744_073_709_551_615
 // The functions use the random numbers of the operating system, as `Secure` does.
 
 // Any number or `char` in the range.
-pub fn pick<T>($range: range<T>) -> T { $range.__pick() }
+pub fn pick<T>($range: range<T>): T { $range.__pick() }
 
 // Any item, or `none` if there is none.
-pub fn sample<T>($items: arr<T>) -> option<T> {
+pub fn sample<T>($items: arr<T>): option<T> {
   if $items.empty?() { none } else { some($items[pick(0..<$items.len())]) }
 }
 // The same, and takes it out of the list. The others keep their order.
-pub fn sample!<T>(&@items: arr<T>) -> option<T> {
+pub fn sample!<T>(&@items: arr<T>): option<T> {
   if @items.empty?() { none } else { some(@items.remove!(pick(0..<@items.len()))) }
 }
 
-pub fn shuffle<T>(@items: arr<T>) -> arr<T> {
+pub fn shuffle<T>(@items: arr<T>): arr<T> {
   @items.__shuffle!()
   @items
 }
 pub fn shuffle!<T>(&@items: arr<T>) { @items.__shuffle!() }
 
 // This many random bytes as hex text, so twice as many letters.
-pub fn token($bytes: u64) -> str { __token($bytes) }
+pub fn token($bytes: u64): str { __token($bytes) }
 
 // Makes random numbers. All it needs is `next`, for which any `u64` must be equally likely.
 //
 // The interpreter does the same as `pick` and `shuffle!` here for the types below, only faster. So
 // the three must use the same numbers in the same order.
 pub trait Generator {
-  fn next(&@self) -> u64
+  fn next(&@self): u64
 
-  fn pick<T>(&@self, $range: range<T>) -> T {
+  fn pick<T>(&@self, $range: range<T>): T {
     @numbers: arr<u64> = []
     loop {
       match $range.__pick_from(@numbers) {
@@ -44,15 +44,15 @@ pub trait Generator {
     }
   }
 
-  fn sample<T>(&@self, $items: arr<T>) -> option<T> {
+  fn sample<T>(&@self, $items: arr<T>): option<T> {
     if $items.empty?() { none } else { some($items[@self.pick(0..<$items.len())]) }
   }
 
-  fn sample!<T>(&@self, &@items: arr<T>) -> option<T> {
+  fn sample!<T>(&@self, &@items: arr<T>): option<T> {
     if @items.empty?() { none } else { some(@items.remove!(@self.pick(0..<@items.len()))) }
   }
 
-  fn shuffle<T>(&@self, @items: arr<T>) -> arr<T> {
+  fn shuffle<T>(&@self, @items: arr<T>): arr<T> {
     @self.shuffle!(&@items)
     @items
   }
@@ -71,11 +71,11 @@ pub trait Generator {
 
 // Nobody can guess its numbers.
 pub struct Secure impl Generator {
-  pub fn new() -> self { self {} }
-  pub fn next(&@self) -> u64 { pick(ANY) }
-  pub over fn pick<T>(&@self, $range: range<T>) -> T { pick($range) }
+  pub fn new(): self { self {} }
+  pub fn next(&@self): u64 { pick(ANY) }
+  pub over fn pick<T>(&@self, $range: range<T>): T { pick($range) }
   pub over fn shuffle!<T>(&@self, &@items: arr<T>) { shuffle!(&@items) }
-  pub fn token($self, $bytes: u64) -> str { token($bytes) }
+  pub fn token($self, $bytes: u64): str { token($bytes) }
 }
 
 // xoshiro256** by David Blackman and Sebastiano Vigna. It gives the same for a seed on every run and
@@ -83,8 +83,8 @@ pub struct Secure impl Generator {
 pub struct Xoshiro impl Generator {
   state: arr<u64>
 
-  pub fn new($seed: u64) -> self { self { state: __seeded($seed) } }
-  pub fn next(&@self) -> u64 { @self.state.__pick!(ANY) }
-  pub over fn pick<T>(&@self, $range: range<T>) -> T { @self.state.__pick!($range) }
+  pub fn new($seed: u64): self { self { state: __seeded($seed) } }
+  pub fn next(&@self): u64 { @self.state.__pick!(ANY) }
+  pub over fn pick<T>(&@self, $range: range<T>): T { @self.state.__pick!($range) }
   pub over fn shuffle!<T>(&@self, &@items: arr<T>) { @self.state = @items.__shuffle_by!(@self.state) }
 }

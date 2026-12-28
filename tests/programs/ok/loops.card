@@ -1,9 +1,9 @@
 const LIMIT: i64 = 40
-fn numbers($from: i64) -> seq<i64> { @n := $from; loop { yield @n; @n += 1 } }
-fn small() -> seq<i64> { for $x in [1, 2, 3] { yield $x } }
+fn numbers($from: i64): seq<i64> { @n := $from; loop { yield @n; @n += 1 } }
+fn small(): seq<i64> { for $x in [1, 2, 3] { yield $x } }
 
 // The value of a `loop` can be a function's result.
-fn first_square($above: i64) -> i64 {
+fn first_square($above: i64): i64 {
   @n := 1
   loop {
     if @n * @n > $above { break @n * @n }
@@ -11,7 +11,7 @@ fn first_square($above: i64) -> i64 {
   }
 }
 
-fn parse_first($words: arr<str>) -> result<i64, str> {
+fn parse_first($words: arr<str>): result<i64, str> {
   @i := 0
   $n := loop {
     if @i as u64 == $words.len() { return err("none of them") }

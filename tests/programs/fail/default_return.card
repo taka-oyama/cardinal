@@ -1,2 +1,2 @@
-fn f($a: i64 = return 5) -> i64 { $a } //! `return` cannot leave the function from the default
+fn f($a: i64 = return 5): i64 { $a } //! `return` cannot leave the function from the default
 fn main() { print(f()) }

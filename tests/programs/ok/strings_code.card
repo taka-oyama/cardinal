@@ -1,5 +1,5 @@
 struct Player { name: str, hp: i64 }
-fn double($n: i64) -> i64 { $n * 2 }
+fn double($n: i64): i64 { $n * 2 }
 
 fn main() {
   $name := "Ana"

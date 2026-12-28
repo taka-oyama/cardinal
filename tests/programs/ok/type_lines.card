@@ -11,7 +11,7 @@ struct Post impl Codable {
   x: i64, y: i64
   , z: option<
     i64>
-  fn sum($self) -> i64 { $self.x + $self.y }
+  fn sum($self): i64 { $self.x + $self.y }
 }
 
 enum Shape {
@@ -30,7 +30,7 @@ enum Shape {
 }
 
 struct Handler {
-  run: fn(i64) -> i64
+  run: fn(i64): i64
   name: str
 }
 

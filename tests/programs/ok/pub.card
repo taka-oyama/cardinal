@@ -4,14 +4,14 @@ pub struct Beer {
   price: i64,
 
   pub const MAX: i64 = 9
-  pub fn new($pub: str) -> self { self { pub: $pub, price: self.MAX } }
+  pub fn new($pub: str): self { self { pub: $pub, price: self.MAX } }
 }
 
 pub struct Inn { pub: str }
 
 pub enum Size { pint, half }
-pub trait Named { fn name($self) -> str }
-extend Beer impl Named { pub fn name($self) -> str { $self.pub } }
+pub trait Named { fn name($self): str }
+extend Beer impl Named { pub fn name($self): str { $self.pub } }
 pub const BEST: Beer = Beer { pub: "Crown", price: 1 }
 
 pub fn main() {

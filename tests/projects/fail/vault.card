@@ -7,21 +7,21 @@ pub struct Safe {
 
   pub const TOP: i64 = 5
   const MAX: i64 = 9
-  pub fn open($label: str) -> self { self { label: $label, count: 0, xs: [] } }
-  pub fn new() -> self { self.open("") }
-  pub fn size($self) -> i64 { $self.count }
+  pub fn open($label: str): self { self { label: $label, count: 0, xs: [] } }
+  pub fn new(): self { self.open("") }
+  pub fn size($self): i64 { $self.count }
   fn reset!(&@self) { @self.count = 0 }
-  fn bare() -> self { self.new() }
+  fn bare(): self { self.new() }
 }
 
 pub struct Sealed { pub n: i64, seal: i64 }
 struct Secret { pub n: i64 }
-pub fn secret() -> Secret { Secret { n: 1 } }
+pub fn secret(): Secret { Secret { n: 1 } }
 
 enum Kind { a, b }
-pub fn pick($k: Kind) -> Kind { $k }
+pub fn pick($k: Kind): Kind { $k }
 const LIMIT: i64 = 3
-fn helper() -> i64 { LIMIT }
+fn helper(): i64 { LIMIT }
 
-trait Peek { fn peek($self) -> i64 }
-extend Safe impl Peek { fn peek($self) -> i64 { helper() } }
+trait Peek { fn peek($self): i64 }
+extend Safe impl Peek { fn peek($self): i64 { helper() } }

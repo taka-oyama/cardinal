@@ -13,20 +13,20 @@ struct NewTask impl Codable { title: str }
 
 struct App { tasks: map<i64, Task>, last_id: i64 }
 
-fn new_app() -> App { App { tasks: [:], last_id: 0 } }
+fn new_app(): App { App { tasks: [:], last_id: 0 } }
 
 // `$done` comes from the address, as in `/tasks?done=true`.
 #[Route.get("/tasks")]
-fn list_tasks(&$app: App, $done: option<bool>) -> arr<Task> {
+fn list_tasks(&$app: App, $done: option<bool>): arr<Task> {
   $app.tasks.values().filter(|$t| $done.none?() or $done == some($t.done))
 }
 
 #[Route.get("/tasks/{id}")]
-fn show_task(&$app: App, $id: i64) -> option<Task> { $app.tasks.get($id) }
+fn show_task(&$app: App, $id: i64): option<Task> { $app.tasks.get($id) }
 
 // `$new` is the body, read as JSON.
 #[Route.post("/tasks")]
-fn add_task(&@app: App, $new: NewTask) -> result<Response, Error> {
+fn add_task(&@app: App, $new: NewTask): result<Response, Error> {
   if $new.title.trim().empty?() { return err(Error.unprocessable("a task needs a title")) }
   @app.last_id += 1
   $task := Task { id: @app.last_id, title: $new.title, done: false }
@@ -35,7 +35,7 @@ fn add_task(&@app: App, $new: NewTask) -> result<Response, Error> {
 }
 
 #[Route.put("/tasks/{id}/done")]
-fn finish_task(&@app: App, $id: i64) -> result<Task, Error> {
+fn finish_task(&@app: App, $id: i64): result<Task, Error> {
   if not @app.tasks.contains_key?($id) { return err(Error.not_found($"there is no task {$id}")) }
   @app.tasks[$id].done = true
   ok(@app.tasks[$id])

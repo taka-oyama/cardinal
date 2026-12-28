@@ -1,13 +1,13 @@
 // Without functions, an `extend` needs no `{}`.
-trait Greets { fn hello($self) -> str { $"hello from {$self}" } }
-trait Loud { fn shout($self, $end: str = "!") -> str { $"{$self}".to_upper() + $end } }
+trait Greets { fn hello($self): str { $"hello from {$self}" } }
+trait Loud { fn shout($self, $end: str = "!"): str { $"{$self}".to_upper() + $end } }
 trait Marked {}
 
 struct Robot impl Greets, Loud, Codable, Marked, Sortable<i64> {
   id: i64,
 
-  fn new($id: i64) -> self { self { id: $id } }
-  pub fn order($self) -> i64 { -$self.id }
+  fn new($id: i64): self { self { id: $id } }
+  pub fn order($self): i64 { -$self.id }
 }
 
 enum Size impl Codable { small, large }

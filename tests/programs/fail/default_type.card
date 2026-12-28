@@ -1,2 +1,2 @@
-fn f($a: i64 = "x") -> i64 { $a } //! expected `i64`, found `str`
+fn f($a: i64 = "x"): i64 { $a } //! expected `i64`, found `str`
 fn main() { print(f(1)) }

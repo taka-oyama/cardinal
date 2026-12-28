@@ -1,4 +1,4 @@
-struct Point { x: i64, fn new($x: i64) -> Point { Point { x: $x } } }
+struct Point { x: i64, fn new($x: i64): Point { Point { x: $x } } }
 fn main() {
   print([1, 2].map(Point.new)) //! `Point.new` is a function
 } //! put the call in a closure

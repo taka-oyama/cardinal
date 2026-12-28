@@ -1,6 +1,6 @@
-fn even?($n: i64) -> bool { $n % 2 == 0 }
+fn even?($n: i64): bool { $n % 2 == 0 }
 
-fn say($b: bool) -> bool { print($"said {$b}"); $b }
+fn say($b: bool): bool { print($"said {$b}"); $b }
 
 fn main() {
   $a := 3

@@ -2,10 +2,10 @@
 use cards
 use cards.Card
 
-trait Extra { fn weigh($self) -> i64 }
+trait Extra { fn weigh($self): i64 }
 extend Card impl Extra {
   const MARK: str = "mine"
-  fn weigh($self) -> i64 { self.MARK.len() as i64 }
+  fn weigh($self): i64 { self.MARK.len() as i64 }
 }
 
 fn main() {

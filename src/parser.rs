@@ -1097,7 +1097,7 @@ impl Parser {
             .flatten()
             .collect::<Vec<_>>();
         defaults_last(&params, "parameter")?;
-        let ret = if self.eat("->") { Some(self.ty()?) } else { None };
+        let ret = self.result()?;
         self.yields = false;
         let body = if body_optional && !self.is("{") {
             None
@@ -1123,6 +1123,19 @@ impl Parser {
         })
     }
 
+    /// The type of what a function gives, after its parameters.
+    fn result(&mut self) -> R<Option<TypeExpr>> {
+        if self.eat("->") {
+            let at = self.prev_span();
+            let form = match self.ty() {
+                Ok(ty) => format!("write `: {ty}`"),
+                Err(_) => "write `:` and the type, as in `fn load($id: i64): str`".into(),
+            };
+            return Err(Diag::new(at, "the type of a result stands after a `:`, not a `->`").help(form));
+        }
+        Ok(if self.eat(":") { Some(self.ty()?) } else { None })
+    }
+
     fn ty(&mut self) -> R<TypeExpr> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
@@ -1136,7 +1149,7 @@ impl Parser {
             let start = self.bump().span;
             self.expect("(")?;
             let params = self.list(")", Self::fn_type_param)?;
-            let ret = if self.eat("->") { Some(self.ty()?) } else { None };
+            let ret = self.result()?;
             self.depth -= 1;
             return Ok(TypeExpr {
                 name: "fn".into(),
@@ -1947,7 +1960,7 @@ impl Parser {
                 Ok(ClosureParam { name, pat, mode, ty })
             })?;
         }
-        let ret = if self.eat("->") { Some(self.ty()?) } else { None };
+        let ret = self.result()?;
         let outer = std::mem::take(&mut self.yields);
         let body = if short && ret.is_none() {
             self.stmt_expr()?

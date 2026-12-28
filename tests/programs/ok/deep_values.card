@@ -7,18 +7,18 @@ struct Tree { kids: arr<Tree> }
 
 struct Names { inner: map<str, Names> }
 
-fn list($n: i64) -> List {
+fn list($n: i64): List {
   @l := List.end
   for $i in 0..<$n { @l = List.node($i, @l) }
   @l
 }
 
-fn first($l: List) -> i64 {
+fn first($l: List): i64 {
   match $l { List.end => -1, List.node($n, _) => $n }
 }
 
 /// The list without its first nodes. It stays when they are freed.
-fn rest($n: i64, $skip: i64) -> List {
+fn rest($n: i64, $skip: i64): List {
   @l := list($n)
   for _ in 0..<$skip {
     match @l {
@@ -29,7 +29,7 @@ fn rest($n: i64, $skip: i64) -> List {
   @l
 }
 
-fn after($f: deferred fn(i64) -> i64) -> fn(i64) -> i64 { |$x| $f($x) + 1 }
+fn after($f: deferred fn(i64): i64): fn(i64): i64 { |$x| $f($x) + 1 }
 
 fn enums() {
   $l := list(1000000)
@@ -61,7 +61,7 @@ fn keys() {
 }
 
 fn closures() {
-  @f: fn(i64) -> i64 = |$x: i64| $x
+  @f: fn(i64): i64 = |$x: i64| $x
   for _ in 0..<1000000 { @f = after(@f) }
   print("closures")
 }

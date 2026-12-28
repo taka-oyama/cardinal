@@ -1,11 +1,11 @@
 // Integers in an `unchecked` wrap when they overflow, instead of stopping the program.
 struct P { n: u8 }
-fn hash($text: str) -> u32 {
+fn hash($text: str): u32 {
   @h := 2_166_136_261u32
   unchecked { for $c in $text { @h = (@h ^ ($c as u32)) * 16_777_619 } }
   @h
 }
-fn mixed($n: i64) -> i64 {
+fn mixed($n: i64): i64 {
   unchecked { if $n < 0 { return -($n * 7) }; $n * $n * $n }
 }
 

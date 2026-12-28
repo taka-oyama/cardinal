@@ -45,7 +45,7 @@ const KEYWORDS: &[&str] = &[
     "match", "not", "or", "return", "struct", "trait", "true", "try", "while", "yield",
 ];
 
-// Longest first. `..`, `..=`, `&&` and `||` are only here to say what to write instead.
+// Longest first. `..`, `..=`, `->`, `&&` and `||` are only here to say what to write instead.
 // `>>` is left out so that `arr<arr<i64>>` closes both lists;
 // the parser joins two adjacent `>` into a shift.
 const PUNCTS: &[&str] = &[

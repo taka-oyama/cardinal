@@ -2,8 +2,8 @@ use rand.Generator
 
 struct Fixed impl Generator {
   number: u64
-  pub over fn next(&@self) -> u64 { @self.number }  //! `next` has no default in `Generator`, so it replaces nothing
-  fn sample<T>(&@self, $items: arr<T>) -> option<T> { none }  //! `sample` replaces the default of `Generator`, so it needs an `over`
+  pub over fn next(&@self): u64 { @self.number }  //! `next` has no default in `Generator`, so it replaces nothing
+  fn sample<T>(&@self, $items: arr<T>): option<T> { none }  //! `sample` replaces the default of `Generator`, so it needs an `over`
   //! `sample` is for the `pub` trait `Generator`, so it needs a `pub`
   //! write `pub over fn sample`
 }

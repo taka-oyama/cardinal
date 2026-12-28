@@ -1,6 +1,6 @@
-trait Shape { fn area($self) -> f64 }
+trait Shape { fn area($self): f64 }
 extend i64 impl Shape {
-  fn area($self) -> f64 { 1.0 }
-  fn side($self) -> f64 { 1.0 } //! the trait `Shape` has no method `side`
+  fn area($self): f64 { 1.0 }
+  fn side($self): f64 { 1.0 } //! the trait `Shape` has no method `side`
 }
 fn main() {} //! it has `area`

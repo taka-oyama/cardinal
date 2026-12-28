@@ -1,7 +1,7 @@
 struct Post {
   title: str,
 
-  fn loud($self) -> str { $self.title.to_upper() }
+  fn loud($self): str { $self.title.to_upper() }
 
   pub cents: i64, //! the fields of a type come first
 }

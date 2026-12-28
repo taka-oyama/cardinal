@@ -2,4 +2,4 @@ mod vault.part
 
 use vault
 
-pub fn f() -> i64 { vault.helper() }
+pub fn f(): i64 { vault.helper() }

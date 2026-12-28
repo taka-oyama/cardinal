@@ -1,6 +1,6 @@
 /* A comment can stand before everything,
    and go over several lines. */
-fn area($w: i64, /* in metres */ $h: i64) -> i64 {
+fn area($w: i64, /* in metres */ $h: i64): i64 {
   /**/ $w * $h /* * 2 */
 }
 

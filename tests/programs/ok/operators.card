@@ -4,29 +4,29 @@ struct Vec2 impl Add, Sub, Mul<f64>, Div<f64>, Neg {
   x: f64
   y: f64
 
-  pub fn add($self, $other: self) -> self { self { x: $self.x + $other.x, y: $self.y + $other.y } }
-  pub fn sub($self, $other: self) -> self { self { x: $self.x - $other.x, y: $self.y - $other.y } }
-  pub fn mul($self, $by: f64) -> self { self { x: $self.x * $by, y: $self.y * $by } }
-  pub fn div($self, $by: f64) -> self { $self * (1.0 / $by) }
-  pub fn neg($self) -> self { self { x: -$self.x, y: -$self.y } }
+  pub fn add($self, $other: self): self { self { x: $self.x + $other.x, y: $self.y + $other.y } }
+  pub fn sub($self, $other: self): self { self { x: $self.x - $other.x, y: $self.y - $other.y } }
+  pub fn mul($self, $by: f64): self { self { x: $self.x * $by, y: $self.y * $by } }
+  pub fn div($self, $by: f64): self { $self * (1.0 / $by) }
+  pub fn neg($self): self { self { x: -$self.x, y: -$self.y } }
 }
 
 struct Money impl Add, Sub, Mul<i64>, Rem<i64>, Sortable<i64> {
   cents: i64
 
-  pub fn add($self, $other: self) -> self { self { cents: $self.cents + $other.cents } }
-  pub fn sub($self, $other: self) -> self { self { cents: $self.cents - $other.cents } }
-  pub fn mul($self, $times: i64) -> self { self { cents: $self.cents * $times } }
-  pub fn rem($self, $by: i64) -> self { self { cents: $self.cents % $by } }
-  pub fn order($self) -> i64 { $self.cents }
+  pub fn add($self, $other: self): self { self { cents: $self.cents + $other.cents } }
+  pub fn sub($self, $other: self): self { self { cents: $self.cents - $other.cents } }
+  pub fn mul($self, $times: i64): self { self { cents: $self.cents * $times } }
+  pub fn rem($self, $by: i64): self { self { cents: $self.cents % $by } }
+  pub fn order($self): i64 { $self.cents }
 }
 
-fn cents($n: i64) -> Money { Money { cents: $n } }
+fn cents($n: i64): Money { Money { cents: $n } }
 
 enum Turn impl Add {
   none_, left, right
 
-  pub fn add($self, $other: self) -> self {
+  pub fn add($self, $other: self): self {
     match ($self, $other) {
       (.none_, $t) => $t,
       (.left, .right) | (.right, .left) => .none_,
@@ -39,31 +39,31 @@ enum Turn impl Add {
 struct Pair<T> { a: T, b: T }
 
 extend<T: Add> Pair<T> impl Add {
-  pub fn add($self, $other: self) -> self { self { a: $self.a + $other.a, b: $self.b + $other.b } }
+  pub fn add($self, $other: self): self { self { a: $self.a + $other.a, b: $self.b + $other.b } }
 }
 
 struct Board impl Add<(i64, str)> {
   cells: map<i64, str>
 
-  pub fn add($self, $cell: (i64, str)) -> self {
+  pub fn add($self, $cell: (i64, str)): self {
     @cells := $self.cells
     @cells[$cell.0] = $cell.1
     self { cells: @cells }
   }
 }
 
-fn sum<T: Add>($start: T, $items: arr<T>) -> T {
+fn sum<T: Add>($start: T, $items: arr<T>): T {
   @out := $start
   for $x in $items { @out += $x }
   @out
 }
 fn twice($x: Add) { print($x + $x) }
-fn math<T: Sub + Mul + Div + Rem>($a: T, $b: T) -> (T, T, T, T) { ($a - $b, $a * $b, $a / $b, $a % $b) }
-fn flip<T: Neg>($x: T) -> T { -$x }
-fn next<T: Number>($x: T) -> T { sum($x, [1, $x]) }
+fn math<T: Sub + Mul + Div + Rem>($a: T, $b: T): (T, T, T, T) { ($a - $b, $a * $b, $a / $b, $a % $b) }
+fn flip<T: Neg>($x: T): T { -$x }
+fn next<T: Number>($x: T): T { sum($x, [1, $x]) }
 
-fn say($s: str, $n: u64) -> u64 { print($s); $n }
-fn said($s: str, $v: Vec2) -> Vec2 { print($s); $v }
+fn say($s: str, $n: u64): u64 { print($s); $n }
+fn said($s: str, $v: Vec2): Vec2 { print($s); $v }
 
 fn main() {
   $v := Vec2 { x: 1.0, y: 2.0 }
