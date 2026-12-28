@@ -1,0 +1,13 @@
+use http.{Body, Request}
+struct Text<T: Codable> impl Body {
+  text: str
+  empty: arr<T>
+  pub fn content_type($self): str { "text/plain" }
+  pub fn bytes($self): arr<u8> {
+    $value := Json.decode<T>($self.text).unwrap() //! `bytes` cannot decode a `T`, as it only gets the value
+    Json.encode($value).bytes()
+  }
+}
+fn main() {
+  print(Request.post("/", Text { text: "1", empty: [1] }).body)
+}

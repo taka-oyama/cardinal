@@ -182,7 +182,7 @@ fn main() {
 | For | There is |
 | --- | --- |
 | HTTP | A server with typed routes, which answers other requests while one waits, and `http.handle` to test routes without a network |
-| Requests | `http.get`, `http.post` and others for other servers, also with HTTPS, and `http.Client` for a base URL, timeouts, headers, a proxy and a limit on connections. `http.Uri` builds URLs and escapes what is put in |
+| Requests | `http.get`, `http.post` and others for other servers, also with HTTPS, and `http.Client` for a base URL, timeouts, headers, a proxy and a limit on connections. Bodies are JSON, forms, files or a type of your own. `http.Uri` builds URLs and escapes what is put in |
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
 | Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar` and `Stopwatch`, with time zones and daylight saving time. `1h + 30m` is a `dur`, a built-in type, and `time.sleep(250ms)` waits |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
@@ -216,7 +216,7 @@ The C compiler is for the cryptography that HTTPS needs, for zstd, and for the m
 
 - Files
 - Tasks on several cores, and channels between tasks
-- HTTPS for the server, files and other binary bodies, and websockets
+- HTTPS for the server, uploads to it, binary answers, and websockets
 - Dates in other forms than `2026-12-27`
 
 ## How it works

@@ -350,7 +350,9 @@ impl Checker<'_> {
                 let name = match b {
                     EQUAL => "be compared with `==`",
                     Bound::Hash => "be a map key",
-                    Bound::Text => "stand in an address",
+                    Bound::Text => "stand in an address or a form",
+                    Bound::Bytes => "be sent as it is",
+                    Bound::Body => "be sent as the body of a request",
                     ORDERED => "be ordered",
                     Bound::Trait(CODABLE) => "be encoded or decoded",
                     Bound::Trait(id) => {
@@ -475,6 +477,14 @@ impl Checker<'_> {
                 false => d.help("decimal numbers cannot be one; use `Int`"),
             },
             (Need::Bound(Bound::Text), _) => d.help(TEXT_TYPES),
+            (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or an `arr<u8>`"),
+            (Need::Bound(Bound::Body), _) => match (self.codable_help(t), t) {
+                (Some(help), Ty::Adt(id, _)) if *id > DURATION && !self.supports(t, Bound::Trait(CODABLE)) => {
+                    d.help(format!("{help}, or implement `http.Body` to send it in another way"))
+                }
+                (Some(help), _) => d.help(help),
+                (None, _) => d,
+            },
             (Need::Bound(EQUAL), Ty::Param(p)) => self.add_bound(d, *p, "Eq"),
             (Need::Bound(Bound::Hash), Ty::Param(p)) => self.add_bound(d, *p, "Hash"),
             _ => d,
@@ -540,7 +550,10 @@ impl Checker<'_> {
                 || (of_num || b == Bound::Hash) && self.is_int(t)
                 || (of_num || b == ANY_NUM || b == Bound::Text) && self.is_num(t)
                 || b == Bound::Trait(NEG) && self.is_float(t)
-                || b == Bound::Trait(CODABLE) && bounds.contains(&Bound::Text);
+                || b == Bound::Trait(CODABLE) && bounds.contains(&Bound::Text)
+                || b == Bound::Body
+                    && (self.satisfies(t, Bound::Trait(CODABLE), seen)
+                        || self.body_trait().is_some_and(|own| bounds.contains(&Bound::Trait(own))));
         }
         match b {
             _ if *t == Ty::Never => {}
@@ -548,6 +561,15 @@ impl Checker<'_> {
             ANY_FLOAT => return self.is_float(t),
             ANY_NUM => return self.is_num(t),
             Bound::Text => return self.is_text(t),
+            Bound::Bytes => return *t == Ty::Str || matches!(t, Ty::Arr(e) if **e == Ty::Int(IntTy::U8)),
+            Bound::Body => {
+                // One that has the trait is always sent by it, so its bounds must be met.
+                let own = self
+                    .body_trait()
+                    .zip(t.head())
+                    .filter(|own| self.impls.contains_key(own));
+                return self.satisfies(t, Bound::Trait(own.map_or(CODABLE, |(own, _)| own)), seen);
+            }
             _ => {}
         }
         if let Bound::Trait(tid @ ADD..=NEG) = b

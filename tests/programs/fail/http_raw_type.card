@@ -1,0 +1,6 @@
+use http.Raw
+fn main() {
+  $numbers: arr<i64> = [1]
+  print(Raw.new($numbers, content_type: "a/b").bytes()) //! `arr<i64>` cannot be sent as it is
+  //! it takes a `str` or an `arr<u8>`
+}

@@ -411,6 +411,12 @@ pub enum Builtin {
     /// Sends a request to another server and waits for the answer, but at most for that many nanoseconds.
     /// The other arguments are options of an `http.Client`.
     HttpSend,
+    /// The `Content-Type` of a value that is sent, and its content as `HttpContent` gives it.
+    HttpBody,
+    /// A `str` or an `arr<u8>` as the text it holds, or as `""` and its bytes if it is no text.
+    HttpContent,
+    /// The bytes of many of these, one behind the other.
+    HttpJoined,
     /// What is wrong with the options of a client, or with the address of a proxy.
     HttpCheckClient,
     HttpCheckProxy,
@@ -461,6 +467,7 @@ pub enum Builtin {
     IsEmpty,
     // str
     ByteLen,
+    Bytes,
     Graphemes,
     StrContains,
     StartsWith,

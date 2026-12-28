@@ -58,6 +58,12 @@ impl<'a> Checker<'a> {
         Ty::Adt(self.adt_names[&format!("http.{name}")], [].into())
     }
 
+    /// The trait `http.Body`.
+    pub(super) fn body_trait(&self) -> Option<u32> {
+        let id = *self.trait_names.get("http.Body")?;
+        self.is_built_in(&self.traits[id as usize].module).then_some(id)
+    }
+
     fn is_http(&self, t: &Ty, name: &str) -> bool {
         matches!(t, Ty::Adt(id, _) if self.http_type(name) == Some(*id))
     }
@@ -310,6 +316,8 @@ impl<'a> Checker<'a> {
             request,
             response,
             error,
+            raw: self.http_type("Raw")?,
+            body: self.body_trait()?,
             routes: found.into_iter().map(|f| f.route).collect(),
         })
     }

@@ -255,6 +255,65 @@ fn what_redirects_pass_on() {
     }
 }
 
+#[test]
+fn bodies_that_are_no_text() {
+    let (sender, seen) = channel();
+    let sender = Mutex::new(sender);
+    // It asks for each request once more, somewhere else.
+    let address = listen(move |_, s| {
+        let mut s = BufReader::new(s);
+        loop {
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                if s.read_line(&mut head).unwrap() == 0 {
+                    return;
+                }
+            }
+            let value = |name: &str| Some(head.lines().find_map(|l| l.strip_prefix(name))?.to_string());
+            let mut body = vec![0; value("content-length: ").unwrap().parse().unwrap()];
+            s.read_exact(&mut body).unwrap();
+            sender
+                .lock()
+                .unwrap()
+                .send((value("content-type: ").unwrap(), body))
+                .unwrap();
+            let answer = match head.contains(" /again ") {
+                true => ok("done"),
+                false => "HTTP/1.1 307 x\r\nLocation: /again\r\nContent-Length: 0\r\n\r\n".into(),
+            };
+            s.get_mut().write_all(answer.as_bytes()).unwrap();
+        }
+    });
+    let mut c = program(
+        "bodies",
+        r#"
+        use http.{Multipart, Raw}
+        fn main() {
+          $all := (0...255).to_arr().map(|$n| $n as u8)
+          $at := $"http://{proc.args()[0]}/"
+          print(http.post($at, Raw.new($all, content_type: "image/png")).unwrap().body)
+          $form := Multipart.new().with_field("a", "é").with_file("f", $all, name: "x.png", content_type: "image/png")
+          print(http.put($at, $form).unwrap().body)
+        }"#,
+    );
+    prints(c.arg(address), "done\ndone\n");
+    let all: Vec<u8> = (0..=255).collect();
+    let seen: Vec<_> = seen.try_iter().collect();
+    assert_eq!(seen.len(), 4);
+    assert!(seen[0] == seen[1] && seen[2] == seen[3], "{seen:?}");
+    assert_eq!(seen[0], ("image/png".into(), all.clone()));
+    let b = seen[2].0.strip_prefix("multipart/form-data; boundary=").unwrap();
+    let mut want = format!(
+        "--{b}\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\né\r\n\
+         --{b}\r\nContent-Disposition: form-data; name=\"f\"; filename=\"x.png\"\r\n\
+         Content-Type: image/png\r\n\r\n"
+    )
+    .into_bytes();
+    want.extend(all);
+    want.extend(format!("\r\n--{b}--\r\n").into_bytes());
+    assert_eq!(seen[2].1, want);
+}
+
 // ---- HTTPS and proxies ----
 
 /// A certificate authority and a server for `localhost` that it trusts. Gives the address of the server

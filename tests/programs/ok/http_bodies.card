@@ -1,0 +1,131 @@
+// How values are sent as the body of a request. See `tests/client.rs` for bytes that are no text.
+use http
+use http.{Body, Client, Error, Form, Multipart, Raw, Request, Route}
+use time
+
+struct User impl Codable { id: i64, name: str }
+
+struct Csv impl Body {
+  rows: arr<arr<str>>
+  pub fn content_type($self): str { "text/csv" }
+  pub fn bytes($self): arr<u8> { $self.rows.map(|$r| $r.join(",")).join("\n").bytes() }
+}
+
+// Its own way goes before JSON, but not inside of another value.
+enum Level impl Body, Codable {
+  low, high
+  pub fn content_type($self): str { "text/plain" }
+  pub fn bytes($self): arr<u8> { $"level {$self}".bytes() }
+}
+
+struct Lines<T: Prints> impl Body {
+  items: arr<T>
+  pub fn content_type($self): str { "text/plain" }
+  pub fn bytes($self): arr<u8> { $self.items.map(|$i| $i.show()).join(";").bytes() }
+}
+trait Prints { fn show($self): str }
+extend i64 impl Prints { fn show($self): str { $"<{$self}>" } }
+
+fn any<T: Codable>($value: T): Request { Request.post("/", $value) }
+fn own($value: Body): Request { Request.post("/", $value) }
+
+fn show($r: Request) { print($"{$r.header("Content-Type").unwrap_or("none")}: {$r.body}") }
+
+#[Route.post("/echo")]
+fn echo($r: Request): str { $"post {$r.header("content-type").unwrap_or("none")}: {$r.body}" }
+#[Route.put("/echo")]
+fn echo_put($r: Request): str { $"put {$r.body}" }
+#[Route.patch("/echo")]
+fn echo_patch($r: Request): str { $"patch {$r.body}" }
+#[Route.query("/echo")]
+fn echo_query($r: Request): str { $"query {$r.body}" }
+#[Route.post("/users")]
+fn add($user: User): i64 { $user.id }
+
+const AT: str = "http://localhost:28374"
+
+fn main() {
+  $ana := User { id: 7, name: "Ana" }
+  $csv := Csv { rows: [["a", "b"], ["c", "é"]] }
+
+  show(Request.post("/", $ana))                 //> application/json: {"id":7,"name":"Ana"}
+  show(Request.post("/", "text"))               //> application/json: "text"
+  show(Request.post("/", nothing))              //> application/json: null
+  show(Request.post("/", (1, [2])))             //> application/json: [1,[2]]
+  show(Request.put("/", $csv))
+  //> text/csv: a,b
+  //> c,é
+  show(Request.patch("/", Level.low))           //> text/plain: level low
+  show(Request.patch("/", [Level.low]))         //> application/json: ["low"]
+  show(Request.post("/", Level.low).with_json(Level.high))   //> application/json: "high"
+  show(Request.post("/", Lines { items: [1, 2] }))           //> text/plain: <1>;<2>
+
+  // In functions that take many types.
+  show(any(1.5))                                //> application/json: 1.5
+  show(any(Level.high))                         //> text/plain: level high
+  show(own(Level.high))                         //> text/plain: level high
+  show(own(Raw.new("x", content_type: "a/b")))  //> a/b: x
+
+  // `Raw`
+  show(Request.post("/", Raw.new("a \"b\"", content_type: "text/plain")))    //> text/plain: a "b"
+  show(Request.post("/", Raw.new([104, 0x69], content_type: "text/plain")))  //> text/plain: hi
+  print(Raw.new("é", content_type: "a/b").bytes())                           //> [195, 169]
+  $png := Raw.new([137, 80, 0], content_type: "image/png")
+  print(($png.content_type(), $png.bytes()))    //> ("image/png", [137, 80, 0])
+  show(Request.post("/", $png))                 //> image/png: 
+  print(Raw.new("", content_type: "a/b").bytes().empty?())   //> true
+
+  // `Form`
+  $form := Form.new().with_field("name", "Ana & é=").with_field("a[]", 1).with_field("a[]", 2.5)
+  show(Request.post("/", $form))
+  //> application/x-www-form-urlencoded: name=Ana%20%26%20%C3%A9%3D&a%5B%5D=1&a%5B%5D=2.5
+  show(Request.post("/", Form.new()))           //> application/x-www-form-urlencoded: 
+
+  // `Multipart`
+  $parts := Multipart.new()
+    .with_field("name", "Ana\r\nM")
+    .with_field("n", 5)
+    .with_file("photo", "hi", name: "é.txt", content_type: "text/plain")
+    .with_file("a\"\r\nb", [65, 66], name: "c\"d")
+  $request := Request.post("/", $parts)
+  $kind := $request.header("Content-Type").unwrap()
+  print($kind.starts_with?("multipart/form-data; boundary="))    //> true
+  $boundary := $kind.split("=")[1]
+  print($boundary.len())                        //> 32
+  print($request.body.replace($boundary, "B").split("\r\n").join("|"))
+  //> --B|Content-Disposition: form-data; name="name"||Ana|M|--B|Content-Disposition: form-data; name="n"||5|--B|Content-Disposition: form-data; name="photo"; filename="é.txt"|Content-Type: text/plain||hi|--B|Content-Disposition: form-data; name="a%22%0D%0Ab"; filename="c%22d"|Content-Type: application/octet-stream||AB|--B--|
+  print($parts.content_type() == $kind and $parts.bytes() == $request.body.bytes())   //> true
+  print(Multipart.new().content_type() == Multipart.new().content_type())             //> false
+
+  // The last body counts.
+  @r := Request.new(.delete, "/", "old", [("content-type", "x"), ("A", "1")]).with_body($form)
+  print($"{@r.method} {@r.headers.len()}")      //> delete 2
+  @r = @r.with_body($png)
+  @r.body = "set"
+  print(http.handle(@r).status)                 //> 404
+  show(@r.with_json(true))                      //> application/json: true
+
+  // The server takes only text, and so does `handle`.
+  $refused := http.handle(Request.post("/echo", $png))
+  print(($refused.status, $refused.body))       //> (400, "{\"error\":\"the body is not UTF-8\"}")
+  print(http.handle(Request.post("/users", $form)).status)   //> 415
+
+  // Through the network.
+  $server := spawn http.serve(port: 28374)
+  time.sleep(0s)
+  $raw := Raw.new("x", content_type: "a/b")
+  $api := Client.new(base_url: AT, headers: [("Content-Type", "of/client")])
+  print((try! http.post($"{AT}/echo", $raw)).decode<str>())     //> ok("post a/b: x")
+  print((try! http.put($"{AT}/echo", $raw)).decode<str>())      //> ok("put x")
+  print((try! http.patch($"{AT}/echo", $raw)).decode<str>())    //> ok("patch x")
+  print((try! http.query($"{AT}/echo", $raw)).decode<str>())    //> ok("query x")
+  print((try! $api.post("/echo", $raw)).decode<str>())          //> ok("post a/b: x")
+  print((try! $api.put("/echo", $csv)).decode<str>())           //> ok("put a,b\nc,é")
+  print((try! $api.patch("/echo", Level.low)).decode<str>())    //> ok("patch level low")
+  print((try! $api.query("/echo", $form.with_field("z", true))).decode<str>())
+  //> ok("query name=Ana%20%26%20%C3%A9%3D&a%5B%5D=1&a%5B%5D=2.5&z=true")
+  print((try! $api.post("/users", $ana)).decode<i64>())         //> ok(7)
+  $late := Request.new(.post, "/echo").with_body($raw).with_header("Content-Type", "c/d")
+  print((try! $api.send($late)).decode<str>())                  //> ok("post c/d: x")
+  $server.wait_for(0s)
+}

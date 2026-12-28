@@ -4,7 +4,7 @@
 //! program runs on the thread it always had, and takes the requests from a queue, so slow clients do
 //! not hold it up.
 
-use crate::http::METHODS;
+use crate::http::{METHODS, NOT_TEXT};
 use crate::packed::{gzip, takes_gzip};
 use crate::signals;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
@@ -391,7 +391,7 @@ async fn pass_on(
         Ok(Err(_)) => return Err((StatusCode::BAD_REQUEST, "the body cannot be read")),
         Err(_) => return Err((StatusCode::REQUEST_TIMEOUT, "the body took too long")),
     };
-    let body = String::from_utf8(body.into()).map_err(|_| (StatusCode::BAD_REQUEST, "the body is not UTF-8"))?;
+    let body = String::from_utf8(body.into()).map_err(|_| (StatusCode::BAD_REQUEST, NOT_TEXT))?;
     let text = |v: &HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
     let (sender, answer) = oneshot::channel();
     let received = Received {

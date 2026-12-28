@@ -16,6 +16,7 @@ use crate::vm::{Fail, Vm, panic};
 use hyper::Method;
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 use std::borrow::Cow;
+use std::slice::from_ref;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -23,6 +24,9 @@ use tokio::sync::oneshot;
 pub const METHODS: [&str; 10] = [
     "GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT",
 ];
+
+/// The answer to a body with other bytes than those of text.
+pub const NOT_TEXT: &str = "the body is not UTF-8";
 
 fn number(v: &Value) -> i128 {
     v.num().map_or(0, |(_, n)| n)
@@ -47,6 +51,9 @@ pub struct Http {
     pub request: u32,
     pub response: u32,
     pub error: u32,
+    pub raw: u32,
+    /// The trait `Body`.
+    pub body: u32,
     /// Those with fixed parts come before others that also fit.
     pub routes: Vec<Route>,
 }
@@ -115,6 +122,44 @@ fn fields(v: &Value) -> &[Value] {
         Value::Struct(_, fields) => fields,
         _ => unreachable!("checked: this is a struct"),
     }
+}
+
+/// An `arr<u8>` with these bytes.
+pub fn byte_items(bytes: &[u8]) -> Value {
+    Value::arr(bytes.iter().map(|b| Value::int(IntTy::U8, *b as i128)).collect())
+}
+
+/// The bytes in an `arr<u8>`.
+fn bytes_of(v: &Value) -> Vec<u8> {
+    items(v).iter().map(|b| number(b) as u8).collect()
+}
+
+/// A `str` or an `arr<u8>` as the text it holds and `none`, or as `""` and its bytes if it is no text.
+pub fn content(v: &Value) -> [Value; 2] {
+    if v.text().is_some() {
+        return [v.clone(), option(None)];
+    }
+    match String::from_utf8(bytes_of(v)) {
+        Ok(s) => [Value::str(s), option(None)],
+        Err(_) => [Value::str(""), option(Some(v.clone()))],
+    }
+}
+
+/// The bytes of what `content` gave. Those of a request do not count once it got another text.
+fn content_bytes(s: &Value, bytes: &Value) -> Vec<u8> {
+    match bytes {
+        Value::Enum(OPTION, _, Some(bytes)) if text(s).is_empty() => bytes_of(&bytes[0]),
+        _ => text(s).into(),
+    }
+}
+
+/// The bytes of many of these as one `arr<u8>`.
+pub fn joined(parts: &Value) -> Value {
+    let parts = items(parts).iter().map(|p| match p {
+        Value::Tuple(p) => content_bytes(&p[0], &p[1]),
+        _ => unreachable!("checked: these are tuples"),
+    });
+    byte_items(&parts.collect::<Vec<_>>().concat())
 }
 
 /// Reads `%C3%A9` and the like. What is not UTF-8 then becomes `�`.
@@ -218,11 +263,12 @@ impl Vm<'_> {
         Err(Stop::Refuse(self.error(code, message, vec![])))
     }
 
-    /// Runs the two built-in functions that can call functions of the program.
+    /// Runs the built-in functions that can call functions of the program.
     #[inline(never)]
     pub fn http_step(&mut self, b: Builtin, v: &Value, span: Span) -> Result<Value, Fail> {
         match b {
             Builtin::HttpRoute => self.http_route(v, span),
+            Builtin::HttpBody => self.http_body(v, span),
             _ => self.http_reply(v, span),
         }
     }
@@ -232,9 +278,13 @@ impl Vm<'_> {
     fn http_route(&mut self, request: &Value, span: Span) -> Result<Value, Fail> {
         let prog = self.prog;
         let routes = &prog.http.as_ref().expect("checked: the program uses `http`").routes;
-        let [method, path, _, sent, ..] = fields(request) else {
+        let [method, path, _, sent, body, binary, ..] = fields(request) else {
             unreachable!("a request has more fields")
         };
+        // The server refuses it too, before it is a `Request`.
+        if text(body).is_empty() && matches!(binary, Value::Enum(_, _, Some(_))) {
+            return Ok(result(Err(self.error(400, NOT_TEXT, vec![]))));
+        }
         // The same without the body, which the server leaves out.
         let method = match method_name(method) {
             "HEAD" => "GET",
@@ -362,6 +412,29 @@ impl Vm<'_> {
 
     // ---- the client ----
 
+    /// How a value is sent: its `Content-Type`, and its content as `content` gives it. What has the trait
+    /// `Body` says so itself, and all else is JSON.
+    fn http_body(&mut self, v: &Value, span: Span) -> Result<Value, Fail> {
+        let prog = self.prog;
+        let http = prog.http.as_ref().expect("checked: the program uses `http`");
+        let own = v.head().and_then(|h| prog.impls.get(&(http.body, h)));
+        let parts = match (v, own) {
+            // Its fields are these three, so the text need not become an `arr<u8>` first.
+            (Value::Struct(id, parts), _) if *id == http.raw => parts.to_vec(),
+            (_, Some(fns)) => {
+                let kind = self.call_with(fns[0], from_ref(v), span)?;
+                let [text, binary] = content(&self.call_with(fns[1], from_ref(v), span)?);
+                vec![kind, text, binary]
+            }
+            _ => {
+                let mut out = String::new();
+                self.write_json(v, &mut out, span)?;
+                vec![Value::str("application/json"), Value::str(out), option(None)]
+            }
+        };
+        Ok(Value::Tuple(share(parts)))
+    }
+
     /// What `HttpSend` sends, or the `err` for a request without a valid address. What else is wrong with it
     /// is a mistake of the program.
     pub fn http_sent(&self, args: &[Value], span: Span) -> Result<Result<Sent, Value>, Fail> {
@@ -379,7 +452,7 @@ impl Vm<'_> {
         else {
             unreachable!("checked: it has nine arguments")
         };
-        let [method, path, search, sent, body, ..] = fields(request) else {
+        let [method, path, search, sent, body, binary, ..] = fields(request) else {
             unreachable!("a request has more fields")
         };
         let method = match method_name(method) {
@@ -406,7 +479,7 @@ impl Vm<'_> {
             method,
             address,
             headers: all,
-            body: text(body).to_string().into(),
+            body: content_bytes(body, binary).into(),
             max_redirects: number(redirects) as u32,
             way: Way {
                 extra_ca: text(extra_ca).into(),
@@ -490,6 +563,7 @@ impl Vm<'_> {
             Value::str(query),
             Value::arr(headers),
             Value::str(body),
+            option(None),
             // What only matters for those that the program sends.
             option(None),
             option(None),

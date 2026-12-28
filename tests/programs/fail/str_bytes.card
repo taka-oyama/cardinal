@@ -1,3 +1,0 @@
-fn main() {
-  print("é".bytes()) //! the method is called `byte_len`
-}

@@ -1,0 +1,11 @@
+// A type with `Body` is never sent as JSON, also where a part of it lacks what `Body` needs.
+use http.{Body, Request}
+trait Prints { fn show($self): str }
+struct Lines<T: Codable> impl Codable { items: arr<T> }
+extend<T: Prints + Codable> Lines<T> impl Body {
+  pub fn content_type($self): str { "text/plain" }
+  pub fn bytes($self): arr<u8> { $self.items.map(|$i| $i.show()).join("\n").bytes() }
+}
+fn main() {
+  print(Request.post("/", Lines { items: [1] })) //! `Lines<i64>` cannot be sent as the body of a request
+}

@@ -1,0 +1,4 @@
+use http.Raw
+fn main() {
+  print(Raw.new([1, 256], content_type: "a/b").bytes()) //! this number does not fit in `u8`
+}

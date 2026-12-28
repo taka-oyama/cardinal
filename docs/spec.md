@@ -2166,6 +2166,7 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | Method | |
 | --- | --- |
 | `len()`, `byte_len()` | |
+| `bytes(): arr<u8>` | The text in UTF-8 |
 | `empty?()` | |
 | `graphemes(): seq<str>` | The letters that a reader sees |
 | `to_seq(): seq<char>` | |
@@ -2630,14 +2631,14 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 | Type | Fields | Made with | Methods |
 | --- | --- | --- | --- |
 | `Method` | An enum backed by `str`, with `get`, `head`, `query`, `post`, `put`, `patch`, `delete`, `options`, `trace` and `connect` | A variant, as in `Request.new(.put, $path)` or `$request.method == .post` | `value(): str`, which is `"GET"` and so on, and what else [such enums](#enums-backed-by-values) have |
-| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, `get($path)`, `delete($path)`, and `post`, `put` and `patch` with `($path, $value)`, which send the value as JSON | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_json($value)`, which sets the body and its `Content-Type`, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
+| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, `get($path)`, `delete($path)`, and `post`, `put` and `patch` with `($path, $value)`, whose value is the [body](#bodies) | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_body($value)`, which sets the [body](#bodies) and its `Content-Type`, `with_json($value)`, which always takes JSON, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
 | `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str` | `new($status, $body = "", $headers = [])`, `json($value, $status = 200)`, `text($body, $status = 200)`, `html($body, $status = 200)`, `redirect($to, $status = 302)` | `header($name): option<str>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `decode<T>(): result<T, Error>`, which reads the body as JSON |
 | `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>`, which [another server](#errors-from-other-servers) gave | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response(): Response`, which is what a route sends |
 | `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, and `with_env_proxy(): Client` |
 
 - `header` finds a name in capitals or not. `with_header` replaces a header of the same name, and `with_added_header` leaves it.
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
-- Bodies are UTF-8 text.
+- Bodies are UTF-8 text, and the server answers others with a 400. Only a request to another server can [send other bytes](#bodies), and its `body` is `""` then.
 - The status of a response is from 200 to 599. The server sets `Content-Length`, `Transfer-Encoding` and `Connection` itself. A function that gives another status or one of these headers has an error, and the client gets a 500.
 
 #### Packed answers
@@ -2826,19 +2827,84 @@ fn main() {
 | Function | Sends |
 | --- | --- |
 | `http.get($url)`, `http.delete($url)` | A request without a body |
-| `http.query($url, $value)`, `http.post($url, $value)`, `http.put($url, $value)`, `http.patch($url, $value)` | The value as JSON |
-| `http.send($request: Request)` | Any request, as in `http.send(Request.get($url).with_header("Accept", "text/html"))`. For a `query`, start with `Request.new(.query, $url).with_json($value)` |
+| `http.query($url, $value)`, `http.post($url, $value)`, `http.put($url, $value)`, `http.patch($url, $value)` | The value as JSON, or [in another form](#bodies) |
+| `http.send($request: Request)` | Any request, as in `http.send(Request.get($url).with_header("Accept", "text/html"))`. For a `query`, start with `Request.new(.query, $url).with_body($value)` |
 
 They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Error>`. `$response.decode<T>()` reads the body as JSON, and with [one `try` for the chain](#one-try-for-a-chain) the usual request is a single line, as above.
 
 - A URL starts with `http://` or `https://`. Characters that cannot stand in one, such as a space or `é`, are sent as `%20` and the like. A `/`, `?`, `&`, `#` or `%` in a value would mean something else, so build the URL with a [`Uri`](#uri) if a value can hold these, as text from a user can.
 - [Other tasks](#when-tasks-take-turns) and requests run while one waits, so `spawn` sends several at the same time. A request ends early if its task is [cancelled](#cancelling-a-task).
-- Bodies are UTF-8 text, of up to 100 MB in an answer.
+- The body of an answer is UTF-8 text of up to 100 MB. That of a request can be [any bytes](#bodies).
 - Servers may pack their answers with gzip or zstd, which the client asks for with `Accept-Encoding: zstd, gzip`. `body` is always the text itself, the 100 MB are for that, and `Content-Encoding` and `Content-Length` are not in the headers then. A request can have an `Accept-Encoding` of its own. One with a `Range` gets none.
 - With `https`, the certificate of the server is always checked, with the certificates that the system trusts. On Linux they are in the package `ca-certificates`, which small Docker images can lack. The environment variable `SSL_CERT_FILE` can name another file with them.
 - [Connections](#connections) are opened, used again and closed on their own.
 - `User-Agent` is `cardinal/` and the version, unless the request or the client has one. `Content-Length`, `Transfer-Encoding` and `Connection` are set by the interpreter. A request with one of these, or with a header that cannot be sent, stops the program, and so does the method `connect`.
 - It speaks HTTP/1.1, which nearly all servers do.
+
+##### Bodies
+
+The value that `http.post` and the others take is sent as JSON, unless its type says otherwise. Three types in `http` do:
+
+```
+use http.{Form, Multipart, Raw, Request}
+
+struct User impl Codable { name: str }
+
+fn show($r: Request) { print($"{$r.header("Content-Type").unwrap()}: {$r.body}") }
+
+fn main() {
+  show(Request.post("/users", User { name: "Ana" }))    //> application/json: {"name":"Ana"}
+
+  // Exactly this text, or the bytes in an `arr<u8>`.
+  show(Request.post("/import", Raw.new("a,b", content_type: "text/csv")))    //> text/csv: a,b
+
+  // What a form on a website sends, as many APIs for logins and payments want it.
+  $form := Form.new().with_field("grant_type", "password").with_field("name", "Ana & Bo")
+  show(Request.post("/token", $form))
+  //> application/x-www-form-urlencoded: grant_type=password&name=Ana%20%26%20Bo
+
+  // A form with files.
+  $photo: arr<u8> = [137, 80, 78, 71]
+  $parts := Multipart.new()
+    .with_field("name", "Ana")
+    .with_file("photo", $photo, name: "ana.png", content_type: "image/png")
+  $request := Request.post("/photos", $parts)
+  print($request.header("Content-Type").unwrap().split(";")[0])    //> multipart/form-data
+}
+```
+
+| Type | Made with | Methods |
+| --- | --- | --- |
+| `Raw` | `new($content, $content_type)`. The content is a `str` or an `arr<u8>` | |
+| `Form` | `new()` | `with_field($name, $value)` |
+| `Multipart` | `new()` | `with_field($name, $value)`, `with_file($field, $content, $name, $content_type = "application/octet-stream")`. The content is a `str` or an `arr<u8>`, `$field` is the name of the field and `$name` that of the file |
+
+- A `str` is sent as JSON too, so in quotes. Text as it is needs `Raw`.
+- `with_field` and `with_file` give a new form, with this at its end. Fields with the same name are all sent. The value of a field can be of any [type that is text](#routes), such as a number or a `uuid`.
+- The whole body is in memory, and an `arr<u8>` takes 16 bytes for each of its items.
+
+All three have the trait `http.Body`, and a type of a program can have it too:
+
+```
+use http.{Body, Request}
+
+struct Csv impl Body {
+  rows: arr<arr<str>>
+
+  pub fn content_type($self): str { "text/csv" }
+  pub fn bytes($self): arr<u8> { $self.rows.map(|$r| $r.join(",")).join("\n").bytes() }
+}
+
+fn main() {
+  $request := Request.post("/import", Csv { rows: [["name", "age"], ["Ana", "31"]] })
+  print($request.header("Content-Type"))    //> some("text/csv")
+  print($request.body)
+  //> name,age
+  //> Ana,31
+}
+```
+
+A type with `Body` is always sent this way, also if it is `Codable`. Only `with_json` sends it as JSON, and so does a value that holds it, such as an `arr`. A `with_header("Content-Type", ..)` after the body replaces its `Content-Type`.
 
 ##### Options
 

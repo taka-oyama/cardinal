@@ -1,0 +1,6 @@
+fn main() {
+  print("é a".bytes())                 //> [195, 169, 32, 97]
+  print("".bytes().empty?())           //> true
+  $b: u8 = "A".bytes()[0]
+  print($b)                            //> 65
+}

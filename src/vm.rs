@@ -1113,6 +1113,7 @@ impl<'m> Vm<'m> {
                         | Builtin::HttpSend
                         | Builtin::HttpRoute
                         | Builtin::HttpReply
+                        | Builtin::HttpBody
                         | Builtin::ArrContains(Some(_))) => {
                             let Some(v) = self.wait_or_run(b, base + args as usize, span!())? else {
                                 // It runs again when the task goes on.

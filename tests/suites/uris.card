@@ -47,5 +47,5 @@ test("what an address cannot hold stops the program") {
   assert(panics?($u.with_host("https://a.com"), "\"https://a.com\" is not a host; `Uri.parse` reads a whole address"))
   assert(panics?($u.with_host("::1"), "\"::1\" is not a host; write it in `[` and `]`"))
   assert(panics?($u.with_scheme("a b"), "\"a b\" is not a scheme such as `https`"))
-  assert(panics?($u.with_query("x", 0.0 / 0.0), "a number in an address cannot be infinite or NaN"))
+  assert(panics?($u.with_query("x", 0.0 / 0.0), "a number in an address or a form cannot be infinite or NaN"))
 }

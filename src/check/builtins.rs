@@ -125,6 +125,21 @@ impl Checker<'_> {
                 ]);
                 (B::HttpSend, inputs.map(Some).collect(), answer)
             }
+            "__body" | "__content" | "__joined" => {
+                let bytes = Ty::Arr(Ty::Int(IntTy::U8).into());
+                let content = vec![Ty::Str, option(bytes.clone())];
+                match name {
+                    "__body" => {
+                        let kind = std::iter::once(Ty::Str);
+                        (B::HttpBody, vec![None], Ty::Tuple(kind.chain(content).collect()))
+                    }
+                    "__content" => (B::HttpContent, vec![None], Ty::Tuple(content.into())),
+                    _ => {
+                        let parts = Ty::Arr(Ty::Tuple(content.into()).into());
+                        (B::HttpJoined, vec![Some(parts)], bytes)
+                    }
+                }
+            }
             "__check_client" => {
                 let headers = Ty::Arr(Ty::Tuple(vec![Ty::Str, Ty::Str].into()).into());
                 let inputs = [Ty::Str, headers, Ty::Str];
@@ -231,6 +246,7 @@ impl Checker<'_> {
             (Ty::Str | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
 
             (Ty::Str, "byte_len") => get(B::ByteLen, vec![], u64_),
+            (Ty::Str, "bytes") => get(B::Bytes, vec![], Ty::Arr(Ty::Int(IntTy::U8).into())),
             (Ty::Str, "graphemes") => get(B::Graphemes, vec![], seq(Ty::Str)),
             (Ty::Str, "push!") => change(B::Push, vec![Ty::Char], Ty::Unit),
             (Ty::Str, "contains?") => get(B::StrContains, vec![Ty::Str], Ty::Bool),

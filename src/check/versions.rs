@@ -295,12 +295,13 @@ impl Versions<'_, '_> {
 
     /// Refuses versions of what the run calls by itself, as it only has the value to go by.
     fn check_natives(&self) -> R<()> {
-        let fns = self
-            .c
-            .impl_fns
-            .iter()
-            .filter(|((t, _), _)| matches!(*t, SORTABLE | CODABLE | EQ));
-        let found = fns.filter_map(|(_, fns)| Some((fns[0], self.needs[fns[0] as usize].as_ref()?)));
+        let body = self.c.body_trait();
+        let fns = self.c.impl_fns.iter().flat_map(|((t, _), fns)| match *t {
+            SORTABLE | CODABLE | EQ => &fns[..1],
+            t if Some(t) == body => &fns[..],
+            _ => &[],
+        });
+        let found = fns.filter_map(|f| Some((*f, self.needs[*f as usize].as_ref()?)));
         let Some((f, Reason { ty, span, verb })) = found.min_by_key(|(_, r)| r.span.start) else {
             return Ok(());
         };

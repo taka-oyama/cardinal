@@ -663,6 +663,14 @@ impl<'a> Checker<'a> {
 
     /// Settles what inference left open once the whole body is known.
     fn finish(&mut self) -> R<()> {
+        // The numbers in `Raw.new([137, 80], ..)` are bytes.
+        for i in 0..self.cx.needs.len() {
+            if let (t, Need::Bound(Bound::Bytes), _) = &self.cx.needs[i]
+                && let Ty::Arr(item) = self.shallow(t)
+            {
+                self.unify(&item, &Ty::Int(IntTy::U8));
+            }
+        }
         for v in 0..self.cx.vars.len() as u32 {
             self.default_var(v);
         }
@@ -4188,7 +4196,6 @@ impl<'a> Checker<'a> {
     fn marked_method(&mut self, ty: &Ty, name: &str) -> R<Option<String>> {
         let other = match (ty, name) {
             (Ty::Str | Ty::Arr(_) | Ty::Map(..), "length" | "size" | "count") => "len",
-            (Ty::Str, "bytes") => "byte_len",
             (Ty::Str, "chars") => "to_seq",
             _ => "",
         };

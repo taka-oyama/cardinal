@@ -593,6 +593,8 @@ impl Vm<'_> {
             }
             (HttpClientNumber, _) => Value::int(IntTy::U64, crate::client::next_number().into()),
             (HttpCheckClient, [base, headers, ca]) => http::check_client(text(base), headers, text(ca)),
+            (HttpContent, [v]) => Value::Tuple(share(http::content(v).into())),
+            (HttpJoined, [parts]) => http::joined(parts),
             (HttpCheckProxy, [proxy]) => http::check_proxy(text(proxy)),
             (HttpQuery, [all, name]) => http::query_values(text(all), text(name)),
             (UriParse, [s]) => result(uri::parse(text(s)).map(uri_parts).map_err(Value::str)),
@@ -618,6 +620,7 @@ impl Vm<'_> {
             (Seeded, [Value::Int(_, seed)]) => Value::arr(rand::Seeded::new(*seed as u64).store().into()),
             (Token, [Value::Int(_, n)]) => Value::str(rand::token(*n as u64).or_else(|m| panic(span, m))?),
 
+            (Bytes, [s]) => http::byte_items(text(s).as_bytes()),
             (StrContains, [s, t]) => Value::Bool(text(s).contains(text(t))),
             (StartsWith, [s, t]) => Value::Bool(text(s).starts_with(text(t))),
             (EndsWith, [s, t]) => Value::Bool(text(s).ends_with(text(t))),

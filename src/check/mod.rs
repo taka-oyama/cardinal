@@ -47,6 +47,10 @@ enum Bound {
     /// Is written as text or as a number, so it can stand in an address. Only the built-in modules can
     /// ask for it, as `__Text`.
     Text,
+    /// Is a `str` or an `arr<u8>`, for the same modules, as `__Bytes`.
+    Bytes,
+    /// Can be the body of a request: it implements `http.Body` or is `Codable`. This is `__Body`.
+    Body,
     Trait(u32),
 }
 
@@ -778,6 +782,8 @@ impl<'a> Checker<'a> {
         Ok(match b.name.as_str() {
             "Hash" => Bound::Hash,
             "__Text" if self.in_built_in() => Bound::Text,
+            "__Bytes" if self.in_built_in() => Bound::Bytes,
+            "__Body" if self.in_built_in() => Bound::Body,
             n => match self.look(&self.trait_names, n) {
                 Some(t) => Bound::Trait(t),
                 None => return Err(self.no_such("trait", n, b.span)),

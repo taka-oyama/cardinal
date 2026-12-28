@@ -128,6 +128,77 @@ fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str
   [..$headers.filter(|$h| $h.0.to_lower() != $lower), ($name, $value)]
 }
 
+// What can say how it is sent as the body of a request. Any other `Codable` value is sent as JSON.
+pub trait Body {
+  fn content_type($self): str
+  fn bytes($self): arr<u8>
+}
+
+// Exactly this text or these bytes. The interpreter knows the order of the fields.
+pub struct Raw impl Body {
+  kind: str
+  // Bytes that are not UTF-8 are in `binary`, and `text` is empty then. It is the same in a `Request`.
+  text: str
+  binary: option<arr<u8>>
+
+  pub fn new<T: __Bytes>($content: T, $content_type: str): self {
+    ($text, $binary) := __content($content)
+    self { kind: $content_type, text: $text, binary: $binary }
+  }
+  pub fn content_type($self): str { $self.kind }
+  pub fn bytes($self): arr<u8> { $self.binary.unwrap_or($self.text.bytes()) }
+}
+
+// `a=1&b=2`, as a form on a website without files sends it.
+pub struct Form impl Body {
+  text: str
+
+  pub fn new(): self { self { text: "" } }
+  // Goes beside others with the same name.
+  pub fn with_field<T: __Text>(@self, $name: str, $value: T): self {
+    @self.text = __uri_query(@self.text, $name, plain($value), true)
+    @self
+  }
+  pub fn content_type($self): str { "application/x-www-form-urlencoded" }
+  pub fn bytes($self): arr<u8> { $self.text.bytes() }
+}
+
+// A form that can have files, as RFC 7578 defines it.
+pub struct Multipart impl Body {
+  // Stands between the parts. Nobody can guess it, so no part can hold it.
+  boundary: str
+  parts: arr<(str, option<arr<u8>>)>
+
+  pub fn new(): self { self { boundary: __token(16), parts: [] } }
+  // Both go beside others with the same name.
+  pub fn with_field<T: __Text>(@self, $name: str, $value: T): self {
+    @self.parts.push!(($"--{@self.boundary}\r\n{disposition($name)}\r\n\r\n{plain($value)}\r\n", none))
+    @self
+  }
+  pub fn with_file<T: __Bytes>(
+    @self,
+    $field: str,
+    $content: T,
+    $name: str,
+    $content_type: str = "application/octet-stream",
+  ): self {
+    $kind := (Header.CONTENT_TYPE, $content_type)
+    if __check_client("", [$kind], "") is some($why) { panic($why) }
+    $about := $"{disposition($field)}; filename=\"{quoted($name)}\"\r\n{$kind.0}: {$kind.1}"
+    @self.parts.push!(($"--{@self.boundary}\r\n{$about}\r\n\r\n", none))
+    @self.parts.push!(__content($content))
+    @self.parts.push!(("\r\n", none))
+    @self
+  }
+  pub fn content_type($self): str { $"multipart/form-data; boundary={$self.boundary}" }
+  pub fn bytes($self): arr<u8> { __joined([..$self.parts, ($"--{$self.boundary}--\r\n", none)]) }
+}
+
+fn disposition($name: str): str { $"Content-Disposition: form-data; name=\"{quoted($name)}\"" }
+
+// As browsers do it.
+fn quoted($name: str): str { $name.replace("\"", "%22").replace("\r", "%0D").replace("\n", "%0A") }
+
 // What can say where a request goes: a `str` or a `Uri`.
 pub trait Address { fn address($self): str }
 extend str impl Address { pub fn address($self): str { $self } }
@@ -218,7 +289,7 @@ fn uri_part($part: str, $text: str): str {
 fn plain<T: __Text>($value: T): str {
   $json := Json.encode($value)
   // Only a decimal number is written like this, as a `str` would be in quotes.
-  if $json == "null" { panic("a number in an address cannot be infinite or NaN") }
+  if $json == "null" { panic("a number in an address or a form cannot be infinite or NaN") }
   __unquoted($json)
 }
 
@@ -231,6 +302,8 @@ pub struct Request {
   search: str
   pub headers: arr<(str, str)>
   pub body: str
+  // Only counts while `body` is empty, see `Raw`.
+  binary: option<arr<u8>>
   // These go before the options of the client that sends it.
   timeout: option<dur>
   max_redirects: option<u32>
@@ -245,6 +318,7 @@ pub struct Request {
       search: $parts.slice(1, $parts.len()).join("?"),
       headers: $headers,
       body: $body,
+      binary: none,
       timeout: none,
       max_redirects: none,
       any_status: false,
@@ -252,10 +326,10 @@ pub struct Request {
   }
   pub fn get($path: Address): self { self.new(.get, $path) }
   pub fn delete($path: Address): self { self.new(.delete, $path) }
-  // These send the value as JSON.
-  pub fn post<T: Codable>($path: Address, $value: T): self { self.new(.post, $path, Json.encode($value), [JSON]) }
-  pub fn put<T: Codable>($path: Address, $value: T): self { self.new(.put, $path, Json.encode($value), [JSON]) }
-  pub fn patch<T: Codable>($path: Address, $value: T): self { self.new(.patch, $path, Json.encode($value), [JSON]) }
+  // The value is the body, see `with_body`.
+  pub fn post<T: __Body>($path: Address, $value: T): self { self.new(.post, $path).with_body($value) }
+  pub fn put<T: __Body>($path: Address, $value: T): self { self.new(.put, $path).with_body($value) }
+  pub fn patch<T: __Body>($path: Address, $value: T): self { self.new(.patch, $path).with_body($value) }
 
   // In capitals or not. If it was sent several times, this is the first one.
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
@@ -264,10 +338,20 @@ pub struct Request {
     @new.headers = set_header($self.headers, $name, $value)
     @new
   }
-  // The value as JSON takes the place of the body.
+  // The value takes the place of the body. If it has the trait `Body`, that says how it is sent, and
+  // else it is sent as JSON.
+  pub fn with_body<T: __Body>($self, $value: T): self {
+    ($content_type, $body, $binary) := __body($value)
+    @new := $self.with_header(Header.CONTENT_TYPE, $content_type)
+    @new.body = $body
+    @new.binary = $binary
+    @new
+  }
+  // As JSON in any case.
   pub fn with_json<T: Codable>($self, $value: T): self {
     @new := $self.with_header(JSON.0, JSON.1)
     @new.body = Json.encode($value)
+    @new.binary = none
     @new
   }
   pub fn with_timeout($self, $timeout: dur): self {
@@ -545,17 +629,17 @@ pub struct Client {
 
   pub fn get($self, $url: Address): result<Response, Error> { $self.send(Request.get($url)) }
   pub fn delete($self, $url: Address): result<Response, Error> { $self.send(Request.delete($url)) }
-  // These send the value as JSON.
-  pub fn query<T: Codable>($self, $url: Address, $value: T): result<Response, Error> {
-    $self.send(Request.new(.query, $url).with_json($value))
+  // The value is the body, as in `Request.with_body`.
+  pub fn query<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
+    $self.send(Request.new(.query, $url).with_body($value))
   }
-  pub fn post<T: Codable>($self, $url: Address, $value: T): result<Response, Error> {
+  pub fn post<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.post($url, $value))
   }
-  pub fn put<T: Codable>($self, $url: Address, $value: T): result<Response, Error> {
+  pub fn put<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.put($url, $value))
   }
-  pub fn patch<T: Codable>($self, $url: Address, $value: T): result<Response, Error> {
+  pub fn patch<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.patch($url, $value))
   }
 }
@@ -578,15 +662,15 @@ pub fn send($request: Request, $timeout: dur = 30s): result<Response, Error> {
 }
 pub fn get($url: Address, $timeout: dur = 30s): result<Response, Error> { send(Request.get($url), $timeout) }
 pub fn delete($url: Address, $timeout: dur = 30s): result<Response, Error> { send(Request.delete($url), $timeout) }
-pub fn query<T: Codable>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
-  send(Request.new(.query, $url).with_json($value), $timeout)
+pub fn query<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
+  send(Request.new(.query, $url).with_body($value), $timeout)
 }
-pub fn post<T: Codable>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
+pub fn post<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
   send(Request.post($url, $value), $timeout)
 }
-pub fn put<T: Codable>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
+pub fn put<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
   send(Request.put($url, $value), $timeout)
 }
-pub fn patch<T: Codable>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
+pub fn patch<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
   send(Request.patch($url, $value), $timeout)
 }
