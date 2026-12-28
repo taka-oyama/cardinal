@@ -28,16 +28,17 @@ use ast::Item;
 use load::Program;
 use source::Span;
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "Usage:
-  cardinal <file.card>         check and run a program
-  cardinal run <file.card>     the same
-  cardinal check <file.card>   check a program without running it
-  cardinal test [path ..]      run the tests in files and folders, or in this folder
-  cardinal --version           show the version";
+  cardinal <file.card> [arg ..]       check and run a program, which gets the arguments
+  cardinal run <file.card> [arg ..]   the same
+  cardinal check <file.card>          check a program without running it
+  cardinal test [path ..]             run the tests in files and folders, or in this folder
+  cardinal --version                  show the version";
 
 /// It is faster than the system's allocator for the many small values that programs make.
 #[cfg(all(feature = "mimalloc", not(miri)))] // It is C, which Miri cannot run.
@@ -46,15 +47,17 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// What to do with the files.
 enum Task {
-    Run(String),
+    /// The file, and the arguments for the program.
+    Run(String, Vec<OsString>),
     Check(String),
     Test(Vec<String>),
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let task = match args.as_slice() {
+    let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let words: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let task = match words.as_slice() {
         ["--version" | "-V"] => {
             println!("cardinal {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
@@ -68,17 +71,22 @@ fn main() -> ExitCode {
         ["test", paths @ ..] if !paths.iter().any(|p| p.starts_with('-')) => {
             Task::Test(paths.iter().map(|p| p.to_string()).collect())
         }
-        ["run", path] | [path] if !path.starts_with('-') => Task::Run(path.to_string()),
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::FAILURE;
+        // All that follows the file is for the program, also what looks like an option of this command.
+        ["run", path, rest @ ..] if !path.starts_with('-') => {
+            Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
         }
+        // A command that is not complete is not a file.
+        ["run" | "check" | "test", ..] => return usage(),
+        [path, rest @ ..] if !path.starts_with('-') => {
+            Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
+        }
+        _ => return usage(),
     };
     // Deeply nested programs recurse in Rust too, so they get a large stack.
     let thread = std::thread::Builder::new()
         .stack_size(vm::STACK_SIZE)
         .spawn(move || match task {
-            Task::Run(path) => report(run(&path)),
+            Task::Run(path, args) => report(run(&path, &args)),
             Task::Check(path) => report(only_check(&path)),
             Task::Test(paths) => test(&paths),
         });
@@ -86,6 +94,12 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         _ => ExitCode::FAILURE,
     }
+}
+
+/// Shows how to call the command, for a call that makes no sense.
+fn usage() -> ExitCode {
+    eprintln!("{USAGE}");
+    ExitCode::FAILURE
 }
 
 /// Reads a file and those it uses. Gives nothing for a file without tests if only those matter.
@@ -123,7 +137,7 @@ fn only_check(path: &str) -> Result<(), Vec<String>> {
     check(&program, !part).map(|_| ())
 }
 
-fn run(path: &str) -> Result<(), Vec<String>> {
+fn run(path: &str, args: &[OsString]) -> Result<(), Vec<String>> {
     let Some(program) = load(path, false)? else {
         return Ok(());
     };
@@ -133,7 +147,7 @@ fn run(path: &str) -> Result<(), Vec<String>> {
     drop(program.files);
     let code = compile::compile(&prog).map_err(|d| vec![sources.render("error", &d)])?;
     let mut out = BufWriter::new(io::stdout());
-    let result = vm::run(&code, &sources, &mut out);
+    let result = vm::run(&code, args, &sources, &mut out);
     let flushed = out.flush();
     result.map_err(|p| vec![sources.render("runtime error", &p.diag())])?;
     flushed.map_err(|_| vec![])

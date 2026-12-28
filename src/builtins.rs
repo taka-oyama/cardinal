@@ -12,6 +12,7 @@ use crate::uuid;
 use crate::value::{OrdMap, Seq, Value};
 use crate::vm::{Fail, Vm, index, panic};
 use crate::zone;
+use std::ffi::OsString;
 use std::io::BufRead;
 use std::mem::take;
 use std::rc::Rc;
@@ -303,6 +304,21 @@ pub fn option(v: Option<Value>) -> Value {
     v.map_or(Value::Enum(OPTION, NONE as u16, None), some)
 }
 
+fn env_var(name: &str) -> Result<Value, String> {
+    let value = std::env::var_os(name).map(OsString::into_string).transpose();
+    // It may be a secret, so the error leaves out the value.
+    let value = value.map_err(|_| format!("the environment variable `{name}` is not valid UTF-8"))?;
+    Ok(option(value.map(Value::str)))
+}
+
+fn arguments(args: &[OsString]) -> Result<Value, String> {
+    let text = |a: &OsString| match a.to_str() {
+        Some(a) => Ok(Value::str(a)),
+        None => Err(format!("the argument {a:?} is not valid UTF-8")),
+    };
+    Ok(Value::arr(args.iter().map(text).collect::<Result<_, _>>()?))
+}
+
 pub fn text(v: &Value) -> &str {
     v.text().expect("checked: this is a str")
 }
@@ -472,6 +488,9 @@ impl Vm<'_> {
                     Err(e) => return panic(span, format!("cannot read standard input: {e}")),
                 }
             }
+
+            (EnvVar, [name]) => env_var(text(name)).or_else(|m| panic(span, m))?,
+            (Args, _) => arguments(self.args).or_else(|m| panic(span, m))?,
 
             (Now, _) => wide(time::now()),
             (Clock, _) => int(self.started.elapsed().as_nanos() as i64),

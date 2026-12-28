@@ -23,6 +23,7 @@ use crate::types::*;
 use crate::uuid;
 use crate::value::{Equality, FnVal, InFull, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
+use std::ffi::OsString;
 use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
@@ -64,9 +65,10 @@ pub fn panic<T>(span: Span, msg: impl Into<String>) -> R<T> {
 }
 
 /// Runs `main`. An `Err` it returns is an error of the program.
-pub fn run(module: &Module, sources: &Sources, out: &mut dyn Write) -> Result<(), Panic> {
+/// Runs `main`. The program can ask for `args`.
+pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn Write) -> Result<(), Panic> {
     let (main, span) = module.main.as_ref().expect("checked: there is a `main` to run");
-    let v = start(module, main, sources, out).map_err(|p| *p)?;
+    let v = start(module, main, args, sources, out).map_err(|p| *p)?;
     if let Value::Enum(RESULT, variant, Some(e)) = v
         && variant as u32 == ERR
     {
@@ -83,14 +85,15 @@ pub fn run(module: &Module, sources: &Sources, out: &mut dyn Write) -> Result<()
 
 /// Runs the call of one test. It shares nothing with the others.
 pub fn run_test(module: &Module, call: &Code, sources: &Sources, out: &mut dyn Write) -> Result<(), Panic> {
-    start(module, call, sources, out).map(|_| ()).map_err(|p| *p)
+    start(module, call, &[], sources, out).map(|_| ()).map_err(|p| *p)
 }
 
-fn start(module: &Module, code: &Code, sources: &Sources, out: &mut dyn Write) -> R<Value> {
+fn start(module: &Module, code: &Code, args: &[OsString], sources: &Sources, out: &mut dyn Write) -> R<Value> {
     deep::start();
     let mut vm = Vm {
         module,
         prog: module.prog,
+        args,
         out,
         stack: vec![],
         frames: vec![],
@@ -166,6 +169,8 @@ const IMPLS: usize = 64;
 pub struct Vm<'m> {
     module: &'m Module<'m>,
     pub prog: &'m Program,
+    /// What follows the program on the command line.
+    pub args: &'m [OsString],
     pub out: &'m mut dyn Write,
     stack: Vec<Value>,
     frames: Vec<Frame<'m>>,

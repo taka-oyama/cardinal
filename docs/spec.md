@@ -50,7 +50,7 @@ A program that stops with an error writes it to standard error and ends with exi
 
 | Command | What it does |
 | --- | --- |
-| `cardinal file.card`, `cardinal run file.card` | Checks and runs a program |
+| `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#env) |
 | `cardinal check file.card` | Only checks it |
 | `cardinal test [path ..]` | Runs the [tests](#19-tests) in files and folders, by default in the current folder |
 | `cardinal --version` | Shows the version |
@@ -1497,7 +1497,7 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
-The modules [`time`](#time) and [`http`](#http) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
+The modules [`time`](#time), [`http`](#http) and [`env`](#env) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
 
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
@@ -2129,6 +2129,35 @@ Functions run one at a time, in the order in which the requests came. So a funct
 An error that stops a function, such as a bad index, does not stop the server. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed.
 
 `serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or after 10 seconds. A second one ends the program at once.
+
+### `env`
+
+This module comes with the interpreter and reads what a program is started with: the environment variables and the arguments.
+
+```
+use env
+
+fn port() -> result<u16, str> { env.get("PORT").unwrap_or("8080").parse<u16>() }
+
+fn main() {
+  print(env.get("DATABASE_URL"))   //> none
+  print(port())                    //> ok(8080)
+  print(env.args())                //> []
+  env.require("DATABASE_URL")      //! the environment variable `DATABASE_URL` is not set
+}
+```
+
+| Function | |
+| --- | --- |
+| `env.get($name: str) -> option<str>` | An environment variable, or `none` if it is not set. One that is set to an empty text is `some("")` |
+| `env.require($name: str) -> str` | The same for one that the program cannot do without. If it is not set, the program stops with an error that names it |
+| `env.args() -> arr<str>` | The arguments for the program, without the name of its file |
+
+Values are always text, and [`parse`](#str-1) turns them into other types. With the default before `parse`, as above, a `PORT` that is not a number is still an error. A program cannot change environment variables, and `.env` files are not read.
+
+Everything after the file on the command line is for the program, also what starts with a `-`. So `cardinal app.card --port 80` gives `["--port", "80"]`. In a [test](#19-tests), there are no arguments.
+
+Text that is not valid UTF-8 stops the program: a variable when the program asks for it, and an argument when it calls `env.args()`. The error for a variable leaves out its value, which may be a secret.
 
 ## 21. Grammar
 

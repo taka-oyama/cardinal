@@ -333,6 +333,10 @@ pub enum Builtin {
     Print,
     Panic,
     ReadLine,
+    /// An environment variable, by its name.
+    EnvVar,
+    /// The arguments for the program.
+    Args,
     /// The time since 1970, in nanoseconds.
     Now,
     ParseInstant,

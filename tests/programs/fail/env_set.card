@@ -1,0 +1,4 @@
+use env
+fn main() {
+  env.set("A", "b") //! the module `env` has no function `set`
+}

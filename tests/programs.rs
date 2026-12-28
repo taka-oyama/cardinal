@@ -18,7 +18,13 @@ fn failure(path: &Path, text: &str) -> Option<String> {
     if want.is_empty() && errors.is_empty() {
         return Some("it expects nothing\n".into());
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_cardinal")).arg(path).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
+        .arg(path)
+        // The spec shows what happens without these.
+        .env_remove("PORT")
+        .env_remove("DATABASE_URL")
+        .output()
+        .unwrap();
     let (stdout, stderr) = (
         String::from_utf8(out.stdout).unwrap(),
         String::from_utf8(out.stderr).unwrap(),

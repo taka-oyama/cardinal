@@ -63,6 +63,8 @@ impl Checker<'_> {
             "read_line" => (B::ReadLine, vec![], option(Ty::Str)),
             // Only the built-in modules can call these.
             _ if !self.in_built_in() => return None,
+            "__env" => (B::EnvVar, vec![Some(Ty::Str)], option(Ty::Str)),
+            "__args" => (B::Args, vec![], Ty::Arr(Ty::Str.into())),
             "__listen" => {
                 let inputs = [Ty::Str, Ty::Int(IntTy::U16), Ty::Int(IntTy::U64)];
                 (B::HttpListen, inputs.map(Some).into(), result(Ty::Unit, Ty::Str))
