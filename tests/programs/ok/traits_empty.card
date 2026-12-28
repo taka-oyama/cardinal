@@ -7,7 +7,7 @@ struct Robot impl Greets, Loud, Codable, Marked, Sortable<i64> {
   id: i64,
 
   fn new($id: i64): self { self { id: $id } }
-  pub fn order($self): i64 { $self.id * -1 }
+  pub fn order($self): i64 { -$self.id }
 }
 
 enum Size impl Codable { small, large }

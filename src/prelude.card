@@ -216,12 +216,16 @@ trait Mul {}
 trait Div {}
 trait Rem {}
 
+// `-$x`: `pub fn neg($self): self`.
+trait Neg {}
+
 // What numbers do for a `T: Add` and the like, and `+` for a `str` too, as the run looks at the values.
 fn __add<T: Number>($a: T, $b: T): T { $a + $b }
 fn __sub<T: Number>($a: T, $b: T): T { $a - $b }
 fn __mul<T: Number>($a: T, $b: T): T { $a * $b }
 fn __div<T: Number>($a: T, $b: T): T { $a / $b }
 fn __rem<T: Number>($a: T, $b: T): T { $a % $b }
+fn __neg<T: Float>($a: T): T { -$a }
 
 // Only here can an `extend` stand without a trait, as nothing declares these two types.
 extend<T> arr<T> {

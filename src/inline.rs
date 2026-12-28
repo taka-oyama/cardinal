@@ -613,6 +613,7 @@ pub fn children(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
         | Expr::Scoped(_, a)
         | Expr::Not(a)
         | Expr::Is(a, _)
+        | Expr::Neg(a, _)
         | Expr::Checked(a)
         | Expr::Unchecked(a)
         | Expr::Cast(a, ..)
@@ -689,6 +690,7 @@ fn spans(e: &mut Expr, to: Span) {
         | Expr::Binary(_, _, _, span)
         | Expr::Compare(_, _, _, _, span)
         | Expr::Assert(_, _, span)
+        | Expr::Neg(_, span)
         | Expr::Cast(_, _, span)
         | Expr::AssignOp(_, _, _, span) => *span = to,
         Expr::Call(_, c) | Expr::CallValue(_, c) | Expr::TraitCall(_, _, c) => c.span = to,

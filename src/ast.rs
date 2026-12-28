@@ -400,12 +400,7 @@ pub struct Expr {
 #[derive(Clone, Debug)]
 pub enum ExprKind {
     /// A number, and the type it ends in, as in `5u8`.
-    /// `neg` tells that a `-` stands in front.
-    Int {
-        value: u128,
-        neg: bool,
-        ty: Option<Ty>,
-    },
+    Int(u128, Option<Ty>),
     Float(f64, Option<Ty>),
     /// `250ms`, in nanoseconds.
     Duration(i128),
@@ -444,6 +439,7 @@ pub enum ExprKind {
     /// `.name` or `.name(..)`, a variant of the enum that is expected here.
     Variant(Ident, Option<Vec<Arg>>),
     Index(Box<Expr>, Box<Expr>),
+    Neg(Box<Expr>),
     Not(Box<Expr>),
     /// `value is pattern`
     Is(Box<Expr>, Pat),

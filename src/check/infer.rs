@@ -393,6 +393,7 @@ impl Checker<'_> {
             Need::Code => (is_num || *t == Ty::Char, "be converted to an integer"),
             Need::Int => (is_int, "be used where an integer is needed"),
             Need::Number => (is_num, "be converted to a number"),
+            Need::Negate => (self.is_float(t) || matches!(t, Ty::Int(i) if i.signed()), "be negated"),
             Need::NoTask(holder) => {
                 if !has_task(t) {
                     return Ok(());
@@ -427,7 +428,7 @@ impl Checker<'_> {
         }
         let d = Diag::new(span, format!("`{}` cannot {what}", self.show(t)));
         Err(match (need, t) {
-            (Need::Arith(_), _) if self.has_operator(need, t) => {
+            (Need::Arith(_) | Need::Negate, _) if self.has_operator(need, t) => {
                 Diag::new(span, "the type of this is only known later on").help("add a type annotation")
             }
             (Need::Arith(op), Ty::Adt(id, _)) => match time_help(op, self.adts[*id as usize].look) {
@@ -437,6 +438,10 @@ impl Checker<'_> {
                     None => d,
                 },
             },
+            (Need::Negate, Ty::Adt(DURATION, _)) => {
+                d.help("write `$x * -1`, or put the `-` inside, as in `(-5s).add(1s)`")
+            }
+            (Need::Negate, Ty::Adt(..)) => self.operator_help(d, NEG, t),
             (Need::Bound(EQUAL), Ty::Adt(..)) => self.operator_help(d, EQ, t),
             (Need::Bound(Bound::Hash), t) if self.has_own_equal(t) => {
                 d.help("it has an `==` of its own, and a `map` needs one that compares all of a key")
@@ -452,12 +457,16 @@ impl Checker<'_> {
                 Some(help) => d.help(help),
                 None => d,
             },
+            (Need::Negate, Ty::Param(_)) if is_num => {
+                d.help("its type may be unsigned; `0 - $x` works if the result fits")
+            }
             // What is a number already is a `Float` that needs to be an integer.
-            (Need::Arith(_) | Need::Int | Need::Code | Need::Number, Ty::Param(p)) if !is_num => {
+            (Need::Arith(_) | Need::Int | Need::Code | Need::Number | Need::Negate, Ty::Param(p)) if !is_num => {
                 let bound = match need {
                     Need::Arith(BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr) | Need::Int => {
                         "Int"
                     }
+                    Need::Negate => "Float",
                     _ => "Number",
                 };
                 self.add_bound(d, *p, bound)
@@ -540,6 +549,7 @@ impl Checker<'_> {
                 || b == EQUAL && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash))
                 || (of_num || b == Bound::Hash) && self.is_int(t)
                 || (of_num || b == ANY_NUM || b == Bound::Text) && self.is_num(t)
+                || b == Bound::Trait(NEG) && self.is_float(t)
                 || b == Bound::Trait(CODABLE) && bounds.contains(&Bound::Text)
                 || b == Bound::Body
                     && (self.satisfies(t, Bound::Trait(CODABLE), seen)
@@ -562,11 +572,12 @@ impl Checker<'_> {
             }
             _ => {}
         }
-        if let Bound::Trait(tid @ ADD..=REM) = b
+        if let Bound::Trait(tid @ ADD..=NEG) = b
             && !matches!(t, Ty::Adt(..))
         {
             return match t {
-                Ty::Int(_) | Ty::F32 | Ty::F64 => true,
+                Ty::Int(i) => tid != NEG || i.signed(),
+                Ty::F32 | Ty::F64 => true,
                 _ => tid == ADD && *t == Ty::Str,
             };
         }
@@ -589,7 +600,7 @@ impl Checker<'_> {
             // `T: Sortable` allows `==` as well.
             let equal = b != ORDERED || self.satisfies(t, EQUAL, seen);
             // As a bound, an operator takes the same type on both sides.
-            let same = !matches!(id, ADD..=REM) || self.form(id, t).is_none_or(|right| right == *t);
+            let same = !matches!(id, ADD..=NEG) || self.form(id, t).is_none_or(|right| right == *t);
             return equal
                 && same
                 && imp.arg_params.iter().zip(type_args(t)).all(|(p, arg)| {

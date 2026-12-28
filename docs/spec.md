@@ -103,7 +103,7 @@ fn main() { print(status(1)) }   //> open
 
 After any other line, write the enum in front of [a variant](#short-variants), as in `Status.open`. To go on from the value of a `match` that starts a statement, put it in parentheses.
 
-A line that starts with any other operator is a new statement. Only a [negative number](#negative-numbers) can start one, as in `-1`. A line that starts with `- $x`, `-$x` or `- 1` looks like the rest of a sum, so that is an error. To split a sum, end the line with the operator, or put the sum in parentheses:
+A line that starts with any other operator is a new statement. Only `-` can start one, as in `-1` or `-$x`. With a space after it, as in `- $x`, it looks like the rest of a sum, so that is an error. To split a sum, end the line with the operator, or put the sum in parentheses:
 
 ```
 $a := 10
@@ -418,24 +418,12 @@ From loosest to tightest:
 | `<<` `>>` | |
 | `+` `-` | |
 | `*` `/` `%` | |
+| `-x` | |
 | `as` | |
 | `try` `try?` `try!` | |
 | `f(..)` `.name` `[..]` | |
 
-Binary operators group to the left.
-
-### Negative numbers
-
-A `-` in front of a number or a duration that is written out is a part of it, as in `-1`, `-2.5` and `-90s`. Nothing else can have a `-` in front, so `-$a` and `-(1 + 2)` are errors. To negate a value, multiply it by `-1`, or by `-1.0` if it is a decimal number:
-
-```
-$a := 3
-$b := 2.5
-print(($a * -1, $b * -1.0))   //> (-3, -2.5)
-print((-2).pow(2))            //> 4
-```
-
-A method of such a number needs the parentheses, as `-2.pow(2)` could mean `4` or `-4`.
+Binary operators group to the left. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u8` is an error, as it negates a `u8`.
 
 ### Arithmetic
 
@@ -477,7 +465,7 @@ fn main() {
 }
 ```
 
-It covers `+`, `-`, `*`, `/`, `as`, `abs` and `pow` that are written inside it. `%` never overflows. It does not cover:
+It covers `+`, `-`, `*`, `/`, negation, `as`, `abs` and `pow` that are written inside it. `%` never overflows. It does not cover:
 
 - math in functions and closures, even if they are called or written inside it
 - other errors, such as a division by zero or a bad index, which still stop the program
@@ -497,7 +485,7 @@ unchecked { for $c in "cardinal" { @hash = @hash * 33 + $c as u32 } }
 print(@hash)                    //> 355647715
 ```
 
-It covers `+`, `-`, `*`, `/`, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, and a decimal number or `char` that does not fit in an `as`, still stop the program.
+It covers `+`, `-`, `*`, `/`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, and a decimal number or `char` that does not fit in an `as`, still stop the program.
 
 If a `checked` and an `unchecked` are inside each other, the inner one counts. An `unchecked` without any math that could overflow is an error. Neither can be used in a constant.
 
@@ -1261,7 +1249,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Hash` | Use as the key of a `map`, and `==` |
 | `Sortable` | `<` and the like, `sort!`, and `==` |
 | `Codable` | `Json.encode` and `Json.decode` |
-| `Add`, `Sub`, `Mul`, `Div`, `Rem` | The [operator](#operators) of this name |
+| `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
 | `Int` | Everything that all integer types can do, see [below](#int-float-and-number) |
 | `Float` | Everything that `f32` and `f64` can do |
 | `Number` | Everything that all number types can do |
@@ -1321,7 +1309,7 @@ struct Player impl Sortable<(i64, str)> {
   name: str
   score: i64
 
-  pub fn order($self): (i64, str) { ($self.score * -1, $self.name) }   // the best score first
+  pub fn order($self): (i64, str) { (-$self.score, $self.name) }   // the best score first
 }
 
 fn main() {
@@ -1347,6 +1335,7 @@ A struct or an enum gets an operator from a built-in trait on its first line, an
 | `Mul` | `$a * $b` | `pub fn mul($self, $other: self): self` |
 | `Div` | `$a / $b` | `pub fn div($self, $other: self): self` |
 | `Rem` | `$a % $b` | `pub fn rem($self, $other: self): self` |
+| `Neg` | `-$a` | `pub fn neg($self): self` |
 | `Eq` | `$a == $b` and `$a != $b` | `pub fn eq($self, $other: self): bool` |
 
 The right side has the type itself, unless the trait names another one:
@@ -1370,7 +1359,7 @@ fn main() {
 
 The type on the left decides, so `0.5 * $speed` is an error. A type has one version of each operator, and all but `==` give the type itself. What gives something else, such as a dot product, is a method. `+=` and the like come with the operator. `<` and its kind come from [`Sortable`](#sortable). Other operators cannot be had this way.
 
-As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. All number types have those from `Add` to `Rem`, and `str` has `Add`:
+As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. All number types have those from `Add` to `Rem`, signed ones and decimals have `Neg`, and `str` has `Add`:
 
 ```
 fn sum<T: Add>($start: T, $items: arr<T>): T {
@@ -1403,7 +1392,7 @@ fn main() {
 
 It is always asked, also for a value and its own copy. A type with `Eq` cannot be a key of a `map`, nor can what holds one, as a `map` tells its keys apart by all they hold. Built-in types keep the `==` they have.
 
-A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div` or `Rem`. It then hides the built-in trait in its module.
+A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem` or `Neg`. It then hides the built-in trait in its module.
 
 ### `Int`, `Float` and `Number`
 
@@ -1423,7 +1412,7 @@ fn main() {
 }
 ```
 
-A `T: Int` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Sortable` and `Codable` allow. It has no `abs`, as `T` may be unsigned. If nothing else decides `T`, it is `i64`.
+A `T: Int` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Sortable` and `Codable` allow. It has no negation and no `abs`, as `T` may be unsigned. If nothing else decides `T`, it is `i64`.
 
 A number in the code can be a `T` if it fits in every integer type, so from 0 to 127. For any other, `as T` converts it when the program runs, and stops the program if it does not fit:
 
@@ -1436,7 +1425,7 @@ fn main() {
 }
 ```
 
-A `T: Float` has all operators and methods of decimal numbers, also `abs`, and what `Sortable` and `Codable` allow. If nothing else decides `T`, it is `f64`. A number in the code can be a `T` if it is not too large for an `f32`:
+A `T: Float` has all operators and methods of decimal numbers, also negation and `abs`, and what `Sortable` and `Codable` allow. If nothing else decides `T`, it is `f64`. A number in the code can be a `T` if it is not too large for an `f32`:
 
 ```
 fn mean<T: Float>($xs: arr<T>): T {
@@ -1451,7 +1440,7 @@ fn main() {
 }
 ```
 
-A `T: Number` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Sortable` and `Codable` allow. It has no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `i64`. An `Int` or a `Float` can be passed on as a `Number`, but not the other way round:
+A `T: Number` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Sortable` and `Codable` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `i64`. An `Int` or a `Float` can be passed on as a `Number`, but not the other way round:
 
 ```
 fn sum<T: Number>($xs: arr<T>): T {
@@ -3445,7 +3434,7 @@ bit_and     = shift { "&" shift } ;
 shift       = sum { ( "<<" | ">>" ) sum } ;
 sum         = product { ( "+" | "-" ) product } ;
 product     = unary { ( "*" | "/" | "%" ) unary } ;
-unary       = ( "-" ( NUMBER | DURATION ) | tried ) { "as" NAME } ;
+unary       = "-" unary | tried { "as" NAME } ;
 tried       = ( "try" | "try?" | "try!" ) tried | postfix ;
 postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
                       | "." DIGITS | "[" expr "]" | arguments } ;

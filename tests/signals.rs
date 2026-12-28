@@ -134,7 +134,7 @@ fn a_signal_ends_a_wait_in_a_function_that_compares() {
         r#"
         struct Slow impl Sortable<i64> {
           n: i64
-          pub fn order($self): i64 { print("ready"); if proc.stop_requested?(wait: 24h) { $self.n * -1 } else { $self.n } }
+          pub fn order($self): i64 { print("ready"); if proc.stop_requested?(wait: 24h) { -$self.n } else { $self.n } }
         }
         fn main() { @all := [Slow { n: 1 }, Slow { n: 2 }]; @all.sort!(); print(@all.map(|$s| $s.n)) }"#,
     );
@@ -402,7 +402,7 @@ fn another_signal_in_a_function_that_compares() {
           n: i64
           pub fn order($self): i64 {
             print("ready")
-            if proc.next_signal([.usr1], wait: 24h) is some(_) { $self.n * -1 } else { $self.n }
+            if proc.next_signal([.usr1], wait: 24h) is some(_) { -$self.n } else { $self.n }
           }
         }
         fn main() {

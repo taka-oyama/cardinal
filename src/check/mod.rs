@@ -80,6 +80,7 @@ enum Need {
     /// Converts to an integer.
     Code,
     Number,
+    Negate,
     Parse,
     /// Holds no task, as this would keep it for longer than the function that started it runs.
     NoTask(Holder),
@@ -686,7 +687,7 @@ impl<'a> Checker<'a> {
     fn new_type_name(&self, name: &ast::Ident) -> R<()> {
         let n = &name.name;
         // `Add` and the like are words that programs may well need, so their own go first.
-        let hides = |tid: &u32| matches!(*tid, ADD..=REM);
+        let hides = |tid: &u32| matches!(*tid, ADD..=NEG);
         let taken = self.look(&self.adt_names, n).is_some()
             || self.look(&self.trait_names, n).is_some_and(|tid| !hides(&tid))
             || is_builtin_type(n)

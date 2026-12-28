@@ -1249,21 +1249,16 @@ impl Parser {
         Err(self.unexpected("a new line"))
     }
 
-    /// Checks that the new line does not start with a `-` that is meant to go on with the line before.
-    /// Only a negative number can start a statement, and it has no space after the `-`. Other
-    /// operators cannot start one, so they are errors anyway.
+    /// Checks that the new line does not start with `- $x`. It would be a statement of its own, but
+    /// the space tells that it is meant to go on with the line before. Other operators cannot start
+    /// a statement, so they are errors anyway.
     fn not_split_before_minus(&self) -> R<()> {
-        if !self.is("-") {
-            return Ok(());
-        }
-        let next = &self.toks[self.pos + 1];
-        let number = matches!(next.tok, Tok::Int(..) | Tok::Float(..) | Tok::Duration(_));
-        if !number || next.span.start > self.span().end {
+        if self.is("-") && self.toks[self.pos + 1].span.start > self.span().end {
             return Err(Diag::new(
                 self.span(),
                 "a line that starts with `-` does not go on with the line before",
             )
-            .help("end the line before with `-`, or put it all in parentheses; to negate, multiply by `-1`"));
+            .help("end the line before with `-`, or put it all in parentheses; to negate, write no space after `-`"));
         }
         Ok(())
     }
@@ -1526,9 +1521,21 @@ impl Parser {
         if self.is("!") {
             return Err(Diag::new(start, "`!` is not an operator").help("write `not`"));
         }
-        let mut e = if self.is("-") {
-            self.negative()?
-        } else if self.is("try") {
+        if self.is("-") {
+            self.depth += 1;
+            if self.depth > MAX_DEPTH {
+                return Err(Diag::new(start, "this expression is nested too deeply"));
+            }
+            self.bump();
+            let e = Box::new(self.unary()?);
+            self.depth -= 1;
+            let span = start.to(e.span);
+            return Ok(Expr {
+                kind: ExprKind::Neg(e),
+                span,
+            });
+        }
+        let mut e = if self.is("try") {
             self.try_expr()?
         } else {
             self.postfix()?
@@ -1549,33 +1556,6 @@ impl Parser {
             };
         }
         Ok(e)
-    }
-
-    /// A number or a duration with a `-` in front, which is a part of it. Nothing else can have one.
-    fn negative(&mut self) -> R<Expr> {
-        let start = self.bump().span;
-        let kind = match *self.peek() {
-            Tok::Int(value, ref ty) => ExprKind::Int {
-                value,
-                neg: true,
-                ty: ty.clone(),
-            },
-            Tok::Float(f, ref ty) => ExprKind::Float(-f, ty.clone()),
-            Tok::Duration(nanos) => ExprKind::Duration(-nanos),
-            _ => {
-                return Err(
-                    Diag::new(start, "only a number that is written out can have a `-` in front")
-                        .help("to negate, multiply by `-1`, as in `$a * -1`, or by `-1.0` for a decimal number"),
-                );
-            }
-        };
-        let span = start.to(self.bump().span);
-        // It would not be clear whether `-2.pow(2)` is `4` or `-4`.
-        if self.is(".") && !(self.toks[self.pos].nl && self.begins_arm()) {
-            return Err(Diag::new(span, "a number with a `-` needs parentheses before a `.`")
-                .help("write it as in `(-5).abs()`"));
-        }
-        Ok(Expr { kind, span })
     }
 
     /// `try`, `try?` or `try!` and the call after it.
@@ -1808,7 +1788,7 @@ impl Parser {
         let t = self.bump();
         let start = t.span;
         let kind = match t.tok {
-            Tok::Int(value, ty) => ExprKind::Int { value, neg: false, ty },
+            Tok::Int(n, ty) => ExprKind::Int(n, ty),
             Tok::Float(f, ty) => ExprKind::Float(f, ty),
             Tok::Duration(nanos) => ExprKind::Duration(nanos),
             Tok::Char(c) => ExprKind::Char(c),

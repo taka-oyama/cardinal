@@ -9,7 +9,7 @@ use crate::ir::{Expr as E, Step};
 use body::Want;
 
 pub(super) fn is_operator(tid: u32) -> bool {
-    (EQ..=REM).contains(&tid)
+    (EQ..=NEG).contains(&tid)
 }
 
 /// The trait for an operator, but not for `==`.
@@ -33,12 +33,13 @@ pub(super) fn method(tid: u32) -> &'static str {
         MUL => "mul",
         DIV => "div",
         REM => "rem",
+        NEG => "neg",
         _ => unreachable!("not a trait of an operator"),
     }
 }
 
 pub(super) fn named(name: &str) -> Option<u32> {
-    (EQ..=REM).find(|t| method(*t) == name)
+    (EQ..=NEG).find(|t| method(*t) == name)
 }
 
 /// How to use the operator instead of its method.
@@ -49,7 +50,8 @@ pub(super) fn use_sign(tid: u32) -> &'static str {
         SUB => "write `$a - $b`",
         MUL => "write `$a * $b`",
         DIV => "write `$a / $b`",
-        _ => "write `$a % $b`",
+        REM => "write `$a % $b`",
+        _ => "write `-$a`",
     }
 }
 
@@ -110,15 +112,11 @@ impl<'a> Checker<'a> {
     /// Gives the built-in types functions for the operators they have, for code that only knows a
     /// `T: Add`. They are not in `impls`, as nothing else can call them.
     pub(super) fn declare_built_in_operators(&mut self) {
-        for tid in ADD..=REM {
+        for tid in ADD..=NEG {
             let fid = self.fn_names[&format!("__{}", method(tid))];
+            let ints = IntTy::ALL.into_iter().filter(|t| tid != NEG || t.signed());
             let text = (tid == ADD).then_some(Head::Str);
-            for head in IntTy::ALL
-                .into_iter()
-                .map(Head::Int)
-                .chain([Head::F32, Head::F64])
-                .chain(text)
-            {
+            for head in ints.map(Head::Int).chain([Head::F32, Head::F64]).chain(text) {
                 self.impl_fns.insert((tid, head), vec![fid]);
             }
         }
@@ -144,6 +142,7 @@ impl<'a> Checker<'a> {
     pub(super) fn has_operator(&self, need: Need, t: &Ty) -> bool {
         let tid = match need {
             Need::Arith(op) => of(op),
+            Need::Negate => Some(NEG),
             _ => None,
         };
         tid.is_some_and(|tid| self.operator(tid, t).is_some())
@@ -359,7 +358,7 @@ fn wanted(tid: u32, t: &Ty, right: &Ty) -> Wanted {
     Wanted {
         name: method(tid),
         has_self: true,
-        takes: Some(right.clone()),
+        takes: (tid != NEG).then(|| right.clone()),
         gives: if tid == EQ { Ty::Bool } else { t.clone() },
     }
 }

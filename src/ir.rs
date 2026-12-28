@@ -290,6 +290,7 @@ pub enum Expr {
     Panics(Box<Expr>, Option<Box<Expr>>),
     /// The same for any error. What the code had changed until then stays changed.
     Caught(Box<Expr>),
+    Neg(Box<Expr>, Span),
     /// An `option` of the value, which is `none` if math in the expression overflows.
     Checked(Box<Expr>),
     /// Math in the expression wraps if it overflows.

@@ -1,1 +1,0 @@
-fn main() { print(-(1 + 2)) }     //! only a number that is written out can have a `-` in front

@@ -44,7 +44,7 @@ fn both<T: Grows + Swells>(&@x: T): i64 { Grows.grow!(&@x) + Swells.grow!(&@x, b
 // `order` is a method of its own here, and not what `<` goes by.
 struct Shelf { n: i64, fn order($self): str { "its own" } }
 extend Shelf impl Sortable<i64>, Codable<str> {
-  pub fn order($self): i64 { $self.n * -1 }
+  pub fn order($self): i64 { -$self.n }
   pub fn encode($self): str { $"shelf {$self.n}" }
   pub fn decode($text: str): result<self, str> { ok(self { n: $text.len() as i64 }) }
 }

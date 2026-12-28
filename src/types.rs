@@ -218,3 +218,4 @@ pub const SUB: u32 = 7;
 pub const MUL: u32 = 8;
 pub const DIV: u32 = 9;
 pub const REM: u32 = 10;
+pub const NEG: u32 = 11;

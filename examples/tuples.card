@@ -27,7 +27,7 @@ fn main() {
 
   // Tuples compare part by part, so this sorts by score, then by name.
   @ranked := $scores
-  @ranked.sort_by!(|($name, $score)| ($score * -1, $name))
+  @ranked.sort_by!(|($name, $score)| (-$score, $name))
   print(@ranked.map(|($name, _)| $name))  //> ["Bo", "Ana", "Cy"]
 
   $what := match (3 % 2 == 0, 3 > 0) {

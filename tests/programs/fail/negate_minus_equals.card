@@ -1,6 +1,0 @@
-fn main() {
-  @b := 10
-  $a := 3
-  @b =- $a    //! only a number that is written out can have a `-` in front
-  print(@b)
-}

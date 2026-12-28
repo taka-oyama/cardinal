@@ -1,7 +1,0 @@
-fn main() {
-  $a := 3
-  @b := 10
-  @b = -$a    //! only a number that is written out can have a `-` in front
-  print(@b)
-}
-//! help: to negate, multiply by `-1`, as in `$a * -1`, or by `-1.0` for a decimal number

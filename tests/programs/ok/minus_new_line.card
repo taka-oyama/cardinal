@@ -6,6 +6,11 @@ fn sign($n: i64): i64 {
   -1
 }
 
+fn negated($n: i64): i64 {
+  $m := $n
+  -$m
+}
+
 fn main() {
   $a := 10
   $x := 3
@@ -15,7 +20,9 @@ fn main() {
     - $x
     - 1)
   print([$s, $t, LEFT])                 //> [7, 6, 6]
-  print([sign(5), sign(-5)])            //> [1, -1]
+  print([sign(5), sign(-5), negated(2)]) //> [1, -1, -2]
   print($a
     - $x)                               //> 7
+  $u := { $a; - $x }
+  print($u)                             //> -3
 }

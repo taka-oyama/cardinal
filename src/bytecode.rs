@@ -233,6 +233,14 @@ pub enum Op {
         a: Reg,
         b: Reg,
     },
+    Neg {
+        dst: Reg,
+        a: Reg,
+    },
+    WrapNeg {
+        dst: Reg,
+        a: Reg,
+    },
     /// The literal is a zero of the target type.
     Cast {
         dst: Reg,

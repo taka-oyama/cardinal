@@ -8,7 +8,7 @@ fn mean<T: Float>($xs: arr<T>): T {
 }
 fn length<T: Float>($x: T, $y: T): T { ($x * $x + $y * $y).sqrt() }
 fn both($a: Float, $b: Float): f64 { $a as f64 + $b as f64 }
-fn minus($x: Float): str { $"{$x * -1.0} {$x.abs()} {(-1.5 + $x).round()}" }
+fn minus($x: Float): str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
 fn methods<T: Float>($x: T): (T, T, T, T, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
 fn whole($x: Float): i64 { $x as i64 }
 fn from<T: Float>($x: Int): T { $x as T }

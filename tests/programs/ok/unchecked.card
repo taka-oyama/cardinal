@@ -6,15 +6,15 @@ fn hash($text: str): u32 {
   @h
 }
 fn mixed($n: i64): i64 {
-  unchecked { if $n < 0 { return $n * -7 }; $n * $n * $n }
+  unchecked { if $n < 0 { return -($n * 7) }; $n * $n * $n }
 }
 
 fn main() {
   $max := 9_223_372_036_854_775_807
-  $low := $max * -1 - 1
+  $low := -$max - 1
   print(unchecked($max + 1))    //> -9223372036854775808
   print(unchecked { $max * 2 })    //> -2
-  print($"{unchecked($low * -1)} {unchecked($low / -1)} {unchecked($low.abs())} {unchecked(3.pow(50))} {unchecked(3u8.pow(200))}")    //> -9223372036854775808 -9223372036854775808 -9223372036854775808 6048575297968530377 161
+  print($"{unchecked(-$low)} {unchecked($low / -1)} {unchecked($low.abs())} {unchecked(3.pow(50))} {unchecked(3u8.pow(200))}")    //> -9223372036854775808 -9223372036854775808 -9223372036854775808 6048575297968530377 161
   print($"{unchecked(200u8 + 100)} {unchecked(5u8 - 6)} {unchecked(100i8 * 3)} {unchecked(200u8 / 3)} {unchecked(7i32 % -2)}")    //> 44 255 44 66 1
   print($"{unchecked(340_282_366_920_938_463_463_374_607_431_768_211_455u128 + 2)} {unchecked(0i128 - 5)}")    //> 1 -5
   // Conversions between integers.

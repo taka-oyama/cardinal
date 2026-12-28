@@ -1620,6 +1620,17 @@ impl<'p> Compiler<'p> {
                 self.op(Op::Clear { reg: r + 1 });
                 self.op(Op::Take { dst, src: r });
             }
+            Expr::Neg(x, span) => {
+                let a = self.operand(x, &[]);
+                let wraps = matches!(self.overflow, Overflow::Wraps);
+                let op = if wraps {
+                    Op::WrapNeg { dst, a }
+                } else {
+                    Op::Neg { dst, a }
+                };
+                self.emit(op, *span);
+                self.on_overflow();
+            }
             // One around a whole function is compiled by `tail`.
             Expr::Tasks(slot, code) => self.tasks(*slot, |c| {
                 let v = c.fresh(code);
@@ -1757,6 +1768,7 @@ pub fn gives_plain(e: &Expr) -> bool {
         | Expr::Or(..)
         | Expr::Is(..)
         | Expr::Compare(..)
+        | Expr::Neg(..)
         | Expr::Cast(..) => true,
         Expr::Binary(op, ..) => *op != BinOp::Add,
         Expr::Builtin(b, ..) => matches!(
@@ -1825,6 +1837,7 @@ fn changes_nothing(e: &Expr, left: &mut u32) -> bool {
         | Expr::Or(a, b)
         | Expr::Index(a, b, _) => changes_nothing(a, left) && changes_nothing(b, left),
         Expr::Not(a)
+        | Expr::Neg(a, _)
         | Expr::Checked(a)
         | Expr::Unchecked(a)
         | Expr::Cast(a, ..)
@@ -1920,6 +1933,7 @@ impl Changed<'_> {
             }
             Expr::Not(a)
             | Expr::Is(a, _)
+            | Expr::Neg(a, _)
             | Expr::Checked(a)
             | Expr::Unchecked(a)
             | Expr::Cast(a, ..)

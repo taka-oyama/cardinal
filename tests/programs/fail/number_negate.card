@@ -1,0 +1,3 @@
+fn minus<T: Number>($x: T): T { -$x }    //! `T` cannot be negated
+//! its type may be unsigned
+fn main() { print(minus(1)) }

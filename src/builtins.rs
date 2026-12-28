@@ -190,11 +190,32 @@ pub fn wrapping(op: BinOp, t: IntTy, x: i128, y: i128) -> Result<Value, String> 
     Ok(Value::int(t, t.wrap(r)))
 }
 
+pub fn wrapping_negate(v: &Value) -> Result<Value, String> {
+    match v.num() {
+        Some((t, x)) => Ok(Value::int(t, t.wrap(x.wrapping_neg()))),
+        None => negate(v),
+    }
+}
+
 /// Only integers wrap. Other values stop the program if they do not fit.
 pub fn wrapping_cast(v: &Value, to: &Value) -> Result<Value, String> {
     match (v.num(), to.num()) {
         (Some((_, x)), Some((t, _))) => Ok(Value::int(t, t.wrap(x))),
         _ => cast(v, to),
+    }
+}
+
+pub fn negate(v: &Value) -> Result<Value, String> {
+    if let Some((t, v)) = v.num() {
+        return match v.checked_neg().filter(|r| t.wrap(*r) == *r) {
+            Some(r) => Ok(Value::int(t, r)),
+            None => Err(format!("the result does not fit in `{}`", t.name())),
+        };
+    }
+    match v {
+        Value::F32(f) => Ok(Value::F32(-f)),
+        Value::F64(f) => Ok(Value::F64(-f)),
+        _ => unreachable!("checked: only numbers are negated"),
     }
 }
 
@@ -412,10 +433,7 @@ fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, Strin
     use Builtin::*;
     let checked = |op| option(int_op(op, t, x, y).map(|v| Value::int(t, v)));
     Some(Ok(match b {
-        Abs if t.signed() => match x.checked_abs().filter(|r| t.wrap(*r) == *r) {
-            Some(r) => Value::int(t, r),
-            None => return Some(Err(format!("the result does not fit in `{}`", t.name()))),
-        },
+        Abs if t.signed() && x < 0 => return Some(negate(&Value::int(t, x))),
         Abs => Value::int(t, x),
         Pow => {
             let (mut result, mut base, mut n) = (Some(1), Some(x), y);
@@ -433,7 +451,7 @@ fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, Strin
                 None => return Some(Err(format!("the result does not fit in `{}`", t.name()))),
             }
         }
-        WrappingAbs if t.signed() => Value::int(t, t.wrap(x.wrapping_abs())),
+        WrappingAbs if t.signed() && x < 0 => return Some(wrapping_negate(&Value::int(t, x))),
         WrappingAbs => Value::int(t, x),
         WrappingPow => {
             let (mut result, mut base, mut n) = (1i128, x, y);

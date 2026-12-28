@@ -2099,12 +2099,24 @@ impl<'a> Checker<'a> {
     fn infer(&mut self, e: &'a Expr, want: &Want) -> R<(E, Ty)> {
         let span = e.span;
         Ok(match &e.kind {
-            ExprKind::Int { value, neg, ty } => self.int_lit(*neg, *value, ty.as_ref(), span),
+            ExprKind::Int(value, own) => self.int_lit(false, *value, own.as_ref(), span),
+            ExprKind::Neg(inner) if matches!(inner.kind, ExprKind::Int(..)) => {
+                let ExprKind::Int(value, own) = &inner.kind else {
+                    unreachable!()
+                };
+                self.int_lit(true, *value, own.as_ref(), span)
+            }
             ExprKind::Float(f, own) => {
                 let t = own.clone().unwrap_or_else(|| self.fresh(VarKind::Float, span));
                 (E::Lit(self.lit(t.clone(), Lit::Float(*f), span)), t)
             }
             ExprKind::Duration(nanos) => self.duration(*nanos),
+            ExprKind::Neg(inner) if matches!(inner.kind, ExprKind::Duration(_)) => {
+                let ExprKind::Duration(nanos) = &inner.kind else {
+                    unreachable!()
+                };
+                self.duration(-nanos)
+            }
             ExprKind::Bool(b) => (self.pooled(Value::Bool(*b)), Ty::Bool),
             ExprKind::Char(c) => (self.pooled(Value::Char(*c)), Ty::Char),
             ExprKind::Str(pieces) => {
@@ -2164,6 +2176,15 @@ impl<'a> Checker<'a> {
                 Some(path) => self.call(Some(&path), name, targs, args, want, span)?,
                 None => self.method(recv, name, targs, args, span)?,
             },
+            ExprKind::Neg(inner) => {
+                let (i, t) = self.expr(inner, &Want::Any)?;
+                if self.operator(NEG, &t).is_some() {
+                    return self.call_operator(NEG, &t, vec![i], span);
+                }
+                self.need(&t, Need::Negate, span);
+                self.math(&t);
+                (E::Neg(Box::new(i), span), t)
+            }
             ExprKind::Not(inner) => {
                 let (i, _) = self.expr(inner, &Want::Ty(Ty::Bool))?;
                 (E::Not(Box::new(i)), Ty::Bool)

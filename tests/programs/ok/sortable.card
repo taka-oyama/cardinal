@@ -2,7 +2,7 @@
 struct Player { name: str, score: i64 }
 
 extend Player impl Sortable<i64> {
-  pub fn order($self): i64 { $self.score * -1 }   // the best score comes first
+  pub fn order($self): i64 { -$self.score }   // the best score comes first
 }
 
 struct Version { major: i64, minor: i64 }

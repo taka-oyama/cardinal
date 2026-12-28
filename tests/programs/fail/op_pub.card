@@ -1,5 +1,5 @@
-struct Vec2 impl Rem {
+struct Vec2 impl Neg {
   x: f64
-  fn rem($self, $other: self): self { self { x: $self.x % $other.x } }     //! `rem` is for the built-in trait `Rem`, so it needs a `pub`
+  fn neg($self): self { self { x: -$self.x } }     //! `neg` is for the built-in trait `Neg`, so it needs a `pub`
 }
 fn main() {}
