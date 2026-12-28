@@ -49,6 +49,11 @@ fn beside<T>($v: T, $n: i64 = 5): (T, i64) { ($v, $n) }
 fn give_nothing(): str { for _ in 0..<1 { return $"{same(nothing)}" }; "" }
 fn nothing_and_default(): str { for _ in 0..<1 { return $"{beside(nothing)}" }; "" }
 
+fn call_changing($f: fn(i64, i64): (i64, i64)): (i64, i64) { @i := 1; $f(@i, add_one(&@i)) }
+fn call_shouting($f: fn(str, str): str): str { @s := "a word that is rather long"; $f(@s, shout!(&@s)) }
+fn shout!(&@s: str): str { @s += "!"; @s }
+fn call_beside($f: fn(): i64, $n: i64): (i64, i64) { ($f(), $n) }
+
 fn main() {
   @p := Point { x: 1, y: 2 }
   @p.grow!(3)
@@ -115,6 +120,13 @@ fn main() {
   print(some(4).map(|$x| $x + 1).unwrap_or(0))        //> 5
   print(count_to(3).map(|$x| $x * $x).to_arr())       //> [0, 1, 4]
   print((even?(10), odd?(10)))                        //> (true, false)
+
+  // An argument, and what a closure uses, is as it was before a later argument changes the variable.
+  print(call_changing(|$a, $b| ($a, $b)))             //> (1, 2)
+  print(call_shouting(|$a, $b| $"{$a}, {$b}"))        //> a word that is rather long, a word that is rather long!
+  @i := 5
+  print(call_beside(|| @i, add_one(&@i)))             //> (5, 6)
+  print(call_beside(n: add_one(&@i), f: || @i))       //> (7, 7)
 
   // Leaving it from inside a loop leaves nothing behind.
   @last := [0]

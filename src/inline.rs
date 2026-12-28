@@ -191,8 +191,19 @@ impl<'a> Inliner<'a> {
                 // that the call gives, and its variable must hold that, not what was there before.
                 Arg::Value(Expr::Unit) if facts.defaults[p] => continue,
                 Arg::Value(Expr::Closure(c, uses)) if closures[p] => {
-                    let uses = uses.iter().map(|c| (c.from, c.to, c.by_ref));
-                    to[p] = To::Closure(*c, uses.collect());
+                    let mut from = Vec::new();
+                    for c in uses {
+                        // Its copy is made here, before another argument changes the variable.
+                        if !c.by_ref && changed[c.from as usize] {
+                            let (slot, steps) = (self.slot(), vec![]);
+                            lets.push((slot, Expr::Load(Place { slot: c.from, steps })));
+                            clear.push(slot);
+                            from.push((slot, c.to, false));
+                        } else {
+                            from.push((c.from, c.to, c.by_ref));
+                        }
+                    }
+                    to[p] = To::Closure(*c, from);
                     continue;
                 }
                 Arg::Value(Expr::Lit(l)) if stays && !facts.lent[p] => {
@@ -351,6 +362,9 @@ impl<'a> Inliner<'a> {
                 own.to[to] = To::Slot(slot);
             }
         }
+        // What changes while the arguments are worked out.
+        let mut changed = vec![false; self.slots as usize];
+        Changed(&mut changed).call(call);
         for i in 0..call.args.len() {
             let p = call.order.get(i).map_or(i, |p| *p as usize);
             let value = match &mut call.args[p] {
@@ -358,11 +372,13 @@ impl<'a> Inliner<'a> {
                     own.to[p] = To::Lit(*l);
                     continue;
                 }
-                // It is a variable of the function that calls the closure, or not changed by it.
+                // It is a variable of the function that calls the closure, or not changed by it. Nor does
+                // another argument change it.
                 Arg::Value(Expr::Load(place))
                     if !facts.changed[p]
                         && !facts.captured[p]
                         && place.steps.is_empty()
+                        && !changed[place.slot as usize]
                         && !uses.iter().any(|(from, _, by_ref)| *by_ref && *from == place.slot) =>
                 {
                     own.to[p] = To::Slot(place.slot);
