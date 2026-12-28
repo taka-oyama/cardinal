@@ -147,13 +147,6 @@ struct Sig {
     named: Vec<(String, bool)>,
 }
 
-impl Sig {
-    /// How many arguments a call can leave out.
-    fn optional(&self) -> usize {
-        self.named.iter().filter(|(_, optional)| *optional).count()
-    }
-}
-
 struct Trait {
     name: String,
     /// What the names of its module start with.

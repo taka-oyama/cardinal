@@ -1,0 +1,3 @@
+fn main() {
+  print(["a"].join(",", between: ",")) //! `between` is given twice
+}

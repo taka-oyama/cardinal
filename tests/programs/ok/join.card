@@ -1,0 +1,88 @@
+fn text($s: str) -> str {
+  print($"text {$s}")
+  $s
+}
+
+fn items() -> arr<str> {
+  print("items")
+  ["a", "b"]
+}
+
+fn grow(&@list: arr<str>) -> str {
+  @list.push!("x")
+  "+"
+}
+
+fn row<T: Prints>($items: arr<T>) -> str {
+  $items.map(|$x| $x.show()).join(" | ", prefix: "| ", suffix: " |")
+}
+
+trait Prints {
+  fn show($self) -> str
+}
+
+struct Card impl Prints {
+  id: i64
+
+  fn show($self) -> str { $"#{$self.id}" }
+}
+
+fn lines($groups: arr<arr<str>>) -> seq<str> {
+  for $g in $groups {
+    yield $g.join("+", suffix: text(")"), prefix: text("("))
+  }
+}
+
+fn main() {
+  $names := ["Ann", "Bo", "Cy"]
+  print($names.join(", "))                             //> Ann, Bo, Cy
+  print($names.join(", ", prefix: "[", suffix: "]"))   //> [Ann, Bo, Cy]
+  print($names.join(", ", "[", "]"))                   //> [Ann, Bo, Cy]
+  print($names.join(", ", "- "))                       //> - Ann, Bo, Cy
+  print($names.join(", ", prefix: "- "))               //> - Ann, Bo, Cy
+  print($names.join(", ", suffix: "."))                //> Ann, Bo, Cy.
+  print($names.join(between: "/", suffix: "/"))        //> Ann/Bo/Cy/
+  print($names.join("", prefix: "", suffix: ""))       //> AnnBoCy
+
+  // Around nothing, and around one.
+  $none: arr<str> = []
+  print($none.join(", ", prefix: "[", suffix: "]"))    //> []
+  print(["é"].join(", ", prefix: "«", suffix: "»"))    //> «é»
+  print(['a', 'b'].join("-", prefix: "<", suffix: ">"))  //> <a-b>
+
+  // They are worked out as written, after the list.
+  print(items().join(text(","), prefix: text("("), suffix: text(")")))
+  //> items
+  //> text ,
+  //> text (
+  //> text )
+  //> (a,b)
+  print(items().join(suffix: text(")"), prefix: text("("), between: text(",")))
+  //> items
+  //> text )
+  //> text (
+  //> text ,
+  //> (a,b)
+  print(items().join(suffix: text(")"), between: text(",")))
+  //> items
+  //> text )
+  //> text ,
+  //> a,b)
+
+  // The list is the one from before its arguments change it.
+  @list := ["x"]
+  print(@list.join(",", prefix: grow(&@list)))         //> +x
+  print(@list.join(",", suffix: grow(&@list), prefix: "["))  //> [x,x+
+  print(@list)                                         //> ["x", "x", "x"]
+
+  print(row([Card { id: 1 }, Card { id: 2 }]))         //> | #1 | #2 |
+  for $line in lines([["a", "b"], ["c"]]) { print($line) }
+  //> text )
+  //> text (
+  //> (a+b)
+  //> text )
+  //> text (
+  //> (c)
+  $wrap := |$x: arr<str>| $x.join(" ", suffix: "}", prefix: $names.join("", suffix: "{"))
+  print($wrap(["a", "b"]))                             //> AnnBoCy{a b}
+}

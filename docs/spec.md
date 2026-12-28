@@ -666,7 +666,7 @@ An argument is named after its parameter, without the `$` or `@`. Any parameter 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the modules [`time`](#time) and [`http`](#http). So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one. Other built-in functions and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of the modules [`time`](#time) and [`http`](#http). So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one, and [`join`](#arrt) has names for all of its own. Other built-in functions and functions in a variable do not.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -1784,7 +1784,7 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `get($i) -> option<T>` | |
 | `contains?($x)` | |
 | `slice($start, $end)` | Leaves out the item at `$end` |
-| `join($between: str) -> str` | For `str` and `char` |
+| `join($between: str, $prefix: str = "", $suffix: str = "") -> str` | For `str` and `char`. `$prefix` and `$suffix` go once around the whole text |
 | `to_seq() -> seq<T>` | |
 | `enumerate() -> seq<(u64, T)>` | Each item with its position |
 | `map($f)`, `filter($f)` | An `arr` |
@@ -1795,6 +1795,15 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `insert!($i, $x)`, `remove!($i) -> T` | A bad position stops the program |
 | `sort!()`, `sort_by!($key)` | The lowest first. Equal items keep their order |
 | `reverse!()`, `clear!()` | |
+
+```
+fn main() {
+  $names := ["Ann", "Bo", "Cy"]
+  print($names.join(", "))                            //> Ann, Bo, Cy
+  print($names.join(", ", prefix: "[", suffix: "]"))  //> [Ann, Bo, Cy]
+  print($names.slice(0, 0).join(", ", prefix: "[", suffix: "]"))  //> []
+}
+```
 
 ### `map<K, V>`
 

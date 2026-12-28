@@ -1,0 +1,3 @@
+fn main() {
+  print(["a"].join()) //! `join` takes 1 to 3 arguments, found 0
+}

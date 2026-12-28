@@ -605,8 +605,8 @@ impl Vm<'_> {
                 arrs.iter().for_each(|a| out.extend_from_slice(items(a)));
                 Value::arr(out)
             }
-            (Join, [Value::Arr(a), sep]) => {
-                let mut s = String::new();
+            (Join, [Value::Arr(a), sep, ends @ ..]) => {
+                let mut s = ends.first().map_or_else(String::new, |prefix| text(prefix).into());
                 for (i, v) in a.iter().enumerate() {
                     if i > 0 {
                         s.push_str(text(sep));
@@ -615,6 +615,9 @@ impl Vm<'_> {
                         Value::Char(c) => s.push(*c),
                         v => s.push_str(text(v)),
                     }
+                }
+                if let [_, suffix] = ends {
+                    s.push_str(text(suffix));
                 }
                 Value::str(s)
             }

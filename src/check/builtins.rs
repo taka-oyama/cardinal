@@ -39,6 +39,18 @@ pub(super) fn param_names(function: &str) -> Vec<(String, bool)> {
     }
 }
 
+/// The same for the parameters of a built-in method.
+pub(super) fn method_param_names(method: B) -> Vec<(String, bool)> {
+    match method {
+        B::Join => vec![
+            ("between".into(), false),
+            ("prefix".into(), true),
+            ("suffix".into(), true),
+        ],
+        _ => vec![],
+    }
+}
+
 pub(super) struct Method {
     pub builtin: B,
     /// Whether it changes its receiver.
@@ -205,7 +217,7 @@ impl Checker<'_> {
                                 format!("`join` needs an `arr` of `str` or `char`, found `{found}`"),
                             );
                         }
-                        get(B::Join, vec![Ty::Str], Ty::Str)
+                        get(B::Join, vec![Ty::Str; 3], Ty::Str)
                     }
                     "push!" => change(B::Push, vec![elem], Ty::Unit),
                     "pop!" => change(B::Pop, vec![], option(elem)),

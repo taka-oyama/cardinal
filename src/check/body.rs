@@ -186,7 +186,7 @@ pub(super) enum Want {
 fn no_names(what: &str, args: &[ast::Arg]) -> R<()> {
     match args.iter().find_map(|a| a.name.as_ref()) {
         Some(n) => Err(Diag::new(n.span, format!("the arguments of `{what}` have no names"))
-            .help("functions and methods of the built-in types take their arguments by position only")),
+            .help("it takes them by position only")),
         None => Ok(()),
     }
 }
@@ -2653,7 +2653,7 @@ impl<'a> Checker<'a> {
         }
         if let Some(make) = self.adts[id as usize].makers[v as usize] {
             let sig = self.fns[make as usize].clone();
-            let (given, order) = self.match_args(&sig, payload.len(), args, span)?;
+            let (given, order) = self.match_args(&sig.name, &sig.named, payload.len(), args, span)?;
             if self.cx.f.fixed.is_none() && !(order.is_sorted() && order.len() == payload.len()) {
                 let call = self.args(&sig, &s, None, args, span)?;
                 return Ok((E::Call(make, Box::new(call)), ty));
@@ -2806,17 +2806,8 @@ impl<'a> Checker<'a> {
             return self.checked(name, args, want, span);
         }
         if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
-            let sig = Sig {
-                name: name.name.clone(),
-                params: vec![],
-                outer: 0,
-                unnamed: 0,
-                has_self: false,
-                inputs: vec![],
-                ret: ret.clone(),
-                named: builtins::param_names(&name.name),
-            };
-            let (given, _) = self.match_args(&sig, inputs.len(), args, span)?;
+            let named = builtins::param_names(&name.name);
+            let (given, _) = self.match_args(&name.name, &named, inputs.len(), args, span)?;
             let mut out = Vec::new();
             // What is left out is at the end.
             for (a, t) in given.into_iter().flatten().zip(inputs) {
@@ -2973,18 +2964,21 @@ impl<'a> Checker<'a> {
     }
 
     /// Finds the argument for each parameter after the receiver, and the order they are written in.
+    /// `params` is what `Sig::named` holds.
     fn match_args(
         &self,
-        sig: &Sig,
+        name: &str,
+        params: &[(String, bool)],
         takes: usize,
         args: &'a [ast::Arg],
         span: Span,
     ) -> R<(Vec<Option<&'a ast::Arg>>, Vec<usize>)> {
-        if sig.named.is_empty() {
-            self.arg_count(&sig.name, takes, args, span)?;
+        if params.is_empty() {
+            self.arg_count(name, takes, args, span)?;
         }
+        let optional = params.iter().filter(|(_, optional)| *optional).count();
         let names = || {
-            let names = sig.named.iter().filter(|(n, _)| !n.is_empty());
+            let names = params.iter().filter(|(n, _)| !n.is_empty());
             names.map(|(n, _)| format!("`{n}`")).collect::<Vec<_>>().join(", ")
         };
         let mut out = vec![None; takes];
@@ -2996,13 +2990,13 @@ impl<'a> Checker<'a> {
                     return err(a.expr.span, "an argument without a name cannot follow one with a name");
                 }
                 None if i >= takes => {
-                    return Err(wrong_count(&sig.name, takes - sig.optional(), takes, args.len(), span));
+                    return Err(wrong_count(name, takes - optional, takes, args.len(), span));
                 }
                 None => i,
-                Some(n) => match sig.named.iter().position(|(p, _)| *p == n.name) {
+                Some(n) => match params.iter().position(|(p, _)| *p == n.name) {
                     Some(i) => i,
                     None => {
-                        let d = Diag::new(n.span, format!("`{}` has no parameter `{}`", sig.name, n.name));
+                        let d = Diag::new(n.span, format!("`{}` has no parameter `{}`", name, n.name));
                         let names = names();
                         return Err(if names.is_empty() {
                             d
@@ -3019,18 +3013,18 @@ impl<'a> Checker<'a> {
             out[at] = Some(a);
             order.push(at);
         }
-        let missing = |i: &usize| out[*i].is_none() && !sig.named.get(*i).is_some_and(|(_, optional)| *optional);
+        let missing = |i: &usize| out[*i].is_none() && !params.get(*i).is_some_and(|(_, optional)| *optional);
         if let Some(i) = (0..takes).find(missing) {
             if named {
                 return err(
                     span,
-                    match sig.named[i].0.as_str() {
-                        "" => format!("`{}` is missing argument {}, which has no name", sig.name, i + 1),
-                        name => format!("`{}` is missing `{name}`", sig.name),
+                    match params[i].0.as_str() {
+                        "" => format!("`{}` is missing argument {}, which has no name", name, i + 1),
+                        param => format!("`{name}` is missing `{param}`"),
                     },
                 );
             }
-            return Err(wrong_count(&sig.name, takes - sig.optional(), takes, args.len(), span));
+            return Err(wrong_count(name, takes - optional, takes, args.len(), span));
         }
         Ok((out, order))
     }
@@ -3098,7 +3092,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<ir::Call> {
         let skip = recv.is_some() as usize;
-        let (given, written) = self.match_args(sig, sig.inputs.len() - skip, args, span)?;
+        let (given, written) = self.match_args(&sig.name, &sig.named, sig.inputs.len() - skip, args, span)?;
         // The receiver comes first, and defaults are worked out in the function.
         let mut order: Vec<u32> = (0..skip as u32).collect();
         order.extend(written.iter().map(|i| (i + skip) as u32));
@@ -3291,14 +3285,22 @@ impl<'a> Checker<'a> {
             if let Some((t, need)) = m.needs {
                 self.need(&t, need, span);
             }
-            self.arg_count(&name.name, m.args.len(), args, span)?;
+            let named = builtins::method_param_names(m.builtin);
+            let (given, order) = self.match_args(&name.name, &named, m.args.len(), args, span)?;
             let recv_ir = if m.mutates {
                 Err(self.mutable(recv, "call a method that changes", recv_span)?.ir)
             } else {
                 Ok(self.by_value(recv, recv_span)?.0)
             };
             let mut out = Vec::new();
-            for (a, t) in args.iter().zip(m.args) {
+            // What is left out at the end is not passed.
+            let passed = given.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
+            for (a, t) in given.into_iter().take(passed).zip(m.args) {
+                let Some(a) = a else {
+                    // Only `join` has such a parameter, its `prefix`.
+                    out.push(self.pooled(Value::str("")));
+                    continue;
+                };
                 if a.by_ref {
                     return err(a.expr.span, format!("`{}` takes its arguments by value", name.name));
                 }
@@ -3308,7 +3310,20 @@ impl<'a> Checker<'a> {
                 Err(place) => E::BuiltinMut(m.builtin, place, out, span),
                 Ok(r) => {
                     out.insert(0, r);
-                    E::Builtin(m.builtin, out, span)
+                    if order.is_sorted() {
+                        E::Builtin(m.builtin, out, span)
+                    } else {
+                        // They are worked out as written, after the receiver.
+                        let mut steps = Vec::new();
+                        for i in std::iter::once(0).chain(order.iter().map(|i| i + 1)) {
+                            let slot =
+                                self.declare_local("", false, if i == 0 { ty.clone() } else { Ty::Str }, span)?;
+                            let load = E::Load(ir::Place { slot, steps: vec![] });
+                            steps.push(E::Let(slot, Box::new(std::mem::replace(&mut out[i], load))));
+                        }
+                        steps.push(E::Builtin(m.builtin, out, span));
+                        E::Block(steps)
+                    }
                 }
             };
             return Ok((e, m.ret));

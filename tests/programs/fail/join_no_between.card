@@ -1,0 +1,3 @@
+fn main() {
+  print(["a"].join(prefix: "[")) //! `join` is missing `between`
+}
