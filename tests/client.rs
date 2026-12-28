@@ -3,8 +3,8 @@
 
 use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::PrivatePkcs8KeyDer;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
@@ -800,23 +800,46 @@ fn a_client_with_a_limit() {
     );
 }
 
+/// The connections that a client has open.
+#[derive(Default)]
+struct Open {
+    /// Those that wait for requests.
+    used: usize,
+    /// Those with their last answer, until the client closes them.
+    ending: Vec<TcpStream>,
+    most: usize,
+}
+
 #[test]
 fn closed_connections_count_until_they_are_gone() {
-    let open = Arc::new(Mutex::new((0, 0)));
+    let open = Arc::new(Mutex::new(Open::default()));
     let seen = Arc::clone(&open);
     let address = listen(move |_, s| {
-        let mut s = BufReader::new(s);
         {
             let mut open = open.lock().unwrap();
-            open.0 += 1;
-            open.1 = open.1.max(open.0);
+            open.used += 1;
+            // Asks the connections themselves, as this thread may run long after the client closed one.
+            let waits = |s: &TcpStream| s.peek(&mut [0]).is_err_and(|e| e.kind() == ErrorKind::WouldBlock);
+            open.ending.retain(waits);
+            open.most = open.most.max(open.used + open.ending.len());
         }
-        while read_request(&mut s).is_some_and(|r| !r.contains("0 HTTP")) {
-            s.get_mut().write_all(ok("").as_bytes()).unwrap();
+        let mut s = BufReader::new(s);
+        while let Some(r) = read_request(&mut s) {
+            if !r.contains("0 HTTP") {
+                s.get_mut().write_all(ok("").as_bytes()).unwrap();
+                continue;
+            }
+            let mut s = s.into_inner();
+            let mut open = open.lock().unwrap();
+            let end = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+            s.write_all(end.as_bytes()).unwrap();
+            // The client can have closed it already.
+            let _ = s.shutdown(Shutdown::Write);
+            s.set_nonblocking(true).unwrap();
+            open.used -= 1;
+            open.ending.push(s);
+            return;
         }
-        let end = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
-        let _ = s.get_mut().write_all(end.as_bytes());
-        open.lock().unwrap().0 -= 1;
     });
     let mut c = program(
         "limit_closed",
@@ -828,7 +851,7 @@ fn closed_connections_count_until_they_are_gone() {
         }"#,
     );
     prints(c.arg(address), "true\n");
-    assert_eq!(seen.lock().unwrap().1, 5);
+    assert_eq!(seen.lock().unwrap().most, 5);
 }
 
 #[test]
