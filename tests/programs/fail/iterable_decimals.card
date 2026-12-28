@@ -1,0 +1,2 @@
+fn count<T>($xs: Iterable<T>): u64 { $xs.count() }
+fn main() { count(0.0...1.0) }   //! a range cannot go through `f64`

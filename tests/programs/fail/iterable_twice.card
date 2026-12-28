@@ -1,0 +1,2 @@
+extend<T> arr<T> impl Iterable<T> { pub fn to_seq($self): seq<T> { $self.to_seq() } }   //! `arr` already implements `Iterable`
+fn main() {}

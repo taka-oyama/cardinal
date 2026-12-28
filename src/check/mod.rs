@@ -52,6 +52,8 @@ enum Bound {
     Bytes,
     /// Can be a body: it implements `http.Body` or is `Codable`. This is `__Body`.
     Body,
+    /// Has a next value, so a range can go through it. Only the prelude can ask for it, as `__Count`.
+    Count,
     Trait(u32),
 }
 
@@ -101,6 +103,8 @@ enum Holder {
 struct ParamInfo {
     name: String,
     bounds: Vec<Bound>,
+    /// The type between the `<` and the `>`, if one of them is `Iterable<..>`.
+    item: Option<Ty>,
     /// Whether it stands for a trait that is written as the type of a parameter, and has its name.
     unnamed: bool,
 }
@@ -171,12 +175,26 @@ struct Sig {
     named: Vec<(String, bool)>,
 }
 
+impl Sig {
+    /// The same with these types in place of type parameters.
+    fn with(&self, types: &Subst) -> Sig {
+        let inputs = self.inputs.iter().map(|(m, t)| (*m, infer::subst(t, types)));
+        Sig {
+            inputs: inputs.collect(),
+            ret: infer::subst(&self.ret, types),
+            ..self.clone()
+        }
+    }
+}
+
 struct Trait {
     name: String,
     /// What the names of its module start with.
     module: String,
     public: bool,
     self_param: u32,
+    /// The `T` of `Iterable<T>`.
+    item_param: Option<u32>,
     /// Each method with the function holding its default body, if any.
     methods: Vec<(Sig, Option<u32>)>,
 }
@@ -190,8 +208,8 @@ impl Trait {
 struct Impl {
     /// The parameter at each type argument of the target.
     arg_params: Vec<u32>,
-    /// The type between the `<` and the `>` of `Sortable<..>` or `Codable<..>`, or the one on the right
-    /// side of an operator.
+    /// The type between the `<` and the `>` of `Sortable<..>`, `Codable<..>` or `Iterable<..>`, or the one
+    /// on the right side of an operator.
     form: Option<Ty>,
     /// Whether the type itself names the trait, and not an `extend`.
     inside: bool,
@@ -432,6 +450,12 @@ fn adt_info(id: u32, a: Adt, equal: Option<u32>) -> ir::AdtInfo {
     }
 }
 
+/// The error for an `Iterable` that does not name its items.
+fn no_item(span: Span) -> Diag {
+    Diag::new(span, "this does not say what the items of the `Iterable` are")
+        .help("write their type, as in `Iterable<i64>`, or use a type parameter: `Iterable<T>`")
+}
+
 /// A call without arguments.
 fn call_of(span: Span) -> ir::Call {
     ir::Call {
@@ -500,21 +524,36 @@ impl<'a> Checker<'a> {
                         values: vec![],
                     });
                 }
-                Item::Trait { public, name, .. } => {
+                Item::Trait {
+                    public, name, generics, ..
+                } => {
                     self.new_type_name(name)?;
+                    if let Some(g) = generics.first().filter(|_| file != PRELUDE) {
+                        return Err(Diag::new(g.name.span, "a trait has no type parameters")
+                            .help("a method in it can have some, as in `fn convert<T>($self, $to: T)`"));
+                    }
                     self.trait_names.insert(self.own(&name.name), self.traits.len() as u32);
                     let self_param = self.params.len() as u32;
                     let bounds = vec![Bound::Trait(self.traits.len() as u32)];
+                    let item_param = generics.first().map(|_| self_param + 1);
                     self.params.push(ParamInfo {
                         name: "self".into(),
                         bounds,
+                        item: item_param.map(Ty::Param),
                         unnamed: false,
                     });
+                    self.params.extend(generics.first().map(|g| ParamInfo {
+                        name: g.name.name.clone(),
+                        bounds: vec![],
+                        item: None,
+                        unnamed: false,
+                    }));
                     self.traits.push(Trait {
                         name: name.name.clone(),
                         module: self.prefix(),
                         public: *public || file == PRELUDE,
                         self_param,
+                        item_param,
                         methods: vec![],
                     });
                 }
@@ -680,6 +719,7 @@ impl<'a> Checker<'a> {
         for (ty, bound, span) in take(&mut self.type_needs) {
             self.require(&ty, Need::Bound(bound), span)?;
         }
+        self.link_items(None)?;
         self.declare_built_in_operators();
         Ok(())
     }
@@ -767,21 +807,37 @@ impl<'a> Checker<'a> {
             }
             let mut bounds = Vec::new();
             for b in &g.bounds {
-                bounds.push(self.bound(b)?);
+                bounds.push(self.bound(&b.name)?);
                 if bounds.contains(&ANY_INT) && bounds.contains(&ANY_FLOAT) {
-                    return Err(
-                        Diag::new(b.span, "no type is both an `Int` and a `Float`").help("write a function for each")
-                    );
+                    return Err(Diag::new(b.name.span, "no type is both an `Int` and a `Float`")
+                        .help("write a function for each"));
                 }
             }
             let id = self.params.len() as u32;
             self.params.push(ParamInfo {
                 name: g.name.name.clone(),
                 bounds,
+                item: None,
                 unnamed: false,
             });
             scope.insert(g.name.name.clone(), Ty::Param(id));
             out.push(id);
+        }
+        // The items can be a type parameter that comes later.
+        for (g, id) in generics.iter().zip(&out) {
+            for (b, bound) in g.bounds.iter().zip(self.params[*id as usize].bounds.clone()) {
+                if bound != Bound::Trait(ITERABLE) {
+                    continue;
+                }
+                let Some(item) = &b.form else {
+                    return Err(no_item(b.name.span));
+                };
+                if self.params[*id as usize].item.is_some() {
+                    return err(b.name.span, "a type goes through its items in one way only");
+                }
+                let item = self.lower(item, scope)?;
+                self.params[*id as usize].item = Some(item);
+            }
         }
         Ok(out)
     }
@@ -792,6 +848,7 @@ impl<'a> Checker<'a> {
             "__Text" if self.in_built_in() => Bound::Text,
             "__Bytes" if self.in_built_in() => Bound::Bytes,
             "__Body" if self.in_built_in() => Bound::Body,
+            "__Count" if self.in_built_in() => Bound::Count,
             n => match self.look(&self.trait_names, n) {
                 Some(t) => Bound::Trait(t),
                 None => return Err(self.no_such("trait", n, b.span)),
@@ -803,13 +860,14 @@ impl<'a> Checker<'a> {
     fn lower(&mut self, t: &TypeExpr, scope: &Scope) -> R<Ty> {
         if let Some(f) = &t.func {
             // The function would have to take every type with the trait, so a trait is no type here.
-            self.unnamed = None;
+            let unnamed = self.unnamed.take();
             let params = f.params.iter().map(|(m, t)| Ok((*m, self.lower(t, scope)?)));
             let params = params.collect::<R<Vec<_>>>()?;
             let ret = match &f.ret {
                 Some(t) => self.lower(t, scope)?,
                 None => Ty::Unit,
             };
+            self.unnamed = unnamed;
             return Ok(Ty::Fn(params.into(), ret.into()));
         }
         let args = t.args.iter().map(|a| self.lower(a, scope)).collect::<R<Vec<_>>>()?;
@@ -860,9 +918,14 @@ impl<'a> Checker<'a> {
         if let Some(id) = self.look(&self.adt_names, &t.name) {
             let params = self.adts[id as usize].params.clone();
             count(params.len())?;
+            let given: Subst = params.iter().copied().zip(args.iter().cloned()).collect();
             for (i, p) in params.into_iter().enumerate() {
                 for b in self.params[p as usize].bounds.clone() {
                     self.type_needs.push((args[i].clone(), b, t.args[i].span));
+                }
+                if let Some(item) = &self.params[p as usize].item {
+                    let item = infer::subst(item, &given);
+                    self.cx.items.push((args[i].clone(), item, t.args[i].span));
                 }
             }
             if id == RANGE && !matches!(args[0], Ty::Param(_)) {
@@ -872,20 +935,27 @@ impl<'a> Checker<'a> {
         }
         if let Some(trait_) = self.look(&self.trait_names, &t.name) {
             let Some(unnamed) = &mut self.unnamed else {
-                return err(t.span, format!("`{}` is a trait, not a type", t.name))
-                    .map_err(|d| d.help(format!("take a type parameter: `<T: {}>`", t.name)));
+                let d = Diag::new(t.span, format!("`{}` is a trait, not a type", t.name));
+                return Err(d.help(match t.args.first().filter(|_| trait_ == ITERABLE) {
+                    Some(item) => format!("only a parameter can be one; use `arr<{item}>` or `seq<{item}>` here"),
+                    None => format!("take a type parameter: `<T: {}>`", t.name),
+                }));
             };
             if trait_ == EQ {
                 return Err(
                     Diag::new(t.span, "`Eq` is only a bound, not a type").help("take a type parameter: `<T: Eq>`")
                 );
             }
-            count(0)?;
+            if trait_ == ITERABLE && args.is_empty() {
+                return Err(no_item(t.span));
+            }
+            count((trait_ == ITERABLE) as usize)?;
             let id = self.params.len() as u32;
             unnamed.push(id);
             self.params.push(ParamInfo {
-                name: t.name.clone(),
+                name: t.to_string(),
                 bounds: vec![Bound::Trait(trait_)],
+                item: args.into_iter().next(),
                 unnamed: true,
             });
             return Ok(Ty::Param(id));
@@ -954,7 +1024,12 @@ impl<'a> Checker<'a> {
     fn declare_trait(&mut self, name: &ast::Ident, fns: &'a [ast::Fn]) -> R<()> {
         let id = self.trait_names[&self.own(&name.name)] as usize;
         let self_param = self.traits[id].self_param;
-        let scope = Scope::from([("self".to_string(), Ty::Param(self_param))]);
+        let mut outer = vec![self_param];
+        let mut scope = Scope::from([("self".to_string(), Ty::Param(self_param))]);
+        if let Some(p) = self.traits[id].item_param {
+            outer.push(p);
+            scope.insert(self.params[p as usize].name.clone(), Ty::Param(p));
+        }
         let mut defaults = Vec::new();
         for f in fns {
             if f.self_mode.is_none() {
@@ -963,7 +1038,7 @@ impl<'a> Checker<'a> {
             if self.traits[id].methods.iter().any(|(m, _)| m.name == f.name.name) {
                 return err(f.name.span, format!("method `{}` is declared twice", f.name.name));
             }
-            let (sig, scope) = self.sig(f, &[self_param], &scope)?;
+            let (sig, scope) = self.sig(f, &outer, &scope)?;
             let m = self.traits[id].methods.len() as u32;
             // Every type gets the defaults of the parameters from the trait, as methods of their own.
             for (i, _) in f.params.iter().enumerate().filter(|(_, p)| p.default.is_some()) {
@@ -1043,9 +1118,20 @@ impl<'a> Checker<'a> {
         if operators::is_operator(tid) {
             return self.declare_operator(tid, owner, trait_, fns);
         }
-        if let Some(form) = &trait_.form {
-            return err(form.span, "traits do not take type arguments");
-        }
+        let item = match &trait_.form {
+            Some(item) if tid == ITERABLE => Some(self.lower(item, owner.scope)?),
+            Some(form) => return err(form.span, "traits do not take type arguments"),
+            None if tid == ITERABLE => {
+                let gives = fns.get("to_seq").map(|(fid, _)| &self.fns[*fid as usize].ret);
+                let item = match gives {
+                    Some(Ty::Adt(SEQ, item)) => self.show(&item[0]),
+                    _ => "i64".into(),
+                };
+                let msg = format!("this does not say what the items of `{}` are", self.show(&owner.ty));
+                return Err(Diag::new(trait_.name.span, msg).help(format!("write `impl Iterable<{item}>`")));
+            }
+            None => None,
+        };
         let (type_, head) = (owner.name, owner.head);
         let ast::Ident { name, span } = &trait_.name;
         if tid == INT {
@@ -1062,14 +1148,16 @@ impl<'a> Checker<'a> {
         }
         let new = Impl {
             arg_params: owner.arg_params.clone(),
-            form: None,
+            form: item.clone(),
             inside: owner.inside,
         };
         self.impls.insert((tid, head), new);
+        let item: Subst = self.traits[tid as usize].item_param.into_iter().zip(item).collect();
         let mut fids = Vec::new();
         for m in 0..self.traits[tid as usize].methods.len() {
             let info = &self.traits[tid as usize];
             let (want, default) = &info.methods[m];
+            let want = &want.with(&item);
             let Some((fid, f)) = fns.get(want.name.as_str()) else {
                 let Some(default) = default else {
                     let msg = format!("`{type_}` is missing method `{}` of `{name}`", want.name);
@@ -1341,8 +1429,10 @@ impl<'a> Checker<'a> {
         }
         a.len() == b.len()
             && a.iter().zip(b).all(|(x, y)| {
-                let (x, y) = (&self.params[*x as usize].bounds, &self.params[*y as usize].bounds);
-                x.len() == y.len() && x.iter().all(|b| y.contains(b))
+                let (x, y) = (&self.params[*x as usize], &self.params[*y as usize]);
+                x.bounds.len() == y.bounds.len()
+                    && x.bounds.iter().all(|b| y.bounds.contains(b))
+                    && x.item.as_ref().map(|t| infer::subst(t, &sub)) == y.item
             })
             && want.inputs.len() == got.inputs.len()
             && want.has_self == got.has_self

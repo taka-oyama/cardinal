@@ -120,7 +120,13 @@ impl Checker<'_> {
 
     /// The type, which must be known here because a method, field or pattern depends on it.
     pub(super) fn known(&mut self, t: &Ty, span: Span) -> R<Ty> {
-        let t = self.shallow(t);
+        let mut t = self.shallow(t);
+        if let Ty::Var(_) = t
+            && !self.cx.items.is_empty()
+        {
+            self.link_items(None)?;
+            t = self.shallow(&t);
+        }
         if let Ty::Var(v) = t {
             self.default_var(v);
             if self.cx.vars[v as usize].bound.is_none() {
@@ -272,8 +278,15 @@ impl Checker<'_> {
     }
 
     pub(super) fn instantiate(&mut self, params: &[u32], span: Span) -> Subst {
-        let mut s = Subst::new();
+        self.instantiate_from(Subst::new(), params, span)
+    }
+
+    /// The same if some of the parameters are known already.
+    pub(super) fn instantiate_from(&mut self, mut s: Subst, params: &[u32], span: Span) -> Subst {
         for p in params {
+            if s.contains_key(p) {
+                continue;
+            }
             let kind = match Ty::Param(*p) {
                 t if self.is_int(&t) => VarKind::Int,
                 t if self.is_float(&t) => VarKind::Float,
@@ -286,7 +299,43 @@ impl Checker<'_> {
             }
             s.insert(*p, v);
         }
+        for p in params {
+            if let Some(item) = &self.params[*p as usize].item {
+                self.cx.items.push((s[p].clone(), subst(item, &s), span));
+            }
+        }
         s
+    }
+
+    /// The type of the items that a `for` gets from a value of this type, if it is `Iterable`.
+    pub(super) fn item_of(&self, t: &Ty) -> Option<Ty> {
+        match t {
+            Ty::Param(p) => self.params[*p as usize].item.clone(),
+            t => self.form(ITERABLE, t),
+        }
+    }
+
+    /// Settles what the items are of each `Iterable<..>` whose own type is known by now. `at` is the
+    /// argument that made it known, if one did.
+    pub(super) fn link_items(&mut self, at: Option<Span>) -> R<()> {
+        for (t, item, span) in std::mem::take(&mut self.cx.items) {
+            if self.unknown(&t) {
+                self.cx.items.push((t, item, span));
+                continue;
+            }
+            let span = at.unwrap_or(span);
+            let t = self.known(&t, span)?;
+            let Some(found) = self.item_of(&t) else {
+                self.require(&self.apply(&t), Need::Bound(Bound::Trait(ITERABLE)), span)?;
+                continue;
+            };
+            if !self.unify(&found, &item) {
+                let [t, found, item] = [&t, &found, &item].map(|t| self.show(&self.apply(t)));
+                let msg = format!("expected `Iterable<{item}>`, found `{t}`");
+                return Err(Diag::new(span, msg).help(format!("its items are `{found}`")));
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn need(&mut self, t: &Ty, need: Need, span: Span) {
@@ -353,6 +402,7 @@ impl Checker<'_> {
                     Bound::Text => "stand in an address or a form",
                     Bound::Bytes => "be sent as it is",
                     Bound::Body => "be sent as a body",
+                    Bound::Count => return self.require(t, Need::Count, span),
                     ORDERED => "be ordered",
                     Bound::Trait(CODABLE) => "be encoded or decoded",
                     Bound::Trait(id) => {
@@ -362,6 +412,11 @@ impl Checker<'_> {
                         let name = &self.traits[id as usize].name;
                         let d = Diag::new(span, format!("`{}` does not implement `{name}`", self.show(t)));
                         return Err(match t {
+                            // Only one of numbers without a next one is not.
+                            Ty::Adt(RANGE, item) if id == ITERABLE => return self.require(&item[0], Need::Count, span),
+                            Ty::Param(p) if id == ITERABLE => self.add_bound(d, *p, "Iterable<..>"),
+                            Ty::Adt(..) if id == ITERABLE => self.iterable_help(d, t),
+                            Ty::Str if id == ITERABLE => d.help("`to_seq()` gives its `char`s"),
                             Ty::Param(p) => self.add_bound(d, *p, name),
                             _ if operators::is_operator(id) => self.operator_help(d, id, t),
                             _ => d,
@@ -373,7 +428,7 @@ impl Checker<'_> {
             Need::Arith(BinOp::Add) => (is_num || *t == Ty::Str, "be added"),
             Need::Arith(BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) => (is_num, "be used in arithmetic"),
             Need::Arith(_) => (is_int, "be used with bit operators"),
-            Need::Count if !is_int && *t != Ty::Char => {
+            Need::Count if !self.satisfies(t, Bound::Count, &mut vec![]) => {
                 let d = Diag::new(span, format!("a range cannot go through `{}`", self.show(t)));
                 return Err(d.help(if is_num {
                     "a range of decimals can only check a number, as in `$x.between?(0.0...1.0)`"
@@ -491,6 +546,18 @@ impl Checker<'_> {
         })
     }
 
+    /// Tells how a struct or an enum becomes something that a `for` can go through.
+    pub(super) fn iterable_help(&self, d: Diag, t: &Ty) -> Diag {
+        match t {
+            Ty::Adt(TASK, _) => d.help("`wait()` gives its result"),
+            Ty::Adt(id, _) if *id > DURATION => d.help(format!(
+                "write {} with `pub fn to_seq($self): seq<i64>`, or with another type",
+                self.impl_for(*id, "Iterable<i64>", " { .. }")
+            )),
+            _ => d,
+        }
+    }
+
     /// What to write so that a type, or the part of it that has no order, gets one.
     fn order_help(&self, t: &Ty) -> Option<String> {
         let ordered = |t: &Ty| self.satisfies(t, ORDERED, &mut vec![]);
@@ -550,6 +617,7 @@ impl Checker<'_> {
                 || (of_num || b == Bound::Hash) && self.is_int(t)
                 || (of_num || b == ANY_NUM || b == Bound::Text) && self.is_num(t)
                 || b == Bound::Trait(NEG) && self.is_float(t)
+                || b == Bound::Count && self.is_int(t)
                 || b == Bound::Trait(CODABLE) && bounds.contains(&Bound::Text)
                 || b == Bound::Body
                     && (self.satisfies(t, Bound::Trait(CODABLE), seen)
@@ -560,6 +628,7 @@ impl Checker<'_> {
             ANY_INT => return self.is_int(t),
             ANY_FLOAT => return self.is_float(t),
             ANY_NUM => return self.is_num(t),
+            Bound::Count => return self.is_int(t) || *t == Ty::Char,
             Bound::Text => return self.is_text(t),
             Bound::Bytes => return *t == Ty::Str || matches!(t, Ty::Arr(e) if **e == Ty::Int(IntTy::U8)),
             Bound::Body => {

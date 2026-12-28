@@ -1,0 +1,3 @@
+trait Ends { fn first($self): i64 }
+extend<T> arr<T> impl Ends { fn first($self): i64 { 7 } }
+fn main() { [1].first() }   //! say which one, with `Iterable.first(..)` or `Ends.first(..)`

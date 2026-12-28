@@ -97,7 +97,7 @@ fn describe(t: &Tok) -> String {
 fn trait_name(mut t: TypeExpr) -> R<TraitName> {
     let takes_form = matches!(
         t.name.as_str(),
-        "Sortable" | "Codable" | "Add" | "Sub" | "Mul" | "Div" | "Rem"
+        "Sortable" | "Codable" | "Iterable" | "Add" | "Sub" | "Mul" | "Div" | "Rem"
     );
     let form = if t.args.len() == 1 && takes_form {
         t.args.pop()
@@ -518,9 +518,11 @@ impl Parser {
             "trait" => {
                 self.bump();
                 let name = self.ident("a trait name")?;
+                let generics = self.generics()?;
                 Ok(Item::Trait {
                     public,
                     name,
+                    generics,
                     fns: self.members(&Owner::Trait)?.fns,
                 })
             }
@@ -980,17 +982,27 @@ impl Parser {
             let name = p.ident("a type parameter")?;
             let mut bounds = Vec::new();
             if p.eat(":") {
-                bounds.push(p.path("a trait name")?);
+                bounds.push(p.bound()?);
                 while p.eat("+") {
-                    bounds.push(p.path("a trait name")?);
+                    bounds.push(p.bound()?);
                 }
                 if p.is("<") {
-                    let bound = bounds.last().map_or("", |b| &b.name);
+                    let bound = bounds.last().map_or("", |b| &b.name.name);
                     return Err(p.unexpected("`,` or `>`").help(format!("write only `{bound}` here")));
                 }
             }
             Ok(Generic { name, bounds })
         })
+    }
+
+    /// A trait that a type parameter must have. Only `Iterable<T>` names a type here.
+    fn bound(&mut self) -> R<TraitName> {
+        let name = self.path("a trait name")?;
+        if name.name != "Iterable" || !self.is("<") {
+            return Ok(TraitName { name, form: None });
+        }
+        self.depth += 1;
+        trait_name(self.ty_after(name)?)
     }
 
     fn mode_and_name(&mut self) -> R<(Mode, Ident)> {

@@ -98,7 +98,7 @@ pub struct ClosureParam {
 #[derive(Clone, Debug)]
 pub struct Generic {
     pub name: Ident,
-    pub bounds: Vec<Ident>,
+    pub bounds: Vec<TraitName>,
 }
 
 /// How a parameter is passed: `$p`, `@p`, `&$p` or `&@p`.
@@ -164,6 +164,8 @@ pub enum Item {
     Trait {
         public: bool,
         name: Ident,
+        /// Only the prelude has a trait with some, `Iterable<T>`.
+        generics: Vec<Generic>,
         fns: Vec<Fn>,
     },
     /// `extend str impl Slug { .. }`. Only the prelude has some without a trait, for the types that no
@@ -188,12 +190,12 @@ pub struct Members {
     pub fns: Vec<Fn>,
 }
 
-/// A trait after `impl`, as in `struct Player impl Sortable<i64> { .. }`.
+/// A trait after `impl`, as in `struct Player impl Sortable<i64> { .. }`, or as a bound.
 #[derive(Clone, Debug)]
 pub struct TraitName {
     /// Its span covers the form too.
     pub name: Ident,
-    /// The type in `Codable<str>`.
+    /// The type in `Codable<str>`. Of the bounds, only `Iterable<str>` has one.
     pub form: Option<TypeExpr>,
 }
 
@@ -221,7 +223,7 @@ impl fmt::Display for TypeExpr {
 
 impl fmt::Display for Generic {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let bounds: Vec<&str> = self.bounds.iter().map(|b| b.name.as_str()).collect();
+        let bounds: Vec<String> = self.bounds.iter().map(TraitName::to_string).collect();
         let colon = if bounds.is_empty() { "" } else { ": " };
         write!(f, "{}{colon}{}", self.name.name, bounds.join(" + "))
     }

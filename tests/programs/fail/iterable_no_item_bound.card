@@ -1,0 +1,2 @@
+fn f<T: Iterable>($xs: T) {}   //! write their type, as in `Iterable<i64>`
+fn main() {}

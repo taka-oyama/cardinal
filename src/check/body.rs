@@ -13,6 +13,8 @@ use crate::value::FnVal;
 pub(super) struct FnCx {
     pub vars: Vec<infer::Var>,
     pub needs: Vec<(Ty, Need, Span)>,
+    /// Types with an `Iterable<..>` as a bound, and what their items must be.
+    pub items: Vec<(Ty, Ty, Span)>,
     lits: Vec<(u32, Ty, Lit, Span)>,
     /// The shapes that `Json.decode` needs, by the type it makes.
     pub decodes: Vec<(u32, Ty, Span)>,
@@ -717,6 +719,7 @@ impl<'a> Checker<'a> {
                 self.unify(&item, &Ty::Int(IntTy::U8));
             }
         }
+        self.link_items(None)?;
         for v in 0..self.cx.vars.len() as u32 {
             self.default_var(v);
         }
@@ -1424,7 +1427,22 @@ impl<'a> Checker<'a> {
         {
             let (want, got) = (params.len(), c.params.len());
             let s = if want == 1 { "" } else { "s" };
-            return err(span, format!("expected a function of {want} parameter{s}, found {got}"));
+            let d = Diag::new(span, format!("expected a function of {want} parameter{s}, found {got}"));
+            return Err(match &params[..] {
+                [(_, t)] if matches!(self.shallow(t), Ty::Tuple(parts) if parts.len() == got) => {
+                    let mark = |p: &ast::ClosureParam| match p.name.name.as_str() {
+                        "" => "_".into(),
+                        name => format!("${name}"),
+                    };
+                    let names: Vec<String> = c.params.iter().map(mark).collect();
+                    let names = names.join(", ");
+                    d.help(match c.short {
+                        true => format!("it gets one tuple, so write `|({names})| ..`"),
+                        false => format!("it gets one tuple, so take it apart with `({names})`"),
+                    })
+                }
+                _ => d,
+            });
         }
         let mut params = Vec::new();
         for (i, p) in c.params.iter().enumerate() {
@@ -2692,7 +2710,14 @@ impl<'a> Checker<'a> {
                 (Ok(E::Load(p.ir)), p.ty, e.span)
             }
         };
-        let over = self.known(&over, over_span)?;
+        let mut over = self.known(&over, over_span)?;
+        let mut source = source;
+        if let (Ok(ir), Iter::Value(_)) = (&mut source, iter)
+            && !matches!(over, Ty::Arr(_) | Ty::Map(..) | Ty::Str | Ty::Adt(SEQ | RANGE, _))
+            && self.item_of(&over).is_some()
+        {
+            (*ir, over) = self.items_of(std::mem::take(ir), &over, over_span)?;
+        }
         let (key, var) = match (&over, &pat.kind) {
             (Ty::Map(k, v), PatKind::Tuple(pats)) if pats.len() == 2 => {
                 if let PatKind::Ref { .. } = pats[0].kind {
@@ -2712,10 +2737,12 @@ impl<'a> Checker<'a> {
                 (None, (pat, t[0].clone()))
             }
             _ => {
-                return err(
-                    over_span,
-                    format!("cannot loop over `{}` like this", self.show(&self.apply(&over))),
-                );
+                let t = self.apply(&over);
+                let d = Diag::new(over_span, format!("cannot loop over `{}` like this", self.show(&t)));
+                return Err(match self.item_of(&t) {
+                    Some(_) => d.help("remove the `&`, which only works for an `arr` or a `map`"),
+                    None => self.iterable_help(d, &t),
+                });
             }
         };
         loop_ref(var.0, matches!(iter, Iter::Ref(_)))?;
@@ -2755,6 +2782,21 @@ impl<'a> Checker<'a> {
                 ))
             }
         }
+    }
+
+    /// Calls `to_seq` of a value whose type is `Iterable`.
+    fn items_of(&mut self, value: E, t: &Ty, span: Span) -> R<(E, Ty)> {
+        let info = &self.traits[ITERABLE as usize];
+        let (sig, self_param) = (info.methods[0].0.clone(), info.self_param);
+        self.need(t, Need::Bound(Bound::Trait(ITERABLE)), span);
+        let s = self.instantiate_from(Subst::from([(self_param, t.clone())]), &sig.params, span);
+        self.link_items(None)?;
+        let call = ir::Call {
+            args: vec![ir::Arg::Value(value)],
+            types: self.used(&s, span),
+            ..call_of(span)
+        };
+        Ok((E::TraitCall(ITERABLE, 0, Box::new(call)), subst(&sig.ret, &s)))
     }
 
     fn loop_body(
@@ -3725,7 +3767,17 @@ impl<'a> Checker<'a> {
                     continue;
                 }
                 Some(a) if !mode.by_ref => {
-                    out.push(ir::Arg::Value(self.expr(&a.expr, &Want::Ty(ty))?.0));
+                    let e = match (self.item_wanted(open, s), &a.expr.kind) {
+                        // So its items know what they should be.
+                        (Some(item), ExprKind::Arr(_)) => {
+                            let (e, t) = self.expr(&a.expr, &Want::Ty(Ty::Arr(item.into())))?;
+                            self.coerce(&t, &ty, a.expr.span)?;
+                            e
+                        }
+                        _ => self.expr(&a.expr, &Want::Ty(ty))?.0,
+                    };
+                    self.link_items(Some(a.expr.span))?;
+                    out.push(ir::Arg::Value(e));
                     continue;
                 }
                 Some(a) if matches!(a.expr.kind, ExprKind::Variant(..)) => {
@@ -3781,6 +3833,14 @@ impl<'a> Checker<'a> {
             types: self.used(s, span),
             span,
         })
+    }
+
+    /// What the items of an argument must be, if its parameter is an `Iterable<..>`.
+    fn item_wanted(&self, param: &Ty, s: &Subst) -> Option<Ty> {
+        match param {
+            Ty::Param(p) => Some(subst(self.params[*p as usize].item.as_ref()?, s)),
+            _ => None,
+        }
     }
 
     /// Checks that a call does not change something in two ways, when one of them is a closure.
@@ -4056,19 +4116,30 @@ impl<'a> Checker<'a> {
         let tr = &self.traits[tid as usize];
         let (sig, self_param) = (tr.methods[m].0.clone(), tr.self_param);
         self.need(&ty, Need::Bound(Bound::Trait(tid)), name.span);
-        let mut s = self.instantiate(&sig.params[1..], name.span);
-        s.insert(self_param, ty.clone());
+        let s = self.instantiate_from(Subst::from([(self_param, ty.clone())]), &sig.params, name.span);
+        self.link_items(None)?;
         self.apply_targs(&sig, &s, targs, name.span)?;
         let call = Box::new(self.args(&sig, &s, Some((recv, recv_span)), args, span)?);
         let ret = subst(&sig.ret, &s);
-        Ok((E::TraitCall(tid, m as u32, call), ret))
+        // With a type that is known here, it is the default, which can go in place of the call.
+        let default = ty.head().map(|h| self.impl_fns[&(tid, h)][m]);
+        Ok((
+            match default {
+                Some(fid) => E::Call(fid, call),
+                None => E::TraitCall(tid, m as u32, call),
+            },
+            ret,
+        ))
     }
 
     /// `Prints.show($card)`, which says whose `show` is meant. The value is passed like any argument.
     /// Whether a method with this name is declared for a type, by itself or by a trait.
     fn has_method(&self, head: Head, name: &str) -> bool {
         let key = (head, name.to_string());
-        let mut traits = (0..self.traits.len() as u32).filter(|t| self.impls.contains_key(&(*t, head)));
+        let mut traits = (0..self.traits.len() as u32)
+            // A range has these as a `seq`, so that they are lazy.
+            .filter(|t| (*t, head) != (ITERABLE, Head::Adt(RANGE)))
+            .filter(|t| self.impls.contains_key(&(*t, head)));
         self.methods.contains_key(&key)
             || self.added_methods.contains_key(&key)
             || traits.any(|t| self.traits[t as usize].methods.iter().any(|(m, _)| m.name == name))
@@ -4198,8 +4269,8 @@ impl<'a> Checker<'a> {
         let (mut sig, self_param) = (tr.methods[m].0.clone(), tr.self_param);
         // Here `self` is a parameter like the others, but without a name.
         sig.named.insert(0, (String::new(), false));
-        let mut s = self.instantiate(&sig.params[1..], name.span);
-        s.insert(self_param, self.fresh(VarKind::Any, name.span));
+        let value = self.fresh(VarKind::Any, name.span);
+        let s = self.instantiate_from(Subst::from([(self_param, value)]), &sig.params, name.span);
         self.apply_targs(&sig, &s, targs, name.span)?;
         let call = Box::new(self.args(&sig, &s, None, args, span)?);
         let at = args.first().map_or(name.span, |a| a.expr.span);
@@ -4247,7 +4318,7 @@ impl<'a> Checker<'a> {
     /// The name of a method that differs only by its `!` or `?`, or by an `is_` in place of the `?`.
     fn marked_method(&mut self, ty: &Ty, name: &str) -> R<Option<String>> {
         let other = match (ty, name) {
-            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "length" | "size" | "count") => "len",
+            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "length" | "size") | (Ty::Str, "count") => "len",
             (Ty::Str, "chars") => "to_seq",
             _ => "",
         };

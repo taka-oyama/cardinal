@@ -1,0 +1,5 @@
+struct Bag impl Iterable {   //! write `impl Iterable<str>`
+  items: arr<str>
+  pub fn to_seq($self): seq<str> { $self.items.to_seq() }
+}
+fn main() {}

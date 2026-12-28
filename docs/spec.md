@@ -556,7 +556,7 @@ The arms must cover every value, which is checked before the program runs. Arms 
 | `while condition { .. }` | As long as the condition holds |
 | `for pattern in value { .. }` | Once for each item |
 
-`for` takes an `arr`, a `map`, a `str` (which gives `char`s), a [range](#ranges) or a `seq`:
+`for` takes an `arr`, a `map`, a `str` (which gives `char`s), a [range](#ranges), a `seq` or a type with [`Iterable`](#iterable):
 
 ```
 for $x in ["a", "b"] { print($x) }
@@ -1158,7 +1158,7 @@ fn main() {
 }
 ```
 
-Without that `use`, the error says which one to add. No `use` is needed for a trait on the first line of the type, for one that a type parameter has as its bound, or for `Sortable`, `Codable` and the traits for [operators](#operators).
+Without that `use`, the error says which one to add. No `use` is needed for a trait on the first line of the type, for one that a type parameter has as its bound, or for `Sortable`, `Codable`, `Iterable` and the traits for [operators](#operators).
 
 ### Several versions of a method
 
@@ -1238,6 +1238,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Hash` | Use as the key of a `map`, and `==` |
 | `Sortable` | `<` and the like, `sort!`, and `==` |
 | `Codable` | `Json.encode` and `Json.decode` |
+| `Iterable<T>` | `for`, and the methods of [`Iterable`](#iterable) for items of type `T` |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
 | `Int` | Everything that all integer types can do, see [below](#int-float-and-number) |
 | `Float` | Everything that `f32` and `f64` can do |
@@ -1287,7 +1288,7 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Sortable`, `Codable`, [`Int`, `Float` and `Number`](#int-float-and-number), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codable>`. A trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)`. A function that answers [requests](#http) needs types such as `i64`.
+This works for every trait, also `Sortable`, `Codable`, [`Iterable<T>`](#iterable), [`Int`, `Float` and `Number`](#int-float-and-number), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codable>`. A trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)`. A function that answers [requests](#http) needs types such as `i64`.
 
 ### `Sortable`
 
@@ -1312,6 +1313,71 @@ fn main() {
 `<`, `<=`, `>`, `>=`, `sort!` and `sort_by!` all go by it. `==` does not: it still compares all fields, or uses [`Eq`](#operators). The type must have `==` as well.
 
 A type has one order. For another one, use `sort_by!`. As a bound, `Sortable` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
+
+### `Iterable`
+
+An `arr`, a `map`, a `seq`, a range of integers or `char`s, and each type with `impl Iterable<T>` can be gone through item by item. Such a type only says how, with a `to_seq` that gives a [`seq<T>`](#14-sequences). Then `for` takes it, and it has all methods below:
+
+```
+struct Song { title: str, secs: i64 }
+
+struct Playlist impl Iterable<Song> {
+  songs: arr<Song>
+
+  pub fn to_seq($self): seq<Song> { $self.songs.to_seq() }
+}
+
+fn main() {
+  $list := Playlist { songs: [Song { title: "Intro", secs: 40 }, Song { title: "Sun", secs: 200 }] }
+  for $song in $list { print($song.title) }
+  //> Intro
+  //> Sun
+  print($list.filter(|$s| $s.secs > 60).map(|$s| $s.title))   //> ["Sun"]
+  print($list.fold(0, |$sum, $s| $sum + $s.secs))             //> 240
+}
+```
+
+| Method | |
+| --- | --- |
+| `to_seq(): seq<T>` | The only one that a type must have |
+| `map($f)`, `filter($f)` | An `arr` |
+| `flat_map($f)` | `$f` gives an `arr` for each item, and all are joined into one |
+| `take($n)`, `skip($n)` | An `arr` of the first `$n` items, or of all but these |
+| `take_while($f)` | An `arr` of the items before the first that does not fit |
+| `first(): option<T>` | |
+| `count(): u64` | |
+| `fold($start, $f)` | `$f` takes the value so far and an item |
+| `find($f): option<T>` | The first item that fits |
+| `any?($f)`, `all?($f)` | |
+| `enumerate(): seq<(u64, T)>` | Each item with its position, counted from 0 |
+
+A type can [replace](#over) all but the first, as in `pub over fn count($self): u64 { $self.songs.len() }`.
+
+The items of a `map` are pairs, `(K, V)`, which a closure takes apart with `|($key, $value)|`:
+
+```
+$ages := ["Ana": 31, "Bo": 25]
+print($ages.map(|($name, $age)| $"{$name} is {$age}"))   //> ["Ana is 31", "Bo is 25"]
+print($ages.first())                                     //> some(("Ana", 31))
+print($ages.filter(|($_name, $age)| $age > 30))          //> ["Ana": 31]
+```
+
+Three types have methods of their own with these names, which go first. `filter` on a `map` gives a `map`. A [`seq`](#seqt) and a [range](#ranget) stay lazy, so their `map`, `filter`, `take` and the like give a `seq`. For an `arr`, `to_seq()` makes a chain lazy too, which saves work if only a few of many items are needed: `$xs.to_seq().filter($f).first()` stops at the first that fits.
+
+As the [type of a parameter](#traits-as-the-type-of-a-parameter) or as a bound, the trait names its items. In such a function all methods do what the table says, whatever the value is:
+
+```
+fn total<T: Number>($xs: Iterable<T>): T { $xs.fold(0, |$a, $b| $a + $b) }
+
+fn keys<K, V>($pairs: Iterable<(K, V)>): arr<K> { $pairs.map(|($key, _)| $key) }
+
+fn main() {
+  print((total([1.5, 2.0]), total(1...4)))        //> (3.5, 10)
+  print((keys(["a": 1]), keys([("b", 2)])))       //> (["a"], ["b"])
+}
+```
+
+A `str` is not `Iterable`, as it can be gone through by `char`s, bytes or letters. `$text.to_seq()` gives the `char`s.
 
 ### Operators
 
@@ -2187,12 +2253,8 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `contains?($x)` | |
 | `slice($start, $end)` | Leaves out the item at `$end`. [`$xs[1...3]`](#slices) takes a range |
 | `join($between: str, $prefix: str = "", $suffix: str = ""): str` | For `str` and `char`. `$prefix` and `$suffix` go once around the whole text |
-| `to_seq(): seq<T>` | |
-| `enumerate(): seq<(u64, T)>` | Each item with its position |
-| `map($f)`, `filter($f)` | An `arr` |
-| `fold($start, $f)` | `$f` takes the value so far and an item |
-| `find($f): option<T>` | |
-| `any?($f)`, `all?($f)` | |
+| All methods of [`Iterable`](#iterable) | `map`, `filter`, `take`, `first` and more |
+| `last(): option<T>` | |
 | `push!($x)`, `pop!(): option<T>` | At the end |
 | `insert!($i, $x)`, `remove!($i): T` | A bad position stops the program |
 | `sort!()`, `sort_by!($key)` | The lowest first. Equal items keep their order |
@@ -2215,9 +2277,9 @@ fn main() {
 | `get($key): option<V>` | |
 | `contains_key?($key)` | |
 | `keys(): arr<K>`, `values(): arr<V>` | |
-| `enumerate(): seq<(u64, (K, V))>` | |
-| `filter($f)` | `$f` takes a key and a value |
-| `map_values($f)` | |
+| All methods of [`Iterable`](#iterable) | The items are pairs, `(K, V)` |
+| `filter($f)` | A `map`. `$f` takes a pair: <code>&#124;($key, $value)&#124; ..</code> |
+| `map_values($f)` | A `map`. `$f` takes only the value |
 | `remove!($key): option<V>` | |
 | `clear!()` | |
 
@@ -2229,6 +2291,8 @@ fn main() {
 | `flat_map($f)` | `$f` gives a `seq` for each item, and all are joined |
 | `to_arr()`, `count()`, `fold($start, $f)`, `all?($f)` | Go through all items, or for `all?` until one does not fit |
 | `first()`, `find($f)`, `any?($f)` | Stop at the first item that fits |
+
+These go before those of [`Iterable`](#iterable), which would give an `arr`.
 
 ### `range<T>`
 
@@ -2534,7 +2598,7 @@ struct App { users: map<i64, User> }
 
 #[Route.get("/users")]
 fn list_users(&$app: App, $search: str = "", $limit: u64 = 20): arr<User> {
-  $app.users.values().to_seq().filter(|$u| $u.name.contains?($search)).take($limit).to_arr()
+  $app.users.values().filter(|$u| $u.name.contains?($search)).take($limit)
 }
 
 #[Route.get("/users/{id}")]
@@ -3395,7 +3459,7 @@ const       = "const" NAME ":" type "=" expr NL ;
 test        = "test" "(" STRING ")" block ;
 function    = signature block ;
 signature   = "fn" NAME [ "!" | "?" ] [ generics ] "(" param % "," ")" [ ":" type ] ;
-generics    = "<" ( NAME [ ":" path { "+" path } ] ) % "," ">" ;
+generics    = "<" ( NAME [ ":" trait_name { "+" trait_name } ] ) % "," ">" ;
 param       = [ "&" ] ( "$self" | "@self" )
             | ( [ "&" ] VAR | pattern ) ":" param_type [ "=" expr ] ;
 param_type  = [ "deferred" ] type ;

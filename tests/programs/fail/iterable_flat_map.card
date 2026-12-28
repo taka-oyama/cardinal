@@ -1,0 +1,1 @@
+fn main() { print([1].flat_map(|$x| 1...$x)) }   //! collect the items with `to_arr()`

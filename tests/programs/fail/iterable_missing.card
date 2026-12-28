@@ -1,0 +1,2 @@
+struct Bag impl Iterable<i64> { items: arr<i64> }   //! add `pub fn to_seq($self): seq<i64>`
+fn main() {}

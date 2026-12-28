@@ -219,16 +219,10 @@ trait Rem {}
 // `-$x`: `pub fn neg($self): self`.
 trait Neg {}
 
-// What numbers do for a `T: Add` and the like, and `+` for a `str` too, as the run looks at the values.
-fn __add<T: Number>($a: T, $b: T): T { $a + $b }
-fn __sub<T: Number>($a: T, $b: T): T { $a - $b }
-fn __mul<T: Number>($a: T, $b: T): T { $a * $b }
-fn __div<T: Number>($a: T, $b: T): T { $a / $b }
-fn __rem<T: Number>($a: T, $b: T): T { $a % $b }
-fn __neg<T: Float>($a: T): T { -$a }
-
-// Only here can an `extend` stand without a trait, as nothing declares these two types.
-extend<T> arr<T> {
+// What a `for` can go through, one item after the other. A type only says how, with `to_seq`, which must
+// stay first, and gets the rest. `seq` and `range` have lazy methods of their own with these names.
+trait Iterable<T> {
+  fn to_seq($self): seq<T>
   fn enumerate($self): seq<(u64, T)> { $self.to_seq().enumerate() }
   fn map<U>($self, $f: fn(T): U): arr<U> {
     @out: arr<U> = []
@@ -240,6 +234,23 @@ extend<T> arr<T> {
     for $x in $self { if $f($x) { @out.push!($x) } }
     @out
   }
+  fn flat_map<U>($self, $f: fn(T): arr<U>): arr<U> {
+    @out: arr<U> = []
+    for $x in $self { for $y in $f($x) { @out.push!($y) } }
+    @out
+  }
+  fn take($self, $n: u64): arr<T> { $self.to_seq().take($n).to_arr() }
+  fn skip($self, $n: u64): arr<T> { $self.to_seq().skip($n).to_arr() }
+  fn take_while($self, $f: fn(T): bool): arr<T> {
+    @out: arr<T> = []
+    for $x in $self {
+      if not $f($x) { break }
+      @out.push!($x)
+    }
+    @out
+  }
+  fn first($self): option<T> { $self.to_seq().first() }
+  fn count($self): u64 { $self.to_seq().count() }
   fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
     @acc := $start
     for $x in $self { @acc = $f(@acc, $x) }
@@ -254,6 +265,87 @@ extend<T> arr<T> {
     for $x in $self { if not $f($x) { return false } }
     true
   }
+}
+
+// What numbers do for a `T: Add` and the like, and `+` for a `str` too, as the run looks at the values.
+fn __add<T: Number>($a: T, $b: T): T { $a + $b }
+fn __sub<T: Number>($a: T, $b: T): T { $a - $b }
+fn __mul<T: Number>($a: T, $b: T): T { $a * $b }
+fn __div<T: Number>($a: T, $b: T): T { $a / $b }
+fn __rem<T: Number>($a: T, $b: T): T { $a % $b }
+fn __neg<T: Float>($a: T): T { -$a }
+
+extend<T> seq<T> impl Iterable<T> {
+  pub fn to_seq($self): seq<T> { $self }
+}
+
+extend<T: __Count> range<T> impl Iterable<T> {
+  pub fn to_seq($self): seq<T> { $self.to_seq() }
+}
+
+// These do the same as in the trait, but faster, as they need no `seq`.
+extend<T> arr<T> impl Iterable<T> {
+  pub fn to_seq($self): seq<T> { $self.to_seq() }
+  pub over fn map<U>($self, $f: fn(T): U): arr<U> {
+    @out: arr<U> = []
+    for $x in $self { @out.push!($f($x)) }
+    @out
+  }
+  pub over fn filter($self, $f: fn(T): bool): arr<T> {
+    @out: arr<T> = []
+    for $x in $self { if $f($x) { @out.push!($x) } }
+    @out
+  }
+  pub over fn flat_map<U>($self, $f: fn(T): arr<U>): arr<U> {
+    @out: arr<U> = []
+    for $x in $self { for $y in $f($x) { @out.push!($y) } }
+    @out
+  }
+  pub over fn take($self, $n: u64): arr<T> { $self.slice(0, $n.min($self.len())) }
+  pub over fn skip($self, $n: u64): arr<T> { $self.slice($n.min($self.len()), $self.len()) }
+  pub over fn take_while($self, $f: fn(T): bool): arr<T> {
+    @out: arr<T> = []
+    for $x in $self {
+      if not $f($x) { break }
+      @out.push!($x)
+    }
+    @out
+  }
+  pub over fn first($self): option<T> { $self.get(0) }
+  pub over fn count($self): u64 { $self.len() }
+  pub over fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
+    @acc := $start
+    for $x in $self { @acc = $f(@acc, $x) }
+    @acc
+  }
+  pub over fn find($self, $f: fn(T): bool): option<T> {
+    for $x in $self { if $f($x) { return some($x) } }
+    none
+  }
+  pub over fn any?($self, $f: fn(T): bool): bool { $self.find($f).some?() }
+  pub over fn all?($self, $f: fn(T): bool): bool {
+    for $x in $self { if not $f($x) { return false } }
+    true
+  }
+}
+
+extend<K: Hash, V> map<K, V> impl Iterable<(K, V)> {
+  pub fn to_seq($self): seq<(K, V)> {
+    for ($k, $v) in $self { yield ($k, $v) }
+  }
+  pub over fn enumerate($self): seq<(u64, (K, V))> {
+    @i: u64 = 0
+    for ($k, $v) in $self {
+      yield (@i, ($k, $v))
+      @i += 1
+    }
+  }
+  pub over fn count($self): u64 { $self.len() }
+}
+
+// Only here can an `extend` stand without a trait, as nothing declares these two types.
+extend<T> arr<T> {
+  fn last($self): option<T> { if $self.empty?() { none } else { $self.get($self.len() - 1) } }
   fn sort_by!<K: Sortable>(&@self, $key: fn(T): K) {
     $keys := @self.map($key)
     @self.__sort_by_keys!($keys)
@@ -261,16 +353,10 @@ extend<T> arr<T> {
 }
 
 extend<K: Hash, V> map<K, V> {
-  fn enumerate($self): seq<(u64, (K, V))> {
-    @i: u64 = 0
-    for ($k, $v) in $self {
-      yield (@i, ($k, $v))
-      @i += 1
-    }
-  }
-  fn filter($self, $f: fn(K, V): bool): map<K, V> {
+  // This one gives a `map`, unlike the one in `Iterable`.
+  fn filter($self, $f: fn((K, V)): bool): map<K, V> {
     @out: map<K, V> = [:]
-    for ($k, $v) in $self { if $f($k, $v) { @out[$k] = $v } }
+    for ($k, $v) in $self { if $f(($k, $v)) { @out[$k] = $v } }
     @out
   }
   fn map_values<U>($self, $f: fn(V): U): map<K, U> {
