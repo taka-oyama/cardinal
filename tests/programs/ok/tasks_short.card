@@ -1,0 +1,94 @@
+use time
+
+fn load($id: i64, $ms: i64 = 1): result<i64, str> {
+  time.sleep(dur.from_millis($ms))
+  print($"loaded {$id}")
+  if $id == 13 { err("bad") } else { ok($id * 10) }
+}
+
+fn both($a: i64, $b: i64): result<i64, str> {
+  $x := spawn load($a, ms: 20)
+  $y := spawn load($b)
+  ok(try $x.wait() + try $y.wait())
+}
+
+fn shown<T: Number>($x: T): str { $"<{$x}>" }
+
+fn noted($n: i64): i64 { print($"noted {$n}"); $n }
+
+struct Api {
+  base: str
+
+  fn get($self, $path: str): Api { time.sleep(1ms); Api { base: $self.base + $path } }
+  fn wait($self): str { $self.base }
+}
+
+fn main() {
+  print(both(1, 2))     //> loaded 2
+  //> loaded 1
+  //> ok(30)
+  print(both(13, 2))     //> loaded 2
+  //> loaded 13
+  //> err("bad")
+
+  // As the result of a closure, in an `arr`, as an argument and in a string.
+  print([3, 4].map(|$n| spawn load($n)).map(|$t| $t.wait().unwrap()))     //> loaded 3
+  //> loaded 4
+  //> [30, 40]
+  $pair := [spawn shown(1), spawn shown<i64>(2)]
+  print($pair.map(|$t| $t.wait()))     //> ["<1>", "<2>"]
+  print((spawn shown(3)).wait())     //> <3>
+  print($"{(spawn shown(4)).wait()}")     //> <4>
+
+  // All steps of a chain belong to the task, also on lines of their own.
+  $api := Api { base: "/" }
+  $users := spawn $api.get("users").get("/1").base.len()
+  $lines := spawn $api
+    .get("a")
+    .get("b")
+  print($users.wait())     //> 8
+  print($lines.wait())     //> Api { base: "/ab" }
+
+  // An own method can be called `wait`, and a task can wait for another.
+  $own := spawn $api.get("x").wait()
+  $other := spawn $own.wait()
+  print($other.wait())     //> /x
+
+  // The arguments are worked out in the task, from its copies of the variables.
+  @n := 1
+  $late := spawn noted(noted(@n) + 1)
+  @n = 5
+  print("before")     //> before
+  print($late.wait())     //> noted 1
+  //> noted 2
+  //> 2
+
+  // Values that hold functions, literals, and functions that are built in.
+  $twice := |$x: i64| $x * 2
+  $fs := [$twice]
+  $a := spawn $twice(4)
+  $b := spawn $fs[0](5)
+  $c := spawn "abc".to_upper()
+  print(($a.wait(), $b.wait(), $c.wait()))     //> (8, 10, "ABC")
+  $r: task<option<i64>> = spawn some(1)
+  print($r.wait())     //> some(1)
+
+  if (spawn noted(1)).wait() == 1 { print("one") }     //> noted 1
+  //> one
+  match spawn noted(2) { $t => print($t.wait()) }     //> noted 2
+  //> 2
+
+  // The function waits for these before it ends.
+  _ = spawn load(7)
+  for $i in 0..<2 { spawn print($"end {$i}") }     //> end 0
+  //> end 1
+  //> loaded 7
+}
+
+// It is still a name like any other.
+fn spawn($n: i64): i64 { $n + 1 }
+
+test("a function called spawn") {
+  assert(spawn(1) == 2)
+  assert((spawn spawn(1)).wait() == 2)
+}

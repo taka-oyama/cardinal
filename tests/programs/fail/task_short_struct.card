@@ -1,0 +1,4 @@
+struct Page { n: i64 }
+fn main() {
+  $t := spawn Page { n: 1 }     //! `spawn` needs a call, and this is none
+}

@@ -1,0 +1,9 @@
+fn half($n: i64): i64 {
+  if $n % 2 == 1 { panic($"{$n} is odd") }     //! 3 is odd
+  $n / 2
+}
+fn main() {
+  $t := spawn half(3)
+  print("started")     //> started
+  print($t.wait())
+}

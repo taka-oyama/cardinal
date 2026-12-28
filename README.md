@@ -161,7 +161,7 @@ fn main() {
 }
 ```
 
-**Tasks wait at the same time.** `spawn` starts one, `wait()` gives its result, and a function never leaves one behind:
+**Tasks wait at the same time.** `spawn` in front of a call starts one, `wait()` gives its result, and a function never leaves one behind:
 
 ```
 use time
@@ -172,7 +172,7 @@ fn load($page: i64): str {
 }
 
 fn main() {
-  $tasks := [1, 2, 3].map(|$n| spawn { load($n) })
+  $tasks := [1, 2, 3].map(|$n| spawn load($n))
   print($tasks.map(|$t| $t.wait()))      //> ["page 1", "page 2", "page 3"]
 }
 ```

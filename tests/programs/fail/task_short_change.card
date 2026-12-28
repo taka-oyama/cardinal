@@ -1,0 +1,4 @@
+fn main() {
+  @xs := [1]
+  spawn @xs.push!(2)     //! because a task has its own copy of it
+}

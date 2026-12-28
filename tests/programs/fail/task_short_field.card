@@ -1,0 +1,4 @@
+fn main() {
+  $user := (1, "a")
+  spawn $user.0     //! `spawn` needs a call, and this is none
+}

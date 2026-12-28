@@ -1,0 +1,4 @@
+fn load(): i64 { 1 }
+fn main() {
+  $t := spawn(load())     //! write `spawn load($id)` or `spawn { .. }`
+}

@@ -1,0 +1,5 @@
+fn main() {
+  $f := || 1
+  $t := spawn $f     //! `spawn` needs a call, and this is none
+  print($t.wait())
+}

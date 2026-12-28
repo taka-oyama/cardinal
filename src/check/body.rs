@@ -1287,7 +1287,7 @@ impl<'a> Checker<'a> {
         Ok((e, t))
     }
 
-    /// `spawn { .. }`
+    /// `spawn { .. }` and `spawn f(..)`
     fn spawn(&mut self, code: &'a Closure, want: &Want, span: Span) -> R<(E, Ty)> {
         self.not_in_const(span)?;
         let result = match want {
@@ -1300,7 +1300,13 @@ impl<'a> Checker<'a> {
         let result = result.unwrap_or_else(|| self.fresh(VarKind::Any, span));
         let tasks = self.tasks(span)?;
         let want = Want::Ty(Ty::Fn([].into(), result.clone().into()));
-        let (code, _, _) = self.closure_as(code, &want, Runs::AsTask, span)?;
+        let body = &code.body;
+        let (code, _, _) = self.closure_as(code, &want, Runs::AsTask, span).map_err(|d| {
+            if waits_at(body, d.span) && d.help.is_none() {
+                return d.help("`spawn` starts all that follows it, so keep the task first: `$task := spawn ..`, then `$task.wait()`");
+            }
+            d
+        })?;
         Ok((
             E::Builtin(ir::Builtin::Spawn, vec![self.load_fn(tasks).0, code], span),
             builtins::task(result),
@@ -4106,6 +4112,17 @@ impl<'a> Checker<'a> {
             }
         }
         Ok(None)
+    }
+}
+
+/// Whether a step of this chain is `wait()`, with its name at `span`.
+fn waits_at(e: &Expr, span: Span) -> bool {
+    match &e.kind {
+        ExprKind::Method { recv, name, args, .. } => {
+            name.name == "wait" && args.is_empty() && name.span == span || waits_at(recv, span)
+        }
+        ExprKind::Field(e, _) | ExprKind::Index(e, _) | ExprKind::CallValue(e, _) => waits_at(e, span),
+        _ => false,
     }
 }
 

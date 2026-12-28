@@ -1,0 +1,4 @@
+fn same<T>($x: T): T { $x }
+fn main() {
+  $t := spawn same(spawn same(1))     //! the result of a task cannot be a task
+}

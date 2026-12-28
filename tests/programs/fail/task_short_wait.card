@@ -1,0 +1,4 @@
+fn load($n: i64): i64 { $n }
+fn main() {
+  print(spawn load(1).wait())     //! `spawn` starts all that follows it, so keep the task first
+}

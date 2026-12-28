@@ -27,6 +27,7 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         "Duration" | "duration" => d.help("write `dur`"),
         "Integer" => d.help("write `Int`"),
         "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
+        "spawn" => d.help("write `spawn load($id)` or `spawn { .. }`"),
         _ => d,
     }
 }

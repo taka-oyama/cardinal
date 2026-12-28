@@ -118,6 +118,8 @@ and as break const continue else enum false fn for if impl in is loop
 match not or return struct trait true try while yield
 ```
 
+The `postfix` after `spawn` begins with a name, a variable or a literal, and ends in `arguments`.
+
 `mod`, `use`, `pub`, `over`, `test`, `extend`, `deferred` and `spawn` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
 
 Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
@@ -1631,7 +1633,7 @@ The slice is an `arr` of its own. So changing it leaves the first one as it is, 
 
 ## 15. Tasks
 
-`spawn { .. }` starts a task, which runs beside the code that started it. `wait()` waits until the task has ended and gives its result. So a program can wait for several things at the same time:
+`spawn` in front of a call starts a task, which runs beside the code that started it. `wait()` waits until the task has ended and gives its result. So a program can wait for several things at the same time:
 
 ```
 use time
@@ -1645,8 +1647,8 @@ fn load($name: str): result<str, str> {
 }
 
 fn both($a: str, $b: str): result<str, str> {
-  $first := spawn { load($a) }     // a `task<result<str, str>>`
-  $second := spawn { load($b) }
+  $first := spawn load($a)     // a `task<result<str, str>>`
+  $second := spawn load($b)
   ok(try $first.wait() + try $second.wait())
 }
 
@@ -1655,13 +1657,51 @@ fn main() {
   print(both("a", "b"))       //> ok("AB")
   print(both("a", ""))        //> err("a name is missing")
 
-  $tasks := ["x", "y", "z"].map(|$name| spawn { load($name).unwrap() })
+  $tasks := ["x", "y", "z"].map(|$name| spawn load($name).unwrap())
   print($tasks.map(|$t| $t.wait()))                      //> ["X", "Y", "Z"]
   print($watch.elapsed() < 300ms)                        //> true
 }
 ```
 
-The result is that of the block. `return` and `try` leave the task, not the function around it. `wait()` can be called several times, and gives the same result each time. If the result is a `result` and nothing keeps the task, that is an error before the program runs, as with any `result` that is ignored.
+`wait()` can be called several times, and gives the same result each time. If the result is a `result` and nothing keeps the task, that is an error before the program runs, as with any `result` that is ignored.
+
+### A call or a block
+
+`spawn load($a)` is short for `spawn { load($a) }`. It takes one call of any function or method, with all steps of the chain after it, as `try` does. The arguments and all steps are worked out in the task. A block can hold any code, and its value is the result. `return` and `try` in it leave the task, not the function around it.
+
+```
+use time
+
+fn load($name: str): str {
+  time.sleep(50ms)
+  $name
+}
+
+fn main() {
+  $long := spawn load("report").to_upper().len()
+  $first := spawn {
+    for $name in ["", "b", "c"] {
+      $text := load($name)
+      if not $text.empty?() { return $text }
+    }
+    "nothing"
+  }
+  print($long.wait())      //> 6
+  print($first.wait())     //> b
+}
+```
+
+So a `wait()` at the end of the chain would be a step in the task, not a wait for it. Keep the task in a variable first:
+
+```
+fn load($id: i64): i64 { $id * 10 }
+
+fn main() {
+  print(spawn load(1).wait())     //! `i64` has no method `wait`
+}
+```
+
+An operator after the call is not part of the task, so `spawn load(1) + 1` tries to add to the task itself, which is an error. `spawn try load(1)` is one too. Write the `try` where the result is used, as in `try $task.wait()`. `spawn(..)` calls a function with the name `spawn`.
 
 ### What a task can use
 
@@ -1691,7 +1731,7 @@ That is why a function, a deferred closure or a task cannot return a `task`, and
 
 ```
 fn main() {
-  spawn { print("in the task") }
+  spawn print("in the task")
   print("in main")
   //> in main
   //> in the task
@@ -2524,7 +2564,7 @@ fn ask($city: str): str {
 // Many of these can run at the same time.
 #[Route.get("/weather")]
 fn weather($city: arr<str>): arr<str> {
-  $tasks := $city.map(|$c| spawn { ask($c) })
+  $tasks := $city.map(|$c| spawn ask($c))
   $tasks.map(|$t| $t.wait())
 }
 
@@ -2870,6 +2910,7 @@ primary     = NUMBER | DURATION | CHAR | STRING | "true" | "false" | VAR
             | "[" ( [ ".." ] expr ) % "," "]"
             | "[" ":" "]" | "[" ( expr ":" expr ) % "," "]"
             | block | ( "checked" | "unchecked" | "spawn" ) block | if | match | loop | closure
+            | "spawn" postfix
             | "return" [ expr ] | "yield" expr
             | "break" [ LABEL ] [ expr ] | "continue" [ LABEL ] ;
 if          = "if" expr block [ "else" ( if | block ) ] ;

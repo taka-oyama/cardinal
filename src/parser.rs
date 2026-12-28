@@ -1828,7 +1828,7 @@ impl Parser {
                         span: start.to(self.prev_span()),
                     });
                 }
-                if name.name == "spawn" && self.continues("{") {
+                if name.name == "spawn" && self.begins_task() {
                     return self.spawn(start);
                 }
                 if self.names_struct() {
@@ -1982,18 +1982,34 @@ impl Parser {
         })))
     }
 
-    /// The rest of `spawn { .. }` after the first word.
+    /// Whether the name `spawn` that was just read starts a task. In front of a `(` it is a function.
+    fn begins_task(&self) -> bool {
+        let next = &self.toks[self.pos];
+        let fits = match next.tok {
+            Tok::Punct(p) => p == "{",
+            Tok::Kw(k) => k == "try",
+            Tok::Label(_) | Tok::Eof => false,
+            _ => true,
+        };
+        fits && (self.in_parens || !next.nl)
+    }
+
+    /// The rest of `spawn { .. }` or `spawn f(..)` after the first word.
     fn spawn(&mut self, start: Span) -> R<Expr> {
         let outer = std::mem::take(&mut self.yields);
-        let block = self.block()?;
+        let body = if self.is("{") {
+            let block = self.block()?;
+            Expr {
+                span: block.span,
+                kind: ExprKind::Block(block),
+            }
+        } else {
+            self.spawned_call(start)?
+        };
         if std::mem::replace(&mut self.yields, outer) {
             return Err(Diag::new(start, "a task cannot use `yield`")
                 .help("collect the items in an `arr`, and give that as its result"));
         }
-        let body = Expr {
-            span: block.span,
-            kind: ExprKind::Block(block),
-        };
         Ok(Expr {
             kind: ExprKind::Spawn(Box::new(Closure {
                 params: vec![],
@@ -2004,6 +2020,25 @@ impl Parser {
             })),
             span: start.to(self.prev_span()),
         })
+    }
+
+    /// The call after `spawn`, with all steps of its chain, as after `try`.
+    fn spawned_call(&mut self, start: Span) -> R<Expr> {
+        if self.is("try") {
+            return Err(Diag::new(self.span(), "`spawn` takes a call without `try`")
+                .help("write `try` where the result is used, as in `try $task.wait()`"));
+        }
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(Diag::new(start, "this expression is nested too deeply"));
+        }
+        let e = self.postfix()?;
+        self.depth -= 1;
+        match e.kind {
+            ExprKind::Call { .. } | ExprKind::CallValue(..) | ExprKind::Method { .. } => Ok(e),
+            _ => Err(Diag::new(e.span, "`spawn` needs a call, and this is none")
+                .help("write `spawn load($id)`, or `spawn { .. }` for anything else")),
+        }
     }
 
     /// The rest of `[a, b]`, `["k": v]` or `[:]` after the `[`.

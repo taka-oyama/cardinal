@@ -1,0 +1,5 @@
+fn load($n: i64): i64 { $n }
+fn all(): seq<i64> {
+  $t := spawn load({ yield 1; 2 })     //! a task cannot use `yield`
+}
+fn main() { for $n in all() { print($n) } }

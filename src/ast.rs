@@ -427,7 +427,7 @@ pub enum ExprKind {
     /// A call of a value that holds a function.
     CallValue(Box<Expr>, Vec<Arg>),
     Closure(Box<Closure>),
-    /// `spawn { .. }`, as a closure without parameters.
+    /// `spawn { .. }` or `spawn f(..)`, as a closure without parameters. Its body is the block or the call.
     Spawn(Box<Closure>),
     Method {
         recv: Box<Expr>,
