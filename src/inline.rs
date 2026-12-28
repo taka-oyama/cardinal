@@ -191,19 +191,9 @@ impl<'a> Inliner<'a> {
                 // that the call gives, and its variable must hold that, not what was there before.
                 Arg::Value(Expr::Unit) if facts.defaults[p] => continue,
                 Arg::Value(Expr::Closure(c, uses)) if closures[p] => {
-                    let mut from = Vec::new();
-                    for c in uses {
-                        // Its copy is made here, before another argument changes the variable.
-                        if !c.by_ref && changed[c.from as usize] {
-                            let (slot, steps) = (self.slot(), vec![]);
-                            lets.push((slot, Expr::Load(Place { slot: c.from, steps })));
-                            clear.push(slot);
-                            from.push((slot, c.to, false));
-                        } else {
-                            from.push((c.from, c.to, c.by_ref));
-                        }
-                    }
-                    to[p] = To::Closure(*c, from);
+                    // The checker makes sure that no later argument changes one of these.
+                    let uses = uses.iter().map(|c| (c.from, c.to, c.by_ref));
+                    to[p] = To::Closure(*c, uses.collect());
                     continue;
                 }
                 Arg::Value(Expr::Lit(l)) if stays && !facts.lent[p] => {

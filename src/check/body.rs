@@ -932,9 +932,10 @@ impl<'a> Checker<'a> {
         Ok(o)
     }
 
-    /// Remembers what an immediate closure uses, for the call it is passed to.
+    /// Remembers what an immediate closure uses, for the call it is passed to. What changes is
+    /// remembered everywhere, for the calls that it is an argument of.
     fn note_use(&mut self, p: &PlaceInfo, changes: bool) {
-        if self.cx.f.immediate {
+        if self.cx.f.immediate || changes {
             self.cx.f.uses.push((p.ir.slot, p.path.clone(), changes));
         }
     }
@@ -1557,9 +1558,9 @@ impl<'a> Checker<'a> {
                 uses.push((from, vec![], false));
             }
         }
-        if self.cx.f.immediate {
-            self.cx.f.uses.extend(uses.iter().cloned());
-        }
+        let all = self.cx.f.immediate;
+        let noted = uses.iter().filter(|(.., changes)| all || *changes);
+        self.cx.f.uses.extend(noted.cloned());
         Ok((E::Closure(func, captures), Ty::Fn(params.into(), ret.into()), uses))
     }
 
@@ -3731,10 +3732,15 @@ impl<'a> Checker<'a> {
         let mut refs: Vec<Use> = Vec::new();
         // What closures use while the call runs.
         let mut uses: Vec<Use> = held.map(|slot| (slot, vec![], true)).into_iter().collect();
+        // The same for each argument that is a closure, and what working out each other one changes.
+        let mut closures: Vec<(usize, Vec<Use>)> = Vec::new();
+        let mut changes: Vec<(usize, Vec<Use>, Span)> = Vec::new();
         let mut check_overlap = false;
         let mut recv = recv;
-        for ((mode, open), arg) in sig.inputs.iter().zip(std::iter::repeat_n(None, skip).chain(given)) {
+        let args = sig.inputs.iter().zip(std::iter::repeat_n(None, skip).chain(given));
+        for (i, ((mode, open), arg)) in args.enumerate() {
             let ty = subst(open, s);
+            let noted = self.cx.f.uses.len();
             let (o, span, action) = match arg {
                 None => {
                     let Some((o, span)) = recv.take() else {
@@ -3770,6 +3776,12 @@ impl<'a> Checker<'a> {
                         },
                     };
                     self.no_clash(&new, uses.iter().chain(&refs), a.expr.span)?;
+                    match &a.expr.kind {
+                        // One with `yield` has a copy of its own.
+                        ExprKind::Closure(c) if c.yields => {}
+                        ExprKind::Closure(_) => closures.push((i, new.clone())),
+                        _ => changes.push((i, self.changes_since(noted), a.expr.span)),
+                    }
                     uses.extend(new);
                     out.push(ir::Arg::Value(e));
                     continue;
@@ -3785,13 +3797,19 @@ impl<'a> Checker<'a> {
                         _ => self.expr(&a.expr, &Want::Ty(ty))?.0,
                     };
                     self.link_items(Some(a.expr.span))?;
+                    changes.push((i, self.changes_since(noted), a.expr.span));
                     out.push(ir::Arg::Value(e));
                     continue;
                 }
                 Some(a) if matches!(a.expr.kind, ExprKind::Variant(..)) => {
                     return err(a.expr.span, "`&` needs a variable");
                 }
-                Some(a) => (self.operand(&a.expr)?, a.expr.span, "take a mutable reference to"),
+                Some(a) => {
+                    let o = self.operand(&a.expr)?;
+                    // Those in an index. The reference itself is among `refs`.
+                    changes.push((i, self.changes_since(noted), a.expr.span));
+                    (o, a.expr.span, "take a mutable reference to")
+                }
             };
             let p = match o {
                 o if mode.mutable && mode.by_ref => self.mutable(o, action, span)?,
@@ -3833,6 +3851,13 @@ impl<'a> Checker<'a> {
                 mutable: mode.mutable,
             });
         }
+        // Whether a closure sees a change that is made after it stands there would be hard to tell.
+        let turn = |i: usize| order.iter().position(|o| *o as usize == i).unwrap_or(i);
+        for (c, used) in &closures {
+            for (_, new, span) in changes.iter().filter(|(i, ..)| turn(*i) > turn(*c)) {
+                self.no_clash(new, used.iter(), *span)?;
+            }
+        }
         Ok(ir::Call {
             args: out,
             order,
@@ -3849,6 +3874,14 @@ impl<'a> Checker<'a> {
             Ty::Param(p) => Some(subst(self.params[*p as usize].item.as_ref()?, s)),
             _ => None,
         }
+    }
+
+    /// The variables that changed since there were `noted` uses. An immediate function is none.
+    fn changes_since(&self, noted: usize) -> Vec<Use> {
+        let new = self.cx.f.uses[noted..].iter();
+        new.filter(|(slot, _, changes)| *changes && !self.cx.f.locals[*slot as usize].immediate)
+            .cloned()
+            .collect()
     }
 
     /// Checks that a call does not change something in two ways, when one of them is a closure.

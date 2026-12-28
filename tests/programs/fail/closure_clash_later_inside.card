@@ -1,0 +1,6 @@
+fn beside($f: fn(): i64, $n: i64): (i64, i64) { ($f(), $n) }
+fn next!(&@i: i64): i64 { @i += 1; @i }
+fn main() {
+  @n := 1
+  beside(|| @n, [1, 2].map(|$x| { @n += $x; @n }).len() as i64)     //! a closure in this call uses the same variable
+}

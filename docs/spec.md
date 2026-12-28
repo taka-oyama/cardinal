@@ -804,6 +804,18 @@ Only parameters can be marked. Functions in variables, fields, `arr`s and result
 
 In one call, an immediate closure and a reference cannot use the same variable if one of them changes it. This also goes for two such closures, and for a receiver that the method takes by reference. An argument or a receiver that is passed by value is copied before the closure runs, so it can be the same variable.
 
+An argument that comes after the closure cannot change a variable that the closure uses either. What comes before it can, such as the receiver in `@xs.pop!().map(|$x| $x + @xs.len())`:
+
+```
+fn beside($f: fn(): i64, $n: i64): (i64, i64) { ($f(), $n) }
+fn next!(&@i: i64): i64 { @i += 1; @i }
+
+fn main() {
+  @i := 1
+  print(beside(|| @i, next!(&@i)))   //! a closure in this call uses the same variable as another argument
+}
+```
+
 ## 11. Structs and enums
 
 ```
