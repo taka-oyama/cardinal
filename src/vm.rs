@@ -515,7 +515,8 @@ impl<'m> Vm<'m> {
                 regs = unsafe { self.stack.as_mut_ptr().add(base) }
             };
         }
-        /// Makes room for the registers of a function.
+        /// Makes room for the registers of a function. This may move all of them, so what was read
+        /// with `get` before must not be used after it.
         macro_rules! reserve {
             ($end:expr) => {
                 if $end > self.stack.len() || self.frames.len() >= MAX_CALLS {
@@ -1054,6 +1055,11 @@ impl<'m> Vm<'m> {
                     let f = &module.fns[c.func as usize];
                     let new = base + args as usize;
                     reserve!(new + f.regs);
+                    // `reserve` may have moved the register that `c` is in.
+                    refresh!();
+                    let Value::Fn(c) = get!(func) else {
+                        unreachable!("checked: this is a function")
+                    };
                     wait!();
                     for (r, v) in &c.captures {
                         self.stack[new + *r as usize] = copy(v);
@@ -1343,10 +1349,12 @@ impl<'m> Vm<'m> {
                             if let Iter::Call { func, at, regs: saved } = &mut *it.borrow_mut() {
                                 let f = &module.fns[*func as usize];
                                 let new = base + code.regs;
+                                // Before `reserve`, which may move the register that `it` is in.
+                                let link = Link::Seq(Rc::clone(it));
                                 reserve!(new + f.regs);
                                 wait!();
                                 self.stack[new..new + f.regs].swap_with_slice(saved);
-                                enter!(f, new, *at, 0, 0, Link::Seq(Rc::clone(it)));
+                                enter!(f, new, *at, 0, 0, link);
                                 continue;
                             }
                             self.advance(&mut it.borrow_mut(), span!())?.map(|v| (v, 0))
