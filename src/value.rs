@@ -8,12 +8,12 @@ use crate::deep::{self, Holds, Shared, share};
 use crate::hash::Keyed;
 use crate::http;
 use crate::ir::{Look, Program};
-use crate::secret::{HIDDEN, Secret};
 use crate::time;
 use crate::types::{FIELD, Head, IntTy, RANGE, SEQ, TASK, TYPE};
 use crate::uri::{self, Uri};
 use crate::uuid;
 use crate::zone;
+use aws_lc_rs::constant_time::verify_slices_are_equal;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -41,7 +41,8 @@ pub enum Value {
     /// Any other `str`. A text is never both, so the two need not be compared.
     Str(Rc<String>),
     Uuid(Rc<u128>),
-    Secret(Rc<Secret>),
+    /// The text of a `secret`, which `print` hides.
+    Secret(Rc<String>),
     /// Any `arr` but an `arr<u8>` with items.
     Arr(Shared<Vec<Value>>),
     /// An `arr<u8>`. An empty one can also be an `Arr`, as nothing in `[]` tells the type.
@@ -61,6 +62,9 @@ pub enum Value {
 
 // Everything a program works with is moved around as this, so its size matters.
 const _: () = assert!(size_of::<Value>() == 16);
+
+/// How `print` and JSON show every `secret`.
+pub const HIDDEN: &str = "***";
 
 /// The items that an `arr<u8>` can have, for those who want a reference to one.
 const BYTES: &[Value; 256] = &{
@@ -711,7 +715,11 @@ impl Value {
                 (Value::Short(a), Value::Short(b)) => return a == b,
                 (Value::Str(a), Value::Str(b)) => return a == b,
                 (Value::Uuid(a), Value::Uuid(b)) => return a == b,
-                (Value::Secret(a), Value::Secret(b)) => return a == b,
+                // This takes equally long wherever the two differ, so that nobody can guess one letter by letter.
+                // Only their lengths may show.
+                (Value::Secret(a), Value::Secret(b)) => {
+                    return verify_slices_are_equal(a.as_bytes(), b.as_bytes()).is_ok();
+                }
                 (Value::Session(a), Value::Session(b)) => return Rc::ptr_eq(a, b),
                 (Value::Bytes(_), _) | (_, Value::Bytes(_)) => return this.as_bytes() == other.as_bytes(),
                 _ if deep::stop() => return false,

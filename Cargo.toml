@@ -33,7 +33,7 @@ default = ["mimalloc"]
 mimalloc = ["dep:mimalloc"]
 
 [dependencies]
-# What `rustls` uses as well.
+# Compares secrets. `rustls` uses it as well.
 aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.23"
 flate2 = { version = "1.2", default-features = false, features = ["rust_backend"] }
@@ -49,11 +49,10 @@ rustls-native-certs = "0.8.5"
 tokio = { version = "1.55.0", default-features = false, features = ["rt-multi-thread", "net", "signal", "sync", "time", "macros"] }
 tower-service = "0.3"
 unicode-segmentation = "1.14.0"
-zeroize = "1.9"
 zstd = { version = "0.14", default-features = false }
 
-# Keeps the key of the secrets out of crash dumps. The tests also use it, to run programs in a terminal.
-[target.'cfg(unix)'.dependencies]
+# The tests run programs in a terminal.
+[target.'cfg(unix)'.dev-dependencies]
 libc = "0.2"
 
 [dev-dependencies]

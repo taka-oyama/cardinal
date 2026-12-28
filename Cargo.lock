@@ -130,7 +130,6 @@ dependencies = [
  "tokio",
  "tower-service",
  "unicode-segmentation",
- "zeroize",
  "zstd",
 ]
 

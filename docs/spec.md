@@ -2276,12 +2276,9 @@ fn main() {
 - `Json.decode` reads one from a string. `Json.encode` writes `"***"`, so a route can return a whole `Login`. This also goes for what a program sends to another server as JSON, so a login there needs `reveal()`.
 - `==` takes equally long wherever two secrets differ, so that nobody can guess one letter by letter. Only their lengths may show. A `secret` has no order and cannot be a key of a `map`, or a part of an address or a form.
 
-While it is in memory, the text is scrambled (AES-256), with a random key that is made anew each time the program runs. When the last copy of a secret is gone, its memory is overwritten. On Linux, the key is kept out of crash dumps and is not written to disk with other memory, as far as the system allows it. Other systems do less: macOS only the second, and Windows neither.
+In memory, a `secret` is a text like any other. So it does not help against somebody who gets to see the memory of the program, as in a crash dump.
 
-This does not help against somebody who can read all memory of the running program, as the key is there too. And it only protects the `secret` itself:
-
-- What `reveal()` gives is a `str` like any other. So use it right where it is needed, as in `with_header("X-Api-Key", $key.reveal())`.
-- The text that a secret was made from, such as the body of a request or a variable of the environment, can stay in memory for a while.
+What `reveal()` gives is a normal `str`. Use it right where it is needed, as in `with_header("X-Api-Key", $key.reveal())`, so that it does not end up in something that is printed.
 
 ### `arr<T>`
 

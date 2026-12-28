@@ -7,7 +7,6 @@ use crate::http;
 use crate::ir::{Builtin, CharKind, Program};
 use crate::json;
 use crate::rand;
-use crate::secret::Secret;
 use crate::source::Span;
 use crate::time;
 use crate::types::*;
@@ -648,8 +647,8 @@ impl Vm<'_> {
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),
             (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),
 
-            (SecretNew, [s]) => Value::Secret(Rc::new(Secret::new(text(s)).or_else(|m| panic(span, m))?)),
-            (Reveal, [Value::Secret(s)]) => s.with_text(|s| Value::str(s)),
+            (SecretNew, [s]) => Value::Secret(Rc::new(text(s).into())),
+            (Reveal, [Value::Secret(s)]) => Value::str(s.as_str()),
 
             (Pick, [r]) => picked(self.prog, rand::pick(&mut rand::System, r), r, span)?,
             (PickFrom, [r, numbers]) => {

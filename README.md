@@ -190,7 +190,7 @@ fn main() {
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
 | Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)`. All of them, and your own types with `impl Iterable<Song>`, work in `for` and share `map`, `filter`, `take`, `fold` and more |
 | Random numbers | `rand.pick(1...6)`, `rand.sample($names)`, `rand.shuffle($cards)` and `rand.token(32)`, which cannot be guessed, and `rand.Xoshiro.new(seed: 42)` for the same numbers on every run |
-| Secrets | `secret.new($password)` is a text that `print` and JSON show as `***`, and that is scrambled in memory. Only `reveal()` gives it back |
+| Secrets | `secret.new($password)` is a text that `print` and JSON show as `***`. Only `reveal()` gives it back |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
 | Tests | `test("name") { .. }` next to the code, `cardinal test` to run them, and an `assert` that shows both sides |
 | Larger programs | Modules with `mod`, `use` and `pub`. All names are private unless they say otherwise |
@@ -237,7 +237,6 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/vm/tasks.rs` | Lets tasks take turns |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
 | `src/json.rs`, `src/reflect.rs`, `src/uuid.rs` | JSON, `Type.of` and UUIDs |
-| `src/secret.rs` | The type `secret`, and how it is kept in memory |
 | `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |
 | `src/std/http.card`, `src/http.rs`, `src/server.rs`, `src/client.rs`, `src/packed.rs`, `src/uri.rs` | The module `http` |
 | `src/std/env.card`, `src/std/proc.card` | The modules `env` and `proc` |

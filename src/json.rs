@@ -6,16 +6,14 @@
 use crate::builtins;
 use crate::deep::share;
 use crate::ir::Shape;
-use crate::secret::{HIDDEN, Secret};
 use crate::source::Span;
 use crate::types::*;
 use crate::uuid;
-use crate::value::{OrdMap, Value, show_bytes};
-use crate::vm::{Fail, Vm, panic};
+use crate::value::{HIDDEN, OrdMap, Value, show_bytes};
+use crate::vm::{Fail, Vm};
 use std::fmt::Write;
 use std::rc::Rc;
 use std::slice::from_ref;
-use zeroize::Zeroizing;
 
 /// How deeply arrays and objects can be nested in a text.
 const MAX_DEPTH: u32 = 1000;
@@ -481,10 +479,7 @@ impl Vm<'_> {
                 _ => return bad(start, "this number does not fit in `f64`"),
             },
             Shape::Str => Value::str(r.string()?),
-            Shape::Secret => {
-                let made = Secret::new(&Zeroizing::new(r.string()?));
-                Value::Secret(made.or_else(|m| panic(span, m)).map_err(Stop::Fail)?.into())
-            }
+            Shape::Secret => Value::Secret(r.string()?.into()),
             shape @ (Shape::Char | Shape::Uuid) => {
                 let s = r.string()?;
                 self.read_text(shape, s, start, span)?

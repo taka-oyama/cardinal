@@ -7,12 +7,11 @@ use crate::builtins::{items, option, result, text};
 use crate::client::{self, Answered, Last, Sent, Session, Way};
 use crate::deep::share;
 use crate::ir::{AdtInfo, Builtin};
-use crate::secret::HIDDEN;
 use crate::server::{Answer, Options, Received, Server, wrong_answer, wrong_header};
 use crate::source::Span;
 use crate::time::{self, show_duration};
 use crate::types::*;
-use crate::value::Value;
+use crate::value::{HIDDEN, Value};
 use crate::vm::{Fail, Vm, panic};
 use hyper::Method;
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
@@ -266,20 +265,18 @@ pub fn without_password(proxy: &Value) -> Value {
     let Value::Secret(proxy) = proxy else {
         unreachable!("checked: this is a secret")
     };
-    proxy.with_text(|s| {
-        // The password can hold anything, also a `@`.
-        let Some((before, host)) = s.rsplit_once('@') else {
-            return Value::str(s);
-        };
-        let (scheme, login) = match before.split_once("://") {
-            Some((scheme, login)) => (format!("{scheme}://"), login),
-            None => (String::new(), before),
-        };
-        Value::str(match login.split_once(':') {
-            Some((name, _)) => format!("{scheme}{name}:{HIDDEN}@{host}"),
-            // A name alone may be a key.
-            None => format!("{scheme}{HIDDEN}@{host}"),
-        })
+    // The password can hold anything, also a `@`.
+    let Some((before, host)) = proxy.rsplit_once('@') else {
+        return Value::str(proxy.as_str());
+    };
+    let (scheme, login) = match before.split_once("://") {
+        Some((scheme, login)) => (format!("{scheme}://"), login),
+        None => (String::new(), before),
+    };
+    Value::str(match login.split_once(':') {
+        Some((name, _)) => format!("{scheme}{name}:{HIDDEN}@{host}"),
+        // A name alone may be a key.
+        None => format!("{scheme}{HIDDEN}@{host}"),
     })
 }
 
@@ -567,7 +564,7 @@ impl Vm<'_> {
             max_redirects: number(redirects) as u32,
             way: Way {
                 extra_ca: text(extra_ca).into(),
-                proxies: [http, https].map(|p| p.with_text(|p| p.into())),
+                proxies: [http, https].map(|p| p.to_string()),
                 no_proxy: text(no_proxy).into(),
             },
         }))
