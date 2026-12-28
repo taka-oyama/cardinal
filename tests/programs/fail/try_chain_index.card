@@ -1,0 +1,2 @@
+fn load(): result<arr<i64>, str> { ok([1]) }
+fn main() { print(load()[0]) }     //! put `try` in front to go on with the `arr<i64>` inside

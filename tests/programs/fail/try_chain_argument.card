@@ -1,0 +1,7 @@
+struct User { name: str }
+fn load(): result<User, str> { ok(User { name: "Ana" }) }
+struct Pair { a: User
+  fn with($self, $b: User): str { $self.a.name + $b.name }
+}
+fn pair(): result<Pair, str> { ok(Pair { a: try load() }) }
+fn main() { print(try! pair().with(load())) }     //! expected `User`, found `result<User, str>`

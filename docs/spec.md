@@ -1484,7 +1484,57 @@ fn main() {
 }
 ```
 
-`try` on a `result` needs a function that returns a `result` with the same error type, and on an `option` one that returns an `option`. There is no automatic conversion between error types, so use `map_err`. `try?` only takes a `result`.
+`try` on a `result` needs a function that returns a `result` with the same error type, and on an `option` one that returns an `option`. There is no automatic conversion between error types, so use `map_err`. `try? f()` only takes a `result`, as an `option` needs none.
+
+### One `try` for a chain
+
+A `try` covers all steps of the chain after it. If a step gives an `err` or `none`, that is what the function returns, and nothing after it runs. Otherwise the next step gets the value inside:
+
+```
+struct User {
+  name: str
+  email: option<str>
+
+  fn rename($self, $name: str): result<self, str> {
+    if $name.empty?() { return err("a name is missing") }
+    ok(User { name: $name, email: $self.email })
+  }
+}
+
+fn load($id: i64): result<User, str> {
+  if $id != 1 { return err($"no user {$id}") }
+  ok(User { name: "Ana", email: some("ana@example.com") })
+}
+
+fn renamed($id: i64, $name: str): result<str, str> {
+  ok(try load($id).rename($name).name.to_upper())
+}
+
+fn main() {
+  print(renamed(1, "Bea"))   //> ok("BEA")
+  print(renamed(1, ""))      //> err("a name is missing")
+  print(renamed(2, "Bea"))   //> err("no user 2")
+
+  print(try? load(1).email.split("@").get(1))   //> some("example.com")
+  print(try? load(2).email.split("@").get(1))   //> none
+  print(try! load(1).name)                      //> Ana
+}
+```
+
+The steps are methods, fields, indexes and calls of a function in a value. The last one can give any value, if there is an `option` or `result` before it. `try?` always gives one `option`, however many steps can fail.
+
+- A method that `option` or `result` has itself, such as `map`, `map_err` or `unwrap_or`, is called on that, and not on the value inside. This includes methods from an `extend`. For the `map` of an `arr` in a `result`, write `(try load_all()).map(..)`.
+- In a function that returns a `result`, an `option` in the chain needs an error for `none`, as in `try load(1).email.ok_or("no email").len()`.
+- The arguments in a chain are not covered, so they need a `try` of their own.
+- Each value inside is a copy, so a method that changes it, such as `push!`, is an error.
+
+Without a `try`, a step that `option` or `result` does not have is an error:
+
+```
+fn load(): result<str, str> { ok("Ana") }
+
+fn main() { print(load().len()) }   //! put `try` in front to go on with the `str` inside
+```
 
 ### Errors that stop the program
 
@@ -2170,7 +2220,7 @@ fn main() {
 
   $born := try! Date.new(1990, 12, 28)
   print($born.weekday())                         //> friday
-  print((try! Date.parse("2026-12-27")).years_since($born))   //> 35
+  print(try! Date.parse("2026-12-27").years_since($born))     //> 35
 
   $watch := Stopwatch.start()
   print($watch.elapsed() < 1m)                   //> true

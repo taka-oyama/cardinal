@@ -66,6 +66,16 @@ pub enum TryKind {
     Force,
 }
 
+impl TryKind {
+    pub fn word(self) -> &'static str {
+        match self {
+            TryKind::Plain => "try",
+            TryKind::Maybe => "try?",
+            TryKind::Force => "try!",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Closure {
     pub params: Vec<ClosureParam>,

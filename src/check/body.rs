@@ -199,6 +199,16 @@ enum Operand {
     Value(E, Ty, Option<String>),
 }
 
+/// What is known so far about the steps under a `try`.
+struct Chain {
+    kind: TryKind,
+    /// Whether one of them went on with the value inside an `option` or `result`.
+    opened: bool,
+    /// For `try?`: the steps that may end it early, the variant that goes on and the slot for what
+    /// it holds.
+    exits: Vec<(E, u32, u32)>,
+}
+
 /// What the surrounding code does with an expression's value.
 #[derive(Clone)]
 pub(super) enum Want {
@@ -900,40 +910,53 @@ impl<'a> Checker<'a> {
                 }
             }
             ExprKind::Field(b, f) => {
-                let mut p = match self.place_in(b)? {
-                    Operand::Place(p) => p,
-                    Operand::Value(v, t, _) => {
-                        let (i, t) = self.field(&t, f, b.span)?;
-                        return Ok(Operand::Value(E::Field(Box::new(v), i), t, None));
-                    }
-                };
-                let (i, ty) = self.field(&p.ty, f, b.span)?;
-                p.ir.steps.push(ir::Step::Field(i));
-                p.path.push(Some(i));
-                p.ty = ty;
-                p
+                let o = self.place_in(b)?;
+                return self.field_in(o, f, b.span);
             }
             ExprKind::Index(b, i) => {
-                let mut p = match self.place_in(b)? {
-                    Operand::Place(p) => p,
-                    Operand::Value(v, t, _) => {
-                        let (v, t) = self.index_of(v, t, i, b.span, e.span)?;
-                        return Ok(Operand::Value(v, t, None));
-                    }
-                };
-                let (index, ty) = self.index(&p.ty, i, b.span)?;
-                let Some(ty) = ty else {
-                    self.note_use(&p, false);
-                    self.check_free(&p, b.span)?;
-                    return Ok(Operand::Value(self.slice(E::Load(p.ir), index, e.span), p.ty, None));
-                };
-                p.ir.steps.push(ir::Step::Index(index, e.span));
-                p.path.push(None);
-                p.ty = ty;
-                p
+                let o = self.place_in(b)?;
+                return self.index_in(o, i, b.span, e.span);
             }
             _ => return err(e.span, "this is not a variable"),
         }))
+    }
+
+    /// A field of `o`, which stands at `at`.
+    fn field_in(&mut self, o: Operand, f: &ast::Ident, at: Span) -> R<Operand> {
+        Ok(match o {
+            Operand::Place(mut p) => {
+                let (i, ty) = self.field(&p.ty, f, at)?;
+                p.ir.steps.push(ir::Step::Field(i));
+                p.path.push(Some(i));
+                p.ty = ty;
+                Operand::Place(p)
+            }
+            Operand::Value(v, t, constant) => {
+                let (i, t) = self.field(&t, f, at)?;
+                Operand::Value(E::Field(Box::new(v), i), t, constant)
+            }
+        })
+    }
+
+    /// What is at an index of `o`, which stands at `at`. All of it stands at `span`.
+    fn index_in(&mut self, o: Operand, i: &'a Expr, at: Span, span: Span) -> R<Operand> {
+        let mut p = match o {
+            Operand::Place(p) => p,
+            Operand::Value(v, t, constant) => {
+                let (v, t) = self.index_of(v, t, i, at, span)?;
+                return Ok(Operand::Value(v, t, constant));
+            }
+        };
+        let (index, ty) = self.index(&p.ty, i, at)?;
+        let Some(ty) = ty else {
+            self.note_use(&p, false);
+            self.check_free(&p, at)?;
+            return Ok(Operand::Value(self.slice(E::Load(p.ir), index, span), p.ty, None));
+        };
+        p.ir.steps.push(ir::Step::Index(index, span));
+        p.path.push(None);
+        p.ty = ty;
+        Ok(Operand::Place(p))
     }
 
     /// Checks that no loop is holding a place that is read or changed now.
@@ -1019,6 +1042,14 @@ impl<'a> Checker<'a> {
         self.find_const(&name).map(|_| name)
     }
 
+    /// The value of what `try_chain` gives, which has not noted its use yet.
+    fn read(&mut self, o: Operand, span: Span) -> R<(E, Ty)> {
+        if let Operand::Place(p) = &o {
+            self.note_use(p, false);
+        }
+        self.by_value(o, span)
+    }
+
     fn by_value(&self, o: Operand, span: Span) -> R<(E, Ty)> {
         match o {
             Operand::Value(e, t, _) => Ok((e, t)),
@@ -1058,8 +1089,22 @@ impl<'a> Checker<'a> {
                 let type_ = &self.adts[*id as usize].name;
                 d.help(format!("this constant belongs to the type: `{type_}.{}`", f.name))
             }
-            _ => self.maybe_variant(d, f),
+            _ => match self.inside(&ty) {
+                Some(inner) if self.has_field(&inner, &f.name) => self.needs_try(d, &inner),
+                _ => self.maybe_variant(d, f),
+            },
         })
+    }
+
+    fn has_field(&self, ty: &Ty, name: &str) -> bool {
+        match ty {
+            Ty::Adt(id, _) => match &self.adts[*id as usize].kind {
+                AdtKind::Struct(fields) => fields.iter().any(|(n, _)| n == name),
+                AdtKind::Enum(_) => false,
+            },
+            Ty::Tuple(parts) => name.parse::<usize>().is_ok_and(|i| i < parts.len()),
+            _ => false,
+        }
     }
 
     /// An index into a value of type `ty`, and the type of what is there. A range has none, as it gives
@@ -1083,6 +1128,8 @@ impl<'a> Checker<'a> {
                 let d = Diag::new(span, format!("`{}` cannot be indexed", self.show(&self.apply(&t))));
                 Err(if t == Ty::Str {
                     d.help("use `slice(start, end)`, or loop over its characters")
+                } else if let Some(inner @ (Ty::Arr(_) | Ty::Map(..))) = self.inside(&t) {
+                    self.needs_try(d, &inner)
                 } else {
                     d
                 })
@@ -1484,42 +1531,143 @@ impl<'a> Checker<'a> {
         self.cx.gone.extend(scope.into_keys());
     }
 
+    /// `try`, `try?` or `try!` in front of `inner`, and of all steps in it if it is a chain.
     fn try_expr(&mut self, kind: TryKind, inner: &'a Expr, span: Span) -> R<(E, Ty)> {
         self.not_in_const(span)?;
-        let (e, t) = self.expr(inner, &Want::Any)?;
+        let mut chain = Chain {
+            kind,
+            opened: false,
+            exits: vec![],
+        };
+        let o = self.try_chain(inner, &mut chain)?;
+        let (e, t) = self.read(o, inner.span)?;
         let t = self.known(&t, inner.span)?;
-        let word = match kind {
-            TryKind::Plain => "try",
-            TryKind::Maybe => "try?",
-            TryKind::Force => "try!",
-        };
-        let Ty::Adt(id @ (OPTION | RESULT), args) = &t else {
-            let t = self.show(&self.apply(&t));
-            return err(
-                inner.span,
-                format!("`{word}` needs an `option` or `result`, found `{t}`"),
-            );
-        };
-        let (id, value) = (*id, args[0].clone());
-        let method = match kind {
-            TryKind::Plain => {
-                self.not_in_default(word, span)?;
-                return self.try_plain(e, id, args, span);
+        let (e, t) = match &t {
+            Ty::Adt(OPTION, _) if kind == TryKind::Maybe && !chain.opened => {
+                return err(span, "this is already an `option`, so it needs no `try?`");
             }
-            TryKind::Maybe if id == OPTION => return err(span, "this is already an `option`, so it needs no `try?`"),
-            TryKind::Maybe => "ok",
-            TryKind::Force => "unwrap",
+            Ty::Adt(OPTION, _) if kind == TryKind::Maybe => (e, t),
+            Ty::Adt(RESULT, args) if kind == TryKind::Maybe => {
+                (self.call_own(RESULT, "ok", e, span), builtins::option(args[0].clone()))
+            }
+            Ty::Adt(id @ (OPTION | RESULT), args) => self.open(e, *id, args, &mut chain, span)?,
+            _ if !chain.opened => {
+                let t = self.show(&self.apply(&t));
+                let word = kind.word();
+                return err(
+                    inner.span,
+                    format!("`{word}` needs an `option` or `result`, found `{t}`"),
+                );
+            }
+            _ if kind == TryKind::Maybe => (E::Variant(OPTION, SOME, vec![e]), builtins::option(t)),
+            _ => (e, t),
         };
+        // What follows a step only runs if that gave a value.
+        let e = chain.exits.into_iter().rev().fold(e, |rest, (step, good, slot)| {
+            let value = ir::Pat::Variant(good, vec![ir::Pat::Bind(slot)]);
+            let none = E::Variant(OPTION, NONE, vec![]);
+            E::Match(Box::new(step), vec![(value, None, rest), (ir::Pat::Wild, None, none)])
+        });
+        Ok((e, t))
+    }
+
+    /// Checks the calls, fields and indexes under a `try`. Each goes to the value inside an `option`
+    /// or `result` that does not have it itself.
+    fn try_chain(&mut self, e: &'a Expr, chain: &mut Chain) -> R<Operand> {
+        let span = e.span;
+        match &e.kind {
+            ExprKind::Var { .. } => self.place_in(e),
+            ExprKind::Field(b, f) if self.path_in_front(b).is_none() => {
+                let o = self.try_chain(b, chain)?;
+                let o = self.go_inside(o, None, chain, b.span)?;
+                self.field_in(o, f, b.span)
+            }
+            ExprKind::Index(b, i) => {
+                let o = self.try_chain(b, chain)?;
+                let o = self.go_inside(o, None, chain, b.span)?;
+                self.index_in(o, i, b.span, span)
+            }
+            ExprKind::Method {
+                recv,
+                name,
+                targs,
+                args,
+            } if self.path_in_front(recv).is_none() => {
+                let o = self.try_chain(recv, chain)?;
+                let o = self.go_inside(o, Some(&name.name), chain, recv.span)?;
+                if let Operand::Place(p) = &o {
+                    self.note_use(p, false);
+                }
+                let (e, t) = self.method_of(o, recv.span, name, targs, args, span)?;
+                Ok(Operand::Value(e, t, None))
+            }
+            ExprKind::CallValue(callee, args) => {
+                let held = self.immediate_fn(callee)?;
+                let (f, t) = match held {
+                    Some(slot) => self.load_fn(slot),
+                    None => {
+                        let o = self.try_chain(callee, chain)?;
+                        let o = self.go_inside(o, None, chain, callee.span)?;
+                        self.read(o, callee.span)?
+                    }
+                };
+                let (e, t) = self.call_of_value(f, &t, held, callee, args, span)?;
+                Ok(Operand::Value(e, t, None))
+            }
+            _ => self.operand(e),
+        }
+    }
+
+    /// Goes from an `option` or `result` to the value inside, unless it has the method that is
+    /// called next. Without a `method`, a field, an index or a call is next, which they never have.
+    fn go_inside(&mut self, mut o: Operand, method: Option<&str>, chain: &mut Chain, at: Span) -> R<Operand> {
+        loop {
+            let (Operand::Place(PlaceInfo { ty, .. }) | Operand::Value(_, ty, _)) = &o;
+            let ty = ty.clone();
+            let ty = self.known(&ty, at)?;
+            let Ty::Adt(id @ (OPTION | RESULT), args) = &ty else {
+                return Ok(o);
+            };
+            if let Some(m) = method {
+                // For a slip such as `is_ok`, it is better to hear about `ok?`.
+                let slip = self.marked_method(&ty, m)?.is_some() && !self.can_call(&args[0], m, at)?;
+                if slip || self.has_method(Head::Adt(*id), m) {
+                    return Ok(o);
+                }
+            }
+            let (e, _) = self.read(o, at)?;
+            let (e, t) = self.open(e, *id, args, chain, at)?;
+            chain.opened = true;
+            o = Operand::Value(e, t, None);
+        }
+    }
+
+    /// The value inside `e`, an `option` or `result` with these type arguments, or the way out that
+    /// the `try` stands for.
+    fn open(&mut self, e: E, id: u32, args: &[Ty], chain: &mut Chain, span: Span) -> R<(E, Ty)> {
+        let value = args[0].clone();
+        match chain.kind {
+            TryKind::Plain => {
+                self.not_in_default("try", span)?;
+                self.try_plain(e, id, args, span)
+            }
+            TryKind::Force => Ok((self.call_own(id, "unwrap", e, span), value)),
+            TryKind::Maybe => {
+                let slot = self.declare_local("", false, value.clone(), span)?;
+                chain.exits.push((e, if id == OPTION { SOME } else { OK }, slot));
+                Ok((E::Load(ir::Place { slot, steps: vec![] }), value))
+            }
+        }
+    }
+
+    /// Calls a method of `option` or `result` that takes nothing else.
+    fn call_own(&self, id: u32, method: &str, e: E, span: Span) -> E {
         let fid = self.methods[&(Head::Adt(id), method.to_string())];
         let call = ir::Call {
             args: vec![ir::Arg::Value(e)],
             ..call_of(span)
         };
-        let ty = match kind {
-            TryKind::Maybe => Ty::Adt(OPTION, [value].into()),
-            _ => value,
-        };
-        Ok((E::Call(fid, Box::new(call)), ty))
+        E::Call(fid, Box::new(call))
     }
 
     /// `try` on `e`, an `option` or `result` with these type arguments.
@@ -1537,10 +1685,11 @@ impl<'a> Checker<'a> {
             Ty::Adt(RESULT, ret) if id == RESULT => self.coerce(&args[1], &ret[1], span)?,
             _ => {
                 let what = if id == OPTION { "an `option`" } else { "a `result`" };
-                return Err(
-                    Diag::new(span, format!("`try` on {what} needs a function that returns {what}"))
-                        .help("`try!` works anywhere, and stops the program if there is no value"),
-                );
+                let d = Diag::new(span, format!("`try` on {what} needs a function that returns {what}"));
+                return Err(d.help(match self.shallow(&self.cx.f.ret) {
+                    Ty::Adt(RESULT, _) => "make it a `result` first, with `ok_or` and the error for `none`",
+                    _ => "`try!` works anywhere, and stops the program if there is no value",
+                }));
             }
         }
         Ok((E::Try(Box::new(e)), value))
@@ -1866,11 +2015,7 @@ impl<'a> Checker<'a> {
                     Some(slot) => self.load_fn(slot),
                     None => self.expr(callee, &Want::Any)?,
                 };
-                let name = match &callee.kind {
-                    ExprKind::Var { name, mutable } => format!("{}{name}", if *mutable { '@' } else { '$' }),
-                    _ => self.show(&self.apply(&t)),
-                };
-                self.call_value(f, &t, name, held, args, callee.span, span)?
+                self.call_of_value(f, &t, held, callee, args, span)?
             }
             ExprKind::Method {
                 recv,
@@ -3178,6 +3323,23 @@ impl<'a> Checker<'a> {
         (E::Load(ir::Place { slot, steps: vec![] }), ty)
     }
 
+    /// Calls the function that `f`, of type `t`, holds. It is written as `callee`.
+    fn call_of_value(
+        &mut self,
+        f: E,
+        t: &Ty,
+        held: Option<u32>,
+        callee: &Expr,
+        args: &'a [ast::Arg],
+        span: Span,
+    ) -> R<(E, Ty)> {
+        let name = match &callee.kind {
+            ExprKind::Var { name, mutable } => format!("{}{name}", if *mutable { '@' } else { '$' }),
+            _ => self.show(&self.apply(t)),
+        };
+        self.call_value(f, t, name, held, args, callee.span, span)
+    }
+
     /// Calls the function that `f`, of type `t`, holds. `held` is its slot if it is not deferred.
     #[allow(clippy::too_many_arguments)]
     fn call_value(
@@ -3493,8 +3655,20 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<(E, Ty)> {
         self.not_in_const(span)?;
-        let recv_span = recv.span;
-        let mut recv = self.operand(recv)?;
+        let o = self.operand(recv)?;
+        self.method_of(o, recv.span, name, targs, args, span)
+    }
+
+    /// Calls a method of `recv`, which stands at `recv_span`.
+    fn method_of(
+        &mut self,
+        mut recv: Operand,
+        recv_span: Span,
+        name: &'a ast::Ident,
+        targs: &[TypeExpr],
+        args: &'a [ast::Arg],
+        span: Span,
+    ) -> R<(E, Ty)> {
         let (Operand::Place(PlaceInfo { ty, .. }) | Operand::Value(_, ty, _)) = &recv;
         let ty = ty.clone();
         let mut ty = self.known(&ty, recv_span)?;
@@ -3687,7 +3861,10 @@ impl<'a> Checker<'a> {
                 }
                 return Err(match self.marked_method(&ty, &name.name)? {
                     Some(m) => d.help(format!("the method is called `{m}`")),
-                    None => self.maybe_variant(d, name),
+                    None => match self.inside(&ty) {
+                        Some(inner) if self.can_call(&inner, &name.name, name.span)? => self.needs_try(d, &inner),
+                        _ => self.maybe_variant(d, name),
+                    },
                 });
             }
             _ => {
@@ -3736,6 +3913,31 @@ impl<'a> Checker<'a> {
         self.methods.contains_key(&key)
             || self.added_methods.contains_key(&key)
             || traits.any(|t| self.traits[t as usize].methods.iter().any(|(m, _)| m.name == name))
+    }
+
+    /// The type of the value inside an `option` or `result`.
+    fn inside(&self, ty: &Ty) -> Option<Ty> {
+        match self.shallow(ty) {
+            Ty::Adt(OPTION | RESULT, args) => Some(self.shallow(&args[0])),
+            _ => None,
+        }
+    }
+
+    fn needs_try(&self, d: Diag, inner: &Ty) -> Diag {
+        let inner = self.show(&self.apply(inner));
+        d.help(format!("put `try` in front to go on with the `{inner}` inside"))
+    }
+
+    /// Whether a value of this type has such a method, declared or built in.
+    fn can_call(&mut self, ty: &Ty, name: &str, span: Span) -> R<bool> {
+        let ty = self.shallow(ty);
+        if let Ty::Param(p) = &ty {
+            let mut bounds = self.params[*p as usize].bounds.iter();
+            return Ok(bounds.any(|b| matches!(b, Bound::Trait(t) if self.trait_methods(*t).contains(&name))));
+        }
+        Ok(ty.head().is_some_and(|h| self.has_method(h, name))
+            || matches!(ty, Ty::Adt(RANGE, _)) && self.has_method(Head::Adt(SEQ), name)
+            || self.builtin_method(&ty, name, &[], span)?.is_some())
     }
 
     /// `between?` or `contains?`, whose arguments are in this order. If the range is written out, this
