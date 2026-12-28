@@ -3,15 +3,16 @@
 #![cfg(unix)]
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{BufRead, Read};
 use std::os::fd::FromRawFd;
+use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::ptr::null_mut;
 
 fn cardinal(name: &str, body: &str) -> Command {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    std::fs::write(&path, format!("fn main() {{\n{body}\n}}\n")).unwrap();
+    std::fs::write(&path, format!("use time\nfn main() {{\n{body}\n}}\n")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_cardinal"));
     command.arg(path);
     command
@@ -61,6 +62,39 @@ fn eprint_keeps_the_order() {
     let mut command = cardinal("order.card", body);
     command.stdout(to.try_clone().unwrap()).stderr(to);
     writes(&mut command, from, "one\ntwo\nthree\nfour\n");
+}
+
+#[test]
+fn print_shows_before_a_sleep() {
+    let (from, to) = std::io::pipe().unwrap();
+    let body = "print(\"one\")\ntime.sleep(time.Duration.from_days(1))";
+    writes(cardinal("sleep.card", body).stdout(to), from, "one\n");
+}
+
+#[test]
+fn sleep_notices_that_nobody_reads() {
+    let (from, to) = std::io::pipe().unwrap();
+    drop(from);
+    let body = "print(\"one\")\ntime.sleep(time.Duration.from_days(1))";
+    let out = cardinal("nobody.card", body).stdout(to).output().unwrap();
+    assert_eq!(out.status.code(), Some(101));
+    let errors = String::from_utf8(out.stderr).unwrap();
+    assert!(errors.contains("cannot write to standard output"), "{errors}");
+}
+
+#[test]
+fn a_signal_ends_a_sleep() {
+    let (from, to) = std::io::pipe().unwrap();
+    let body = "print(\"one\")\ntime.sleep(time.Duration.from_days(1))\nprint(\"two\")";
+    let mut child = cardinal("signal.card", body).stdout(to).spawn().unwrap();
+    let mut from = std::io::BufReader::new(from);
+    let mut line = String::new();
+    from.read_line(&mut line).unwrap();
+    // SAFETY: the process is a child that nothing has waited for, so the number is still its own.
+    unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+    assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGTERM));
+    from.read_to_string(&mut line).unwrap();
+    assert_eq!(line, "one\n");
 }
 
 #[test]

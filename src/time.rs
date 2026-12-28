@@ -5,7 +5,7 @@
 //! `std/time.card`, and time zones are in `zone.rs`.
 
 use std::fmt::Write;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const SECOND: i128 = 1_000_000_000;
 const DAY: i64 = 86_400;
@@ -27,6 +27,13 @@ pub fn now() -> i128 {
         Ok(d) => d.as_nanos() as i128,
         Err(e) => -(e.duration().as_nanos() as i128),
     }
+}
+
+/// How long to wait for a length of time, or `None` if there is nothing to wait for. One that is too
+/// long for a `Duration` becomes the longest, which never ends either.
+pub fn to_wait(nanos: i128) -> Option<Duration> {
+    let secs = u64::try_from(nanos / SECOND).unwrap_or(u64::MAX);
+    (nanos > 0).then(|| Duration::new(secs, (nanos % SECOND) as u32))
 }
 
 /// The days from 1970-01-01 to this date, which must exist. The year starts in March here, so that a leap day is
@@ -450,6 +457,16 @@ mod tests {
             assert!(add_months(from, i64::MAX) > LAST_DAY);
             assert!(add_months(from, i64::MIN) < FIRST_DAY);
         }
+    }
+
+    #[test]
+    fn waits() {
+        assert_eq!(to_wait(i128::MIN), None);
+        assert_eq!(to_wait(-1), None);
+        assert_eq!(to_wait(0), None);
+        assert_eq!(to_wait(1), Some(Duration::from_nanos(1)));
+        assert_eq!(to_wait(1_500_000_000), Some(Duration::from_millis(1500)));
+        assert_eq!(to_wait(i128::MAX).map(|d| d.as_secs()), Some(u64::MAX));
     }
 
     #[test]

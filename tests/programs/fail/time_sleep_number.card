@@ -1,0 +1,4 @@
+use time
+fn main() {
+  time.sleep(5) //! say which unit it is in, as in `Duration.from_secs(1)` or `Duration.from_millis(250)`
+}

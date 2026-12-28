@@ -345,6 +345,8 @@ pub enum Builtin {
     Args,
     /// The time since 1970, in nanoseconds.
     Now,
+    /// Waits for at least that many nanoseconds.
+    Sleep,
     ParseInstant,
     ParseDate,
     /// Reads a date and a time that has no time zone, in nanoseconds.

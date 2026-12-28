@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 const PROGRAM: &str = r#"
 use http
 use http.{Request, Response, Route}
+use time
+use time.Duration
 
 struct App { count: i64 }
 struct Add { by: i64 }
@@ -34,10 +36,17 @@ fn slow() -> str {
   "done"
 }
 
+#[Route.get("/sleep")]
+fn sleep() -> str {
+  time.sleep(Duration.from_millis(500))
+  "slept"
+}
+
 fn main() {
   @app := App { count: 0 }
   http.serve_with(&@app, port: 0, max_body: 100)
   print($"stopped at {@app.count}")
+  if @app.count == 9 { time.sleep(Duration.from_days(1)) }
 }
 "#;
 
@@ -85,6 +94,12 @@ impl Server {
         let mut out = String::new();
         s.read_to_string(&mut out).unwrap();
         out
+    }
+
+    #[cfg(unix)]
+    fn terminate(&self) {
+        let id = self.process.id().to_string();
+        assert!(Command::new("kill").args(["-TERM", &id]).status().unwrap().success());
     }
 
     fn get(&self, path: &str) -> String {
@@ -181,8 +196,7 @@ fn stops_after_the_last_answer() {
     busy.write_all(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
     std::thread::sleep(Duration::from_millis(100));
     let start = Instant::now();
-    let id = s.process.id().to_string();
-    assert!(Command::new("kill").args(["-TERM", &id]).status().unwrap().success());
+    s.terminate();
     let mut out = String::new();
     busy.read_to_string(&mut out).unwrap();
     has(&out, "200", "\"done\"");
@@ -191,4 +205,43 @@ fn stops_after_the_last_answer() {
     let mut printed = String::new();
     s.process.stdout.take().unwrap().read_to_string(&mut printed).unwrap();
     assert_eq!(printed, "adding 7\nstopped at 7\n");
+}
+
+/// It is as slow as any other function: the others wait, and its answer is still sent.
+#[cfg(unix)]
+#[test]
+fn stops_after_a_sleep() {
+    let mut s = Server::start("stops_after_a_sleep");
+    let (mut asleep, mut next) = (s.connect(), s.connect());
+    asleep.write_all(b"GET /sleep HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    next.write_all(b"GET /count HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    s.terminate();
+    for (client, want) in [(&mut asleep, "\"slept\""), (&mut next, "0")] {
+        let mut out = String::new();
+        client.read_to_string(&mut out).unwrap();
+        has(&out, "200", want);
+    }
+    assert!(s.process.wait().unwrap().success());
+}
+
+/// The first signal ends the server, and the second one what the program does after it.
+#[cfg(unix)]
+#[test]
+fn a_signal_ends_what_follows() {
+    let mut s = Server::start("what_follows");
+    has(&s.send(&post(r#"{"by": 9}"#)), "200", "9");
+    s.terminate();
+    let mut out = BufReader::new(s.process.stdout.take().unwrap());
+    let mut line = String::new();
+    while line != "stopped at 9\n" {
+        line.clear();
+        assert!(out.read_line(&mut line).unwrap() > 0);
+    }
+    // The program goes on by itself.
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(s.process.try_wait().unwrap(), None);
+    s.terminate();
+    assert_eq!(s.process.wait().unwrap().code(), Some(1));
 }

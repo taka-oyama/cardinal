@@ -47,6 +47,8 @@ pub struct Answer {
 
 pub struct Server {
     requests: mpsc::Receiver<Received>,
+    /// Told once the program knows that it has to stop, which is when `next` gives nothing.
+    noticed: Option<oneshot::Sender<()>>,
     /// Stops all of it when dropped.
     runtime: Option<Runtime>,
 }
@@ -69,18 +71,30 @@ impl Server {
             Signals::new().map_err(|e| format!("cannot start a server: {e}"))?
         };
         let (queue, requests) = mpsc::channel(QUEUE);
-        runtime.spawn(accept(listener, signals, queue, max_body));
+        let (noticed, program_noticed) = oneshot::channel();
+        runtime.spawn(accept(listener, signals, queue, max_body, program_noticed));
         eprintln!("listening on http://{address}");
         Ok(Server {
             requests,
+            noticed: Some(noticed),
             runtime: Some(runtime),
         })
     }
 
     /// Waits for a request. Gives nothing once the program is told to stop and the last answers
-    /// are sent.
+    /// are sent. From then on a signal ends the program, whatever it does, until this is dropped.
     pub fn next(&mut self) -> Option<Received> {
-        self.requests.blocking_recv()
+        let received = self.requests.blocking_recv();
+        if received.is_none()
+            && let Some(noticed) = self.noticed.take()
+        {
+            let _ = noticed.send(());
+        }
+        received
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.noticed.is_none()
     }
 }
 
@@ -131,7 +145,13 @@ impl Signals {
 
 /// Takes in clients until the program is told to stop. The program sees the end of the queue when
 /// this and all clients are done.
-async fn accept(listener: TcpListener, mut signals: Signals, queue: mpsc::Sender<Received>, max_body: usize) {
+async fn accept(
+    listener: TcpListener,
+    mut signals: Signals,
+    queue: mpsc::Sender<Received>,
+    max_body: usize,
+    program_noticed: oneshot::Receiver<()>,
+) {
     let (stop, stopped) = watch::channel(false);
     let mut clients = JoinSet::new();
     loop {
@@ -157,9 +177,11 @@ async fn accept(listener: TcpListener, mut signals: Signals, queue: mpsc::Sender
     }
     clients.shutdown().await;
     drop(queue);
-    // By now the program goes on and drops the server, and this with it, unless it is stuck in a
-    // function that answers.
-    sleep(Duration::from_secs(1)).await;
+    // By now the program goes on, unless it is stuck in a function that answers. What it does next
+    // may take long, and only this still listens for signals.
+    if timeout(Duration::from_secs(1), program_noticed).await.is_ok() {
+        signals.next().await;
+    }
     std::process::exit(1);
 }
 

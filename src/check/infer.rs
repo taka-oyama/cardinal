@@ -247,6 +247,11 @@ impl Checker<'_> {
             d = d.help("put it in a string, as in `$\"{$id}\"`");
         } else if (&want, &got) == (&Ty::Uuid, &Ty::Str) {
             d = d.help("read it with `.parse<uuid>()`, which gives a `result`");
+        } else if let Ty::Adt(id, _) = &want
+            && self.adts[*id as usize].look == Look::Duration
+            && (is_num(&got) || bound_of(&got).is_some())
+        {
+            d = d.help("say which unit it is in, as in `Duration.from_secs(1)` or `Duration.from_millis(250)`");
         } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
             && self.adts[*id as usize].look == Look::TimeZone
         {

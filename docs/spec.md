@@ -1786,7 +1786,7 @@ fn main() {
 }
 ```
 
-In a terminal, what `print` writes shows at once, also without a newline. If the output goes to a file or another program, it is collected and written in larger parts, which is faster. It is written at the latest when the program ends, calls `read_line` or `eprint`, or [waits for a request](#http). `eprint` always writes at once.
+In a terminal, what `print` writes shows at once, also without a newline. If the output goes to a file or another program, it is collected and written in larger parts, which is faster. It is written at the latest when the program ends, calls `read_line` or `eprint`, [sleeps](#time), or [waits for a request](#http). `eprint` always writes at once.
 
 In the tables below, methods that end in `!` change the value they are called on.
 
@@ -1916,6 +1916,10 @@ fn main() {
 ### `time`
 
 This module comes with the interpreter. `use time` brings it in, or `use time.Instant` one of its types.
+
+| Function | |
+| --- | --- |
+| `time.sleep($duration: Duration)` | Waits for at least that long. See [waiting](#waiting) |
 
 | Type | Is | Shown as |
 | --- | --- | --- |
@@ -2113,6 +2117,32 @@ A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in
 
 In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name. A `Duration` is not `Codable`, as there is no usual form for it, but `extend Duration impl Codable<i64> { .. }` can choose one.
 
+#### Waiting
+
+`time.sleep` pauses the program. It takes a `Duration`, because a plain number would not say which unit it is in.
+
+```
+use time
+use time.{Duration, Instant, Stopwatch}
+
+fn main() {
+  $watch := Stopwatch.start()
+  time.sleep(Duration.from_millis(20))
+  print($watch.elapsed() >= Duration.from_millis(20))   //> true
+
+  // Until a point in time. This one has passed, so there is no wait.
+  $start := try! Instant.parse("2026-12-27T12:00:00Z")
+  time.sleep($start.since(Instant.now()))
+  print("started")                               //> started
+}
+```
+
+- It never waits for less than the duration, but the system can take a little longer to go on. Setting the clock makes no difference.
+- With a duration of zero or a negative one it returns at once.
+- What `print` has collected is written before the wait. If it cannot be written, because nobody reads it any more, the program stops there.
+- Ctrl+C or a `SIGTERM` ends a program that sleeps, as at any other time.
+- In a function that answers HTTP requests, it [holds up all other requests](#many-requests-at-once) for that long.
+
 ### `http`
 
 This module comes with the interpreter and lets a program answer HTTP requests. A function answers those that its `Route` names, and `http.serve` starts to listen:
@@ -2216,11 +2246,11 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 
 #### Many requests at once
 
-Functions run one at a time, in the order in which the requests came. So a function has the state to itself, and nothing else changes it in between. The server reads requests and sends responses for many clients at once beside this, and slow clients hold up nobody. A function that takes long holds up all others.
+Functions run one at a time, in the order in which the requests came. So a function has the state to itself, and nothing else changes it in between. The server reads requests and sends responses for many clients at once beside this, and slow clients hold up nobody. A function that takes long holds up all others, and so does one that calls [`time.sleep`](#waiting).
 
 An error that stops a function, such as a bad index, does not stop the server. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed.
 
-`serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or after 10 seconds. A second one ends the program at once.
+`serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or after 10 seconds. A function that sleeps then is not woken, and counts as one that is still busy. A second signal ends the program at once, also if `serve` has returned and the program does something else.
 
 ### `env`
 

@@ -125,6 +125,10 @@ pub struct Duration impl Sortable<i128> {
   pub fn order($self) -> i128 { $self.nanos }
 }
 
+// Waits for at least that long, by a clock that is never set. If it is zero or negative, as for a
+// time that has passed, there is nothing to wait for.
+pub fn sleep($duration: Duration) { __sleep($duration.nanos) }
+
 // Measures how long something takes, in nanoseconds of a clock that never goes back. While it runs,
 // `base` is what that clock showed when the watch was at zero, and otherwise what it has measured.
 // Every method reads the clock as close to its caller as it can, so that little of its own time is

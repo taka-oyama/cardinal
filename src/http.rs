@@ -299,9 +299,11 @@ impl Vm<'_> {
     // ---- the server ----
 
     pub fn http_listen(&mut self, host: &str, port: &Value, max_body: &Value, span: Span) -> Result<Value, Fail> {
-        if self.server.is_some() {
+        if self.server.as_ref().is_some_and(|s| !s.stopped()) {
             return panic(span, "this program is a server already");
         }
+        // One that has stopped would end the program at the next signal.
+        self.server = None;
         let number = |v: &Value| v.num().map_or(0, |(_, n)| n);
         let max_body = usize::try_from(number(max_body)).unwrap_or(usize::MAX);
         Ok(result(match Server::start(host, number(port) as u16, max_body) {
@@ -318,7 +320,6 @@ impl Vm<'_> {
         // What the program has printed should not wait for the next client.
         let _ = self.out.flush();
         let Some(r) = self.server.as_mut().and_then(Server::next) else {
-            self.server = None;
             return option(None);
         };
         let Received {

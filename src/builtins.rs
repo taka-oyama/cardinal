@@ -545,6 +545,17 @@ impl Vm<'_> {
             (Args, _) => arguments(self.args).or_else(|m| panic(span, m))?,
 
             (Now, _) => wide(time::now()),
+            (Sleep, [Value::Wide(_, nanos)]) => {
+                if let Some(length) = time::to_wait(**nanos) {
+                    // What was printed before should not wait too. If nobody reads it any more, a
+                    // program that prints and sleeps in a loop would otherwise go on for long.
+                    if self.out.flush().is_err() {
+                        return panic(span, "cannot write to standard output");
+                    }
+                    std::thread::sleep(length);
+                }
+                Value::Unit
+            }
             (Clock, _) => int(self.started.elapsed().as_nanos() as i64),
             (ParseInstant, [s]) => result(time::parse_instant(text(s)).map(wide).map_err(Value::str)),
             (ParseDate, [s]) => result(time::parse_date(text(s)).map(int).map_err(Value::str)),
