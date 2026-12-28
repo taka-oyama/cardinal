@@ -8,6 +8,7 @@ use crate::hash::Keyed;
 use crate::ir::{Look, Program};
 use crate::time;
 use crate::types::{FIELD, Head, IntTy, RANGE, SEQ, TASK, TYPE};
+use crate::uri::{self, Uri};
 use crate::uuid;
 use crate::zone;
 use std::cell::{Cell, RefCell};
@@ -464,6 +465,19 @@ impl Value {
                         out.push_str(if *inclusive || end.is_none() { "..." } else { "..<" });
                         return end.iter().for_each(|end| end[0].show(prog, false, out));
                     }
+                    (Look::Uri, [scheme, host, port, path, search, fragment]) => {
+                        return uri::show(
+                            &Uri {
+                                scheme: inside(scheme).and_then(Value::text),
+                                host: inside(host).and_then(Value::text),
+                                port: inside(port).and_then(Value::num).map(|(_, n)| n as u16),
+                                path: path.text().unwrap_or(""),
+                                search: search.text().unwrap_or(""),
+                                fragment: inside(fragment).and_then(Value::text),
+                            },
+                            out,
+                        );
+                    }
                     (Look::TimeZone, [name]) => return out.push_str(name.text().unwrap_or("")),
                     _ => {}
                 }
@@ -508,6 +522,14 @@ impl Value {
                 }
             }
         }
+    }
+}
+
+/// What an `option` holds.
+fn inside(v: &Value) -> Option<&Value> {
+    match v {
+        Value::Enum(_, _, Some(x)) => x.first(),
+        _ => None,
     }
 }
 

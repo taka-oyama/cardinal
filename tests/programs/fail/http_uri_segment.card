@@ -1,0 +1,6 @@
+use http.Uri
+fn main() {
+  $name := ".."
+  $base := Uri.parse("/users").unwrap()
+  print($base.with_segments([$name])) //! ".." cannot be a part of a path
+}

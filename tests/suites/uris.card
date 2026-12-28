@@ -1,0 +1,51 @@
+use http.Uri
+
+fn sent($u: Uri): Uri { Uri.parse($u.address()).unwrap() }
+
+const ODD: arr<str> = [
+  "a/b", "/", "//evil.com", "\\", "\\\\evil.com", "?x=1", "#x", "@evil.com", ":80", "%2F", "%", "%2e%2e", " ", "\r\nHost: evil.com",
+  "a&b=c", "+", "é", "...", "\0", "[", "https://evil.com",
+]
+
+test("no part of an address reaches into another") {
+  $base := Uri.parse("https://a.com/v1?q=1#f").unwrap()
+  for $odd in ODD {
+    $longer := sent($base.with_segments([$odd]))
+    assert($longer.path.split("/").len() == 3)
+    assert($longer.with_path("") == $base.with_path(""))
+
+    $asked := sent($base.with_query($odd, $odd))
+    assert($asked.query($odd) == some($odd))
+    assert($asked.query("q") == some("1"))
+    assert($asked.host == some("a.com"))
+    assert($asked.path == "/v1")
+    assert($asked.fragment == some("f"))
+
+    assert(sent($base.with_path($odd)).with_path("") == $base.with_path(""))
+    assert(sent($base.with_fragment($odd)).with_fragment("f") == $base)
+  }
+}
+
+test("a field can be set to anything") {
+  for $odd in ODD {
+    @u := Uri.parse("/v1?q=1").unwrap()
+    @u.path = $odd
+    assert(sent(@u).host is none)
+    @u.host = some("a.com")
+    @u.fragment = some($odd)
+    assert(sent(@u).host == some("a.com"))
+    assert(sent(@u).query("q") == some("1"))
+  }
+}
+
+test("what an address cannot hold stops the program") {
+  $u := Uri.new("a.com")
+  assert(panics?($u.with_segments(["users", ".."]), "\"..\" cannot be a part of a path"))
+  assert(panics?($u.with_segments(["."]), "\".\" cannot be a part of a path"))
+  assert(panics?($u.with_segments([""]), "\"\" cannot be a part of a path"))
+  assert(panics?($u.with_host("a.com/b"), "\"a.com/b\" is not a host"))
+  assert(panics?($u.with_host("https://a.com"), "\"https://a.com\" is not a host; `Uri.parse` reads a whole address"))
+  assert(panics?($u.with_host("::1"), "\"::1\" is not a host; write it in `[` and `]`"))
+  assert(panics?($u.with_scheme("a b"), "\"a b\" is not a scheme such as `https`"))
+  assert(panics?($u.with_query("x", 0.0 / 0.0), "a number in an address cannot be infinite or NaN"))
+}

@@ -5,10 +5,12 @@ use crate::bytecode::Size;
 use crate::deep::{self, Shared, share};
 use crate::http;
 use crate::ir::{Builtin, CharKind, Program};
+use crate::json;
 use crate::rand;
 use crate::source::Span;
 use crate::time;
 use crate::types::*;
+use crate::uri::{self, Uri};
 use crate::uuid;
 use crate::value::{OrdMap, Range, Seq, Value};
 use crate::vm::{Fail, Vm, index, panic, shown};
@@ -286,6 +288,21 @@ fn wide(n: i128) -> Value {
 
 fn zoned((nanos, offset, zone): zone::Zoned) -> Value {
     Value::Tuple(share(vec![wide(nanos), int(offset), Value::str(zone)]))
+}
+
+/// The fields of an `http.Uri`, in a tuple.
+fn uri_parts(u: Uri<String>) -> Value {
+    let maybe = |s: Option<String>| option(s.map(Value::str));
+    let port = option(u.port.map(|n| Value::int(IntTy::U16, n as i128)));
+    let (path, search) = (Value::str(u.path), Value::str(u.search));
+    Value::Tuple(share(vec![
+        maybe(u.scheme),
+        maybe(u.host),
+        port,
+        path,
+        search,
+        maybe(u.fragment),
+    ]))
 }
 
 /// An `ok` or an `err`.
@@ -577,6 +594,12 @@ impl Vm<'_> {
             (HttpCheckClient, [base, headers, ca]) => http::check_client(text(base), headers, text(ca)),
             (HttpCheckProxy, [proxy]) => http::check_proxy(text(proxy)),
             (HttpQuery, [all, name]) => http::query_values(text(all), text(name)),
+            (UriParse, [s]) => result(uri::parse(text(s)).map(uri_parts).map_err(Value::str)),
+            (UriPart, [part, s]) => result(uri::part(text(part), text(s)).map(Value::str).map_err(Value::str)),
+            (UriQuery, [all, name, value, Value::Bool(add)]) => {
+                Value::str(uri::with_query(text(all), text(name), text(value), *add))
+            }
+            (Unquoted, [s]) => Value::str(json::unquoted(text(s))),
 
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),
             (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),

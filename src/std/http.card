@@ -31,6 +31,100 @@ fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str
   [..$headers.filter(|$h| $h.0.to_lower() != $lower), ($name, $value)]
 }
 
+// What can say where a request goes: a `str` or a `Uri`.
+pub trait Address { fn address($self): str }
+extend str impl Address { pub fn address($self): str { $self } }
+
+// The path, what follows the `?` and the fragment are kept as they are sent, with `%20` for a space.
+// The interpreter shows it as an address. As every field can be set to anything, it does so in a way
+// that no part can become another one.
+pub struct Uri impl Address, Codable<str> {
+  // There are none in `/users?page=2`.
+  pub scheme: option<str>
+  pub host: option<str>
+  // Only if it is written out.
+  pub port: option<u16>
+  pub path: str
+  search: str
+  pub fragment: option<str>
+
+  pub fn parse($text: str): result<self, str> {
+    ($scheme, $host, $port, $path, $search, $fragment) := try __parse_uri($text)
+    ok(self { scheme: $scheme, host: $host, port: $port, path: $path, search: $search, fragment: $fragment })
+  }
+  pub fn new($host: str, $path: str = "", $scheme: str = "https", $port: option<u16> = none): self {
+    self {
+      scheme: some(uri_part("scheme", $scheme)),
+      host: some(uri_part("host", $host)),
+      port: $port,
+      path: uri_part("path", $path),
+      search: "",
+      fragment: none,
+    }
+  }
+
+  // What follows the `?`, as in a `Request`.
+  pub fn query($self, $name: str): option<str> { __query($self.search, $name).get(0) }
+  pub fn query_all($self, $name: str): arr<str> { __query($self.search, $name) }
+
+  // Each of these gives a new address. One that cannot hold what it is given stops the program.
+  pub fn with_scheme(@self, $scheme: str): self {
+    @self.scheme = some(uri_part("scheme", $scheme))
+    @self
+  }
+  pub fn with_host(@self, $host: str): self {
+    @self.host = some(uri_part("host", $host))
+    if @self.scheme is none { @self.scheme = some("https") }
+    @self
+  }
+  pub fn with_port(@self, $port: u16): self {
+    @self.port = some($port)
+    @self
+  }
+  // In place of the whole path. A `/` in it divides it, and `%20` stays as it is.
+  pub fn with_path(@self, $path: str): self {
+    @self.path = uri_part("path", $path)
+    @self
+  }
+  // Adds to the path. Each item stays one part of it, whatever it holds.
+  pub fn with_segments(@self, $segments: arr<str>): self {
+    for $s in $segments {
+      if not @self.path.ends_with?("/") { @self.path += "/" }
+      @self.path += uri_part("segment", $s)
+    }
+    @self
+  }
+  // Takes the place of all values with this name.
+  pub fn with_query<T: __Text>(@self, $name: str, $value: T): self {
+    @self.search = __uri_query(@self.search, $name, plain($value), false)
+    @self
+  }
+  // Goes beside them.
+  pub fn with_added_query<T: __Text>(@self, $name: str, $value: T): self {
+    @self.search = __uri_query(@self.search, $name, plain($value), true)
+    @self
+  }
+  pub fn with_fragment(@self, $fragment: str): self {
+    @self.fragment = some(uri_part("fragment", $fragment))
+    @self
+  }
+
+  pub fn address($self): str { $"{$self}" }
+  pub fn encode($self): str { $"{$self}" }
+  pub fn decode($text: str): result<self, str> { self.parse($text) }
+}
+
+fn uri_part($part: str, $text: str): str {
+  match __uri_part($part, $text) { ok($s) => $s, err($why) => panic($why) }
+}
+
+fn plain<T: __Text>($value: T): str {
+  $json := Json.encode($value)
+  // Only a decimal number is written like this, as a `str` would be in quotes.
+  if $json == "null" { panic("a number in an address cannot be infinite or NaN") }
+  __unquoted($json)
+}
+
 // The interpreter makes the next three too, so it knows the order of their fields.
 
 pub struct Request {
@@ -45,8 +139,9 @@ pub struct Request {
   max_redirects: option<u32>
   any_status: bool
 
-  pub fn new($method: Method, $path: str, $body: str = "", $headers: arr<(str, str)> = []): self {
-    $parts := $path.split("?")
+  pub fn new($method: Method, $path: Address, $body: str = "", $headers: arr<(str, str)> = []): self {
+    // What follows a `#` is never sent.
+    $parts := $path.address().split("#")[0].split("?")
     self {
       method: $method,
       path: $parts[0],
@@ -58,12 +153,12 @@ pub struct Request {
       any_status: false,
     }
   }
-  pub fn get($path: str): self { self.new(.get, $path) }
-  pub fn delete($path: str): self { self.new(.delete, $path) }
+  pub fn get($path: Address): self { self.new(.get, $path) }
+  pub fn delete($path: Address): self { self.new(.delete, $path) }
   // These send the value as JSON.
-  pub fn post<T: Codable>($path: str, $value: T): self { self.new(.post, $path, Json.encode($value), [JSON]) }
-  pub fn put<T: Codable>($path: str, $value: T): self { self.new(.put, $path, Json.encode($value), [JSON]) }
-  pub fn patch<T: Codable>($path: str, $value: T): self { self.new(.patch, $path, Json.encode($value), [JSON]) }
+  pub fn post<T: Codable>($path: Address, $value: T): self { self.new(.post, $path, Json.encode($value), [JSON]) }
+  pub fn put<T: Codable>($path: Address, $value: T): self { self.new(.put, $path, Json.encode($value), [JSON]) }
+  pub fn patch<T: Codable>($path: Address, $value: T): self { self.new(.patch, $path, Json.encode($value), [JSON]) }
 
   // In capitals or not. If it was sent several times, this is the first one.
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
@@ -116,8 +211,8 @@ pub struct Response {
   pub fn html($body: str, $status: u16 = 200): self {
     self { status: $status, headers: [("Content-Type", "text/html; charset=utf-8")], body: $body }
   }
-  pub fn redirect($to: str, $status: u16 = 302): self {
-    self { status: $status, headers: [("Location", $to)], body: "" }
+  pub fn redirect($to: Address, $status: u16 = 302): self {
+    self { status: $status, headers: [("Location", $to.address())], body: "" }
   }
 
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
@@ -270,7 +365,7 @@ pub struct Client {
 
   // Stops the program if one of them makes no sense, so that this shows when it starts.
   pub fn new(
-    $base_url: str = "",
+    $base_url: Address = "",
     $timeout: dur = 30s,
     $headers: arr<(str, str)> = [],
     $max_redirects: u32 = 10,
@@ -279,6 +374,7 @@ pub struct Client {
   ): self {
     // A variable of the environment that is empty means that there is none.
     $proxy := $proxy.unwrap_or("")
+    $base_url := $base_url.address()
     if __check_client($base_url, $headers, $extra_ca) is some($why) { panic($why) }
     if __check_proxy($proxy) is some($why) { panic($"`proxy`: {$why}") }
     self {
@@ -322,19 +418,19 @@ pub struct Client {
     })
   }
 
-  pub fn get($self, $url: str): result<Response, Error> { $self.send(Request.get($url)) }
-  pub fn delete($self, $url: str): result<Response, Error> { $self.send(Request.delete($url)) }
+  pub fn get($self, $url: Address): result<Response, Error> { $self.send(Request.get($url)) }
+  pub fn delete($self, $url: Address): result<Response, Error> { $self.send(Request.delete($url)) }
   // These send the value as JSON.
-  pub fn query<T: Codable>($self, $url: str, $value: T): result<Response, Error> {
+  pub fn query<T: Codable>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.new(.query, $url).with_json($value))
   }
-  pub fn post<T: Codable>($self, $url: str, $value: T): result<Response, Error> {
+  pub fn post<T: Codable>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.post($url, $value))
   }
-  pub fn put<T: Codable>($self, $url: str, $value: T): result<Response, Error> {
+  pub fn put<T: Codable>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.put($url, $value))
   }
-  pub fn patch<T: Codable>($self, $url: str, $value: T): result<Response, Error> {
+  pub fn patch<T: Codable>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.patch($url, $value))
   }
 }
@@ -353,17 +449,17 @@ pub fn send($request: Request, $timeout: dur = 30s): result<Response, Error> {
     no_proxy: "",
   }.send($request)
 }
-pub fn get($url: str, $timeout: dur = 30s): result<Response, Error> { send(Request.get($url), $timeout) }
-pub fn delete($url: str, $timeout: dur = 30s): result<Response, Error> { send(Request.delete($url), $timeout) }
-pub fn query<T: Codable>($url: str, $value: T, $timeout: dur = 30s): result<Response, Error> {
+pub fn get($url: Address, $timeout: dur = 30s): result<Response, Error> { send(Request.get($url), $timeout) }
+pub fn delete($url: Address, $timeout: dur = 30s): result<Response, Error> { send(Request.delete($url), $timeout) }
+pub fn query<T: Codable>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
   send(Request.new(.query, $url).with_json($value), $timeout)
 }
-pub fn post<T: Codable>($url: str, $value: T, $timeout: dur = 30s): result<Response, Error> {
+pub fn post<T: Codable>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
   send(Request.post($url, $value), $timeout)
 }
-pub fn put<T: Codable>($url: str, $value: T, $timeout: dur = 30s): result<Response, Error> {
+pub fn put<T: Codable>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
   send(Request.put($url, $value), $timeout)
 }
-pub fn patch<T: Codable>($url: str, $value: T, $timeout: dur = 30s): result<Response, Error> {
+pub fn patch<T: Codable>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
   send(Request.patch($url, $value), $timeout)
 }

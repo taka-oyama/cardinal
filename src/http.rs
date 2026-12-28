@@ -131,7 +131,7 @@ pub fn decode(s: &str) -> Cow<'_, str> {
 }
 
 /// The values of a name in what follows the `?`.
-fn query<'q>(all: &'q str, name: &str) -> impl Iterator<Item = String> + use<'q> {
+pub fn query<'q>(all: &'q str, name: &str) -> impl Iterator<Item = String> + use<'q> {
     let name = name.to_string();
     let read = |s: &str| decode(&s.replace('+', " ")).into_owned();
     all.split('&').filter_map(move |pair| {

@@ -1,0 +1,4 @@
+use http.Uri
+fn main() {
+  print(Uri.new("localhost:8080")) //! "localhost:8080" is not a host; the port goes on its own
+}

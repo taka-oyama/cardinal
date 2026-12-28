@@ -1,0 +1,2 @@
+fn f<T: __Text>($x: T): T { $x } //! unknown trait `__Text`
+fn main() { print(f(1)) }

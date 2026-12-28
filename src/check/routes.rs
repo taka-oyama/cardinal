@@ -6,6 +6,7 @@
 //! `Codable` type is the body. All of this is known before the program runs, so the three functions
 //! in `std/http.card` that call them are written here, as `ir`.
 
+use super::codable::TEXT_TYPES;
 use super::*;
 use crate::http::{From, Http, Param, Route, Segment, Shown};
 use crate::ir::{Builtin as B, Expr as E, Pat, Place};
@@ -188,11 +189,10 @@ impl<'a> Checker<'a> {
         if name.is_empty() {
             return err(span, "a parameter of a route needs a name, which says what it gets");
         }
-        let is_text = |t: &Ty| matches!(t, Ty::F32 | Ty::F64) || self.is_text_key(t);
         if let Some(i) = names.iter().position(|n| n == name) {
-            if !is_text(t) {
+            if !self.is_text(t) {
                 let msg = format!("a part of the path cannot be a `{}`", self.show(t));
-                return Err(Diag::new(p.ty.span, msg).help("use `str`, a number, `uuid` or another type that is text"));
+                return Err(Diag::new(p.ty.span, msg).help(TEXT_TYPES));
             }
             if let Some(d) = &p.default {
                 return err(d.span, "this is a part of the path, so it is never left out");
@@ -204,7 +204,7 @@ impl<'a> Checker<'a> {
             Ty::Arr(e) => Some(((**e).clone(), Shown::Many)),
             t => Some((t.clone(), Shown::Once)),
         };
-        if let Some((t, shown)) = one(t).filter(|(t, _)| is_text(t)) {
+        if let Some((t, shown)) = one(t).filter(|(t, _)| self.is_text(t)) {
             return Ok(param(From::Query(self.shape(&t, 0, p.ty.span)?, shown)));
         }
         if !self.supports(t, Bound::Trait(CODABLE)) {

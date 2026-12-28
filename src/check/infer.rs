@@ -1,5 +1,6 @@
 //! Type inference by unification, and checks on what types support.
 
+use super::codable::TEXT_TYPES;
 use super::*;
 use crate::ast::BinOp;
 use crate::ir::Look;
@@ -349,6 +350,7 @@ impl Checker<'_> {
                 let name = match b {
                     EQUAL => "be compared with `==`",
                     Bound::Hash => "be a map key",
+                    Bound::Text => "stand in an address",
                     ORDERED => "be ordered",
                     Bound::Trait(CODABLE) => "be encoded or decoded",
                     Bound::Trait(id) => {
@@ -472,6 +474,7 @@ impl Checker<'_> {
                 true => d,
                 false => d.help("decimal numbers cannot be one; use `Int`"),
             },
+            (Need::Bound(Bound::Text), _) => d.help(TEXT_TYPES),
             (Need::Bound(EQUAL), Ty::Param(p)) => self.add_bound(d, *p, "Eq"),
             (Need::Bound(Bound::Hash), Ty::Param(p)) => self.add_bound(d, *p, "Hash"),
             _ => d,
@@ -535,14 +538,16 @@ impl Checker<'_> {
             return bounds.contains(&b)
                 || b == EQUAL && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash))
                 || (of_num || b == Bound::Hash) && self.is_int(t)
-                || (of_num || b == ANY_NUM) && self.is_num(t)
-                || b == Bound::Trait(NEG) && self.is_float(t);
+                || (of_num || b == ANY_NUM || b == Bound::Text) && self.is_num(t)
+                || b == Bound::Trait(NEG) && self.is_float(t)
+                || b == Bound::Trait(CODABLE) && bounds.contains(&Bound::Text);
         }
         match b {
             _ if *t == Ty::Never => {}
             ANY_INT => return self.is_int(t),
             ANY_FLOAT => return self.is_float(t),
             ANY_NUM => return self.is_num(t),
+            Bound::Text => return self.is_text(t),
             _ => {}
         }
         if let Bound::Trait(tid @ ADD..=NEG) = b

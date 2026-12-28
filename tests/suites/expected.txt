@@ -91,4 +91,9 @@ half is 0.5
        |          ^^^^^^^^^^^^^^^^^^^^^^^
   ✓ leaves early
 
-18 passed, 8 failed
+tests/suites/uris.card
+  ✓ no part of an address reaches into another
+  ✓ a field can be set to anything
+  ✓ what an address cannot hold stops the program
+
+21 passed, 8 failed

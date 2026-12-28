@@ -24,6 +24,7 @@ mod signals;
 mod source;
 mod time;
 mod types;
+mod uri;
 mod uuid;
 mod value;
 mod vm;

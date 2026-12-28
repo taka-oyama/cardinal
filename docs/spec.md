@@ -2606,6 +2606,71 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 - Bodies are UTF-8 text.
 - The status of a response is from 200 to 599. The server sets `Content-Length`, `Transfer-Encoding` and `Connection` itself. A function that gives another status or one of these headers has an error, and the client gets a 500.
 
+#### `Uri`
+
+An `http.Uri` is an address. It is made from a text or from parts, and every `with_..` gives a new one:
+
+```
+use http.Uri
+
+fn main() {
+  $api := Uri.parse("https://api.example.com/v1").unwrap()
+  $name := "Ana M/2"
+  $found := $api.with_segments(["users", $name]).with_query("page", 2).with_query("search", "a & b")
+  print($found)    //> https://api.example.com/v1/users/Ana%20M%2F2?page=2&search=a%20%26%20b
+  print(($found.host, $found.query("search")))    //> (some("api.example.com"), some("a & b"))
+
+  print(Uri.new(host: "example.com", path: "/about"))                   //> https://example.com/about
+  print(Uri.parse("/users?page=2").unwrap().with_query("page", 3))      //> /users?page=3
+}
+```
+
+**What is put in stays in its part.** A `/`, `?` or `&` in `$name` is escaped, so text from a user cannot change where a request goes, as it could in `$"https://api.example.com/v1/users/{$name}"`.
+
+| Made with | Gives |
+| --- | --- |
+| `Uri.parse($text): result<Uri, str>` | The address in a text. It starts with a scheme and a host, or with `/` |
+| `Uri.new($host, $path = "", $scheme = "https", $port = none)` | One with these parts |
+
+| Field or method | Is |
+| --- | --- |
+| `scheme`, `host`: `option<str>` | In small letters. Both are `none` in `/users` |
+| `port: option<u16>` | Only what is written, so `none` for `https://example.com` |
+| `path: str` | As it is sent, with `%20` for a space |
+| `query($name): option<str>`, `query_all($name): arr<str>` | The first value with this name after the `?`, or all of them, as plain text |
+| `fragment: option<str>` | What follows the `#`, as it is sent |
+| `address(): str` | The whole address, as `print` shows it |
+
+| Method | Changes |
+| --- | --- |
+| `with_segments($segments: arr<str>)` | Adds to the path. Each item is one part of it |
+| `with_path($path)` | Replaces the path. A `/` divides it, and a `%20` stays |
+| `with_query($name, $value)` | Replaces all values with this name |
+| `with_added_query($name, $value)` | Adds a value beside them, as in `?tag=a&tag=b` |
+| `with_scheme($scheme)`, `with_host($host)`, `with_port($port)`, `with_fragment($fragment)` | Replace that part. With a host, an address without a scheme gets `https` |
+
+- The value in a query can be of any [type that is text](#routes), such as a number, a `uuid` or a `time.Date`.
+- `""`, `"."` and `".."` cannot be items of `with_segments`, as many servers read `/users/..` as `/`. They stop the program, as do a scheme or a host that cannot be one. A host with other letters than `a` to `z` has to be written as `xn--..`.
+- `parse` refuses an address with a user and a password in it.
+- In JSON, a `Uri` is text.
+
+All that takes an address takes a `Uri` or a `str`: `http.get` and the others, the same on a `Client` and its `base_url`, `Request` and `Response.redirect`. A `Uri` without a host goes behind the `base_url`, as `/users` does. Functions of a program can do the same with the trait `http.Address`, which both types have:
+
+```
+use http.{Address, Request, Response, Uri}
+
+fn log($to: Address) { print($"asking {$to.address()}") }
+
+fn main() {
+  $user := Uri.parse("/users").unwrap().with_segments(["a/b"]).with_query("full", true)
+  log($user)                                                //> asking /users/a%2Fb?full=true
+  log("/users/7")                                           //> asking /users/7
+  $request := Request.get($user)
+  print(($request.path, $request.query("full")))            //> ("/users/a%2Fb", some("true"))
+  print(Response.redirect($user).header("Location"))        //> some("/users/a%2Fb?full=true")
+}
+```
+
 #### Many requests at once
 
 Each request is answered in a [task](#15-tasks) of its own, so while one function waits, others run. The state is shared like this:
@@ -2707,7 +2772,7 @@ fn main() {
 
 They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Error>`. `$response.decode<T>()` reads the body as JSON, and with [one `try` for the chain](#one-try-for-a-chain) the usual request is a single line, as above.
 
-- A URL starts with `http://` or `https://`. Characters that cannot stand in one, such as a space or `é`, are sent as `%20` and the like. A `/`, `?`, `&`, `#` or `%` in a value would mean something else, so it is up to the program to keep these out.
+- A URL starts with `http://` or `https://`. Characters that cannot stand in one, such as a space or `é`, are sent as `%20` and the like. A `/`, `?`, `&`, `#` or `%` in a value would mean something else, so build the URL with a [`Uri`](#uri) if a value can hold these, as text from a user can.
 - [Other tasks](#when-tasks-take-turns) and requests run while one waits, so `spawn` sends several at the same time. A request ends early if its task is [cancelled](#cancelling-a-task).
 - Bodies are UTF-8 text, of up to 100 MB in an answer.
 - With `https`, the certificate of the server is always checked, with the certificates that the system trusts. On Linux they are in the package `ca-certificates`, which small Docker images can lack. The environment variable `SSL_CERT_FILE` can name another file with them.
@@ -2721,7 +2786,7 @@ They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Erro
 
 | Option | |
 | --- | --- |
-| `base_url: str` | Goes in front of a URL that starts with `/`. With `https://a.example/v1`, `/users` means `https://a.example/v1/users` |
+| `base_url` | A `str` or a `Uri`. Goes in front of a URL that starts with `/`. With `https://a.example/v1`, `/users` means `https://a.example/v1/users` |
 | `timeout: dur` | How long a request can take, from the start to the end of the answer, with all redirects. 30 seconds by default |
 | `headers: arr<(str, str)>` | Sent with each request |
 | `max_redirects: u32` | How many redirects it follows, by default 10. With 0, a redirect is an answer like any other |

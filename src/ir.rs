@@ -86,6 +86,8 @@ pub enum Look {
     TimeZone,
     /// As in the program, `1...5`.
     Range,
+    /// As an address. The fields are those of `uri::Uri`.
+    Uri,
 }
 
 pub struct AdtInfo {
@@ -410,6 +412,13 @@ pub enum Builtin {
     /// What is wrong with the options of a client, or with the address of a proxy.
     HttpCheckClient,
     HttpCheckProxy,
+    /// Takes an address apart, and makes one of its parts fit in it.
+    UriParse,
+    UriPart,
+    /// Adds a name and a value to what follows the `?`.
+    UriQuery,
+    /// The text of a value that was written as JSON.
+    Unquoted,
     UuidV4,
     UuidV7,
     /// Anything in a range, from the numbers of the system.

@@ -44,6 +44,9 @@ fn err<T>(span: Span, msg: impl Into<String>) -> R<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Bound {
     Hash,
+    /// Is written as text or as a number, so it can stand in an address. Only the built-in modules can
+    /// ask for it, as `__Text`.
+    Text,
     Trait(u32),
 }
 
@@ -468,6 +471,7 @@ impl<'a> Checker<'a> {
                             "DateTime" if self.in_built_in() => ir::Look::DateTime,
                             "TimeZone" if self.in_built_in() => ir::Look::TimeZone,
                             "range" if self.in_built_in() => ir::Look::Range,
+                            "Uri" if self.in_built_in() => ir::Look::Uri,
                             _ => ir::Look::Fields,
                         },
                         shown,
@@ -773,6 +777,7 @@ impl<'a> Checker<'a> {
     fn bound(&self, b: &ast::Ident) -> R<Bound> {
         Ok(match b.name.as_str() {
             "Hash" => Bound::Hash,
+            "__Text" if self.in_built_in() => Bound::Text,
             n => match self.look(&self.trait_names, n) {
                 Some(t) => Bound::Trait(t),
                 None => return Err(self.no_such("trait", n, b.span)),

@@ -122,6 +122,28 @@ impl Checker<'_> {
             "__done" => (B::HttpDone, vec![], Ty::Unit),
             "__unlock" => (B::HttpUnlock, vec![None], Ty::Unit),
             "__query" => (B::HttpQuery, vec![Some(Ty::Str); 2], Ty::Arr(Ty::Str.into())),
+            "__parse_uri" => {
+                let port = option(Ty::Int(IntTy::U16));
+                let parts = vec![
+                    option(Ty::Str),
+                    option(Ty::Str),
+                    port,
+                    Ty::Str,
+                    Ty::Str,
+                    option(Ty::Str),
+                ];
+                (
+                    B::UriParse,
+                    vec![Some(Ty::Str)],
+                    result(Ty::Tuple(parts.into()), Ty::Str),
+                )
+            }
+            "__uri_part" => (B::UriPart, vec![Some(Ty::Str); 2], result(Ty::Str, Ty::Str)),
+            "__uri_query" => {
+                let inputs = [Ty::Str, Ty::Str, Ty::Str, Ty::Bool];
+                (B::UriQuery, inputs.map(Some).into(), Ty::Str)
+            }
+            "__unquoted" => (B::Unquoted, vec![Some(Ty::Str)], Ty::Str),
             "__seeded" => {
                 let state = Ty::Arr(Ty::Int(IntTy::U64).into());
                 (B::Seeded, vec![Some(Ty::Int(IntTy::U64))], state)

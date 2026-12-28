@@ -150,6 +150,16 @@ impl Vm<'_> {
     }
 }
 
+/// The text in a JSON string, or a number or a `bool` as it is.
+pub fn unquoted(json: &str) -> String {
+    let mut r = Reader {
+        text: json,
+        at: 0,
+        depth: 0,
+    };
+    r.string().unwrap_or_else(|_| json.into())
+}
+
 // ---- reading ----
 
 /// Why a text could not be read.

@@ -5,6 +5,8 @@ use super::*;
 use crate::ir::{Builtin as B, Expr as E, Shape};
 
 const CODABLE_BOUND: Bound = Bound::Trait(CODABLE);
+/// What to do about a type that cannot be a part of an address.
+pub(super) const TEXT_TYPES: &str = "use `str`, a number, `uuid` or another type that is text";
 
 impl<'a> Checker<'a> {
     /// Checks a type that is written down by its fields or variants.
@@ -58,6 +60,11 @@ impl<'a> Checker<'a> {
             },
             _ => false,
         }
+    }
+
+    /// Whether a type can be a part of an address. Unlike a key, this can be a decimal number.
+    pub(super) fn is_text(&self, t: &Ty) -> bool {
+        matches!(t, Ty::F32 | Ty::F64) || self.is_text_key(t)
     }
 
     /// What to write so that a type, or the part of it that is not `Codable`, gets to be it.

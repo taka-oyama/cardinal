@@ -444,6 +444,12 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// Whether this is the type of a parameter that takes any type with a trait, in a built-in module.
+    /// Its default can be a `str`, which its type then is for a call that leaves it out.
+    fn is_open(&self, ty: &Ty) -> bool {
+        matches!(ty, Ty::Param(p) if self.params[*p as usize].unnamed) && self.in_built_in()
+    }
+
     /// Checks the default of a function's parameter number `i`, which can use the ones before it.
     fn default_value(&mut self, func: &'a ast::Fn, i: usize, value: &'a Expr, ty: &Ty) -> R<E> {
         let all = self.cx.f.scopes[0].clone();
@@ -452,7 +458,8 @@ impl<'a> Checker<'a> {
             self.cx.f.scopes[0].remove(name);
         }
         self.cx.f.in_default = true;
-        let (e, _) = self.expr(value, &Want::Ty(ty.clone()))?;
+        let want = if self.is_open(ty) { Ty::Str } else { ty.clone() };
+        let (e, _) = self.expr(value, &Want::Ty(want))?;
         self.cx.f.in_default = false;
         self.cx.later.clear();
         self.cx.f.scopes[0] = all;
@@ -3537,11 +3544,15 @@ impl<'a> Checker<'a> {
         let mut uses: Vec<Use> = held.map(|slot| (slot, vec![], true)).into_iter().collect();
         let mut check_overlap = false;
         let mut recv = recv;
-        for ((mode, ty), arg) in sig.inputs.iter().zip(std::iter::repeat_n(None, skip).chain(given)) {
-            let ty = subst(ty, s);
+        for ((mode, open), arg) in sig.inputs.iter().zip(std::iter::repeat_n(None, skip).chain(given)) {
+            let ty = subst(open, s);
             let (o, span, action) = match arg {
                 None => {
                     let Some((o, span)) = recv.take() else {
+                        // See `is_open`.
+                        if matches!(open, Ty::Param(p) if self.params[*p as usize].unnamed) {
+                            self.unify(&ty, &Ty::Str);
+                        }
                         out.push(ir::Arg::Value(E::Unit));
                         continue;
                     };

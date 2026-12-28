@@ -1,0 +1,4 @@
+use http
+fn main() {
+  _ = http.get(5) //! `i64` does not implement `Address`
+}
