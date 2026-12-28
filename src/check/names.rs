@@ -207,7 +207,7 @@ impl Checker<'_> {
         Err(self.moved(d, space, item))
     }
 
-    /// Adds where an item of a built-in module is now, if it was in this one before.
+    /// Adds where an item of a built-in module is, if one would look for it in this one.
     fn moved(&self, d: Diag, module: &str, item: &str) -> Diag {
         match (module, item) {
             ("env", "args") if self.is_built_in("env.") => {
@@ -215,6 +215,18 @@ impl Checker<'_> {
             }
             ("time", "Duration" | "duration") if self.is_built_in("time.") => {
                 d.help("write `dur`, which needs no `use`")
+            }
+            ("http", "get" | "delete") if self.is_built_in("http.") => d.help(format!(
+                "write `Client.new().{item}($url)`, with `use http.Client` at the top of the file"
+            )),
+            ("http", "query" | "post" | "put" | "patch") if self.is_built_in("http.") => d.help(format!(
+                "write `Client.new().{item}($url, $value)`, with `use http.Client` at the top of the file"
+            )),
+            ("http", "send") if self.is_built_in("http.") => {
+                d.help("write `Client.new().send($request)`, with `use http.Client` at the top of the file")
+            }
+            ("http", "close_connections") if self.is_built_in("http.") => {
+                d.help("write `$session.close_connections()`, with the `http.Session` that the clients have")
             }
             _ => d,
         }

@@ -108,7 +108,7 @@ impl Vm<'_> {
                     _ => unreachable!("one of the two"),
                 }
             }
-            Value::Seq(_) | Value::Fn(_) | Value::Task(_) | Value::Iter(_) => {
+            Value::Seq(_) | Value::Fn(_) | Value::Task(_) | Value::Session(_) | Value::Iter(_) => {
                 unreachable!("checked: this is `Codable`")
             }
         }

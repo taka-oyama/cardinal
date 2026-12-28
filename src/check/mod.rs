@@ -26,6 +26,7 @@ use crate::value::Value;
 use attributes::Attribute;
 use body::FnCx;
 use names::Names;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::mem::take;
 
@@ -292,6 +293,8 @@ pub struct Checker<'a> {
     closures: Vec<ir::Func>,
     user_start: u32,
     diags: Vec<Diag>,
+    /// Whether the program names `http.Client` or `http.Session`.
+    sessions: Cell<bool>,
 }
 
 /// Checks the prelude, the file a program starts with and those it uses. Only a program that will
@@ -340,6 +343,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         cx: FnCx::default(),
         tests: vec![],
         closures: vec![],
+        sessions: Cell::new(false),
         user_start,
         diags: vec![],
     };
@@ -392,6 +396,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         first_adt_type,
         asked: c.asked,
         http,
+        sessions: c.sessions.get(),
         main: main.map(|(f, span)| (f, call_of(span))),
         tests: c.tests,
         user_start,

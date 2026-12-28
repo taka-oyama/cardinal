@@ -362,6 +362,7 @@ impl<'a> Checker<'a> {
             wraps: false,
             user: true,
             slots: route + 1,
+            held: vec![],
             body: E::Block(vec![
                 E::Let(route, find.into()),
                 E::Match(E::Field(load(route).into(), 0).into(), arms),

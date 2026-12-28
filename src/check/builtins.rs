@@ -113,15 +113,13 @@ impl Checker<'_> {
             "__send" => {
                 let answer = result(self.http_struct("Response"), self.http_struct("Error"));
                 let headers = Ty::Arr(Ty::Tuple(vec![Ty::Str, Ty::Str].into()).into());
-                let limit = Ty::Tuple(vec![Ty::Int(IntTy::U64), Ty::Int(IntTy::U32)].into());
                 let request = [self.http_struct("Request"), wide.clone(), Ty::Int(IntTy::U32)];
                 let inputs = request.into_iter().chain([
                     Ty::Str,
                     headers,
                     Ty::Str,
                     Ty::Arr(Ty::Str.into()),
-                    option(limit),
-                    wide.clone(),
+                    self.http_struct("Kept"),
                 ]);
                 (B::HttpSend, inputs.map(Some).collect(), answer)
             }
@@ -145,8 +143,17 @@ impl Checker<'_> {
                 let inputs = [Ty::Str, headers, Ty::Str];
                 (B::HttpCheckClient, inputs.map(Some).into(), option(Ty::Str))
             }
-            "__client_number" => (B::HttpClientNumber, vec![], Ty::Int(IntTy::U64)),
-            "__close_connections" => (B::HttpCloseConnections, vec![], Ty::Unit),
+            "__session" => {
+                let inputs = [Ty::Int(IntTy::U32), wide, Ty::Bool, Ty::Int(IntTy::U64)];
+                (B::HttpSession, inputs.map(Some).into(), self.http_struct("Kept"))
+            }
+            "__close_connections" => (B::HttpCloseConnections, vec![Some(self.http_struct("Kept"))], Ty::Unit),
+            "__cookies" => {
+                let cookie = Ty::Tuple(vec![Ty::Str; 4].into());
+                let kept = Some(self.http_struct("Kept"));
+                (B::HttpCookies, vec![kept], Ty::Arr(cookie.into()))
+            }
+            "__clear_cookies" => (B::HttpClearCookies, vec![Some(self.http_struct("Kept"))], Ty::Unit),
             "__check_proxy" => (B::HttpCheckProxy, vec![Some(Ty::Str)], option(Ty::Str)),
             "__done" => (B::HttpDone, vec![], Ty::Unit),
             "__unlock" => (B::HttpUnlock, vec![None], Ty::Unit),

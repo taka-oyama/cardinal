@@ -551,8 +551,37 @@ fn env_proxy($names: arr<str>): option<str> {
 
 const NO_LIMIT: u32 = 4_294_967_295
 
-// Sends requests to other servers. All clients share their open connections, unless they trust other
-// certificates, use another proxy, have a limit or keep them for another time.
+// Only the interpreter can look into this. Copies are the same one, and once the last is gone, so is all it holds.
+struct Kept { state: nothing }
+
+// What several requests have in common: open connections, cookies and answers.
+pub struct Session {
+  kept: Kept
+
+  pub fn new($max_connections: u32 = NO_LIMIT, $keep_alive_timeout: dur = 30s, $cache_size: u64 = 0): self {
+    if $max_connections == 0 { panic("`max_connections` must be at least 1") }
+    self { kept: __session($max_connections, not_negative($keep_alive_timeout), true, $cache_size) }
+  }
+  // For a client that gets none. It only has connections.
+  fn of_client(): self { self { kept: __session(NO_LIMIT, 30s.order(), false, 0) } }
+
+  // Those that have not expired, the oldest first.
+  pub fn cookies($self): arr<Cookie> {
+    __cookies($self.kept).map(|$c| Cookie { name: $c.0, value: $c.1, domain: $c.2, path: $c.3 })
+  }
+  pub fn clear_cookies($self) { __clear_cookies($self.kept) }
+  // Those of requests under way close afterwards.
+  pub fn close_connections($self) { __close_connections($self.kept) }
+}
+
+pub struct Cookie {
+  pub name: str
+  pub value: str
+  pub domain: str
+  pub path: str
+}
+
+// Sends requests to other servers. Clients share connections, cookies and answers if they have the same session.
 pub struct Client {
   base_url: str
   timeout: dur
@@ -563,9 +592,7 @@ pub struct Client {
   http_proxy: str
   https_proxy: str
   no_proxy: str
-  // The number of this client and its copies, and how many requests they can have under way to a server.
-  limit: option<(u64, u32)>
-  keep_alive: i128
+  session: Session
 
   // Stops the program if one of them makes no sense, so that this shows when it starts.
   pub fn new(
@@ -575,15 +602,13 @@ pub struct Client {
     $max_redirects: u32 = 10,
     $extra_ca: str = "",
     $proxy: option<str> = none,
-    $max_connections: u32 = NO_LIMIT,
-    $keep_alive_timeout: dur = 30s,
+    $session: Session = Session.of_client(),
   ): self {
     // A variable of the environment that is empty means that there is none.
     $proxy := $proxy.unwrap_or("")
     $base_url := $base_url.address()
     if __check_client($base_url, $headers, $extra_ca) is some($why) { panic($why) }
     if __check_proxy($proxy) is some($why) { panic($"`proxy`: {$why}") }
-    if $max_connections == 0 { panic("`max_connections` must be at least 1") }
     self {
       base_url: $base_url,
       timeout: $timeout,
@@ -593,8 +618,7 @@ pub struct Client {
       http_proxy: $proxy,
       https_proxy: $proxy,
       no_proxy: "",
-      limit: if $max_connections == NO_LIMIT { none } else { some((__client_number(), $max_connections)) },
-      keep_alive: not_negative($keep_alive_timeout),
+      session: $session,
     }
   }
 
@@ -616,7 +640,7 @@ pub struct Client {
     $redirects := $request.max_redirects.unwrap_or($self.max_redirects)
     $response := try __send(
       $request, $timeout, $redirects, $self.base_url, $self.headers, $self.extra_ca,
-      [$self.http_proxy, $self.https_proxy, $self.no_proxy], $self.limit, $self.keep_alive,
+      [$self.http_proxy, $self.https_proxy, $self.no_proxy], $self.session.kept,
     )
     if $request.any_status or $response.status.between?(200...299) { return ok($response) }
     err(Error {
@@ -643,37 +667,3 @@ pub struct Client {
     $self.send(Request.patch($url, $value))
   }
 }
-
-// The same with the options that a client has by default.
-
-pub fn send($request: Request, $timeout: dur = 30s): result<Response, Error> {
-  Client {
-    base_url: "",
-    timeout: $timeout,
-    headers: [],
-    max_redirects: 10,
-    extra_ca: "",
-    http_proxy: "",
-    https_proxy: "",
-    no_proxy: "",
-    limit: none,
-    keep_alive: 30s.order(),
-  }.send($request)
-}
-pub fn get($url: Address, $timeout: dur = 30s): result<Response, Error> { send(Request.get($url), $timeout) }
-pub fn delete($url: Address, $timeout: dur = 30s): result<Response, Error> { send(Request.delete($url), $timeout) }
-pub fn query<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
-  send(Request.new(.query, $url).with_body($value), $timeout)
-}
-pub fn post<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
-  send(Request.post($url, $value), $timeout)
-}
-pub fn put<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
-  send(Request.put($url, $value), $timeout)
-}
-pub fn patch<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
-  send(Request.patch($url, $value), $timeout)
-}
-
-// Closes the connections of all clients, mainly for tests. Those of requests under way close afterwards.
-pub fn close_connections() { __close_connections() }

@@ -620,12 +620,16 @@ impl Vm<'_> {
                 self.http_report(r);
                 Value::Unit
             }
-            (HttpClientNumber, _) => Value::int(IntTy::U64, crate::client::next_number().into()),
-            (HttpCloseConnections, _) => {
-                // Without a client there are none.
-                if let Some(c) = &mut self.client {
-                    c.close_connections();
-                }
+            (HttpSession, [max, keep_alive, Value::Bool(cookies), cache]) => {
+                http::session(max, keep_alive, *cookies, cache)
+            }
+            (HttpCloseConnections, [Value::Session(s)]) => {
+                s.close_connections();
+                Value::Unit
+            }
+            (HttpCookies, [Value::Session(s)]) => http::cookies(s),
+            (HttpClearCookies, [Value::Session(s)]) => {
+                s.clear_cookies();
                 Value::Unit
             }
             (HttpCheckClient, [base, headers, ca]) => http::check_client(text(base), headers, text(ca)),

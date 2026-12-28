@@ -404,6 +404,7 @@ impl<'a> Checker<'a> {
                 wraps: false,
                 user: job.func.name.span.start >= self.user_start,
                 slots: self.cx.f.locals.len() as u32,
+                held: self.held(&self.cx.f),
                 body: after(parts, value),
             });
         }
@@ -440,8 +441,53 @@ impl<'a> Checker<'a> {
             wraps: false,
             user: job.func.name.span.start >= self.user_start,
             slots: self.cx.f.locals.len() as u32,
+            held: self.held(&self.cx.f),
             body,
         })
+    }
+
+    /// Which variables of a function may hold an `http.Session`.
+    fn held(&self, f: &Frame) -> Vec<bool> {
+        let Some(kept) = self.http_type("Kept") else {
+            return vec![];
+        };
+        f.locals
+            .iter()
+            .map(|l| self.may_hold(&l.ty, kept, &mut vec![]))
+            .collect()
+    }
+
+    /// Whether a value of this type may have one of the struct `inner` in it.
+    fn may_hold(&self, t: &Ty, inner: u32, seen: &mut Vec<u32>) -> bool {
+        match self.shallow(t) {
+            Ty::Adt(id, args) => {
+                if id == inner || args.iter().any(|t| self.may_hold(t, inner, seen)) {
+                    return true;
+                }
+                if seen.contains(&id) {
+                    return false;
+                }
+                seen.push(id);
+                match &self.adts[id as usize].kind {
+                    AdtKind::Struct(f) => f.iter().any(|(_, t)| self.is_known_to_hold(t, inner, seen)),
+                    AdtKind::Enum(v) => v
+                        .iter()
+                        .flat_map(|(_, t)| t)
+                        .any(|t| self.is_known_to_hold(t, inner, seen)),
+                }
+            }
+            Ty::Arr(t) => self.may_hold(&t, inner, seen),
+            Ty::Map(k, v) => self.may_hold(&k, inner, seen) || self.may_hold(&v, inner, seen),
+            Ty::Tuple(parts) => parts.iter().any(|t| self.may_hold(t, inner, seen)),
+            // Nothing in the type tells what a closure has copied.
+            Ty::Fn(..) | Ty::Param(_) | Ty::Var(_) => true,
+            _ => false,
+        }
+    }
+
+    /// The same for a type in a declaration, whose own type parameters are looked at where it is used.
+    fn is_known_to_hold(&self, t: &Ty, inner: u32, seen: &mut Vec<u32>) -> bool {
+        !matches!(t, Ty::Param(_)) && self.may_hold(t, inner, seen)
     }
 
     /// Whether this is the type of a parameter that takes any type with a trait, in a built-in module.
@@ -1471,6 +1517,7 @@ impl<'a> Checker<'a> {
             wraps: frame.wraps,
             user: span.start >= self.user_start,
             slots: frame.locals.len() as u32,
+            held: self.held(&frame),
             body: with_tasks(frame.tasks, body),
         });
         match runs {
@@ -2795,6 +2842,10 @@ impl<'a> Checker<'a> {
     fn adt_in_path(&self, t: &ast::Ident) -> R<u32> {
         let n = &t.name;
         if let Some(id) = self.find_adt(n) {
+            let of_http = |name| self.http_type(name) == Some(id);
+            if !self.in_built_in() && (of_http("Client") || of_http("Session")) {
+                self.sessions.set(true);
+            }
             return Ok(id);
         }
         if n == "self"

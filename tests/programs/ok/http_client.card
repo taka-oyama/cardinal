@@ -37,7 +37,7 @@ fn slow(): str { time.sleep(1h); "late" }
 
 // What another server answers is not what the client of this one gets.
 #[Route.get("/through")]
-fn through($id: i64): result<User, Error> { ok(try http.get($"{AT}/users/{$id}").decode<User>()) }
+fn through($id: i64): result<User, Error> { ok(try Client.new().get($"{AT}/users/{$id}").decode<User>()) }
 
 #[Route.get("/old")]
 fn old(): Response { Response.redirect("users/3") }
@@ -65,11 +65,11 @@ fn main() {
   $made := try! $api.post("/users", $ana)
   print(($made.status, $made.body))                      //> (201, "{\"id\":7,\"name\":\"Ana\"}")
   print((try! $api.query("/users", $ana)).body)          //> "query Ana"
-  print((try! http.query($"{AT}/users", $ana)).body)     //> "query Ana"
+  print((try! Client.new().query($"{AT}/users", $ana)).body)     //> "query Ana"
   $query := Request.new(.query, "/users").with_json($ana).with_timeout(1s)
   print((try! $api.send($query)).body)                   //> "query Ana"
   print((try! $api.put("/users/1", $ana)).body)          //> "put 1 Ana"
-  print((try! http.patch($"{AT}/users/2", $ana)).body)   //> "patch 2 Ana"
+  print((try! Client.new().patch($"{AT}/users/2", $ana)).body)   //> "patch 2 Ana"
   print((try! $api.delete("/users/3")).status)           //> delete 3
   //> 204
 
@@ -80,7 +80,7 @@ fn main() {
   print(($response.status, $response.body))              //> (404, "{\"error\":\"no such user\"}")
   $any := Request.get("/users/0").with_any_status()
   print((try! $api.send($any)).status)                   //> 404
-  print((try! http.get($"{AT}/through?id=5")).body)      //> {"id":5,"name":"Ana"}
+  print((try! Client.new().get($"{AT}/through?id=5")).body)      //> {"id":5,"name":"Ana"}
   $through := try! $api.send(Request.get("/through?id=0").with_any_status())
   print(($through.status, $through.body))
   //> (502, "{\"error\":\"Request failed with status code 404\"}")
@@ -97,9 +97,9 @@ fn main() {
   print((try! $api.send($request)).body)                 //> ["1","3","x"]
   $e3 := $api.send(Request.get("/slow").with_timeout(20ms)).err().unwrap()
   print(($e3.status, $e3.message, $e3.response.some?()))    //> (504, "timeout of 20ms exceeded", false)
-  $e4 := http.get($"{AT}/slow", timeout: 20ms).err().unwrap()
+  $e4 := Client.new(timeout: 20ms).get($"{AT}/slow").err().unwrap()
   print($e4.status)                                       //> 504
-  print(http.get(AT, timeout: 0s).err().unwrap().status)   //> 504
+  print(Client.new(timeout: 0s).get(AT).err().unwrap().status)   //> 504
 
   // Redirects.
   print((try! $api.get("/old")).body)                    //> {"id":3,"name":"Ana"}
@@ -122,9 +122,9 @@ fn main() {
   $slow := spawn $api.get("/slow")
   print($slow.wait_for(20ms))                            //> none
   print($server.wait_for(0s))                            //> none
-  $e5 := http.get(AT).err().unwrap()
+  $e5 := Client.new().get(AT).err().unwrap()
   print(($e5.status, $e5.message))                         //> (502, "cannot connect: connection refused")
-  print(http.get("localhost").err().unwrap().message)
+  print(Client.new().get("localhost").err().unwrap().message)
   //> the address must start with `http://` or `https://`
   print($api.get("users").err().unwrap().message)
   //> the address must start with `/`, `http://` or `https://`

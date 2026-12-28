@@ -4,9 +4,11 @@ mod ast;
 mod bell;
 mod builtins;
 mod bytecode;
+mod cache;
 mod check;
 mod client;
 mod compile;
+mod cookies;
 mod deep;
 mod hash;
 mod http;
@@ -20,6 +22,7 @@ mod packed;
 mod parser;
 mod rand;
 mod reflect;
+mod scopes;
 mod server;
 mod signals;
 mod source;
@@ -153,6 +156,7 @@ fn run(path: &str, args: &[OsString]) -> Result<u8, Vec<String>> {
         return Ok(vm::EXIT_OK);
     };
     let mut prog = check(&program, true)?;
+    scopes::close(&mut prog);
     inline::inline(&mut prog);
     let sources = program.sources;
     drop(program.files);
@@ -208,6 +212,7 @@ fn test(paths: &[String]) -> bool {
                 continue;
             }
         };
+        scopes::close(&mut prog);
         inline::inline(&mut prog);
         let code = match compile::compile(&prog) {
             Ok(code) => code,

@@ -19,7 +19,7 @@ fn program(name: &str, text: &str) -> Command {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("client_{name}.card"));
     std::fs::write(
         &path,
-        format!("use env\nuse http\nuse http.{{Client, Request}}\nuse proc\n{text}"),
+        format!("use env\nuse http\nuse http.{{Client, Request, Session}}\nuse proc\n{text}"),
     )
     .unwrap();
     let mut c = Command::new(env!("CARGO_BIN_EXE_cardinal"));
@@ -108,15 +108,20 @@ fn connections_are_used_again() {
         r#"
         fn main() {
           $at := $"http://{proc.args()[0]}/"
-          $a := Client.new()
-          $b := Client.new(base_url: $at)
-          print([$a.get($at), $b.get("/"), http.get($at)].map(|$r| $r.unwrap().body))
+          $session := Session.new()
+          $a := Client.new(session: $session)
+          $b := Client.new(base_url: $at, session: $session)
+          print([$a.get($at), $b.get("/"), $b.with_env_proxy().get("/")].map(|$r| $r.unwrap().body))
           // Two at once take two of them.
           $both := [spawn { $b.get("/slow") }, spawn { $b.get("/slow") }]
           print($both.map(|$t| $t.wait().unwrap().body).contains?("1"))
+          // Without a session, only copies share them.
+          $own := Client.new()
+          $copy := $own
+          print([$own.get($at), $copy.get($at), Client.new().get($at)].map(|$r| $r.unwrap().body))
         }"#,
     );
-    prints(c.arg(address), "[\"0\", \"0\", \"0\"]\ntrue\n");
+    prints(c.arg(address), "[\"0\", \"0\", \"0\"]\ntrue\n[\"2\", \"2\", \"3\"]\n");
 }
 
 #[test]
@@ -128,8 +133,8 @@ fn a_cancelled_request_closes_its_connection() {
         r#"
         fn main() {
           $at := $"http://{proc.args()[0]}/"
-          print(http.get($at, timeout: 300ms).err().unwrap().status)
-          print(spawn { http.get($at) }.wait_for(300ms))
+          print(Client.new(timeout: 300ms).get($at).err().unwrap().status)
+          print(spawn { Client.new().get($at) }.wait_for(300ms))
           print(read_line())
         }"#,
     );
@@ -169,13 +174,14 @@ fn servers_that_give_no_answer() {
         r#"
         fn main() {
           $at := proc.args().map(|$a| $"http://{$a}")
-          print(http.get($at[0]).unwrap().body)
-          print(http.get($at[0]).unwrap().body)               // asks again
-          print(http.query($at[0], 1).unwrap().body)          // asks again too
-          print(http.post($at[0], 1).err().unwrap().message)  // does not
-          print(http.get($"{$at[0]}/never").err().unwrap().message)
-          print(http.get($at[1]).err().unwrap().message.starts_with?("the server did not answer with valid HTTP"))
-          print(http.get($at[2], timeout: 100ms).err().unwrap().status)
+          $api := Client.new()
+          print($api.get($at[0]).unwrap().body)
+          print($api.get($at[0]).unwrap().body)               // asks again
+          print($api.query($at[0], 1).unwrap().body)          // asks again too
+          print($api.post($at[0], 1).err().unwrap().message)  // does not
+          print($api.get($"{$at[0]}/never").err().unwrap().message)
+          print($api.get($at[1]).err().unwrap().message.starts_with?("the server did not answer with valid HTTP"))
+          print($api.send(Request.get($at[2]).with_timeout(100ms)).err().unwrap().status)
         }"#,
     );
     let closed = "the server closed the connection without an answer";
@@ -205,9 +211,10 @@ fn servers_that_start_again() {
         r#"
         fn main() {
           $at := $"http://{proc.args()[0]}"
-          $tasks := (1...5).to_arr().map(|$_| spawn { http.get($at).unwrap().status })
+          $api := Client.new()
+          $tasks := (1...5).to_arr().map(|$_| spawn { $api.get($at).unwrap().status })
           print($tasks.map(|$t| $t.wait()))
-          print(http.get($at).map(|$r| $r.body).map_err(|$e| $e.message))
+          print($api.get($at).map(|$r| $r.body).map_err(|$e| $e.message))
         }"#,
     );
     prints(c.arg(address), "[200, 200, 200, 200, 200]\nok(\"5\")\n");
@@ -321,9 +328,9 @@ fn bodies_that_are_no_text() {
         fn main() {
           $all := (0...255).to_arr().map(|$n| $n as u8)
           $at := $"http://{proc.args()[0]}/"
-          print(http.post($at, Raw.new($all, content_type: "image/png")).unwrap().body)
+          print(Client.new().post($at, Raw.new($all, content_type: "image/png")).unwrap().body)
           $form := Multipart.new().with_field("a", "é").with_file("f", $all, name: "x.png", content_type: "image/png")
-          print(http.put($at, $form).unwrap().body)
+          print(Client.new().put($at, $form).unwrap().body)
         }"#,
     );
     prints(c.arg(address), "done\ndone\n");
@@ -386,7 +393,7 @@ fn https() {
           $url := $"https://{proc.args()[0]}/"
           $own := Client.new(extra_ca: proc.args()[1])
           print(($own.get($url).unwrap().body, $own.get($url).unwrap().body))
-          print(http.get($url).err().unwrap().message.starts_with?("cannot connect: invalid peer certificate"))
+          print(Client.new().get($url).err().unwrap().message.starts_with?("cannot connect: invalid peer certificate"))
           // The certificate is for another name.
           print($own.get($url.replace("localhost", "127.0.0.1")).err().unwrap().message.contains?("not valid for name"))
           print($own.get($url.replace("https", "http")).err().some?())
@@ -402,12 +409,12 @@ fn https() {
     std::fs::write(&file, ca).unwrap();
     let mut c = program(
         "https_system",
-        r#"fn main() { print(http.get($"https://{proc.args()[0]}").map(|$r| $r.body).map_err(|$e| $e.message)) }"#,
+        r#"fn main() { print(Client.new().get($"https://{proc.args()[0]}").map(|$r| $r.body).map_err(|$e| $e.message)) }"#,
     );
     prints(c.arg(&address).env("SSL_CERT_FILE", file), "ok(\"safe\")\n");
     let mut c = program(
         "https_none",
-        r#"fn main() { print(http.get($"https://{proc.args()[0]}").err().unwrap().message.contains?("ca-certificates")) }"#,
+        r#"fn main() { print(Client.new().get($"https://{proc.args()[0]}").err().unwrap().message.contains?("ca-certificates")) }"#,
     );
     let none = Path::new(env!("CARGO_TARGET_TMPDIR")).join("client_no_ca.pem");
     std::fs::write(&none, "").unwrap();
@@ -571,21 +578,22 @@ fn how_long_connections_stay_open() {
         fn main() {
           $at := $"http://{proc.args()[0]}/"
           $get := |$c: Client| $c.get($at).unwrap().body.parse<i64>().unwrap()
-          $api := Client.new(keep_alive_timeout: 300ms)
-          print([$get($api), $get($api), $get(Client.new(keep_alive_timeout: 300ms))])
+          $keeps := |$time: dur, $max: u32| {
+            Client.new(session: Session.new(keep_alive_timeout: $time, max_connections: $max))
+          }
+          $api := $keeps(300ms, 9)
+          print([$get($api), $get($api)])
           time.sleep(400ms)
           print($get($api))
-          // Those with another time have connections of their own.
-          print([$get(Client.new()), $get($api)])
-          $once := Client.new(keep_alive_timeout: 0s)
-          print([$get($once), $get($once), $get(Client.new(keep_alive_timeout: 0s, max_connections: 1))])
-          print([$get(Client.new()), $get(Client.new(keep_alive_timeout: 30s))])
+          $once := $keeps(0s, 9)
+          $limited := $keeps(0s, 1)
+          print([$get($once), $get($once), $get($limited), $get($limited)])
         }"#,
     );
-    prints(c.arg(address), "[0, 0, 0]\n1\n[2, 1]\n[3, 4, 5]\n[2, 2]\n");
+    prints(c.arg(address), "[0, 0]\n1\n[2, 3, 4, 5]\n");
     let seen: Vec<String> = seen.try_iter().collect();
     let once = seen.iter().filter(|r| r.contains("connection: close"));
-    assert_eq!(once.count(), 3, "{seen:?}");
+    assert_eq!(once.count(), 4, "{seen:?}");
 }
 
 #[test]
@@ -599,10 +607,11 @@ fn clients_with_the_same_proxy_share_its_connections() {
           $url := $"https://{proc.args()[0]}/"
           $ca := proc.args()[1]
           $proxy := proc.args()[2]
-          $same := |$p: str| Client.new(extra_ca: $ca, proxy: some($p))
+          $session := Session.new()
+          $same := |$p: str| Client.new(extra_ca: $ca, proxy: some($p), session: $session)
           print($same($"http://me:p%40ss@{$proxy}").get($url).unwrap().body)
           print($same($"me:p@ss@{$proxy}/").get($url).unwrap().body)
-          print(Client.new(extra_ca: $ca).with_env_proxy().get($url).unwrap().body)
+          print(Client.new(extra_ca: $ca, session: $session).with_env_proxy().get($url).unwrap().body)
           print($same($"me:no@{$proxy}").get($url).err().unwrap().message)
           print($same("").get($url).unwrap().body)
         }"#,
@@ -617,55 +626,252 @@ fn clients_with_the_same_proxy_share_its_connections() {
     assert_eq!(seen.len(), 2, "{seen:?}");
 }
 
+/// Starts it with a terminal's end of its input and output kept open.
+fn start(c: &mut Command) -> std::process::Child {
+    c.stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+/// Has a program go on that waits for a line, and gives all that it has printed in the end.
+fn end(mut p: std::process::Child) -> String {
+    assert_eq!(p.try_wait().unwrap(), None);
+    p.stdin.take().unwrap().write_all(b"x\n").unwrap();
+    let mut out = String::new();
+    p.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(p.wait().unwrap().success());
+    out
+}
+
+fn wait_until_closed(seen: &Receiver<String>, count: usize) {
+    let mut closed = 0;
+    while closed < count {
+        closed += usize::from(seen.recv_timeout(LONG).unwrap() == "closed");
+    }
+}
+
 #[test]
 fn connections_that_the_program_closes() {
-    // Unused ones, also those of clients that have their own.
     let (address, seen) = serve(|i, _| Some(ok(&i.to_string())));
     let (secure, ca) = serve_https("safe");
     let mut c = program(
         "close",
         r#"
         fn main() {
-          http.close_connections()    // there are none yet
+          $session := Session.new(max_connections: 1)
+          $session.close_connections()    // there are none yet
           $at := $"http://{proc.args()[0]}/"
-          $limited := Client.new(max_connections: 1)
-          $other := Client.new(keep_alive_timeout: 60s)
-          $safe := Client.new(extra_ca: proc.args()[2])
+          $a := Client.new(session: $session)
+          $safe := Client.new(extra_ca: proc.args()[2], session: $session)
+          $other := Client.new()
           $all := || {
             print($safe.get($"https://{proc.args()[1]}/").unwrap().body)
-            [$limited.get($at), http.get($at), Client.new().get($at), $other.get($at)].map(|$r| $r.unwrap().body)
+            [$a.get($at), $safe.get($at), $a.get($at), $other.get($at)].map(|$r| $r.unwrap().body)
           }
           print($all())
           print($all())
-          http.close_connections()
-          http.close_connections()
+          $session.close_connections()
+          $session.close_connections()
+          // The other client keeps its own.
           print($all())
-          print($all())
-          http.close_connections()
+          $session.close_connections()
+          print(read_line())
+          print($other.get($at).unwrap().body)
+        }"#,
+    );
+    let p = start(c.args([address, secure, ca]));
+    // The program still runs when they are closed.
+    wait_until_closed(&seen, 4);
+    let (a, b) = ("[\"0\", \"1\", \"0\", \"2\"]", "[\"3\", \"4\", \"3\", \"2\"]");
+    assert_eq!(end(p), format!("safe\n{a}\nsafe\n{a}\nsafe\n{b}\nsome(\"x\")\n2\n"));
+}
+
+#[test]
+fn connections_close_with_the_last_client() {
+    let (address, seen) = serve(|i, _| Some(ok(&i.to_string())));
+    let mut c = program(
+        "close_unused",
+        r#"
+        struct App { api: Client }
+        fn once($at: str): str { Client.new(session: Session.new()).get($at).unwrap().body }
+        fn kept($at: str): App {
+          $session := Session.new()
+          $api := Client.new(session: $session)
+          print($api.get($at).unwrap().body)
+          App { api: Client.new(session: $session) }
+        }
+        fn main() {
+          $at := $"http://{proc.args()[0]}/"
+          print(once($at))
+          print(spawn { Client.new().get($at).unwrap().body }.wait())
+          for $i in 1...2 { print(Client.new().get($at).unwrap().body) }
+          @app := some(kept($at))
+          print(@app.unwrap().api.get($at).unwrap().body)
+          print(read_line())
+          @app = none
           print(read_line())
         }"#,
     );
-    let mut p = c
-        .args([address, secure, ca])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    // The program still runs when they are closed.
-    let mut closed = 0;
-    while closed < 6 {
-        closed += usize::from(seen.recv_timeout(LONG).unwrap() == "closed");
-    }
-    assert_eq!(p.try_wait().unwrap(), None);
-    p.stdin.take().unwrap().write_all(b"x\n").unwrap();
-    let mut out = String::new();
-    p.stdout.take().unwrap().read_to_string(&mut out).unwrap();
-    let (a, b) = ("[\"0\", \"1\", \"1\", \"2\"]", "[\"3\", \"4\", \"4\", \"5\"]");
-    assert_eq!(
-        out,
-        format!("safe\n{a}\nsafe\n{a}\nsafe\n{b}\nsafe\n{b}\nsome(\"x\")\n")
+    let mut p = start(c.arg(address));
+    wait_until_closed(&seen, 4);
+    // The app has the last one.
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(seen.try_iter().all(|r| r != "closed"));
+    p.stdin.as_mut().unwrap().write_all(b"x\n").unwrap();
+    wait_until_closed(&seen, 1);
+    assert_eq!(end(p), "0\n1\n2\n3\n4\n4\nsome(\"x\")\nsome(\"x\")\n");
+}
+
+/// Each of these leaves something that held a session, in another way.
+#[test]
+fn connections_close_at_the_end_of_a_scope() {
+    let ways = [
+        r#"if true { $s := Session.new(); $c := Client.new(session: $s); say($c, $at) }"#,
+        r#"$f := || { $c := Client.new(); say($c, $at) }
+          $f()"#,
+        r#"match some(Client.new()) { some($c) => say($c, $at), none => {} }"#,
+        r#"if some(Client.new()) is some($c) { say($c, $at) }"#,
+        r#"print({ $c := Client.new(); $c.get($at).unwrap().body })"#,
+        r#"for $x in 1...9 { $c := Client.new(); if $x == 1 { continue }; say($c, $at); break }"#,
+        r#"for $c in [Client.new()] { say($c, $at) }"#,
+        r#"@all := [Client.new()]
+          for &@c in &@all { say(@c, $at) }
+          @all.clear!()"#,
+        r#"@n := 0
+          while some(Client.new()) is some($c) and @n < 1 { @n += 1; say($c, $at) }"#,
+        r#"print(loop { $c := Client.new(); break $c.get($at).unwrap().body })"#,
+        r#"print(some(Client.new()).map(|$c| $c.get($at).unwrap().body).unwrap())"#,
+        r#"spawn { $c := Client.new(); { $d := $c; say($d, $at) } }.wait()"#,
+    ];
+    let (address, seen) = serve(|i, _| Some(ok(&i.to_string())));
+    let steps: Vec<_> = ways.iter().map(|w| format!("{w}\n          read_line()")).collect();
+    let mut c = program(
+        "close_scopes",
+        &format!(
+            r#"
+        fn say($c: Client, $at: str) {{ print($c.get($at).unwrap().body) }}
+        fn main() {{
+          $at := $"http://{{proc.args()[0]}}/"
+          {}
+        }}"#,
+            steps.join("\n          ")
+        ),
     );
-    p.wait().unwrap();
+    let mut p = start(c.arg(address));
+    for _ in ways {
+        // The program waits right after the scope, and only goes on once it is closed.
+        wait_until_closed(&seen, 1);
+        p.stdin.as_mut().unwrap().write_all(b"x\n").unwrap();
+    }
+    let want: String = (0..ways.len()).map(|i| format!("{i}\n")).collect();
+    assert_eq!(end(p), want);
+}
+
+/// Answers with the cookies that it gets. `/login` sets one and leads to `/me`.
+fn with_cookies() -> String {
+    let (address, _) = serve(|_, r| {
+        let has = r.lines().find_map(|l| l.strip_prefix("cookie: ")).unwrap_or("nothing");
+        let set = |cookie: &str| format!("Set-Cookie: {cookie}\r\n");
+        Some(if r.starts_with("GET /login ") {
+            let set = set("id=7; HttpOnly") + &set("old=1; Max-Age=0") + &set("shop=x; Path=/shop");
+            format!("HTTP/1.1 302 Found\r\nLocation: /me\r\n{set}Content-Length: 0\r\n\r\n")
+        } else if r.starts_with("GET /wrong ") {
+            let set = set("no=1; Domain=example.com") + &set("id=8; Path=/");
+            format!("HTTP/1.1 404 Not Found\r\n{set}Content-Length: 0\r\n\r\n")
+        } else {
+            ok(has)
+        })
+    });
+    address
+}
+
+#[test]
+fn cookies() {
+    let at = with_cookies();
+    // Cookies count for all ports of a host.
+    let other = with_cookies().replace("127.0.0.1", "localhost");
+    let mut c = program(
+        "cookies",
+        r#"
+        fn main() {
+          $at := $"http://{proc.args()[0]}"
+          $session := Session.new()
+          $api := Client.new(base_url: $at, session: $session)
+          $same := Client.new(session: $session)
+          print($api.get("/login").unwrap().body)
+          print($same.get($"{$at}/shop/1").unwrap().body)
+          print($session.cookies().map(|$c| $"{$c.name}={$c.value} {$c.domain} {$c.path}"))
+          print($api.get("/wrong").err().unwrap().response.unwrap().status)
+          print($api.send(Request.get("/").with_header("Cookie", "own=1")).unwrap().body)
+          // Others do not get them.
+          print($same.get($"http://{proc.args()[1]}/").unwrap().body)
+          print(Client.new(base_url: $at, session: Session.new()).get("/").unwrap().body)
+          $session.clear_cookies()
+          print($"{$api.get("/").unwrap().body} {$session.cookies()}")
+          // A client without a session keeps none.
+          print(Client.new(base_url: $at).get("/login").unwrap().body)
+        }"#,
+    );
+    let want = "id=7\nshop=x; id=7\n[\"id=7 127.0.0.1 /\", \"shop=x 127.0.0.1 /shop\"]\n404\n\
+                own=1; id=8\nnothing\nnothing\nnothing []\nnothing\n";
+    prints(c.args([at, other]), want);
+}
+
+#[test]
+fn answers_that_are_kept() {
+    let counted = Mutex::new(0);
+    let (address, seen) = serve(move |_, r| {
+        let mut n = counted.lock().unwrap();
+        *n += 1;
+        let (status, headers) = match r.split(' ').nth(1).unwrap() {
+            "/fresh" => ("200 OK", "Cache-Control: max-age=60\r\n"),
+            "/moved" => ("302 Found", "Location: /fresh\r\n"),
+            "/tag" if r.contains("if-none-match: \"a\"") => {
+                return Some("HTTP/1.1 304 Not Modified\r\nETag: \"a\"\r\n\r\n".into());
+            }
+            "/tag" => ("200 OK", "ETag: \"a\"\r\n"),
+            _ => ("200 OK", ""),
+        };
+        let body = n.to_string();
+        Some(format!(
+            "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        ))
+    });
+    let mut c = program(
+        "kept",
+        r#"
+        fn main() {
+          $at := $"http://{proc.args()[0]}"
+          $session := Session.new(cache_size: 1_000_000)
+          $api := Client.new(base_url: $at, session: $session)
+          $ask := |$r: Request| $api.send($r).unwrap().body
+          $get := |$path: str| $ask(Request.get($path))
+          print([$get("/fresh"), $get("/fresh"), Client.new(session: $session).get($"{$at}/fresh").unwrap().body])
+          print([$get("/plain"), $get("/plain")])
+          print([$get("/tag"), $get("/tag"), $"{$api.get("/tag").unwrap().status}"])
+          print($get("/moved"))
+          // Each user has their own.
+          $of := |$who: str| $ask(Request.get("/fresh").with_header("Authorization", $who))
+          print([$of("a"), $of("b"), $of("a"), $get("/fresh")])
+          print([$ask(Request.get("/fresh").with_header("Cache-Control", "no-cache")), $get("/fresh")])
+          $api.post("/fresh", 1).unwrap()
+          print($get("/fresh"))
+          $session.close_connections()
+          print($get("/fresh"))
+          // Nothing is kept unless there is room for it.
+          for $s in [Session.new(), Session.new(cache_size: 100)] {
+            $api := Client.new(base_url: $at, session: $s)
+            print($api.get("/fresh").unwrap().body != $api.get("/fresh").unwrap().body)
+          }
+        }"#,
+    );
+    let want = "[\"1\", \"1\", \"1\"]\n[\"2\", \"3\"]\n[\"4\", \"4\", \"200\"]\n1\n\
+                [\"8\", \"9\", \"8\", \"1\"]\n[\"10\", \"10\"]\n12\n12\ntrue\ntrue\n";
+    prints(c.arg(address), want);
+    let asked: Vec<_> = seen.try_iter().filter(|r| r.contains("if-none-match")).collect();
+    assert_eq!(asked.len(), 2);
 }
 
 #[test]
@@ -683,10 +889,11 @@ fn closing_connections_beside_requests() {
             r#"
             fn main() {{
               $at := $"http://{{proc.args()[0]}}/"
-              $api := Client.new({options})
+              $session := Session.new({options})
+              $api := Client.new(session: $session)
               $slow := spawn {{ $api.post($"{{$at}}slow", 1).unwrap().body }}
               print($api.get($at).unwrap().body)
-              http.close_connections()
+              $session.close_connections()
               read_line()
               print($api.get($at).unwrap().body)
               read_line()
@@ -739,12 +946,13 @@ fn nothing_is_lost_when_connections_close() {
         r#"
         fn main() {
           $at := $"http://{proc.args()[0]}/"
-          for $api in [Client.new(), Client.new(max_connections: 3)] {
+          for $session in [Session.new(), Session.new(max_connections: 3)] {
+            $api := Client.new(session: $session)
             $all := (1...40).to_arr().map(|$i| spawn {
               for $n in 1...25 {
                 // It would not be sent twice.
                 $api.post($at, $n).unwrap()
-                if $n % 5 == 0 { http.close_connections() }
+                if $n % 5 == 0 { $session.close_connections() }
               }
             })
             for $t in $all { $t.wait() }
@@ -755,7 +963,7 @@ fn nothing_is_lost_when_connections_close() {
     prints(c.arg(address), "done\n");
 }
 
-/// Checks a client with `max_connections`. The server gives the number of the connection, after 20 ms.
+/// Checks a session with `max_connections`. The server gives the number of the connection, after 20 ms.
 fn limited(name: &str, main: &str, want: &str) -> Vec<String> {
     let (address, seen) = serve(|i, r| {
         let long = if r.contains("/slow") { 400 } else { 20 };
@@ -779,7 +987,7 @@ fn a_client_with_a_limit() {
     let seen = limited(
         "limit",
         r#"
-        $api := Client.new(base_url: $at, max_connections: 3)
+        $api := Client.new(base_url: $at, session: Session.new(max_connections: 3))
         $all := (1...60).to_arr().map(|$i| spawn $api.get($"/{$i}").unwrap())
         @used: map<str, i64> = [:]
         for $t in $all { @used[$t.wait().body] = 1 }
@@ -795,7 +1003,7 @@ fn a_client_with_a_limit() {
     let seen = limited(
         "limit_order",
         r#"
-        $api := Client.new(base_url: $at, max_connections: 1)
+        $api := Client.new(base_url: $at, session: Session.new(max_connections: 1))
         $slow := spawn { $api.get("/slow").unwrap().body }
         $late := spawn { $api.send(Request.get("/late").with_timeout(100ms)).err().unwrap().message }
         $cancelled := spawn $api.get("/cancelled").unwrap()
@@ -815,13 +1023,13 @@ fn a_client_with_a_limit() {
     limited(
         "limit_places",
         r#"
-        $api := Client.new(base_url: $at, max_connections: 1)
+        $api := Client.new(base_url: $at, session: Session.new(max_connections: 1))
         print((spawn $api.get("/slow").unwrap()).wait_for(100ms).none?())
         print($api.get("/last").unwrap().body)
         print($api.get("/last").unwrap().body)
         print($api.get("/").unwrap().body)
-        // Another client has a limit of its own.
-        $other := Client.new(base_url: $at, max_connections: 1)
+        // Another session has a limit of its own.
+        $other := Client.new(base_url: $at, session: Session.new(max_connections: 1))
         $slow := spawn { $api.get("/slow").unwrap().body }
         print($other.send(Request.get("/").with_timeout(300ms)).unwrap().body)
         print($slow.wait())
@@ -875,7 +1083,7 @@ fn closed_connections_count_until_they_are_gone() {
         "limit_closed",
         r#"
         fn main() {
-          $api := Client.new(base_url: $"http://{proc.args()[0]}", max_connections: 5)
+          $api := Client.new(base_url: $"http://{proc.args()[0]}", session: Session.new(max_connections: 5))
           $all := (1...1000).to_arr().map(|$i| spawn $api.get($"/{$i}").unwrap())
           print($all.map(|$t| $t.wait().status).to_seq().all?(|$s| $s == 200))
         }"#,
@@ -908,7 +1116,7 @@ fn redirects_between_servers_with_a_limit() {
         "limit_redirects",
         r#"
         fn main() {
-          $api := Client.new(timeout: 5s, max_connections: 1)
+          $api := Client.new(timeout: 5s, session: Session.new(max_connections: 1))
           $at := proc.args().map(|$a| $"http://{$a}/")
           $all := (0..<40).to_arr().map(|$i| spawn { $api.get($at[$i % 2]).unwrap().body })
           print($all.map(|$t| $t.wait()).join(""))
@@ -985,9 +1193,12 @@ fn a_mistake_in_the_options_stops_the_program() {
             r#"Client.new(headers: [("a b", "")])"#,
             "\"a b\" cannot be the name of a header",
         ),
-        ("Client.new(max_connections: 0)", "`max_connections` must be at least 1"),
         (
-            "Client.new(keep_alive_timeout: 1s - 2s)",
+            "Session.new(max_connections: 0)",
+            "`max_connections` must be at least 1",
+        ),
+        (
+            "Session.new(keep_alive_timeout: 1s - 2s)",
             "`keep_alive_timeout` cannot be negative",
         ),
         (
@@ -995,15 +1206,15 @@ fn a_mistake_in_the_options_stops_the_program() {
             "`proxy`: the address must start with `http://`",
         ),
         (
-            r#"http.send(Request.get("http://a").with_header("a", "\n"))"#,
+            r#"Client.new().send(Request.get("http://a").with_header("a", "\n"))"#,
             "the header `a` cannot hold",
         ),
         (
-            r#"http.send(Request.get("http://a").with_header("Connection", "close"))"#,
+            r#"Client.new().send(Request.get("http://a").with_header("Connection", "close"))"#,
             "the client sets the header `Connection` itself",
         ),
         (
-            r#"http.send(Request.new(.connect, "http://a"))"#,
+            r#"Client.new().send(Request.new(.connect, "http://a"))"#,
             "only a proxy gets `connect`",
         ),
     ] {
@@ -1027,7 +1238,7 @@ fn many_wait_at_the_same_time() {
         r#"
         fn main() {
           $url := $"http://{proc.args()[0]}/"
-          $tasks := (1...100).to_arr().map(|$_| spawn { http.get($url).unwrap().body.parse<i64>().unwrap() })
+          $tasks := (1...100).to_arr().map(|$_| spawn { Client.new().get($url).unwrap().body.parse<i64>().unwrap() })
           print($tasks.map(|$t| $t.wait()).to_seq().fold(0, |$a, $b| $a + $b))
         }"#,
     );

@@ -64,7 +64,7 @@ fn function<'p>(prog: &'p Program, f: &'p ir::Func) -> Result<Code<'p>, Diag> {
 struct Label(usize);
 
 /// What the code being compiled is inside of.
-enum Scope {
+enum Scope<'p> {
     Loop {
         end: Label,
         next: Label,
@@ -79,6 +79,8 @@ enum Scope {
     Catch,
     /// Code that waits for its tasks in the end. The register tells which ones these are.
     Tasks(Reg),
+    /// Code with variables that are emptied in the end.
+    Variables(&'p [u32]),
     /// The code of a function that was put in its place. Its value goes to `dst`.
     Inline { end: Label, dst: Reg, temps: usize },
 }
@@ -113,7 +115,7 @@ struct Compiler<'p> {
     top: usize,
     /// Where each label is, once that is known. Until the end, jumps go to labels.
     labels: Vec<u32>,
-    scopes: Vec<Scope>,
+    scopes: Vec<Scope<'p>>,
     overflow: Overflow,
     /// The last place in the source that was given.
     span: Span,
@@ -754,6 +756,10 @@ impl<'p> Compiler<'p> {
                     let tasks = *tasks;
                     self.wait_all(tasks);
                 }
+                Scope::Variables(slots) => {
+                    let slots = *slots;
+                    self.empty(slots);
+                }
                 Scope::Loop { moved: None, .. } | Scope::Inline { .. } => {}
                 Scope::Loop {
                     moved: Some((at, var, path)),
@@ -766,6 +772,20 @@ impl<'p> Compiler<'p> {
                 }
             }
         }
+    }
+
+    fn empty(&mut self, slots: &[u32]) {
+        for slot in slots {
+            self.op(Op::Clear { reg: *slot as Reg });
+        }
+    }
+
+    /// Compiles the code of an `Expr::Scoped` with `code`.
+    fn scoped(&mut self, slots: &'p [u32], code: impl FnOnce(&mut Self)) {
+        self.scopes.push(Scope::Variables(slots));
+        code(self);
+        self.scopes.pop();
+        self.empty(slots);
     }
 
     /// Compiles code with tasks. `code` compiles what is in it.
@@ -804,9 +824,12 @@ impl<'p> Compiler<'p> {
     }
 
     fn must_undo(&self, from: usize) -> bool {
-        self.scopes[from..]
-            .iter()
-            .any(|s| matches!(s, Scope::Catch | Scope::Tasks(_) | Scope::Loop { moved: Some(_), .. }))
+        self.scopes[from..].iter().any(|s| {
+            matches!(
+                s,
+                Scope::Catch | Scope::Tasks(_) | Scope::Variables(_) | Scope::Loop { moved: Some(_), .. }
+            )
+        })
     }
 
     /// The scope of the loop that has `n` loops inside it here.
@@ -889,6 +912,8 @@ impl<'p> Compiler<'p> {
                 self.overflow = around;
             }
             Expr::Tasks(slot, e) => self.tasks(*slot, |c| c.tail(e)),
+            // All variables are gone when the function returns.
+            Expr::Scoped(_, e) => self.tail(e),
             e if gives_nothing(e) => {
                 self.effect(e);
                 self.leave(0);
@@ -908,9 +933,12 @@ impl<'p> Compiler<'p> {
             Expr::Unit | Expr::Lit(_) => {}
             Expr::Block(es) => es.iter().for_each(|e| self.effect(e)),
             Expr::Drop(e) => match &**e {
-                e @ (Expr::Block(_) | Expr::If(..) | Expr::Match(..) | Expr::Unchecked(_) | Expr::Inline(_)) => {
-                    self.effect(e)
-                }
+                e @ (Expr::Block(_)
+                | Expr::Scoped(..)
+                | Expr::If(..)
+                | Expr::Match(..)
+                | Expr::Unchecked(_)
+                | Expr::Inline(_)) => self.effect(e),
                 e => {
                     let t = self.fresh(e);
                     self.done_with(t, e);
@@ -935,6 +963,7 @@ impl<'p> Compiler<'p> {
                 self.effect(e);
                 self.overflow = around;
             }
+            Expr::Scoped(slots, e) => self.scoped(slots, |c| c.effect(e)),
             Expr::Let(slot, e) => self.into(e, *slot as Reg),
             Expr::Inline(i) if !i.returns => {
                 let around = self.start_inline(i);
@@ -1092,7 +1121,7 @@ impl<'p> Compiler<'p> {
                 // The temporaries of loops inside that one.
                 let inner = self.scopes[to + 1..].iter().find_map(|s| match s {
                     Scope::Loop { temps, .. } => Some(*temps),
-                    Scope::Catch | Scope::Tasks(_) | Scope::Inline { .. } => None,
+                    Scope::Catch | Scope::Tasks(_) | Scope::Variables(_) | Scope::Inline { .. } => None,
                 });
                 for r in inner.unwrap_or(top)..top {
                     self.op(Op::Clear { reg: r as Reg });
@@ -1405,6 +1434,7 @@ impl<'p> Compiler<'p> {
                 }
                 None => self.op(Op::Unit { dst }),
             },
+            Expr::Scoped(slots, e) => self.scoped(slots, |c| c.into(e, dst)),
             Expr::Loop(body) => self.loop_(body, Some(dst)),
             Expr::Interp(pieces) => {
                 let mut format = Vec::new();
@@ -1746,12 +1776,16 @@ pub fn gives_plain(e: &Expr) -> bool {
             Builtin::Len | Builtin::IsEmpty | Builtin::ByteLen | Builtin::Between | Builtin::InRange
         ),
         Expr::Inline(i) => !i.returns && gives_plain(&i.body),
+        Expr::Scoped(_, e) => gives_plain(e),
         _ => false,
     }
 }
 
 /// Whether this is a statement, which has the value `nothing`.
 fn gives_nothing(e: &Expr) -> bool {
+    if let Expr::Scoped(_, e) = e {
+        return gives_nothing(e);
+    }
     matches!(
         e,
         Expr::Unit
@@ -1807,6 +1841,7 @@ fn changes_nothing(e: &Expr, left: &mut u32) -> bool {
         | Expr::Checked(a)
         | Expr::Unchecked(a)
         | Expr::Cast(a, ..)
+        | Expr::Scoped(_, a)
         | Expr::Field(a, _) => changes_nothing(a, left),
         Expr::Builtin(_, es, _) | Expr::Arr(es) | Expr::Tuple(es) | Expr::Block(es) => {
             es.iter().all(|e| changes_nothing(e, left))
@@ -1909,6 +1944,7 @@ impl Changed<'_> {
             | Expr::Default(_, a)
             | Expr::Caught(a)
             | Expr::Tasks(_, a)
+            | Expr::Scoped(_, a)
             | Expr::Unpack(_, a)
             | Expr::Loop(a)
             | Expr::Return(a)

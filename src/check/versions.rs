@@ -537,7 +537,11 @@ impl Versions<'_, '_> {
         let id = self.fns.len() as u32;
         self.made.entry(of).or_default().push((list, id));
         let f = &self.fns[of as usize];
-        self.fns.push(Func { body: E::Unit, ..*f });
+        self.fns.push(Func {
+            body: E::Unit,
+            held: f.held.clone(),
+            ..*f
+        });
         self.waiting.push(New { id, of, known });
         id
     }

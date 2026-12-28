@@ -49,6 +49,7 @@ fn plain_name(v: &Value) -> &'static str {
         Value::Tuple(_) => "tuple",
         Value::Fn(_) => "fn",
         Value::Task(_) => "task",
+        Value::Session(_) => "Session",
         Value::Seq(_) | Value::Iter(_) => "seq",
         Value::Struct(..) | Value::Enum(..) => unreachable!("these have a type of their own"),
     }

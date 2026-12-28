@@ -285,6 +285,8 @@ impl<'a> Inliner<'a> {
                 i.lets.iter_mut().for_each(|(slot, _)| self.variable(slot, own, false));
                 i.clear.iter_mut().for_each(|slot| self.variable(slot, own, false));
             }
+            // The same goes for this one.
+            Expr::Scoped(slots, _) => slots.iter_mut().for_each(|slot| self.variable(slot, own, false)),
             _ => {}
         }
         children(e, &mut |e| self.rename(e, own));
@@ -603,6 +605,7 @@ pub fn children(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
         | Expr::Default(_, a)
         | Expr::Caught(a)
         | Expr::Tasks(_, a)
+        | Expr::Scoped(_, a)
         | Expr::Not(a)
         | Expr::Is(a, _)
         | Expr::Neg(a, _)

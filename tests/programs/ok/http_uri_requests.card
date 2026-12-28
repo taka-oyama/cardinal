@@ -17,19 +17,19 @@ fn main() {
   time.sleep(0s)
   $base := Uri.new("localhost", port: some(28374), scheme: "http", path: "/v1")
   $full := $base.with_segments(["users", "a/b?é"]).with_query("q", "x&y=#").with_fragment("f?q=2")
-  print(http.get($full).unwrap().body)   //> "a/b?é|x&y=#"
-  print(http.post($full, ["n": 5]).unwrap().body)   //> "a/b?é:[\"n\": 5]"
+  print(Client.new().get($full).unwrap().body)   //> "a/b?é|x&y=#"
+  print(Client.new().post($full, ["n": 5]).unwrap().body)   //> "a/b?é:[\"n\": 5]"
   $api := Client.new(base_url: $base, timeout: 2s)
   $rel := Uri.parse("/users").unwrap().with_segments(["%2F"])
   print($api.get($rel.with_query("q", 1)).unwrap().body)   //> "%2F|1"
   print($api.get("/users/z?q=3").unwrap().body)   //> "z|3"
   print($api.send(Request.post($rel, ["n": 7])).unwrap().body)   //> "%2F:[\"n\": 7]"
-  print(http.get($base.with_path("/go")).unwrap().body)   //> "x|&"
+  print(Client.new().get($base.with_path("/go")).unwrap().body)   //> "x|&"
   print(Client.new().get($full.with_query("q", 2.5)).unwrap().body)   //> "a/b?é|2.5"
   print(Client.new(timeout: 1s, base_url: "http://localhost:28374/v1/").get("/users/k").unwrap().body)   //> "k|-"
   @u := $base
   @u.host = some("a.com/x")
-  print(http.get(@u))   //> err(Error { status: 502, message: "the address has no valid host", headers: [], response: none })
-  print(http.get("/x"))   //> err(Error { status: 502, message: "the address must start with `http://` or `https://`", headers: [], response: none })
+  print(Client.new().get(@u))   //> err(Error { status: 502, message: "the address has no valid host", headers: [], response: none })
+  print(Client.new().get("/x"))   //> err(Error { status: 502, message: "the address must start with `http://` or `https://`", headers: [], response: none })
   $server.wait_for(0s)
 }

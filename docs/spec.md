@@ -1819,7 +1819,7 @@ A task that is cancelled ends at the point where it waits, together with all tas
 
 ```text
 fn main() {
-  $page := spawn http.get("https://example.com")
+  $page := spawn Client.new().get("https://example.com")
   match $page.wait_or_stop() {
     some($response) => save($response)
     none => print("cancelled")      // Ctrl+C came first
@@ -2635,6 +2635,8 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 | `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str` | `new($status, $body = "", $headers = [])`, `json($value, $status = 200)`, `text($body, $status = 200)`, `html($body, $status = 200)`, `redirect($to, $status = 302)` | `header($name): option<str>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `decode<T>(): result<T, Error>`, which reads the body as JSON |
 | `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>`, which [another server](#errors-from-other-servers) gave | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response(): Response`, which is what a route sends |
 | `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, and `with_env_proxy(): Client` |
+| `Session` | none | `new(..)`, see [sessions](#sessions) | `cookies(): arr<Cookie>`, `clear_cookies()`, `close_connections()` |
+| `Cookie` | `name: str`, `value: str`, `domain: str`, `path: str` | None, a [session](#cookies) gives them | |
 
 - `header` finds a name in capitals or not. `with_header` replaces a header of the same name, and `with_added_header` leaves it.
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
@@ -2714,7 +2716,7 @@ fn main() {
 - `parse` refuses an address with a user and a password in it.
 - In JSON, a `Uri` is text.
 
-All that takes an address takes a `Uri` or a `str`: `http.get` and the others, the same on a `Client` and its `base_url`, `Request` and `Response.redirect`. A `Uri` without a host goes behind the `base_url`, as `/users` does. Functions of a program can do the same with the trait `http.Address`, which both types have:
+All that takes an address takes a `Uri` or a `str`: a `Client`, also as its `base_url`, `Request` and `Response.redirect`. A `Uri` without a host goes behind the `base_url`, as `/users` does. Functions of a program can do the same with the trait `http.Address`, which both types have:
 
 ```
 use http.{Address, Request, Response, Uri}
@@ -2788,7 +2790,7 @@ If a function is still busy when `serve` should return, the program ends about a
 
 #### Requests to other servers
 
-`http.get` and the others send a request and wait for the answer. The other server can be any, and here it is a task of the same program:
+An `http.Client` sends requests and waits for the answers. The other server can be any, and here it is a task of the same program:
 
 ```
 use http
@@ -2802,35 +2804,35 @@ fn weather($city: str): option<Weather> {
   if $city == "Oslo" { some(Weather { city: $city, degrees: -3 }) } else { none }
 }
 
-fn degrees($city: str): result<i64, Error> {
-  $weather := try http.get($"http://localhost:28372/weather/{$city}", timeout: 5s).decode<Weather>()
+fn degrees($api: Client, $city: str): result<i64, Error> {
+  $weather := try $api.get($"/weather/{$city}").decode<Weather>()
   ok($weather.degrees)
 }
 
 fn main() {
   $server := spawn http.serve(port: 28372)
   time.sleep(0s)                              // lets the server start
-  print(degrees("Oslo"))                      //> ok(-3)
-  $error := degrees("Rome").err().unwrap()
+
+  $api := Client.new(base_url: "http://localhost:28372", timeout: 5s, headers: [("X-Key", "secret")])
+  print(degrees($api, "Oslo"))                //> ok(-3)
+  $error := degrees($api, "Rome").err().unwrap()
   print($error.message)                       //> Request failed with status code 404
   print($error.response.unwrap().body)        //> {"error":"not found"}
 
-  // Keeps the options for many requests to the same server.
-  $api := Client.new(base_url: "http://localhost:28372", timeout: 5s, headers: [("X-Key", "secret")])
-  print((try! $api.get("/weather/Oslo")).status)                          //> 200
+  // A request can have options of its own.
   $request := Request.get("/weather/Rome").with_timeout(1s).with_any_status()
-  print((try! $api.send($request)).status)                                //> 404
+  print((try! $api.send($request)).status)    //> 404
   $server.wait_for(0s)                        // stops it
 }
 ```
 
-| Function | Sends |
+| Method of a client | Sends |
 | --- | --- |
-| `http.get($url)`, `http.delete($url)` | A request without a body |
-| `http.query($url, $value)`, `http.post($url, $value)`, `http.put($url, $value)`, `http.patch($url, $value)` | The value as JSON, or [in another form](#bodies) |
-| `http.send($request: Request)` | Any request, as in `http.send(Request.get($url).with_header("Accept", "text/html"))`. For a `query`, start with `Request.new(.query, $url).with_body($value)` |
+| `get($url)`, `delete($url)` | A request without a body |
+| `query($url, $value)`, `post($url, $value)`, `put($url, $value)`, `patch($url, $value)` | The value as JSON, or [in another form](#bodies) |
+| `send($request: Request)` | Any request, as in `$api.send(Request.get($url).with_header("Accept", "text/html"))`. For a `query`, start with `Request.new(.query, $url).with_body($value)` |
 
-They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Error>`. `$response.decode<T>()` reads the body as JSON, and with [one `try` for the chain](#one-try-for-a-chain) the usual request is a single line, as above.
+They all give a `result<Response, Error>`. `$response.decode<T>()` reads the body as JSON, and with [one `try` for the chain](#one-try-for-a-chain) the usual request is a single line, as above. For one request, `Client.new().get($url)` is enough. For more, make a client once and keep it, as it then uses its [connections](#connections) again.
 
 - A URL starts with `http://` or `https://`. Characters that cannot stand in one, such as a space or `é`, are sent as `%20` and the like. A `/`, `?`, `&`, `#` or `%` in a value would mean something else, so build the URL with a [`Uri`](#uri) if a value can hold these, as text from a user can.
 - [Other tasks](#when-tasks-take-turns) and requests run while one waits, so `spawn` sends several at the same time. A request ends early if its task is [cancelled](#cancelling-a-task).
@@ -2843,7 +2845,7 @@ They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Erro
 
 ##### Bodies
 
-The value that `http.post` and the others take is sent as JSON, unless its type says otherwise. Three types in `http` do:
+The value that `post` and the others take is sent as JSON, unless its type says otherwise. Three types in `http` do:
 
 ```
 use http.{Form, Multipart, Raw, Request}
@@ -2918,8 +2920,7 @@ A type with `Body` is always sent this way, also if it is `Codable`. Only `with_
 | `max_redirects: u32` | How many redirects it follows, by default 10. With 0, a redirect is an answer like any other |
 | `extra_ca: str` | Certificates to trust besides those of the system, as text (PEM), for servers with a certificate authority of your own |
 | `proxy: option<str>` | A [proxy](#proxies) |
-| `max_connections: u32` | How many [connections](#connections) it can have to one server at the same time. No limit by default |
-| `keep_alive_timeout: dur` | How long a [connection](#connections) without a request can be used again. 30 seconds by default, and `0s` turns it off |
+| `session: Session` | What it shares with other clients: connections, cookies and kept answers. See [sessions](#sessions) |
 
 Options that make no sense, such as a `base_url` that is no URL, stop the program in `Client.new`, so this shows when it starts.
 
@@ -2929,35 +2930,109 @@ A key in the headers is only for the server it was meant for. If a redirect lead
 
 A redirect with the status 303 is followed with a `GET`, and so is a `POST` that gets a 301 or 302. All others are sent again as they were, also a `QUERY`.
 
+##### Sessions
+
+An `http.Session` keeps what requests have in common: open connections, cookies and, if wanted, answers. Clients with the same session share all of it. Here a login gives a cookie, and the requests after it are sent with it:
+
+```
+use http
+use http.{Client, Request, Response, Route, Session}
+use time
+
+#[Route.post("/login")]
+fn login(): Response { Response.new(204).with_header("Set-Cookie", "user=ana") }
+
+#[Route.get("/me")]
+fn me($request: Request): Response { Response.text($request.header("Cookie").unwrap_or("nobody")) }
+
+fn main() {
+  $server := spawn http.serve(port: 28374)
+  time.sleep(0s)
+
+  $session := Session.new()
+  $api := Client.new(base_url: "http://localhost:28374", session: $session)
+  try! $api.post("/login", "ana")
+  print((try! $api.get("/me")).body)               //> user=ana
+
+  // Another client with the same session is logged in too.
+  $slow := Client.new(base_url: "http://localhost:28374", timeout: 5m, session: $session)
+  print((try! $slow.get("/me")).body)              //> user=ana
+
+  $session.clear_cookies()
+  print((try! $api.get("/me")).body)               //> nobody
+  $server.wait_for(0s)
+}
+```
+
+All options of `Session.new` can be left out:
+
+| Option | |
+| --- | --- |
+| `max_connections: u32` | How many [connections](#connections) there can be to one server at the same time. No limit by default |
+| `keep_alive_timeout: dur` | How long a [connection](#connections) without a request can be used again. 30 seconds by default, and `0s` turns it off |
+| `cache_size: u64` | How many bytes the [answers that it keeps](#kept-answers) can take. With 0, the default, it keeps none |
+
+A client does not need a session. Without one, it has connections of its own, but no cookies and no kept answers. A copy of a session is the same session, also in another task, and copies of a client share theirs.
+
+Make a session, or a client without one, once and keep it, such as in the state of a server. One that a route makes for each request opens a new connection each time. If a server logs in elsewhere for its users, each user needs a session of their own, as cookies are for the whole session.
+
 ##### Connections
 
-Nobody has to close a connection. Once the answer has been read, the next request to the same server can use it. One that no request has used for 30 seconds is not used again, and closed within as long again. With `keep_alive_timeout`, a client chooses another time. It should be shorter than that of the server, which might otherwise close a connection just as a request uses it. The connection of a request that is cancelled or takes too long is closed at once. If the server does close one in that moment, or has just started again, the request is sent again on another one, but not a `POST` or `PATCH`.
+Once an answer has been read, the next request to the same server can use its connection. This goes for all requests of a session whose clients have the same `extra_ca` and proxy. A user or password makes it another proxy.
 
-All clients share their connections, also those made separately, and so do `http.get` and the like. Only clients with another `extra_ca`, `keep_alive_timeout` or proxy never do. A user or password makes it another proxy.
+Nobody has to close a connection. All of a session are closed at once when nothing can use it anymore: when the last variable, field or task that has the session or a client with it is gone. A variable is gone at the end of its block:
+
+```text
+{
+  $api := Client.new(base_url: "https://api.example")
+  $user := try $api.get("/me").decode<User>()
+  try $api.post("/seen", $user.id)            // on the same connection
+}                                             // it is closed here
+```
+
+A request that is still under way in another task keeps the session until it ends.
+
+While the session is in use, a connection without a request for 30 seconds is not used again, and closed within as long again. `keep_alive_timeout` sets another time. It should be shorter than that of the server, which might otherwise close a connection just as a request uses it. If the server does close one in that moment, or has just started again, the request is sent again on another one, but not a `POST` or `PATCH`. The connection of a request that is cancelled or takes too long is closed at once.
 
 `max_connections` is for servers that allow only so many:
 
 ```text
-$api := Client.new(base_url: "https://api.example", max_connections: 10)
+$api := Client.new(base_url: "https://api.example", session: Session.new(max_connections: 10))
 ```
 
-- The client then has connections of its own, at most that many to each server, and each has one request at a time. Others wait their turn, in the order in which they were sent, and other tasks run meanwhile. The wait counts towards the `timeout`.
-- Copies of the client count together, also those in other tasks and those from `with_env_proxy()`.
-- Each `Client.new` has a limit of its own, also with the same options. So a client that a route makes for each request limits nothing. Make it once, and keep it in the state of the server.
+- There are at most that many connections to each server, and each has one request at a time. Others wait their turn, in the order in which they were sent, and other tasks run meanwhile. The wait counts towards the `timeout`.
+- All clients with the session count together.
 
-Tests can need new connections, so that one does not use what another has left open. `http.close_connections()` closes those of the whole program:
+`$session.close_connections()` closes the connections without waiting for the end of the session, such as for a test that needs new ones:
+
+- Requests under way go on as usual. Their connections are closed afterwards, and no later request uses them.
+- The session can be used as before, with its cookies and kept answers, and connects again with the next request. With `max_connections`, a connection counts until it is closed.
+
+##### Cookies
+
+A session keeps the cookies that servers set, also those in a redirect or in an answer with an error, and sends each one back where it belongs, as browsers do:
+
+- Only to the host that set it, or with `Domain` also to those below it. `Path`, `Secure`, `Expires` and `Max-Age` count as well. A site cannot set one for a whole ending such as `co.uk` or `github.io`. The [list of these](https://publicsuffix.org) comes with the interpreter.
+- `Secure` cookies need `https`, except for `localhost` and addresses such as `127.0.0.1`.
+- If a request or its client has a `Cookie` header, its cookies are sent as well, and go before those of the session with the same name.
+- They are only in memory. `cookies()` gives those that have not expired, and `clear_cookies()` removes them all.
+
+##### Kept answers
+
+With a `cache_size`, a session keeps answers to `GET` requests for as long as the server allows:
 
 ```text
-test "connects again" {
-  try! http.get($url)
-  http.close_connections()
-  try! http.get($url)         // opens a new connection
-}
+$session := Session.new(cache_size: 50_000_000)    // up to 50 MB
+$api := Client.new(base_url: "https://api.example", session: $session)
 ```
 
-- It closes the connections that no request uses, of all clients, also of those that have connections of their own.
-- Requests under way go on as usual. Their connections are closed afterwards, and no later request uses them.
-- Clients can be used as before, and connect again with the next request. With `max_connections`, a connection counts until it is closed.
+- An answer with `Cache-Control: max-age=60` or `Expires` is used again until then, without a request. It then has the header `Age`, with its age in seconds.
+- One with an `ETag` or `Last-Modified` is asked for again after that. If the server says that it has not changed (304), the program gets the kept answer, with the status 200.
+- One without any of these, or with `no-store`, is not kept, and neither is a redirect.
+- Requests share an answer only if they have the same URL and the same headers, so nobody gets what was meant for another `Authorization` or cookie. Headers that cannot matter, such as `User-Agent`, may differ, unless the answer names them in `Vary`.
+- A `POST`, `PUT`, `PATCH` or `DELETE` that succeeds removes the kept answers of its URL.
+- A request can ask the server anyway, with `with_header("Cache-Control", "no-cache")`, or keep its answer out with `no-store`.
+- When there is no more room, the answers that were not used for the longest time go first.
 
 ##### Errors from other servers
 

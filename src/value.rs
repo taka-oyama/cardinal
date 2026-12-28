@@ -3,6 +3,7 @@
 //! `str`, `arr`, `map` and structs share storage through reference counts and
 //! copy it only when a shared one is changed.
 
+use crate::client::Session;
 use crate::deep::{self, Holds, Shared, share};
 use crate::hash::Keyed;
 use crate::ir::{Look, Program};
@@ -49,6 +50,8 @@ pub enum Value {
     Seq(Shared<Seq>),
     Fn(Shared<FnVal>),
     Task(Shared<RefCell<Task>>),
+    /// What an `http.Session` holds. Programs never see it.
+    Session(Rc<Session>),
     /// The state of a loop over a `seq`. Programs never see it.
     Iter(Shared<RefCell<Iter>>),
 }
@@ -394,7 +397,7 @@ impl Value {
 
     pub fn head(&self) -> Option<Head> {
         Some(match self {
-            Value::Unit | Value::Tuple(_) | Value::Fn(_) | Value::Iter(_) => return None,
+            Value::Unit | Value::Tuple(_) | Value::Fn(_) | Value::Session(_) | Value::Iter(_) => return None,
             Value::Bool(_) => Head::Bool,
             Value::Char(_) => Head::Char,
             Value::Int(t, _) | Value::Wide(t, _) => Head::Int(*t),
@@ -541,6 +544,8 @@ impl Value {
                             out,
                         );
                     }
+                    // Nobody but the interpreter can look into it.
+                    (_, [Value::Session(_)]) => return write!(out, "{}(..)", info.name).unwrap(),
                     (Look::TimeZone, [name]) => return out.push_str(name.text().unwrap_or("")),
                     _ => {}
                 }
@@ -567,6 +572,7 @@ impl Value {
             },
             Value::Fn(_) => out.push_str("fn(..)"),
             Value::Task(_) => out.push_str("task(..)"),
+            Value::Session(_) => unreachable!("only a struct has these, which is shown without it"),
             Value::Iter(_) => unreachable!("only loops have these"),
             Value::Enum(id, variant, payload) => {
                 let adt = &prog.adts[*id as usize];
@@ -690,6 +696,7 @@ impl Value {
                 (Value::Short(a), Value::Short(b)) => return a == b,
                 (Value::Str(a), Value::Str(b)) => return a == b,
                 (Value::Uuid(a), Value::Uuid(b)) => return a == b,
+                (Value::Session(a), Value::Session(b)) => return Rc::ptr_eq(a, b),
                 (Value::Bytes(_), _) | (_, Value::Bytes(_)) => return this.as_bytes() == other.as_bytes(),
                 _ if deep::stop() => return false,
                 (Value::Map(a), Value::Map(b)) => {
@@ -750,6 +757,7 @@ impl Hash for Value {
                 }
                 Value::Str(s) => return s.hash(h),
                 Value::Uuid(u) => return u.hash(h),
+                Value::Session(s) => return Rc::as_ptr(s).hash(h),
                 // An empty one may also be an `Arr`.
                 Value::Bytes(b) if b.is_empty() => return h.write_usize(0),
                 Value::Bytes(b) => return b.hash(h),

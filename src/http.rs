@@ -4,7 +4,7 @@
 //! The rest of the module is in `std/http.card`, and `server.rs` talks to clients.
 
 use crate::builtins::{items, option, result, text};
-use crate::client::{self, Answered, Limit, Sent, Way};
+use crate::client::{self, Answered, Sent, Session, Way};
 use crate::deep::share;
 use crate::ir::Builtin;
 use crate::server::{Answer, Options, Received, Server, wrong_answer, wrong_header};
@@ -16,6 +16,7 @@ use crate::vm::{Fail, Vm, panic};
 use hyper::Method;
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 use std::borrow::Cow;
+use std::rc::Rc;
 use std::slice::from_ref;
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -43,6 +44,27 @@ fn method_name(v: &Value) -> &'static str {
 fn keep_alive_time(nanos: &Value) -> Duration {
     const YEAR: Duration = Duration::from_hours(24 * 365);
     time::to_wait(number(nanos)).map_or(Duration::ZERO, |d| d.min(YEAR))
+}
+
+/// An `http.Session`, or what a client without one has for itself.
+pub fn session(max_connections: &Value, keep_alive: &Value, cookies: bool, cache: &Value) -> Value {
+    let max = number(max_connections);
+    Value::Session(Rc::new(Session::new(client::Options {
+        // The largest number means that there is no limit.
+        max_connections: (max < IntTy::U32.max()).then_some(max as u32),
+        keep_alive: keep_alive_time(keep_alive),
+        cookies,
+        cache: usize::try_from(number(cache)).unwrap_or(usize::MAX),
+    })))
+}
+
+/// The cookies of a session as `(str, str, str, str)`: name, value, domain and path.
+pub fn cookies(session: &Session) -> Value {
+    let all = session.cookies().into_iter();
+    Value::arr(
+        all.map(|c| Value::Tuple(share([c.name, c.value, c.domain, c.path].map(Value::str).into())))
+            .collect(),
+    )
 }
 
 /// The routes of a program, and the structs of the module that the interpreter makes.
@@ -428,19 +450,8 @@ impl Vm<'_> {
     /// What `HttpSend` sends, or the `err` for a request without a valid address. What else is wrong with it
     /// is a mistake of the program.
     pub fn http_sent(&self, args: &[Value], span: Span) -> Result<Result<Sent, Value>, Fail> {
-        let [
-            request,
-            _,
-            redirects,
-            base,
-            of_client,
-            extra_ca,
-            proxies,
-            limit,
-            keep_alive,
-        ] = args
-        else {
-            unreachable!("checked: it has nine arguments")
+        let [request, _, redirects, base, of_client, extra_ca, proxies, _] = args else {
+            unreachable!("checked: it has eight arguments")
         };
         let [method, path, search, sent, body, binary, ..] = fields(request) else {
             unreachable!("a request has more fields")
@@ -475,17 +486,6 @@ impl Vm<'_> {
                 extra_ca: text(extra_ca).into(),
                 proxies: [0, 1].map(|i| text(&items(proxies)[i]).into()),
                 no_proxy: text(&items(proxies)[2]).into(),
-                keep_alive: keep_alive_time(keep_alive),
-                limit: match limit {
-                    Value::Enum(_, _, Some(both)) => match &both[0] {
-                        Value::Tuple(both) => Some(Limit {
-                            client: number(&both[0]) as u64,
-                            max: number(&both[1]) as u32,
-                        }),
-                        _ => unreachable!("checked: these are two numbers"),
-                    },
-                    _ => None,
-                },
             },
         }))
     }

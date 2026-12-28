@@ -754,7 +754,7 @@ impl<'m> Vm<'m> {
                         None => self.http_timeout(nanos),
                     }));
                 }
-                let sent = match self.http_sent(&self.stack[args..args + 9], span)? {
+                let sent = match self.http_sent(&self.stack[args..args + 8], span)? {
                     Ok(sent) => sent,
                     Err(e) => return Ok(Some(e)),
                 };
@@ -768,9 +768,12 @@ impl<'m> Vm<'m> {
                     self.client = Some(started.or_else(|e| panic(span, format!("cannot send requests: {e}")))?);
                 }
                 let client = self.client.as_ref().expect("it was just started");
+                let Value::Session(session) = &self.stack[args + 7] else {
+                    unreachable!("checked: this is what a session holds")
+                };
                 let end = end_of(length);
                 if self.inside > 0 {
-                    let mut pending = client.send(sent, None);
+                    let mut pending = client.send(session, sent, None);
                     let mut outcome = None;
                     bell::wait(Some(end), || {
                         outcome = pending.outcome();
@@ -782,7 +785,7 @@ impl<'m> Vm<'m> {
                     }));
                 }
                 let w = self.tasks.sleep(end);
-                self.tasks.own.request = Some(client.send(sent, Some(w)));
+                self.tasks.own.request = Some(client.send(session, sent, Some(w)));
             }
             _ => unreachable!("only these wait"),
         }

@@ -30,6 +30,8 @@ pub struct Program {
     pub own_equal: bool,
     /// The routes, if the program uses the module `http`.
     pub http: Option<Http>,
+    /// Whether it names `http.Client` or `http.Session`.
+    pub sessions: bool,
     /// The function and a call of it.
     pub main: Option<(u32, Call)>,
     pub tests: Vec<Test>,
@@ -144,6 +146,8 @@ pub struct Func {
     /// Whether it is the program's own, and not from the prelude.
     pub user: bool,
     pub slots: u32,
+    /// Which variables may hold an `http.Session`. Only for programs that use `http`.
+    pub held: Vec<bool>,
     pub body: Expr,
 }
 
@@ -299,6 +303,8 @@ pub enum Expr {
     Match(Box<Expr>, Vec<(Pat, Option<Expr>, Expr)>),
     /// Runs all and gives the last one's value.
     Block(Vec<Expr>),
+    /// The same for one expression, and empties these variables in the end, whichever way the code is left.
+    Scoped(Vec<u32>, Box<Expr>),
     /// Runs the expression and drops its value.
     Drop(Box<Expr>),
     Let(u32, Box<Expr>),
@@ -409,7 +415,7 @@ pub enum Builtin {
     HttpReport,
     HttpQuery,
     /// Sends a request to another server and waits for the answer, but at most for that many nanoseconds.
-    /// The other arguments are options of an `http.Client`.
+    /// The other arguments are options of an `http.Client`, and the last one is the session.
     HttpSend,
     /// The `Content-Type` of a value that is sent, and its content as `HttpContent` gives it.
     HttpBody,
@@ -420,9 +426,11 @@ pub enum Builtin {
     /// What is wrong with the options of a client, or with the address of a proxy.
     HttpCheckClient,
     HttpCheckProxy,
-    /// Another one at each call, to tell clients with a limit apart.
-    HttpClientNumber,
+    /// Makes what an `http.Session` holds. The others get that.
+    HttpSession,
     HttpCloseConnections,
+    HttpCookies,
+    HttpClearCookies,
     /// Takes an address apart, and makes one of its parts fit in it.
     UriParse,
     UriPart,

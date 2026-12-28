@@ -182,7 +182,7 @@ fn main() {
 | For | There is |
 | --- | --- |
 | HTTP | A server with typed routes, which answers other requests while one waits, and `http.handle` to test routes without a network |
-| Requests | `http.get`, `http.post` and others for other servers, also with HTTPS, and `http.Client` for a base URL, timeouts, headers, a proxy and a limit on connections. Bodies are JSON, forms, files or a type of your own. `http.Uri` builds URLs and escapes what is put in |
+| Requests | `http.Client` for other servers, also with HTTPS, with a base URL, timeouts, headers and a proxy. An `http.Session` keeps connections, cookies and answers for several clients. Bodies are JSON, forms, files or a type of your own. `http.Uri` builds URLs and escapes what is put in |
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
 | Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar` and `Stopwatch`, with time zones and daylight saving time. `1h + 30m` is a `dur`, a built-in type, and `time.sleep(250ms)` waits |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
@@ -247,4 +247,4 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for `src/public_suffixes.txt`, the Public Suffix List, which is under the [MPL 2.0](https://mozilla.org/MPL/2.0/).
