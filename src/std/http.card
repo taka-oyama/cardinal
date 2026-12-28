@@ -422,14 +422,27 @@ fn not_negative($keep_alive_timeout: dur): i128 {
 
 // Both return once the program is told to stop, by Ctrl+C or `SIGTERM`, and the last answers are sent.
 
-pub fn serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152, $keep_alive_timeout: dur = 75s) {
-  if __listen($host, $port, $max_body, not_negative($keep_alive_timeout)) is err($why) { panic($why) }
+pub fn serve(
+  $port: u16 = 8080,
+  $host: str = "127.0.0.1",
+  $max_body: u64 = 2_097_152,
+  $keep_alive_timeout: dur = 75s,
+  $gzip: bool = false,
+) {
+  if __listen($host, $port, $max_body, not_negative($keep_alive_timeout), $gzip) is err($why) { panic($why) }
   answer_all()
   __done()
 }
 
-pub fn serve_with<S>(&@state: S, $port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152, $keep_alive_timeout: dur = 75s) {
-  if __listen($host, $port, $max_body, not_negative($keep_alive_timeout)) is err($why) { panic($why) }
+pub fn serve_with<S>(
+  &@state: S,
+  $port: u16 = 8080,
+  $host: str = "127.0.0.1",
+  $max_body: u64 = 2_097_152,
+  $keep_alive_timeout: dur = 75s,
+  $gzip: bool = false,
+) {
+  if __listen($host, $port, $max_body, not_negative($keep_alive_timeout), $gzip) is err($why) { panic($why) }
   __share(@state)
   answer_all_shared()
   __unshare(@state)

@@ -16,6 +16,7 @@ mod ir;
 mod json;
 mod lexer;
 mod load;
+mod packed;
 mod parser;
 mod rand;
 mod reflect;

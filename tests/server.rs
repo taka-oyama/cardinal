@@ -442,3 +442,74 @@ fn connections_for_one_request() {
         assert_eq!(c.read(&mut [0; 1]).unwrap(), 0);
     }
 }
+
+#[test]
+fn packed_answers() {
+    let program = r#"
+use http
+use http.{Header, Request, Response, Route}
+
+#[Route.get("/{n}")]
+fn text($n: i64, $request: Request): Response {
+  $r := Response.text((1...$n).to_arr().map(|$_| "Ana ").join(""))
+  match $request.query("kind") {
+    some("own") => $r.with_header(Header.CONTENT_ENCODING, "own")
+    some("part") => Response { status: 206, headers: $r.headers, body: $r.body }
+    some("vary") => $r.with_header(Header.VARY, "Origin, accept-encoding")
+    _ => $r
+  }
+}
+
+fn main() {
+  print(http.handle(Request.get("/1000").with_header(Header.ACCEPT_ENCODING, "gzip")).headers.len())
+  http.serve(port: 0, gzip: true)
+}
+"#;
+    let s = Server::run("gzip", program);
+    // Gives the start of the answer and its body, unpacked if it was packed.
+    let get = |method: &str, path: &str, takes: &str| {
+        let mut c = s.connect();
+        let request =
+            format!("{method} {path} HTTP/1.1\r\nHost: a\r\nAccept-Encoding: {takes}\r\nConnection: close\r\n\r\n");
+        c.write_all(request.as_bytes()).unwrap();
+        let mut all = Vec::new();
+        c.read_to_end(&mut all).unwrap();
+        let end = all.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+        let head = String::from_utf8(all[..end].to_vec()).unwrap();
+        let mut body = all[end..].to_vec();
+        if head.contains("content-encoding: gzip") && !body.is_empty() {
+            assert!(
+                body.len() * 20 < 4 * path[1..].parse::<usize>().unwrap_or(1000),
+                "{head}"
+            );
+            let mut text = Vec::new();
+            flate2::read::GzDecoder::new(&*body).read_to_end(&mut text).unwrap();
+            body = text;
+        }
+        (head, String::from_utf8(body).unwrap())
+    };
+    let vary = "vary: Accept-Encoding\r\n";
+    // The last one takes longer to pack.
+    for n in [1000, 1_000_000] {
+        let (head, body) = get("GET", &format!("/{n}"), "br, gzip");
+        assert!(
+            head.contains("content-encoding: gzip\r\n") && head.contains(vary),
+            "{head}"
+        );
+        assert_eq!(body, "Ana ".repeat(n));
+    }
+    let (head, _) = get("HEAD", "/1000", "gzip");
+    assert!(head.contains("content-encoding: gzip\r\n"), "{head}");
+    let (head, _) = get("GET", "/1000?kind=vary", "gzip");
+    assert!(
+        head.contains("content-encoding: gzip\r\n") && !head.contains(vary),
+        "{head}"
+    );
+    let (head, body) = get("GET", "/1000", "br");
+    assert!(!head.contains("content-encoding") && head.contains(vary), "{head}");
+    assert_eq!(body.len(), 4000);
+    for path in ["/100", "/1000?kind=own", "/1000?kind=part", "/x"] {
+        let (head, _) = get("GET", path, "gzip");
+        assert!(!head.contains("gzip") && !head.contains(vary), "{head}");
+    }
+}

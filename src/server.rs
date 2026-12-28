@@ -5,10 +5,11 @@
 //! not hold it up.
 
 use crate::http::METHODS;
+use crate::packed::{gzip, takes_gzip};
 use crate::signals;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Incoming};
-use hyper::header::{CONTENT_TYPE, HeaderName, HeaderValue};
+use hyper::header::{CONTENT_ENCODING, CONTENT_TYPE, HeaderName, HeaderValue, VARY};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, StatusCode};
@@ -26,7 +27,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::task::JoinSet;
+use tokio::task::{JoinSet, spawn_blocking};
 use tokio::time::{Sleep, sleep, sleep_until, timeout};
 
 /// How many requests can wait for the program. More of them wait with their clients.
@@ -38,7 +39,23 @@ const BODY_TIME: Duration = Duration::from_secs(30);
 /// How long the last responses can take when the program is told to stop.
 const STOP_TIME: Duration = Duration::from_secs(10);
 
+/// Packing a shorter answer saves nothing, as it fits into one packet anyway.
+const SMALL_BODY: u64 = 1 << 10;
+/// Packing a longer answer takes about a millisecond or more.
+const LARGE_BODY: u64 = 128 << 10;
+
 type Response = hyper::Response<Full<Bytes>>;
+
+/// What the program asks for in `http.serve`.
+#[derive(Clone, Copy)]
+pub struct Options {
+    /// The largest body, in bytes.
+    pub max_body: usize,
+    /// How long to keep a connection that nobody uses.
+    pub keep_alive: Duration,
+    /// Whether to pack answers.
+    pub gzip: bool,
+}
 
 /// A request, and where its answer goes.
 pub struct Received {
@@ -68,7 +85,7 @@ pub struct Server {
 
 impl Server {
     /// Starts to listen, and says so.
-    pub fn start(host: &str, port: u16, max_body: usize, keep_alive: Duration) -> Result<Server, String> {
+    pub fn start(host: &str, port: u16, options: Options) -> Result<Server, String> {
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(threads)
@@ -83,14 +100,7 @@ impl Server {
         let signals = signals::listen().map_err(|e| format!("cannot start a server: {e}"))?;
         let (queue, requests) = mpsc::channel(QUEUE);
         let (noticed, program_noticed) = oneshot::channel();
-        runtime.spawn(accept(
-            listener,
-            signals.subscribe(),
-            queue,
-            max_body,
-            keep_alive,
-            program_noticed,
-        ));
+        runtime.spawn(accept(listener, signals.subscribe(), queue, options, program_noticed));
         eprintln!("listening on http://{address}");
         Ok(Server {
             requests,
@@ -165,8 +175,7 @@ async fn accept(
     listener: TcpListener,
     mut signals: watch::Receiver<u32>,
     queue: mpsc::Sender<Received>,
-    max_body: usize,
-    keep_alive: Duration,
+    options: Options,
     program_noticed: oneshot::Receiver<()>,
 ) {
     let (stop, stopped) = watch::channel(false);
@@ -175,7 +184,7 @@ async fn accept(
         tokio::select! {
             client = listener.accept() => match client {
                 Ok((stream, _)) => {
-                    clients.spawn(serve(stream, queue.clone(), stopped.clone(), max_body, keep_alive));
+                    clients.spawn(serve(stream, queue.clone(), stopped.clone(), options));
                 }
                 // Such as too many open files. It may go better once a client has left.
                 Err(_) => sleep(Duration::from_millis(50)).await,
@@ -204,35 +213,29 @@ async fn accept(
 }
 
 /// Answers the requests of one client.
-async fn serve(
-    stream: TcpStream,
-    queue: mpsc::Sender<Received>,
-    mut stopped: watch::Receiver<bool>,
-    max_body: usize,
-    keep_alive: Duration,
-) {
+async fn serve(stream: TcpStream, queue: mpsc::Sender<Received>, mut stopped: watch::Receiver<bool>, options: Options) {
     let _ = stream.set_nodelay(true);
     let turn = Arc::new(AtomicU32::new(0));
     let service = service_fn(async |request| {
         turn.fetch_add(1, Ordering::Relaxed);
-        let answer = answer(request, &queue, max_body).await;
+        let answer = answer(request, &queue, options).await;
         turn.fetch_add(1, Ordering::Relaxed);
         answer
     });
     let line = Line {
         stream,
-        keep_alive,
+        keep_alive: options.keep_alive,
         turn: Arc::clone(&turn),
         seen: 0,
         waits: Waits::Head,
-        since: Instant::now(),
+        since: None,
         blocked: false,
         timer: Box::pin(sleep(HEAD_TIME)),
     };
     let client = http1::Builder::new()
         // `Line` does this better: it knows whether the client still takes the last answer.
         .header_read_timeout(None)
-        .keep_alive(!keep_alive.is_zero())
+        .keep_alive(!options.keep_alive.is_zero())
         .serve_connection(TokioIo::new(line), service);
     tokio::pin!(client);
     tokio::select! {
@@ -260,7 +263,8 @@ struct Line {
     /// The last `turn` that this has seen.
     seen: u32,
     waits: Waits,
-    since: Instant,
+    /// Set once it waits. Asking for the time takes a moment, so this is left for when it has to.
+    since: Option<Instant>,
     /// Whether the client has not taken all of the last answer yet.
     blocked: bool,
     timer: Pin<Box<Sleep>>,
@@ -273,7 +277,7 @@ impl Line {
         if turn != self.seen {
             self.seen = turn;
             self.waits = Waits::Request;
-            self.since = Instant::now();
+            self.since = None;
         }
         turn.is_multiple_of(2) && !self.blocked
     }
@@ -284,7 +288,7 @@ impl Line {
             Waits::Request => self.keep_alive,
             Waits::Head => HEAD_TIME,
         };
-        let end = self.since + time;
+        let end = *self.since.get_or_insert_with(Instant::now) + time;
         // Setting the timer costs more than to look again when it rings too early.
         if self.timer.deadline() > end.into() {
             self.timer.as_mut().reset(end.into());
@@ -312,7 +316,7 @@ impl AsyncRead for Line {
         }
         if self.waits == Waits::Request && buf.filled().len() > before {
             self.waits = Waits::Head;
-            self.since = Instant::now();
+            self.since = None;
         }
         read
     }
@@ -321,12 +325,10 @@ impl AsyncRead for Line {
 impl Line {
     fn wrote(&mut self, cx: &mut Context, result: Poll<io::Result<usize>>) -> Poll<io::Result<usize>> {
         let was_blocked = std::mem::replace(&mut self.blocked, result.is_pending());
-        if self.waits() && self.waits == Waits::Request {
-            self.since = Instant::now();
-            if was_blocked {
-                // There may be no more reads until the timer rings, so this sets it.
-                let _ = self.poll_too_late(cx);
-            }
+        if was_blocked && self.waits() && self.waits == Waits::Request {
+            // There may be no more reads until the timer rings, so this sets it.
+            self.since = None;
+            let _ = self.poll_too_late(cx);
         }
         result
     }
@@ -359,9 +361,11 @@ impl AsyncWrite for Line {
 async fn answer(
     request: Request<Incoming>,
     queue: &mpsc::Sender<Received>,
-    max_body: usize,
+    options: Options,
 ) -> Result<Response, Infallible> {
-    Ok(match pass_on(request, queue, max_body).await {
+    let unpacks = options.gzip && takes_gzip(request.headers());
+    Ok(match pass_on(request, queue, options.max_body).await {
+        Ok(a) if options.gzip => packed(response(a), unpacks).await,
         Ok(a) => response(a),
         Err((status, why)) => refusal(status, why),
     })
@@ -401,6 +405,39 @@ async fn pass_on(
     let gone = |_| (StatusCode::SERVICE_UNAVAILABLE, "the server is stopping");
     queue.send(received).await.map_err(|_| gone(()))?;
     answer.await.map_err(|_| gone(()))
+}
+
+/// Packs an answer with gzip if that is of use.
+async fn packed(r: Response, unpacks: bool) -> Response {
+    let (mut head, body) = r.into_parts();
+    let size = body.size_hint().lower();
+    // A part of a text is one of the text as it is.
+    let whole = head.status != StatusCode::PARTIAL_CONTENT;
+    if size < SMALL_BODY || !whole || head.headers.contains_key(CONTENT_ENCODING) {
+        return Response::from_parts(head, body);
+    }
+    // For caches: other clients get another answer.
+    let mut vary = head.headers.get_all(VARY).iter().filter_map(|v| v.to_str().ok());
+    let said = |v: &str| {
+        v.split(',')
+            .any(|v| ["*", "accept-encoding"].contains(&&*v.trim().to_ascii_lowercase()))
+    };
+    if !vary.any(said) {
+        head.headers.append(VARY, HeaderValue::from_static("Accept-Encoding"));
+    }
+    if !unpacks {
+        return Response::from_parts(head, body);
+    }
+    let Ok(text) = body.collect().await.map(|b| b.to_bytes());
+    let small = if size > LARGE_BODY {
+        // It would hold up others for too long here.
+        let packed = spawn_blocking(move || gzip(&text)).await;
+        packed.expect("nothing in there panics")
+    } else {
+        gzip(&text)
+    };
+    head.headers.insert(CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    Response::from_parts(head, Full::new(small.into()))
 }
 
 fn response(a: Answer) -> Response {

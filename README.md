@@ -210,7 +210,7 @@ target/release/cardinal test examples                 # run the tests in a file 
 target/release/cardinal examples/api.card             # start a web API on port 8080
 ```
 
-The C compiler is for the cryptography that HTTPS needs, and for the memory allocator [mimalloc](https://github.com/microsoft/mimalloc), which makes programs with many small values faster and takes about 6 MB more memory. To use the system's allocator instead, build with `cargo build --release --no-default-features`.
+The C compiler is for the cryptography that HTTPS needs, for zstd, and for the memory allocator [mimalloc](https://github.com/microsoft/mimalloc), which makes programs with many small values faster and takes about 6 MB more memory. To use the system's allocator instead, build with `cargo build --release --no-default-features`.
 
 ## Not there yet
 
@@ -237,7 +237,7 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
 | `src/json.rs`, `src/reflect.rs`, `src/uuid.rs` | JSON, `Type.of` and UUIDs |
 | `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |
-| `src/std/http.card`, `src/http.rs`, `src/server.rs`, `src/client.rs`, `src/uri.rs` | The module `http` |
+| `src/std/http.card`, `src/http.rs`, `src/server.rs`, `src/client.rs`, `src/packed.rs`, `src/uri.rs` | The module `http` |
 | `src/std/env.card`, `src/std/proc.card` | The modules `env` and `proc` |
 | `src/signals.rs` | Notices Ctrl+C and `SIGTERM` |
 | `src/input.rs`, `src/bell.rs` | Read standard input beside other tasks, and wake the program when something happens |

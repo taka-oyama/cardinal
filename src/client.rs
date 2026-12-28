@@ -5,14 +5,15 @@
 
 use crate::bell::bell;
 use crate::http::decode;
+use crate::packed::{Broken, KNOWN, Unpacker};
 use crate::value::Waiter;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD as STANDARD;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::{
-    CONNECTION, CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LOCATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue,
-    LOCATION, PROXY_AUTHORIZATION, USER_AGENT,
+    ACCEPT_ENCODING, CONNECTION, CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_LOCATION, CONTENT_TYPE,
+    HeaderMap, HeaderName, HeaderValue, LOCATION, PROXY_AUTHORIZATION, RANGE, USER_AGENT,
 };
 use hyper::rt::{Read, ReadBufCursor, Write};
 use hyper::{Method, Request, Response, StatusCode, Uri};
@@ -31,7 +32,7 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, ErrorKind, IoSlice};
 use std::mem::take;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::task::{Context, Poll, Waker};
@@ -391,6 +392,12 @@ impl Pools {
         limit: Option<Arc<Places>>,
         mut place: Option<OwnedSemaphorePermit>,
     ) -> Outcome {
+        // A part of a packed answer could not be unpacked.
+        if !r.headers.contains_key(RANGE) {
+            r.headers
+                .entry(ACCEPT_ENCODING)
+                .or_insert(HeaderValue::from_static(KNOWN));
+        }
         let proxies = Proxies::new(&r.way)?;
         r.headers.entry(USER_AGENT).or_insert(HeaderValue::from_static(concat!(
             "cardinal/",
@@ -685,15 +692,36 @@ impl Write for Line {
 // ---- answers ----
 
 async fn read(answer: Response<Incoming>) -> Outcome {
-    let (head, body) = answer.into_parts();
-    let body = Limited::new(body, MAX_BODY).collect().await.map_err(|e| {
-        if e.is::<LengthLimitError>() {
-            format!("the answer is larger than {} MB", MAX_BODY >> 20)
-        } else {
-            "the connection was lost in the middle of the answer".into()
+    let (mut head, body) = answer.into_parts();
+    let too_large = || format!("the answer is larger than {} MB", MAX_BODY >> 20);
+    let broken = |b| match b {
+        Broken::TooLarge => too_large(),
+        Broken::Not(kind) => format!("the answer is not valid {kind}"),
+    };
+    let mut unpacker = Unpacker::new(&head.headers, MAX_BODY).map_err(|e| e.to_string())?;
+    let mut body = pin!(Limited::new(body, MAX_BODY));
+    let mut any = false;
+    while let Some(part) = body.frame().await {
+        let part = part.map_err(|e| match e.is::<LengthLimitError>() {
+            true => too_large(),
+            false => "the connection was lost in the middle of the answer".into(),
+        })?;
+        if let Some(part) = part.data_ref().filter(|p| !p.is_empty()) {
+            any = true;
+            unpacker.add(part).map_err(broken)?;
         }
-    })?;
-    let body = String::from_utf8(body.to_bytes().into()).map_err(|_| "the answer is not UTF-8 text")?;
+    }
+    // The answer to a `HEAD` says how it would be packed, but has nothing to unpack.
+    let body = if any {
+        if unpacker.is_packed() {
+            head.headers.remove(CONTENT_ENCODING);
+            head.headers.remove(CONTENT_LENGTH);
+        }
+        unpacker.finish().map_err(broken)?
+    } else {
+        Vec::new()
+    };
+    let body = String::from_utf8(body).map_err(|_| "the answer is not UTF-8 text")?;
     let text = |v: &HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
     Ok(Answered {
         status: head.status.as_u16(),

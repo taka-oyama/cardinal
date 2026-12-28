@@ -7,7 +7,7 @@ use crate::builtins::{items, option, result, text};
 use crate::client::{self, Answered, Limit, Sent, Way};
 use crate::deep::share;
 use crate::ir::Builtin;
-use crate::server::{Answer, Received, Server, wrong_answer, wrong_header};
+use crate::server::{Answer, Options, Received, Server, wrong_answer, wrong_header};
 use crate::source::Span;
 use crate::time::{self, show_duration};
 use crate::types::*;
@@ -449,26 +449,27 @@ impl Vm<'_> {
     // ---- the server ----
 
     pub fn http_listen(&mut self, host: &str, options: &[Value], span: Span) -> Result<Value, Fail> {
-        let [port, max_body, keep_alive] = options else {
-            unreachable!("checked: it has three more arguments")
+        let [port, max_body, keep_alive, gzip] = options else {
+            unreachable!("checked: it has four more arguments")
         };
         if self.server.as_ref().is_some_and(|s| !s.stopped()) {
             return panic(span, "this program is a server already");
         }
         // One that has stopped would end the program at the next signal.
         self.server = None;
-        let max_body = usize::try_from(number(max_body)).unwrap_or(usize::MAX);
-        let keep_alive = keep_alive_time(keep_alive);
-        Ok(result(
-            match Server::start(host, number(port) as u16, max_body, keep_alive) {
-                Ok(server) => {
-                    self.server = Some(server);
-                    self.serve_here();
-                    Ok(Value::Unit)
-                }
-                Err(why) => Err(Value::str(why)),
-            },
-        ))
+        let options = Options {
+            max_body: usize::try_from(number(max_body)).unwrap_or(usize::MAX),
+            keep_alive: keep_alive_time(keep_alive),
+            gzip: matches!(gzip, Value::Bool(true)),
+        };
+        Ok(result(match Server::start(host, number(port) as u16, options) {
+            Ok(server) => {
+                self.server = Some(server);
+                self.serve_here();
+                Ok(Value::Unit)
+            }
+            Err(why) => Err(Value::str(why)),
+        }))
     }
 
     /// The struct for a request, and where its answer goes.

@@ -34,6 +34,7 @@ mimalloc = ["dep:mimalloc"]
 
 [dependencies]
 base64 = "0.23"
+flate2 = { version = "1.2", default-features = false, features = ["rust_backend"] }
 getrandom = "0.4"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", default-features = false, features = ["client", "http1", "server"] }
@@ -46,6 +47,7 @@ rustls-native-certs = "0.8.5"
 tokio = { version = "1.55.0", default-features = false, features = ["rt-multi-thread", "net", "signal", "sync", "time", "macros"] }
 tower-service = "0.3"
 unicode-segmentation = "1.14.0"
+zstd = { version = "0.14", default-features = false }
 
 # The tests run programs in a terminal.
 [target.'cfg(unix)'.dev-dependencies]

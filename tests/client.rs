@@ -397,6 +397,82 @@ fn through_a_proxy() {
 }
 
 #[test]
+fn packed_answers() {
+    let gzip = |text: &[u8]| {
+        let mut to = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        to.write_all(text).unwrap();
+        to.finish().unwrap()
+    };
+    // A small answer that is larger than 100 MB unpacked.
+    let huge = zstd::encode_all(std::io::repeat(b'a').take(101 << 20), 1).unwrap();
+    assert!(huge.len() < 100_000);
+    let (sender, seen) = channel();
+    let sender = Mutex::new(sender);
+    let address = listen(move |_, s| {
+        let mut s = BufReader::new(s);
+        while let Some(r) = read_request(&mut s) {
+            let (kind, body) = match r.split(' ').nth(1).unwrap() {
+                "/gzip" => ("gzip", gzip("[1,\"é\"]".as_bytes())),
+                "/zstd" => ("zstd", zstd::encode_all("[1,\"é\"]".as_bytes(), 1).unwrap()),
+                "/plain" => ("identity", b"plain".to_vec()),
+                "/half" => ("gzip", gzip(b"half")[..15].to_vec()),
+                "/wrong" => ("zstd", b"wrong".to_vec()),
+                "/huge" => ("zstd", huge.clone()),
+                _ => ("gzip", vec![]),
+            };
+            sender.lock().unwrap().send(r).unwrap();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Encoding: {kind}\r\nContent-Length: {}\r\nX: y\r\n\r\n",
+                body.len()
+            );
+            let _ = s.get_mut().write_all(&[head.as_bytes(), &body].concat());
+        }
+    });
+    let mut c = program(
+        "packed",
+        r#"
+        fn main() {
+          $api := Client.new(base_url: $"http://{proc.args()[0]}")
+          print($api.get("/gzip").unwrap())
+          print($api.get("/zstd").unwrap().decode<(i64, str)>().unwrap())
+          for $path in ["/plain", "/none"] {
+            $r := $api.get($path).unwrap()
+            print(($r.body, $r.header("content-encoding"), $r.header("content-length")))
+          }
+          for $path in ["/half", "/wrong", "/huge"] {
+            $e := $api.get($path).err().unwrap()
+            print(($e.status, $e.message, $e.response.some?()))
+          }
+          print($api.send(Request.get("/zstd").with_header("Accept-Encoding", "br")).unwrap().body)
+          print($api.send(Request.get("/plain").with_header("Range", "bytes=0-9")).unwrap().body)
+        }"#,
+    );
+    prints(
+        c.arg(address),
+        "Response { status: 200, headers: [(\"x\", \"y\")], body: \"[1,\\\"é\\\"]\" }\n\
+         (1, \"é\")\n\
+         (\"plain\", some(\"identity\"), some(\"5\"))\n\
+         (\"\", some(\"gzip\"), some(\"0\"))\n\
+         (502, \"the answer is not valid gzip\", false)\n\
+         (502, \"the answer is not valid zstd\", false)\n\
+         (502, \"the answer is larger than 100 MB\", false)\n\
+         [1,\"é\"]\n\
+         plain\n",
+    );
+    let seen: Vec<String> = seen.try_iter().collect();
+    let asked = |r: &String| {
+        r.lines()
+            .find_map(|l| Some(l.strip_prefix("accept-encoding: ")?.to_string()))
+    };
+    let asked: Vec<_> = seen.iter().map(asked).collect();
+    assert!(
+        asked[..7].iter().all(|a| a.as_deref() == Some("zstd, gzip")),
+        "{asked:?}"
+    );
+    assert_eq!(asked[7..], [Some("br".into()), None]);
+}
+
+#[test]
 fn how_long_connections_stay_open() {
     let (address, seen) = serve(|i, _| Some(ok(&i.to_string())));
     let mut c = program(

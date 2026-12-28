@@ -98,7 +98,13 @@ impl Checker<'_> {
             "__env" => (B::EnvVar, vec![Some(Ty::Str)], option(Ty::Str)),
             "__args" => (B::Args, vec![], Ty::Arr(Ty::Str.into())),
             "__listen" => {
-                let inputs = [Ty::Str, Ty::Int(IntTy::U16), Ty::Int(IntTy::U64), wide.clone()];
+                let inputs = [
+                    Ty::Str,
+                    Ty::Int(IntTy::U16),
+                    Ty::Int(IntTy::U64),
+                    wide.clone(),
+                    Ty::Bool,
+                ];
                 (B::HttpListen, inputs.map(Some).into(), result(Ty::Unit, Ty::Str))
             }
             "__next_request" => (B::HttpNext, vec![], option(self.http_struct("Request"))),

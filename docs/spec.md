@@ -2588,7 +2588,7 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 
 | Function | Does |
 | --- | --- |
-| `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152, $keep_alive_timeout: dur = 75s)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes. `$keep_alive_timeout` is how long the connection of a client stays open between two requests. The default is longer than the 60 seconds that many load balancers use, as the server should not be the first to close it. With `0s`, each request gets a connection of its own |
+| `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152, $keep_alive_timeout: dur = 75s, $gzip: bool = false)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes. `$keep_alive_timeout` is how long the connection of a client stays open between two requests. The default is longer than the 60 seconds that many load balancers use, as the server should not be the first to close it. With `0s`, each request gets a connection of its own. `$gzip` [packs the answers](#packed-answers) |
 | `serve_with(&@state, ..)` | The same, for routes that take a state |
 | `handle($request: Request): Response` | Answers one request |
 | `handle_with(&@state, $request: Request): Response` | The same, with a state |
@@ -2605,6 +2605,10 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
 - Bodies are UTF-8 text.
 - The status of a response is from 200 to 599. The server sets `Content-Length`, `Transfer-Encoding` and `Connection` itself. A function that gives another status or one of these headers has an error, and the client gets a 500.
+
+#### Packed answers
+
+`http.serve(gzip: true)` packs answers with gzip, if the client says in `Accept-Encoding` that it can unpack them, as browsers do. This is off by default, as it takes time, and a server in front, such as nginx, may do it already. Answers under 1 KB, those with the status 206 and those with a `Content-Encoding` of their own are sent as they are. All others get `Vary: Accept-Encoding`, for caches. `handle` and `handle_with` never pack.
 
 #### Names for headers and status codes
 
@@ -2796,6 +2800,7 @@ They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Erro
 - A URL starts with `http://` or `https://`. Characters that cannot stand in one, such as a space or `é`, are sent as `%20` and the like. A `/`, `?`, `&`, `#` or `%` in a value would mean something else, so build the URL with a [`Uri`](#uri) if a value can hold these, as text from a user can.
 - [Other tasks](#when-tasks-take-turns) and requests run while one waits, so `spawn` sends several at the same time. A request ends early if its task is [cancelled](#cancelling-a-task).
 - Bodies are UTF-8 text, of up to 100 MB in an answer.
+- Servers may pack their answers with gzip or zstd, which the client asks for with `Accept-Encoding: zstd, gzip`. `body` is always the text itself, the 100 MB are for that, and `Content-Encoding` and `Content-Length` are not in the headers then. A request can have an `Accept-Encoding` of its own. One with a `Range` gets none.
 - With `https`, the certificate of the server is always checked, with the certificates that the system trusts. On Linux they are in the package `ca-certificates`, which small Docker images can lack. The environment variable `SSL_CERT_FILE` can name another file with them.
 - [Connections](#connections) are opened, used again and closed on their own.
 - `User-Agent` is `cardinal/` and the version, unless the request or the client has one. `Content-Length`, `Transfer-Encoding` and `Connection` are set by the interpreter. A request with one of these, or with a header that cannot be sent, stops the program, and so does the method `connect`.
