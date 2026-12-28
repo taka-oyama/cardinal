@@ -43,6 +43,12 @@ fn count_to($n: i64): seq<i64> { for $i in 0..<$n { yield first($i, 0) } }
 fn even?($n: i64): bool { if $n == 0 { true } else { odd?($n - 1) } }
 fn odd?($n: i64): bool { if $n == 0 { false } else { even?($n - 1) } }
 
+// The loops keep these functions out of their callers.
+fn same<T>($v: T): T { $v }
+fn beside<T>($v: T, $n: i64 = 5): (T, i64) { ($v, $n) }
+fn give_nothing(): str { for _ in 0..<1 { return $"{same(nothing)}" }; "" }
+fn nothing_and_default(): str { for _ in 0..<1 { return $"{beside(nothing)}" }; "" }
+
 fn main() {
   @p := Point { x: 1, y: 2 }
   @p.grow!(3)
@@ -117,4 +123,11 @@ fn main() {
     @last.push!($found.unwrap())
   }
   print(@last)                                        //> [0, 5, 5, 5]
+
+  // A `nothing` that is given is one, also where the sum before it left a number.
+  $m := -1
+  print(($m - 100) - (($m - 100) - (($m - 100) - (($m - 100) - ($m - 100)))))   //> -101
+  print(give_nothing())                               //> nothing
+  print(($m - 100) - (($m - 100) - (($m - 100) - (($m - 100) - ($m - 100)))))   //> -101
+  print(nothing_and_default())                        //> (nothing, 5)
 }

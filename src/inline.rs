@@ -55,6 +55,8 @@ struct Facts {
     captured: Vec<bool>,
     /// Which ones are given to a function as a reference.
     lent: Vec<bool>,
+    /// Which ones are parameters with a default.
+    defaults: Vec<bool>,
 }
 
 /// How the code of a function changes on its way into another one.
@@ -185,8 +187,9 @@ impl<'a> Inliner<'a> {
                     to[p] = part(place.slot, fields(place)?);
                     continue;
                 }
-                // It is left out, and `Default` gives it a value.
-                Arg::Value(Expr::Unit) => continue,
+                // It is left out, and `Default` gives it a value. Without a default, it is a `nothing`
+                // that the call gives, and its variable must hold that, not what was there before.
+                Arg::Value(Expr::Unit) if facts.defaults[p] => continue,
                 Arg::Value(Expr::Closure(c, uses)) if closures[p] => {
                     let uses = uses.iter().map(|c| (c.from, c.to, c.by_ref));
                     to[p] = To::Closure(*c, uses.collect());
@@ -490,6 +493,7 @@ fn facts(body: &mut Expr, slots: usize) -> Facts {
         changed: vec![false; slots],
         captured: vec![false; slots],
         lent: vec![false; slots],
+        defaults: vec![false; slots],
         ..Facts::default()
     };
     Changed(&mut f.changed).expr(body);
@@ -512,6 +516,7 @@ impl Facts {
                 self.loops = true;
             }
             Expr::Return(_) | Expr::Try(_) => self.returns = true,
+            Expr::Default(slot, _) => self.defaults[*slot as usize] = true,
             Expr::Closure(_, uses) => {
                 for c in uses {
                     self.uses[c.from as usize] += 1;
