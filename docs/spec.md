@@ -103,7 +103,18 @@ fn main() { print(status(1)) }   //> open
 
 After any other line, write the enum in front of [a variant](#short-variants), as in `Status.open`. To go on from the value of a `match` that starts a statement, put it in parentheses.
 
-A line that starts with any other operator is a new statement. A `/* */` comment that goes over several lines counts as a newline.
+A line that starts with any other operator is a new statement. Only `-` can start one, as in `-1` or `-$x`. With a space after it, as in `- $x`, it looks like the rest of a sum, so that is an error. To split a sum, end the line with the operator, or put the sum in parentheses:
+
+```
+$a := 10
+$b := $a -
+  3
+$c := ($a
+  - 3)
+print($"{$b} {$c}")   //> 7 7
+```
+
+A `/* */` comment that goes over several lines counts as a newline.
 
 ### Names
 

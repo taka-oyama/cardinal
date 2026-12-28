@@ -1237,10 +1237,30 @@ impl Parser {
     }
 
     fn end_of_stmt(&mut self) -> R<()> {
-        if self.eat(";") || self.toks[self.pos].nl || self.is("}") {
+        if self.eat(";") {
+            return Ok(());
+        }
+        if self.toks[self.pos].nl {
+            return self.not_split_before_minus();
+        }
+        if self.is("}") {
             return Ok(());
         }
         Err(self.unexpected("a new line"))
+    }
+
+    /// Checks that the new line does not start with `- $x`. It would be a statement of its own, but
+    /// the space tells that it is meant to go on with the line before. Other operators cannot start
+    /// a statement, so they are errors anyway.
+    fn not_split_before_minus(&self) -> R<()> {
+        if self.is("-") && self.toks[self.pos + 1].span.start > self.span().end {
+            return Err(Diag::new(
+                self.span(),
+                "a line that starts with `-` does not go on with the line before",
+            )
+            .help("end the line before with `-`, or put it all in parentheses; to negate, write no space after `-`"));
+        }
+        Ok(())
     }
 
     fn stmt(&mut self) -> R<Stmt> {
