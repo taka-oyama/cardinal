@@ -11,6 +11,10 @@ pub fn pick<T>($range: range<T>) -> T { $range.__pick() }
 pub fn sample<T>($items: arr<T>) -> option<T> {
   if $items.empty?() { none } else { some($items[pick(0..<$items.len())]) }
 }
+// The same, and takes it out of the list. The others keep their order.
+pub fn sample!<T>(&@items: arr<T>) -> option<T> {
+  if @items.empty?() { none } else { some(@items.remove!(pick(0..<@items.len()))) }
+}
 
 pub fn shuffle<T>(@items: arr<T>) -> arr<T> {
   @items.__shuffle!()
@@ -42,6 +46,10 @@ pub trait Generator {
 
   fn sample<T>(&@self, $items: arr<T>) -> option<T> {
     if $items.empty?() { none } else { some($items[@self.pick(0..<$items.len())]) }
+  }
+
+  fn sample!<T>(&@self, &@items: arr<T>) -> option<T> {
+    if @items.empty?() { none } else { some(@items.remove!(@self.pick(0..<@items.len()))) }
   }
 
   fn shuffle<T>(&@self, @items: arr<T>) -> arr<T> {

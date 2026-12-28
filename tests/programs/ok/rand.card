@@ -62,6 +62,21 @@ fn main() {
   }
   print(@equal and @seeded == @same.inner)         //> true
 
+  // `sample!` picks the same as `sample`, takes it out and leaves the others in order.
+  @names := ["Ann", "Bo", "Cy", "Di", "Ed"]
+  @twin := @seeded
+  @fits := true
+  while not @names.empty?() {
+    $before := @names
+    $one := @twin.sample(@names)
+    $taken := @seeded.sample!(&@names)
+    @fits = @fits and $one == $taken and @names == $before.filter(|$n| some($n) != $taken)
+  }
+  print((@fits, @seeded.sample!(&@names), @twin == @seeded))   //> (true, none, true)
+  @twice := Fixed { numbers: [1], at: 0 }
+  @letters := ['a', 'b', 'c']
+  print((@twice.sample!(&@letters), @twice.sample!(&@letters), @letters))   //> (some('b'), some('c'), ['a'])
+
   // A copy goes its own way from there.
   @copy := @seeded
   print(@copy.next() == @seeded.next())            //> true
@@ -91,6 +106,9 @@ fn main() {
   rand.shuffle!(&@cards)
   print(@cards != $list and sorted(@cards) == $list)   //> true
   print(sorted(mixed(&@secure, $list)) == $list)   //> true
+  @drawn: arr<i64> = []
+  while rand.sample!(&@cards) is some($card) { @drawn.push!($card) }
+  print((@drawn != $list and sorted(@drawn) == $list, @cards, rand.sample!(&@cards)))   //> (true, [], none)
   print(picks(&@secure) == picks(&@secure))        //> false
   print(@secure.next() == @secure.next())          //> false
 

@@ -2294,6 +2294,8 @@ fn main() {
   @cards := [1, 2, 3]
   print(rand.shuffle(@cards).len())      //> 3
   rand.shuffle!(&@cards)
+  $card := rand.sample!(&@cards)
+  print(($card.some?(), @cards.len()))   //> (true, 2)
   print(rand.token(32).len())            //> 64
 }
 ```
@@ -2302,6 +2304,7 @@ fn main() {
 | --- | --- |
 | `rand.pick($range: range<T>) -> T` | Any number or `char` in a [range](#ranges) |
 | `rand.sample($items: arr<T>) -> option<T>` | Any item, or `none` if the list is empty |
+| `rand.sample!(&@items: arr<T>) -> option<T>` | The same, and takes the item out of the list. The others keep their order |
 | `rand.shuffle($items: arr<T>) -> arr<T>` | The same items in a random order, as a new list |
 | `rand.shuffle!(&@items: arr<T>)` | Mixes the list itself |
 | `rand.token($bytes: u64) -> str` | This many random bytes as hex text, for keys and sessions. 16 or more cannot be guessed by trying. From 1 to 65,536 |
@@ -2349,7 +2352,7 @@ fn main() {
 | Method of `Generator` | |
 | --- | --- |
 | `next() -> u64` | Any `u64`. The only one that a type has to write itself |
-| `pick`, `sample`, `shuffle`, `shuffle!` | The same as the functions above |
+| `pick`, `sample`, `sample!`, `shuffle`, `shuffle!` | The same as the functions above |
 
 They change the generator, so it has to be in an `@` variable. A copy of a `Xoshiro` gives the same numbers from there on as the original.
 
