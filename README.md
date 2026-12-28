@@ -168,7 +168,8 @@ fn main() {
 | HTTP | A server with typed routes, which reads and sends for many clients at once, and `http.handle` to test routes without a network |
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
 | Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar`, `Duration` and `Stopwatch`, with time zones and daylight saving time |
-| Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables, and `env.args()` for command-line arguments |
+| Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
+| Command line | `proc.args()` for the arguments, and exit codes from `fn main() -> u8`, with names such as `proc.EXIT_USAGE` |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
 | Collections | `arr`, tuples, and a `map` that keeps the order of its keys |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
@@ -217,7 +218,7 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/json.rs`, `src/reflect.rs`, `src/uuid.rs` | JSON, `Type.of` and UUIDs |
 | `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |
 | `src/std/http.card`, `src/http.rs`, `src/server.rs` | The module `http` |
-| `src/std/env.card` | The module `env` |
+| `src/std/env.card`, `src/std/proc.card` | The modules `env` and `proc` |
 
 `cargo test` runs the programs in [`tests`](tests) and [`examples`](examples), and the code in this file and in the spec, and compares what they print.
 

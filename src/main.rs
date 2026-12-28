@@ -86,14 +86,16 @@ fn main() -> ExitCode {
     let thread = std::thread::Builder::new()
         .stack_size(vm::STACK_SIZE)
         .spawn(move || match task {
-            Task::Run(path, args) => report(run(&path, &args)),
-            Task::Check(path) => report(only_check(&path)),
-            Task::Test(paths) => test(&paths),
+            Task::Run(path, args) => run(&path, &args).unwrap_or_else(|errors| {
+                report(Err(errors));
+                vm::EXIT_FAILURE
+            }),
+            Task::Check(path) => u8::from(!report(only_check(&path))),
+            Task::Test(paths) => u8::from(!test(&paths)),
         });
-    match thread.expect("a thread can be started").join() {
-        Ok(true) => ExitCode::SUCCESS,
-        _ => ExitCode::FAILURE,
-    }
+    // Without a result, the interpreter itself has crashed.
+    let code = thread.expect("a thread can be started").join();
+    code.unwrap_or(vm::EXIT_PANIC).into()
 }
 
 /// Shows how to call the command, for a call that makes no sense.
@@ -137,9 +139,11 @@ fn only_check(path: &str) -> Result<(), Vec<String>> {
     check(&program, !part).map(|_| ())
 }
 
-fn run(path: &str, args: &[OsString]) -> Result<(), Vec<String>> {
+/// Runs a program and shows the error that it stops with. Gives its exit code, or what is wrong
+/// with it if it cannot run.
+fn run(path: &str, args: &[OsString]) -> Result<u8, Vec<String>> {
     let Some(program) = load(path, false)? else {
-        return Ok(());
+        return Ok(vm::EXIT_OK);
     };
     let mut prog = check(&program, true)?;
     inline::inline(&mut prog);
@@ -147,10 +151,15 @@ fn run(path: &str, args: &[OsString]) -> Result<(), Vec<String>> {
     drop(program.files);
     let code = compile::compile(&prog).map_err(|d| vec![sources.render("error", &d)])?;
     let mut out = BufWriter::new(io::stdout());
-    let result = vm::run(&code, args, &sources, &mut out);
+    let (code, error) = vm::run(&code, args, &sources, &mut out);
     let flushed = out.flush();
-    result.map_err(|p| vec![sources.render("runtime error", &p.diag())])?;
-    flushed.map_err(|_| vec![])
+    if let Some(p) = error {
+        eprint!("{}", sources.render("runtime error", &p.diag()));
+    } else if flushed.is_err() {
+        // `print` stops the program for this too, if it is what notices.
+        return Ok(vm::EXIT_PANIC);
+    }
+    Ok(code)
 }
 
 /// Shows errors and tells whether there were none.

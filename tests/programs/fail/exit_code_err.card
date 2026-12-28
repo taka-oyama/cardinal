@@ -1,0 +1,2 @@
+fn main() -> result<u8, u8> { err(3) }   //! runtime error: main returned err(3)
+//= exit code 1

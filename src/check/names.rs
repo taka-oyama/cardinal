@@ -203,7 +203,18 @@ impl Checker<'_> {
             return Ok(Used::Item(path.clone()));
         }
         let (space, item) = path.rsplit_once('.').expect("checked: a module of one part exists");
-        err(u.path.span, format!("the module `{space}` has no `{item}`"))
+        let d = Diag::new(u.path.span, format!("the module `{space}` has no `{item}`"));
+        Err(self.moved(d, space, item))
+    }
+
+    /// Adds where an item of a built-in module is now, if it was in this one before.
+    fn moved(&self, d: Diag, module: &str, item: &str) -> Diag {
+        match (module, item) {
+            ("env", "args") if self.is_built_in("env.") => {
+                d.help("write `proc.args`, with `use proc` at the top of the file")
+            }
+            _ => d,
+        }
     }
 
     /// Whether the current file can call the methods that a type has from a trait. If the type does
@@ -293,9 +304,10 @@ impl Checker<'_> {
         let used = &self.names[self.file].used;
         if let Some((space, item)) = name.rsplit_once('.') {
             return match used.get(space) {
-                Some(Used::Module(full)) => self
-                    .hidden(&format!("{full}.{item}"), span)
-                    .unwrap_or_else(|| Diag::new(span, format!("the module `{full}` has no {what} `{item}`"))),
+                Some(Used::Module(full)) => self.hidden(&format!("{full}.{item}"), span).unwrap_or_else(|| {
+                    let d = Diag::new(span, format!("the module `{full}` has no {what} `{item}`"));
+                    self.moved(d, full, item)
+                }),
                 _ if space == "Type" => Diag::new(span, format!("unknown {what} `{name}`")),
                 _ => self.not_used(Diag::new(span, format!("unknown module `{space}`")), space),
             };

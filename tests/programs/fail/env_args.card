@@ -1,0 +1,5 @@
+use env
+fn main() {
+  print(env.args())   //! the module `env` has no function `args`
+}
+//! write `proc.args`, with `use proc` at the top of the file

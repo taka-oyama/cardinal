@@ -2,7 +2,7 @@
 
 This is the reference for Cardinal 0.1. It describes the language as the interpreter in this repository runs it, not how the interpreter works. The language is still changing, and a change to it should change this file too.
 
-In the examples, `//> text` is a line that the program prints, and `//! text` is part of the error it stops with. Examples without a `main` function show statements that would stand in one. `cargo test` runs all of them.
+In the examples, `//> text` is a line that the program prints, and `//! text` is part of the error it stops with. `//= exit code 2` is its exit code, where that needs saying. Examples without a `main` function show statements that would stand in one. `cargo test` runs all of them.
 
 1. [Programs](#1-programs)
 2. [Lexical structure](#2-lexical-structure)
@@ -44,13 +44,21 @@ A file holds, in this order:
 
 Items can stand in any order and refer to each other freely.
 
-A program starts at `main`, which takes no parameters and returns either nothing or a `result`. If it returns `err(..)`, the program stops with an error that shows it.
+A program starts at `main`, which takes no parameters. It returns nothing, a `u8`, or a `result` with one of them, and that decides the exit code of the program:
 
-A program that stops with an error writes it to standard error and ends with exit code 1. Otherwise the exit code is 0.
+| What happens | Exit code |
+| --- | --- |
+| `main` returns nothing or `ok(nothing)` | 0 |
+| It returns a `u8`, or `ok(..)` with one | That number |
+| It returns `err(..)`, which is written to standard error | 1 |
+| [An error stops the program](#errors-that-stop-the-program), and is written to standard error | 101 |
+| The program has an error that the check finds, so it does not run | 1 |
+
+The module [`proc`](#proc) has names for these numbers.
 
 | Command | What it does |
 | --- | --- |
-| `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#env) |
+| `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#proc) |
 | `cardinal check file.card` | Only checks it |
 | `cardinal test [path ..]` | Runs the [tests](#19-tests) in files and folders, by default in the current folder |
 | `cardinal --version` | Shows the version |
@@ -1392,7 +1400,7 @@ fn main() {
 
 ### Errors that stop the program
 
-A mistake in the program stops it, with a message and the line that caused it. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. A program cannot catch these. Only a [test](#19-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on.
+A mistake in the program stops it, with a message, the line that caused it and the exit code 101. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. A program cannot catch these. Only a [test](#19-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on.
 
 ## 14. Sequences
 
@@ -1497,7 +1505,7 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
-The modules [`time`](#time), [`http`](#http) and [`env`](#env) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
+The modules [`time`](#time), [`http`](#http), [`env`](#env) and [`proc`](#proc) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
 
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
@@ -2132,7 +2140,7 @@ An error that stops a function, such as a bad index, does not stop the server. T
 
 ### `env`
 
-This module comes with the interpreter and reads what a program is started with: the environment variables and the arguments.
+This module comes with the interpreter and reads environment variables.
 
 ```
 use env
@@ -2142,7 +2150,6 @@ fn port() -> result<u16, str> { env.get("PORT").unwrap_or("8080").parse<u16>() }
 fn main() {
   print(env.get("DATABASE_URL"))   //> none
   print(port())                    //> ok(8080)
-  print(env.args())                //> []
   env.require("DATABASE_URL")      //! the environment variable `DATABASE_URL` is not set
 }
 ```
@@ -2151,13 +2158,42 @@ fn main() {
 | --- | --- |
 | `env.get($name: str) -> option<str>` | An environment variable, or `none` if it is not set. One that is set to an empty text is `some("")` |
 | `env.require($name: str, $allow_empty: bool = false) -> str` | The same for one that the program cannot do without. If it is not set, or set to an empty text, the program stops with an error that names it. `env.require("PREFIX", allow_empty: true)` accepts an empty one |
-| `env.args() -> arr<str>` | The arguments for the program, without the name of its file |
 
 Values are always text, and [`parse`](#str-1) turns them into other types. With the default before `parse`, as above, a `PORT` that is not a number is still an error. A program cannot change environment variables, and `.env` files are not read.
 
-Everything after the file on the command line is for the program, also what starts with a `-`. So `cardinal app.card --port 80` gives `["--port", "80"]`. In a [test](#19-tests), there are no arguments.
+A variable that is not valid UTF-8 stops the program once it asks for that variable. The error leaves out the value, which may be a secret.
 
-Text that is not valid UTF-8 stops the program: a variable when the program asks for it, and an argument when it calls `env.args()`. The error for a variable leaves out its value, which may be a secret.
+### `proc`
+
+This module comes with the interpreter. It has what a program is started with, its arguments, and what it ends with, its exit code.
+
+```
+use proc
+
+fn main() -> u8 {
+  if proc.args().empty?() {
+    print("usage: hello.card <name>")   //> usage: hello.card <name>
+    return proc.EXIT_USAGE              //= exit code 2
+  }
+  print($"hello {proc.args()[0]}")
+  proc.EXIT_OK
+}
+```
+
+| Function | |
+| --- | --- |
+| `proc.args() -> arr<str>` | The arguments for the program, without the name of its file |
+
+Everything after the file on the command line is for the program, also what starts with a `-`. So `cardinal app.card --port 80` gives `["--port", "80"]`. In a [test](#19-tests), there are no arguments. An argument that is not valid UTF-8 stops the program when it calls `proc.args()`.
+
+| Constant | Value | For |
+| --- | --- | --- |
+| `proc.EXIT_OK` | 0 | It went well |
+| `proc.EXIT_FAILURE` | 1 | It failed, as with an `err(..)` from `main` |
+| `proc.EXIT_USAGE` | 2 | The arguments are wrong |
+| `proc.EXIT_PANIC` | 101 | What the interpreter gives if [an error stops the program](#errors-that-stop-the-program), such as a `panic` or an overflow |
+
+They are of the type `u8`, and [`main`](#1-programs) can return any other number of it as well.
 
 ## 21. Grammar
 

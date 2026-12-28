@@ -1,0 +1,13 @@
+mod proc
+
+// What `main` can return. The interpreter has the same numbers in `src/vm.rs`.
+pub const EXIT_OK: u8 = 0
+// Also what an `err` from `main` gives.
+pub const EXIT_FAILURE: u8 = 1
+// For wrong arguments.
+pub const EXIT_USAGE: u8 = 2
+// What the interpreter gives if an error stops the program, such as a `panic` or an overflow.
+pub const EXIT_PANIC: u8 = 101
+
+// What follows the file on the command line.
+pub fn args() -> arr<str> { __args() }

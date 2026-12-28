@@ -1316,11 +1316,13 @@ impl<'a> Checker<'a> {
         self.file = ENTRY;
         let fid = self.fn_names[&self.own("main")];
         let sig = &self.fns[fid as usize];
-        let ret_ok = sig.ret == Ty::Unit || matches!(sig.ret, Ty::Adt(RESULT, _));
+        // Any other number or value would be lost.
+        let is_code = |t: &Ty| matches!(t, Ty::Unit | Ty::Int(IntTy::U8));
+        let ret_ok = is_code(&sig.ret) || matches!(&sig.ret, Ty::Adt(RESULT, of) if is_code(&of[0]));
         if !sig.inputs.is_empty() || !sig.params.is_empty() || !ret_ok {
             self.diags.push(Diag::new(
                 span,
-                "`main` takes no parameters and returns nothing or a `result`",
+                "`main` takes no parameters and returns nothing, a `u8` or a `result` with one of them",
             ));
         }
         Some((fid, span))

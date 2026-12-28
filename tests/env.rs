@@ -1,4 +1,4 @@
-//! Runs programs that use the module `env`, with arguments and environment variables.
+//! Runs programs that use the modules `env` and `proc`, with arguments, environment variables and exit codes.
 
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -32,7 +32,7 @@ fn fails(command: &mut Command, want: &str) {
     assert!(!ok && errors.contains(want), "{out}{errors}");
 }
 
-const ARGS: &str = "use env\nfn main() { print(env.args()) }\n";
+const ARGS: &str = "use proc\nfn main() { print(proc.args()) }\n";
 
 #[test]
 fn arguments() {
@@ -60,7 +60,7 @@ fn incomplete_commands() {
 fn no_arguments_in_tests() {
     let path = file(
         "args_test.card",
-        "use env\ntest(\"none\") { assert(env.args().empty?()) }\n",
+        "use proc\ntest(\"none\") { assert(proc.args().empty?()) }\n",
     );
     let (out, errors, ok) = run(cardinal().arg("test").arg(path));
     assert!(ok, "{out}{errors}");

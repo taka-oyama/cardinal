@@ -1,1 +1,1 @@
-fn main() -> result<bool, str> { err("bad") }   //! main returned err("bad")
+fn main() -> result<nothing, str> { err("bad") }   //! main returned err("bad")

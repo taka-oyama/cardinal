@@ -32,7 +32,7 @@ fn fail_first() -> result<i64, str> {
   ok($n)
 }
 
-fn main() -> result<bool, str> {
+fn main() -> result<nothing, str> {
   for $c in [Cmd.Go(0, true), Cmd.Go(11, true), Cmd.Go(3, false), Cmd.Say("hi"), Cmd.Say("yo"), Cmd.Stop] {
     print(run($c))
   }
@@ -81,5 +81,5 @@ fn main() -> result<bool, str> {
   @xs.reverse!()
   print(@xs)                          //> [3, 2, 9]
   print(@xs.slice(1, 3).contains?(9))  //> true
-  ok(true)
+  ok(nothing)
 }

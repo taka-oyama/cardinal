@@ -64,23 +64,32 @@ pub fn panic<T>(span: Span, msg: impl Into<String>) -> R<T> {
     Err(Box::new(Panic { span, msg, notes }))
 }
 
-/// Runs `main`. An `Err` it returns is an error of the program.
-/// Runs `main`. The program can ask for `args`.
-pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn Write) -> Result<(), Panic> {
+/// The exit codes that a program can end with on its own, as in `src/std/proc.card`.
+pub const EXIT_OK: u8 = 0;
+pub const EXIT_FAILURE: u8 = 1;
+pub const EXIT_PANIC: u8 = 101;
+
+/// Runs `main`. The program can ask for `args`. Gives its exit code, and the error to show if it
+/// stopped with one or `main` returned an `err`.
+pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn Write) -> (u8, Option<Panic>) {
     let (main, span) = module.main.as_ref().expect("checked: there is a `main` to run");
-    let v = start(module, main, args, sources, out).map_err(|p| *p)?;
-    if let Value::Enum(RESULT, variant, Some(e)) = v
-        && variant as u32 == ERR
-    {
-        let mut msg = String::from("main returned err(");
-        msg += &shown(module.prog, &e[0]);
-        return Err(Panic {
-            span: *span,
-            msg: msg + ")",
-            notes: vec![],
-        });
+    let v = match start(module, main, args, sources, out) {
+        Ok(v) => v,
+        Err(p) => return (EXIT_PANIC, Some(*p)),
+    };
+    let v = match &v {
+        Value::Enum(RESULT, variant, Some(e)) if *variant as u32 == ERR => {
+            let msg = format!("main returned err({})", shown(module.prog, &e[0]));
+            let (span, notes) = (*span, vec![]);
+            return (EXIT_FAILURE, Some(Panic { span, msg, notes }));
+        }
+        Value::Enum(RESULT, _, Some(held)) => &held[0],
+        v => v,
+    };
+    match v {
+        Value::Int(IntTy::U8, code) => (*code as u8, None),
+        _ => (EXIT_OK, None),
     }
-    Ok(())
 }
 
 /// Runs the call of one test. It shares nothing with the others.

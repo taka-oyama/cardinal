@@ -11,9 +11,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// The modules that come with the interpreter, written in Cardinal.
-const BUILT_IN: [(&str, &str); 3] = [
+const BUILT_IN: [(&str, &str); 4] = [
     ("env", include_str!("std/env.card")),
     ("http", include_str!("std/http.card")),
+    ("proc", include_str!("std/proc.card")),
     ("time", include_str!("std/time.card")),
 ];
 

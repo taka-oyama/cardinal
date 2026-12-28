@@ -1,7 +1,8 @@
 //! Runs the programs in `tests/programs`, the examples and the code in `docs/spec.md` and `README.md`.
 //!
 //! `//> text` is a line the program must print, in order. `//! text` is part of
-//! the error it must stop with; a program without one must succeed.
+//! the error it must stop with; a program without one must succeed. `//= exit code 2` is
+//! the exit code it must end with, where that does not follow from the rest.
 
 use std::path::Path;
 use std::process::Command;
@@ -15,7 +16,8 @@ fn failure(path: &Path, text: &str) -> Option<String> {
             .collect()
     };
     let (want, errors) = (marked("//> "), marked("//! "));
-    if want.is_empty() && errors.is_empty() {
+    let code = marked("//= exit code ").first().map(|c| c.parse::<i32>().unwrap());
+    if want.is_empty() && errors.is_empty() && code.is_none() {
         return Some("it expects nothing\n".into());
     }
     let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
@@ -32,10 +34,15 @@ fn failure(path: &Path, text: &str) -> Option<String> {
     // An error repeats the source line, whose own `//!` mark must not count as a match.
     let shown: Vec<&str> = stderr.lines().map(|l| l.split("//! ").next().unwrap_or(l)).collect();
     let shown = shown.join("\n");
+    let code = code.unwrap_or(match shown.split_once("runtime error: ") {
+        _ if errors.is_empty() => 0,
+        Some((_, e)) if !e.starts_with("main returned err(") => 101,
+        _ => 1,
+    });
     let ok = stdout.lines().eq(want.iter().map(String::as_str))
         && errors.iter().all(|e| shown.contains(e.as_str()))
-        && out.status.code() == Some(!errors.is_empty() as i32);
-    (!ok).then(|| format!("-- stdout\n{stdout}-- stderr\n{stderr}"))
+        && out.status.code() == Some(code);
+    (!ok).then(|| format!("-- {}, not {code}\n-- stdout\n{stdout}-- stderr\n{stderr}", out.status))
 }
 
 fn no_failures(count: usize, failures: Vec<String>) {

@@ -1,0 +1,7 @@
+use proc
+
+fn main() -> u8 {
+  $codes := [proc.EXIT_OK]
+  $codes[1]   //! runtime error: index 1
+}
+//= exit code 101
