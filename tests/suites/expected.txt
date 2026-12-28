@@ -1,3 +1,6 @@
+tests/suites/bytes.card
+  ✓ an error in the middle of an `arr<u8>`
+
 tests/suites/deep_values.card
   ✓ showing, comparing and looking up
   ✓ a map stays as it was
@@ -96,4 +99,4 @@ tests/suites/uris.card
   ✓ a field can be set to anything
   ✓ what an address cannot hold stops the program
 
-21 passed, 8 failed
+22 passed, 8 failed

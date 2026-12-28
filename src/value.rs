@@ -16,7 +16,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::hash::{Hash, Hasher};
-use std::mem::take;
+use std::mem::{forget, replace, take};
 use std::rc::Rc;
 
 #[derive(Clone, Debug, Default)]
@@ -38,7 +38,10 @@ pub enum Value {
     /// Any other `str`. A text is never both, so the two need not be compared.
     Str(Rc<String>),
     Uuid(Rc<u128>),
+    /// Any `arr` but an `arr<u8>` with items.
     Arr(Shared<Vec<Value>>),
+    /// An `arr<u8>`. An empty one can also be an `Arr`, as nothing in `[]` tells the type.
+    Bytes(Rc<Vec<u8>>),
     Tuple(Shared<Vec<Value>>),
     Map(Shared<OrdMap>),
     Struct(u32, Shared<Vec<Value>>),
@@ -52,6 +55,24 @@ pub enum Value {
 
 // Everything a program works with is moved around as this, so its size matters.
 const _: () = assert!(size_of::<Value>() == 16);
+
+/// The items that an `arr<u8>` can have, for those who want a reference to one.
+const BYTES: &[Value; 256] = &{
+    let mut all = [const { Value::Int(IntTy::U8, 0) }; 256];
+    let mut i = 0;
+    while i < all.len() {
+        // `Value` cannot be dropped in a constant.
+        forget(replace(&mut all[i], Value::Int(IntTy::U8, i as i64)));
+        i += 1;
+    }
+    all
+};
+
+/// An item of an `arr<u8>`.
+#[inline(always)]
+pub fn byte_item(b: u8) -> &'static Value {
+    &BYTES[b as usize]
+}
 
 /// A text of a few bytes. The ones after its end are zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -328,7 +349,47 @@ impl Value {
     }
 
     pub fn arr(v: Vec<Value>) -> Value {
-        Value::Arr(share(v))
+        // All items have one type.
+        match v.first() {
+            Some(Value::Int(IntTy::U8, _)) => Value::bytes(v.iter().map(Value::as_byte).collect()),
+            _ => Value::Arr(share(v)),
+        }
+    }
+
+    /// An `arr<u8>`.
+    pub fn bytes(v: Vec<u8>) -> Value {
+        Value::Bytes(Rc::new(v))
+    }
+
+    /// The items of an `arr<u8>`.
+    #[inline]
+    pub fn as_bytes(&self) -> &[u8] {
+        match self {
+            Value::Bytes(b) => b,
+            Value::Arr(a) if a.is_empty() => &[],
+            _ => unreachable!("checked: this is an arr<u8>"),
+        }
+    }
+
+    /// The number in a `u8`.
+    #[inline(always)]
+    pub fn as_byte(&self) -> u8 {
+        match self {
+            Value::Int(_, n) => *n as u8,
+            _ => unreachable!("checked: this is a u8"),
+        }
+    }
+
+    /// Adds an item at the end of an arr.
+    #[inline(never)]
+    pub fn push(&mut self, item: Value) {
+        match (&mut *self, item) {
+            (Value::Bytes(b), item) => Rc::make_mut(b).push(item.as_byte()),
+            // This was empty.
+            (Value::Arr(_), Value::Int(IntTy::U8, n)) => *self = Value::bytes(vec![n as u8]),
+            (Value::Arr(a), item) => Rc::make_mut(a).push(item),
+            _ => unreachable!("checked: this is an arr"),
+        }
     }
 
     pub fn head(&self) -> Option<Head> {
@@ -341,7 +402,7 @@ impl Value {
             Value::F64(_) => Head::F64,
             Value::Short(_) | Value::Str(_) => Head::Str,
             Value::Uuid(_) => Head::Uuid,
-            Value::Arr(_) => Head::Arr,
+            Value::Arr(_) | Value::Bytes(_) => Head::Arr,
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
             Value::Seq(_) => Head::Adt(SEQ),
@@ -370,6 +431,7 @@ impl Value {
                 }
                 Some(a.len().cmp(&b.len()))
             }
+            (Value::Bytes(_), _) | (_, Value::Bytes(_)) => Some(self.as_bytes().cmp(other.as_bytes())),
             _ => unreachable!("checked: values are ordered"),
         }
     }
@@ -433,6 +495,7 @@ impl Value {
                 list(items, out);
                 out.push(']');
             }
+            Value::Bytes(b) => show_bytes(b, ", ", out),
             Value::Tuple(parts) => {
                 out.push('(');
                 list(parts, out);
@@ -533,6 +596,18 @@ fn inside(v: &Value) -> Option<&Value> {
     }
 }
 
+/// Writes an `arr<u8>`.
+pub fn show_bytes(bytes: &[u8], between: &str, out: &mut String) {
+    out.push('[');
+    for (i, b) in bytes.iter().enumerate() {
+        if i > 0 {
+            out.push_str(between);
+        }
+        show_int(*b as i64, out);
+    }
+    out.push(']');
+}
+
 /// Like `write!`, but several times as fast.
 fn show_int(v: i64, out: &mut String) {
     // The longest number is -9223372036854775808.
@@ -615,6 +690,7 @@ impl Value {
                 (Value::Short(a), Value::Short(b)) => return a == b,
                 (Value::Str(a), Value::Str(b)) => return a == b,
                 (Value::Uuid(a), Value::Uuid(b)) => return a == b,
+                (Value::Bytes(_), _) | (_, Value::Bytes(_)) => return this.as_bytes() == other.as_bytes(),
                 _ if deep::stop() => return false,
                 (Value::Map(a), Value::Map(b)) => {
                     if E::SHARED && Rc::ptr_eq(a, b) {
@@ -674,6 +750,9 @@ impl Hash for Value {
                 }
                 Value::Str(s) => return s.hash(h),
                 Value::Uuid(u) => return u.hash(h),
+                // An empty one may also be an `Arr`.
+                Value::Bytes(b) if b.is_empty() => return h.write_usize(0),
+                Value::Bytes(b) => return b.hash(h),
                 _ if deep::stop() => return,
                 Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v,
                 Value::Enum(_, i, v) => {

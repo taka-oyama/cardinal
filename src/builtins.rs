@@ -2,7 +2,7 @@
 
 use crate::ast::BinOp;
 use crate::bytecode::Size;
-use crate::deep::{self, Shared, share};
+use crate::deep::{self, share};
 use crate::http;
 use crate::ir::{Builtin, CharKind, Program};
 use crate::json;
@@ -12,12 +12,14 @@ use crate::time;
 use crate::types::*;
 use crate::uri::{self, Uri};
 use crate::uuid;
-use crate::value::{OrdMap, Range, Seq, Value};
+use crate::value::{self, OrdMap, Seq, Value, byte_item};
 use crate::vm::{Fail, Vm, index, panic, shown};
 use crate::zone;
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::io::Write;
 use std::mem::take;
+use std::ops::Range;
 use std::rc::Rc;
 
 macro_rules! float_op {
@@ -341,10 +343,37 @@ pub fn text(v: &Value) -> &str {
     v.text().expect("checked: this is a str")
 }
 
+/// The items of an arr that is no `arr<u8>`.
 pub fn items(v: &Value) -> &[Value] {
     match v {
         Value::Arr(items) => items,
         _ => unreachable!("checked: this is an arr"),
+    }
+}
+
+/// The items of any arr.
+fn all_items(v: &Value) -> Cow<'_, [Value]> {
+    match v {
+        Value::Bytes(b) => b.iter().map(|b| byte_item(*b).clone()).collect(),
+        v => items(v).into(),
+    }
+}
+
+fn arr_len(v: &Value) -> usize {
+    match v {
+        Value::Bytes(b) => b.len(),
+        v => items(v).len(),
+    }
+}
+
+/// Some of the items of an arr.
+fn part(v: &Value, places: Range<usize>) -> Value {
+    if places == (0..arr_len(v)) {
+        return v.clone();
+    }
+    match v {
+        Value::Bytes(b) => Value::bytes(b[places].to_vec()),
+        v => Value::arr(items(v)[places].to_vec()),
     }
 }
 
@@ -353,6 +382,7 @@ pub fn items(v: &Value) -> &[Value] {
 pub fn size(what: Size, v: &Value) -> Value {
     let n = match (what, v) {
         (_, Value::Arr(a)) => a.len(),
+        (_, Value::Bytes(b)) => b.len(),
         (_, Value::Map(m)) => m.len(),
         (Size::Len, v) => text(v).chars().count(),
         (_, v) => text(v).len(),
@@ -485,10 +515,10 @@ macro_rules! float_fn {
 
 impl Vm<'_> {
     /// The items at the positions in a range, all of which must be there.
-    fn slice(&self, items: &Shared<Vec<Value>>, (lo, hi, inclusive): Ends, span: Span) -> Result<Value, Fail> {
-        let len = items.len();
+    fn slice(&self, arr: &Value, (lo, hi, inclusive): Ends, span: Span) -> Result<Value, Fail> {
+        let len = arr_len(arr);
         let within = |v: &Value| index(v, len, span).ok();
-        let r = Range::new(lo, hi, inclusive);
+        let r = value::Range::new(lo, hi, inclusive);
         let found = match (hi, r.last()) {
             // One past the last item there is nothing left, which is no mistake.
             (None, _) if r.lo == len as i128 => Some(len..len),
@@ -497,8 +527,7 @@ impl Vm<'_> {
             (Some(_), Some(last)) => within(lo).zip(within(&r.item(last))).map(|(a, b)| a..b + 1),
         };
         match found {
-            Some(all) if all == (0..len) => Ok(Value::Arr(Rc::clone(items))),
-            Some(part) => Ok(Value::arr(items[part].to_vec())),
+            Some(places) => Ok(part(arr, places)),
             None => {
                 let dots = if inclusive { "..." } else { "..<" };
                 let hi = hi.map_or(String::new(), |hi| self.show(hi));
@@ -627,7 +656,7 @@ impl Vm<'_> {
             (Seeded, [Value::Int(_, seed)]) => Value::arr(rand::Seeded::new(*seed as u64).store().into()),
             (Token, [Value::Int(_, n)]) => Value::str(rand::token(*n as u64).or_else(|m| panic(span, m))?),
 
-            (Bytes, [s]) => http::byte_items(text(s).as_bytes()),
+            (Bytes, [s]) => Value::bytes(text(s).into()),
             (StrContains, [s, t]) => Value::Bool(text(s).contains(text(t))),
             (StartsWith, [s, t]) => Value::Bool(text(s).starts_with(text(t))),
             (EndsWith, [s, t]) => Value::Bool(text(s).ends_with(text(t))),
@@ -667,16 +696,18 @@ impl Vm<'_> {
             (Parse(to), [s]) => parse(text(s), &self.prog.pool[to as usize]),
 
             (ArrGet, [Value::Arr(a), i]) => option(index(i, a.len(), span).ok().map(|i| a[i].clone())),
+            (ArrGet, [Value::Bytes(a), i]) => option(index(i, a.len(), span).ok().map(|i| byte_item(a[i]).clone())),
             (ArrContains(_), [Value::Arr(a), v]) => Value::Bool(a.contains(v)),
-            (ArrSlice, [Value::Arr(v), a, b]) => {
-                let (a, b) = range(a, b, v.len(), span)?;
-                Value::arr(v[a..b].to_vec())
+            (ArrContains(_), [Value::Bytes(a), v]) => Value::Bool(a.contains(&v.as_byte())),
+            (ArrSlice, [v, a, b]) => {
+                let (a, b) = range(a, b, arr_len(v), span)?;
+                part(v, a..b)
             }
-            (SliceRange, [Value::Arr(v), r]) => self.slice(v, ends(r), span)?,
-            (SliceEnds(inclusive), [Value::Arr(v), lo, hi @ ..]) => self.slice(v, (lo, hi.first(), inclusive), span)?,
+            (SliceRange, [v, r]) => self.slice(v, ends(r), span)?,
+            (SliceEnds(inclusive), [v, lo, hi @ ..]) => self.slice(v, (lo, hi.first(), inclusive), span)?,
             (Between, [v, r]) | (InRange, [r, v]) => Value::Bool(within(v, ends(r))),
             (ToSeq, [v]) => Value::Seq(share(match v.as_range() {
-                Some((lo, hi, inclusive)) => Seq::Range(Range::new(lo, hi, inclusive)),
+                Some((lo, hi, inclusive)) => Seq::Range(value::Range::new(lo, hi, inclusive)),
                 None => Seq::Items(v.clone()),
             })),
             (TypeOf(place), [v]) => self.type_of(place, v),
@@ -691,6 +722,10 @@ impl Vm<'_> {
             (FromValue(id), [v]) => option(self.prog.adts[id as usize].by_value.get(v).cloned()),
             (VariantOf, [t, v]) => self.variant_of(t, v, span)?,
 
+            // Each is an `arr<u8>` then.
+            (Merge, arrs) if arrs.iter().any(|a| matches!(a, Value::Bytes(_))) => {
+                Value::bytes(arrs.iter().map(Value::as_bytes).collect::<Vec<_>>().concat())
+            }
             (Merge, arrs) => {
                 let mut out = Vec::with_capacity(arrs.iter().map(|a| items(a).len()).sum());
                 arrs.iter().for_each(|a| out.extend_from_slice(items(a)));
@@ -771,6 +806,12 @@ fn picked(prog: &Program, r: Result<Value, String>, range: &Value, span: Span) -
 pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> Result<Value, Fail> {
     use Builtin::*;
     match recv {
+        Value::Arr(_) | Value::Bytes(_) if b == Push => recv.push(take(&mut args[0])),
+        // It may be an `arr<u8>` from now on.
+        Value::Arr(a) if b == Insert && a.is_empty() => {
+            index(&args[0], 1, span)?;
+            recv.push(take(&mut args[1]));
+        }
         Value::Short(_) | Value::Str(_) => match args.first() {
             Some(Value::Char(c)) => recv.append(c.encode_utf8(&mut [0; 4])),
             _ => unreachable!("checked: only `push!` changes a str"),
@@ -778,7 +819,6 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
         Value::Arr(a) => {
             let a = &mut **Rc::make_mut(a);
             match b {
-                Push => a.push(take(&mut args[0])),
                 Pop => return Ok(option(a.pop())),
                 Insert => {
                     let i = index(&args[0], a.len() + 1, span)?;
@@ -787,9 +827,7 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
                 RemoveAt => return Ok(a.remove(index(&args[0], a.len(), span)?)),
                 Sort => sort(a),
                 SortByKeys => {
-                    let Some(Value::Arr(keys)) = args.first() else {
-                        unreachable!("checked: the keys are an arr")
-                    };
+                    let keys = all_items(&args[0]);
                     let mut pairs: Vec<(&Value, Value)> = keys.iter().zip(a.drain(..)).collect();
                     pairs.sort_by(|x, y| x.0.sort_order(y.0));
                     a.extend(pairs.into_iter().map(|(_, v)| v));
@@ -809,6 +847,34 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
                 }
                 Clear => a.clear(),
                 _ => unreachable!("checked: {b:?} belongs to arr"),
+            }
+        }
+        Value::Bytes(a) => {
+            let a = Rc::make_mut(a);
+            let item = |b: u8| byte_item(b).clone();
+            match b {
+                Pop => return Ok(option(a.pop().map(item))),
+                Insert => {
+                    let i = index(&args[0], a.len() + 1, span)?;
+                    a.insert(i, args[1].as_byte());
+                }
+                RemoveAt => return Ok(item(a.remove(index(&args[0], a.len(), span)?))),
+                Sort => a.sort_unstable(),
+                SortByKeys => {
+                    let keys = all_items(&args[0]);
+                    let mut pairs: Vec<(&Value, u8)> = keys.iter().zip(a.drain(..)).collect();
+                    pairs.sort_by(|x, y| x.0.sort_order(y.0));
+                    a.extend(pairs.into_iter().map(|(_, b)| b));
+                }
+                Reverse => a.reverse(),
+                Shuffle => rand::shuffle(&mut rand::System, a).or_else(|m| panic(span, m))?,
+                ShuffleBy => {
+                    let mut bits = rand::Seeded::load(items(&args[0]));
+                    rand::shuffle(&mut bits, a).or_else(|m| panic(span, m))?;
+                    return Ok(Value::arr(bits.store().into()));
+                }
+                Clear => a.clear(),
+                _ => unreachable!("checked: {b:?} belongs to arr<u8>"),
             }
         }
         Value::Map(m) => {

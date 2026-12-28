@@ -44,7 +44,7 @@ fn plain_name(v: &Value) -> &'static str {
         Value::F64(_) => "f64",
         Value::Short(_) | Value::Str(_) => "str",
         Value::Uuid(_) => "uuid",
-        Value::Arr(_) => "arr",
+        Value::Arr(_) | Value::Bytes(_) => "arr",
         Value::Map(_) => "map",
         Value::Tuple(_) => "tuple",
         Value::Fn(_) => "fn",

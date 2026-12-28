@@ -124,32 +124,22 @@ fn fields(v: &Value) -> &[Value] {
     }
 }
 
-/// An `arr<u8>` with these bytes.
-pub fn byte_items(bytes: &[u8]) -> Value {
-    Value::arr(bytes.iter().map(|b| Value::int(IntTy::U8, *b as i128)).collect())
-}
-
-/// The bytes in an `arr<u8>`.
-fn bytes_of(v: &Value) -> Vec<u8> {
-    items(v).iter().map(|b| number(b) as u8).collect()
-}
-
 /// A `str` or an `arr<u8>` as the text it holds and `none`, or as `""` and its bytes if it is no text.
 pub fn content(v: &Value) -> [Value; 2] {
     if v.text().is_some() {
         return [v.clone(), option(None)];
     }
-    match String::from_utf8(bytes_of(v)) {
+    match str::from_utf8(v.as_bytes()) {
         Ok(s) => [Value::str(s), option(None)],
         Err(_) => [Value::str(""), option(Some(v.clone()))],
     }
 }
 
 /// The bytes of what `content` gave. Those of a request do not count once it got another text.
-fn content_bytes(s: &Value, bytes: &Value) -> Vec<u8> {
+fn content_bytes<'v>(s: &'v Value, bytes: &'v Value) -> &'v [u8] {
     match bytes {
-        Value::Enum(OPTION, _, Some(bytes)) if text(s).is_empty() => bytes_of(&bytes[0]),
-        _ => text(s).into(),
+        Value::Enum(OPTION, _, Some(bytes)) if text(s).is_empty() => bytes[0].as_bytes(),
+        _ => text(s).as_bytes(),
     }
 }
 
@@ -159,7 +149,7 @@ pub fn joined(parts: &Value) -> Value {
         Value::Tuple(p) => content_bytes(&p[0], &p[1]),
         _ => unreachable!("checked: these are tuples"),
     });
-    byte_items(&parts.collect::<Vec<_>>().concat())
+    Value::bytes(parts.collect::<Vec<_>>().concat())
 }
 
 /// Reads `%C3%A9` and the like. What is not UTF-8 then becomes `�`.
@@ -479,7 +469,7 @@ impl Vm<'_> {
             method,
             address,
             headers: all,
-            body: content_bytes(body, binary).into(),
+            body: content_bytes(body, binary).to_vec().into(),
             max_redirects: number(redirects) as u32,
             way: Way {
                 extra_ca: text(extra_ca).into(),

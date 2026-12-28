@@ -25,7 +25,7 @@ use crate::signals::Signals;
 use crate::source::{Diag, Sources, Span};
 use crate::types::*;
 use crate::uuid;
-use crate::value::{Equality, FnVal, InFull, Iter, OrdMap, Range, Seq, Value};
+use crate::value::{Equality, FnVal, InFull, Iter, OrdMap, Range, Seq, Value, byte_item};
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
@@ -890,7 +890,10 @@ impl<'m> Vm<'m> {
                     set!(dst, copy(v));
                 }
                 Op::TakeFrom { dst, path } => {
-                    let v = take(self.place(base, &code.paths[path as usize])?);
+                    let v = match self.slot(base, &code.paths[path as usize])? {
+                        Slot::Value(v) => take(v),
+                        Slot::Byte(b) => byte_item(*b).clone(),
+                    };
                     set!(dst, v);
                 }
                 Op::SetIndex { root, i, val } => {
@@ -903,6 +906,10 @@ impl<'m> Vm<'m> {
                             // SAFETY: `v` is not in the arr, so writing it leaves the arr intact.
                             unsafe { put(&mut unique(a)[i], v) }
                         }
+                        (Value::Bytes(a), i) => {
+                            let i = index(i, a.len(), span!())?;
+                            set_byte(a, i, v);
+                        }
                         (Value::Map(m), k) => insert(m, k.clone(), v, span!())?,
                         _ => unreachable!("checked: only arr and map are indexed"),
                     }
@@ -913,7 +920,13 @@ impl<'m> Vm<'m> {
                 }
                 Op::Update { op, wraps, path, val } => {
                     let by = copy(get!(val));
-                    let v = self.place(base, &code.paths[path as usize])?;
+                    let v = match self.slot(base, &code.paths[path as usize])? {
+                        Slot::Value(v) => v,
+                        Slot::Byte(b) => {
+                            fits!(update_byte(op, wraps, b, &by).or_else(|m| panic(span!(), m)));
+                            continue;
+                        }
+                    };
                     match (&mut *v, &by) {
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
@@ -1157,7 +1170,8 @@ impl<'m> Vm<'m> {
                 Op::Push { arr, val } => {
                     let v = grab!(val);
                     match (window!(arr, 1), v) {
-                        ([Value::Arr(a)], v) => unique(a).push(v),
+                        ([Value::Arr(a)], v) if !matches!(v, Value::Int(IntTy::U8, _)) => unique(a).push(v),
+                        ([a @ (Value::Arr(_) | Value::Bytes(_))], v) => a.push(v),
                         ([s @ (Value::Short(_) | Value::Str(_))], Value::Char(c)) => {
                             s.append(c.encode_utf8(&mut [0; 4]));
                         }
@@ -1302,6 +1316,18 @@ impl<'m> Vm<'m> {
                         }
                         continue;
                     }
+                    if let Value::Bytes(a) = get!(at) {
+                        if let Some(b) = a.get(i) {
+                            // Taken as a whole, which is much faster to read again than one written in parts.
+                            let v = copy(byte_item(*b));
+                            set!(at + 1, Value::Int(IntTy::I64, i as i64 + 1));
+                            set!(var, v);
+                            ip = op_at!(to);
+                        } else {
+                            set!(at, Value::Unit);
+                        }
+                        continue;
+                    }
                     let next = match get!(at) {
                         Value::Map(m) => m.entry_from(i).map(|(i, k, v)| {
                             if key != NO_REG {
@@ -1342,6 +1368,7 @@ impl<'m> Vm<'m> {
                     };
                     let next = match over {
                         Value::Arr(a) => unique(a).get_mut(*i as usize).map(take),
+                        Value::Bytes(a) => a.get(*i as usize).map(|b| copy(byte_item(*b))),
                         Value::Map(m) => m.entry_from(*i as usize).map(|(i, k, _)| (i, copy(k))).map(|(n, k)| {
                             *i = n as i64;
                             if key != NO_REG {
@@ -1387,7 +1414,7 @@ impl<'m> Vm<'m> {
                     return Err(Box::new(Panic { span, msg, notes }));
                 }
                 Op::Reach { path } => {
-                    self.place(base, &code.paths[path as usize])?;
+                    self.slot(base, &code.paths[path as usize])?;
                 }
                 Op::Lend { at, var, path } => self.lend(at, var, path),
                 Op::Unlend => self.unlend(),
@@ -1498,12 +1525,17 @@ impl<'m> Vm<'m> {
 
     // ---- places ----
 
-    /// The value at a place, to be changed.
-    fn place(&mut self, base: usize, path: &Path) -> R<&mut Value> {
+    /// What is at a place, to be changed.
+    fn slot(&mut self, base: usize, path: &Path) -> R<Slot<'_>> {
         self.walk(base, path.root, &path.steps)
     }
 
-    fn walk(&mut self, base: usize, root: Reg, steps: &[Step]) -> R<&mut Value> {
+    /// The same where it cannot be an item of an `arr<u8>`.
+    fn place(&mut self, base: usize, path: &Path) -> R<&mut Value> {
+        Ok(self.slot(base, path)?.value())
+    }
+
+    fn walk(&mut self, base: usize, root: Reg, steps: &[Step]) -> R<Slot<'_>> {
         let prog = self.prog;
         let (vars, rest) = self.stack[base..].split_at_mut(root as usize + 1);
         // An index is in another register than the root, before or after it.
@@ -1524,6 +1556,11 @@ impl<'m> Vm<'m> {
                             let i = index(i, a.len(), *span)?;
                             &mut unique(a)[i]
                         }
+                        // A `u8` has no parts, so this is the last step.
+                        Value::Bytes(a) => {
+                            let i = index(i, a.len(), *span)?;
+                            return Ok(Slot::Byte(&mut Rc::make_mut(a)[i]));
+                        }
                         Value::Map(m) => match Rc::make_mut(m).get_mut(i) {
                             Some(v) => v,
                             None => return no_key(prog, i, *span),
@@ -1534,7 +1571,7 @@ impl<'m> Vm<'m> {
                 _ => unreachable!("checked: the step fits the value"),
             };
         }
-        Ok(v)
+        Ok(Slot::Value(v))
     }
 
     #[inline(never)]
@@ -1542,11 +1579,15 @@ impl<'m> Vm<'m> {
         // Assigning to a new map key adds it, so the last step is not a lookup.
         if let Some((Step::Index(r, span), steps)) = path.steps.split_last() {
             let k = self.stack[base + *r as usize].clone();
-            match self.walk(base, path.root, steps)? {
+            match self.walk(base, path.root, steps)?.value() {
                 Value::Map(m) => insert(m, k, v, *span)?,
                 Value::Arr(a) => {
                     let i = index(&k, a.len(), *span)?;
                     unique(a)[i] = v;
+                }
+                Value::Bytes(a) => {
+                    let i = index(&k, a.len(), *span)?;
+                    set_byte(a, i, v);
                 }
                 _ => unreachable!("checked: only arr and map are indexed"),
             }
@@ -1698,6 +1739,10 @@ impl<'m> Vm<'m> {
                     found
                 })
             }
+            // No program decides what is equal here.
+            (Builtin::ArrContains(_), Value::Bytes(items)) => {
+                Value::Bool(items.contains(&self.stack[args + 1].as_byte()))
+            }
             _ => self.http_step(b, &v, span)?,
         }))
     }
@@ -1802,13 +1847,13 @@ impl<'m> Vm<'m> {
     /// Sorts an arr if the program decides the order, or else says that it does not. An error
     /// leaves the arr as it was.
     fn sort_own(&mut self, base: usize, c: &Change, span: Span) -> R<bool> {
-        let Value::Arr(items) = self.place(base, &c.path)? else {
-            unreachable!("checked: only an arr is sorted")
+        let by = if c.count > 0 {
+            self.stack[base + c.args as usize].clone()
+        } else {
+            self.place(base, &c.path)?.clone()
         };
-        let items = Rc::clone(items);
-        let by = match self.stack.get(base + c.args as usize) {
-            Some(Value::Arr(keys)) if c.count > 0 => Rc::clone(keys),
-            _ => items,
+        let Value::Arr(by) = by else {
+            return Ok(false);
         };
         if !by.iter().any(Value::has_own_order) {
             return Ok(false);
@@ -1868,6 +1913,22 @@ fn with_int(op: BinOp, a: &Value, n: i32, span: Span) -> R<Value> {
     builtins::binary(op, a, &Value::Int(*t, n as i64)).or_else(|m| panic(span, m))
 }
 
+/// A place that can be changed.
+enum Slot<'v> {
+    Value(&'v mut Value),
+    /// An item of an `arr<u8>`.
+    Byte(&'v mut u8),
+}
+
+impl<'v> Slot<'v> {
+    fn value(self) -> &'v mut Value {
+        match self {
+            Slot::Value(v) => v,
+            Slot::Byte(_) => unreachable!("checked: this is no u8"),
+        }
+    }
+}
+
 /// The items of an arr or the parts of a value, to be changed. They are copied first if
 /// others share them.
 #[inline(always)]
@@ -1875,11 +1936,37 @@ fn unique(v: &mut Shared<Vec<Value>>) -> &mut Vec<Value> {
     &mut *Rc::make_mut(v)
 }
 
+// These two are not part of the main loop, as that is slower with more in it.
+
+/// `op=` for an item of an `arr<u8>`.
+#[inline(never)]
+fn update_byte(op: BinOp, wraps: bool, b: &mut u8, by: &Value) -> Result<(), String> {
+    let v = match op {
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div if wraps => {
+            builtins::wrapping(op, IntTy::U8, *b as i128, by.as_byte() as i128)?
+        }
+        _ => builtins::binary(op, byte_item(*b), by)?,
+    };
+    *b = v.as_byte();
+    Ok(())
+}
+
+#[inline(never)]
+fn set_byte(a: &mut Rc<Vec<u8>>, i: usize, v: Value) {
+    Rc::make_mut(a)[i] = v.as_byte();
+}
+
 /// Gives an item back that a loop had taken.
 #[inline(always)]
 fn put_item(over: &mut Value, n: usize, item: Value) {
     match over {
         Value::Arr(a) => unique(a)[n] = item,
+        Value::Bytes(a) => {
+            // After an error, it can be with a function that has not given it back.
+            if let Value::Int(_, b) = item {
+                Rc::make_mut(a)[n] = b as u8;
+            }
+        }
         Value::Map(m) => *entry(m, n).expect("the item came from here") = item,
         _ => unreachable!("checked: this can be looped over"),
     }
@@ -1909,6 +1996,7 @@ fn item<'v>(prog: &Program, v: &'v Value, i: &Value, span: Span) -> R<&'v Value>
             }
             Ok(&a[index(i, a.len(), span)?])
         }
+        (Value::Bytes(a), i) => Ok(byte_item(a[index(i, a.len(), span)?])),
         (Value::Map(m), k) => match m.get(k) {
             Some(v) => Ok(v),
             None => no_key(prog, k, span),

@@ -190,7 +190,7 @@ pub fn pick(bits: &mut impl Bits, range: &Value) -> Result<Value, String> {
 }
 
 /// Mixes the items, with every order equally likely.
-pub fn shuffle(bits: &mut impl Bits, items: &mut [Value]) -> Result<(), String> {
+pub fn shuffle<T>(bits: &mut impl Bits, items: &mut [T]) -> Result<(), String> {
     for last in (1..items.len()).rev() {
         items.swap(last, up_to(bits, last as u128)? as usize);
     }

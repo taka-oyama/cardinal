@@ -2881,7 +2881,7 @@ fn main() {
 
 - A `str` is sent as JSON too, so in quotes. Text as it is needs `Raw`.
 - `with_field` and `with_file` give a new form, with this at its end. Fields with the same name are all sent. The value of a field can be of any [type that is text](#routes), such as a number or a `uuid`.
-- The whole body is in memory, and an `arr<u8>` takes 16 bytes for each of its items.
+- The whole body is in memory. An `arr<u8>` takes one byte for each of its items.
 
 All three have the trait `http.Body`, and a type of a program can have it too:
 

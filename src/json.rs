@@ -9,7 +9,7 @@ use crate::ir::Shape;
 use crate::source::Span;
 use crate::types::*;
 use crate::uuid;
-use crate::value::{OrdMap, Value};
+use crate::value::{OrdMap, Value, show_bytes};
 use crate::vm::{Fail, Vm};
 use std::fmt::Write;
 use std::rc::Rc;
@@ -60,6 +60,7 @@ impl Vm<'_> {
             Value::Uuid(u) => write_text(&uuid::show(**u), out),
             Value::Enum(OPTION, _, Some(x)) => self.write_json(&x[0], out, span)?,
             Value::Arr(items) | Value::Tuple(items) => self.write_list(items, out, span)?,
+            Value::Bytes(b) => show_bytes(b, ",", out),
             Value::Map(m) => {
                 out.push('{');
                 for (i, (k, v)) in m.iter().enumerate() {
@@ -484,12 +485,12 @@ impl Vm<'_> {
             Shape::Option(_) if r.eat_word("null") => builtins::option(None),
             Shape::Option(s) => builtins::option(Some(self.read(r, *s, span)?)),
             Shape::Arr(s) => {
-                let mut items = Vec::new();
+                let mut items = Value::arr(vec![]);
                 r.array(|r, i| {
                     items.push(self.read(r, *s, span).map_err(|e| e.inside(|| format!("[{i}]")))?);
                     Ok(())
                 })?;
-                Value::arr(items)
+                items
             }
             Shape::Tuple(parts) => Value::Tuple(share(self.read_parts(r, parts, span)?)),
             Shape::Map(k, v) => {
