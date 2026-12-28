@@ -193,6 +193,7 @@ The code is one expression of any type, and is shown as `print` shows it.
 | `option<T>` | `some(value)` or `none` |
 | `result<T, E>` | `ok(value)` or `err(error)` |
 | `seq<T>` | A lazy [sequence](#14-sequences) |
+| `range<T>` | A [range](#ranges) of numbers or `char`s, as in `1...5` |
 
 Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type can contain itself, as in `enum Tree { leaf, node(Tree, Tree) }`.
 
@@ -211,6 +212,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 | `map` | if the values have it | no | no |
 | Structs, enums | if all they hold have it, or with [`Eq`](#operators) | with [`Sortable`](#sortable) | if all they hold have it, but not with `Eq` |
 | `option`, `result` | if what they hold has it | no | if what they hold has it |
+| `range` | yes | no | if its numbers can be one |
 | Functions, `seq` | no | no | no |
 
 `arr`s and tuples are ordered part by part, and a shorter `arr` comes before a longer one that starts with it. `char` and `str` go by the numbers of their characters. `false` comes before `true`. Two `map`s are equal if they have the same keys and values, in any order.
@@ -247,7 +249,7 @@ $more := [2, 3]
 print([1, ..$more, 4])   //> [1, 2, 3, 4]
 ```
 
-`$xs[i]` is an item, counted from 0. The index can be of any integer type. An index that is negative or too large stops the program, and `$xs.get(i)` gives an `option` instead.
+`$xs[i]` is an item, counted from 0. The index can be of any integer type. An index that is negative or too large stops the program, and `$xs.get(i)` gives an `option` instead. A range gives a [slice](#slices), `$xs[1...3]`.
 
 ### `map`
 
@@ -521,7 +523,7 @@ The arms must cover every value, which is checked before the program runs. Arms 
 | `while condition { .. }` | As long as the condition holds |
 | `for pattern in value { .. }` | Once for each item |
 
-`for` takes an `arr`, a `map`, a `str` (which gives `char`s) or a `seq`, which includes ranges:
+`for` takes an `arr`, a `map`, a `str` (which gives `char`s), a [range](#ranges) or a `seq`:
 
 ```
 for $x in ["a", "b"] { print($x) }
@@ -592,7 +594,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `Shape.name(p)` | The same, with the enum written out |
 | `p \| q` | Either one. These cannot declare variables |
 
-A decimal number alone cannot be a pattern, so use a range or a guard. Structs have no patterns. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
+A decimal number alone cannot be a pattern, so use a range or a guard. The ends of a range are written out here. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
 
 ```
 enum Shape { circle(f64), rect(f64, f64), empty }
@@ -1322,7 +1324,7 @@ fn main() {
 }
 ```
 
-A `T: Number` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Sortable` and `Codable` allow. It has no negation and no bit operators, and cannot be an index, a range or the key of a `map`. If nothing else decides `T`, it is `i64`. An `Int` or a `Float` can be passed on as a `Number`, but not the other way round:
+A `T: Number` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Sortable` and `Codable` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `i64`. An `Int` or a `Float` can be passed on as a `Number`, but not the other way round:
 
 ```
 fn sum<T: Number>($xs: arr<T>) -> T {
@@ -1433,12 +1435,63 @@ As a `seq` can outlive the call, a function that uses `yield` cannot have `&` pa
 | `1..<5` | 1 to 4 |
 | `1...` | 1 and on, without an end |
 
-A range is a `seq` of integers or of `char`s. If the end is below the start, it is empty. A range without an end stops the program with an error when it has to go past the largest number of its type.
+A `range<T>` is a value like any other, so it can be stored, passed on and returned. `T` is a number type or `char`. If the end is below the start, nothing is in it.
 
 ```
-print((1...4).map(|$x| $x * 10).to_arr())   //> [10, 20, 30, 40]
-print(('a'...'e').to_arr().join(""))        //> abcde
+const ADULT: range<i64> = 18...64
+
+fn main() {
+  $age := 30
+  print($age.between?(ADULT))         //> true
+  print(ADULT.contains?($age))        //> true
+  $limit := 20
+  print($age.between?(0..<$limit))    //> false
+  print(0.5.between?(0.0...1.0))      //> true
+  print((ADULT.start, ADULT.end))     //> (18, some(64))
+}
 ```
+
+| Field | |
+| --- | --- |
+| `start: T` | |
+| `end: option<T>` | As it is written, so `1..<5` has `some(5)`. A range without an end has `none` |
+| `inclusive: bool` | Whether the end belongs to it: `true` for `...`, `false` for `..<` |
+
+Two ranges are equal if they are written the same, so `1...4 == 1..<5` is `false`.
+
+A range of integers or `char`s can be looped over. It becomes a `seq` wherever one is expected, and has all [methods of one](#seqt). Decimals have no next number, so a range of them can only check. A range without an end stops the program with an error when it has to go past the largest number of its type.
+
+```
+fn squares($of: seq<i64>) -> arr<i64> { $of.map(|$x| $x * $x).to_arr() }
+
+fn main() {
+  $r := 1...4
+  for $x in $r { if $x > 2 { print($x) } }
+  //> 3
+  //> 4
+  print(squares($r))                           //> [1, 4, 9, 16]
+  print($r.filter(|$x| $x % 2 == 0).to_arr())  //> [2, 4]
+  print(('a'...'e').to_arr().join(""))         //> abcde
+}
+```
+
+### Slices
+
+A range of integers as an index gives a part of an `arr`, with the items at all positions in the range:
+
+```
+$xs := [10, 20, 30, 40]
+print($xs[1..<3])    //> [20, 30]
+print($xs[2...])     //> [30, 40]
+$first := 0...1
+print($xs[$first])   //> [10, 20]
+print($xs[4...])     //> []
+print($xs[2...4])    //! the slice 2...4 is out of range for length 4
+```
+
+A position without an item stops the program, as with a single index. An empty range gives an empty `arr`.
+
+The slice is an `arr` of its own. So changing it leaves the first one as it is, and `@xs[0...1] = ..` is an error. A `str` has no index, and so no slices like this. Its method `slice($start, $end)` counts the `char`s from the start.
 
 ## 15. Constants
 
@@ -1601,6 +1654,7 @@ fn main() {
 - NaN and infinite numbers are written as `null`.
 - The keys of a `map` can be text, `char`s, integers, `bool`s, `uuid`s, or types that are written as one of these.
 - When reading, a missing field is an error unless it is an `option`, which is `none` then. A field of a variant that has a default gets that. Unknown fields are skipped. If a key comes twice, the last one counts.
+- A `range` is an object with its three [fields](#ranges): `1..<4` is `{"start":1,"end":4,"inclusive":false}`.
 - `result`, `seq` and functions cannot be written.
 
 `T` can be a type parameter as well, with the bound `Codable`. If the type is known from how the result is used, it can be left out:
@@ -1722,7 +1776,7 @@ fn main() {
 | `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#18-json) |
 | `Type.of($x)`, `Type.of<T>()` | See [reflection](#17-attributes-and-reflection) |
 
-`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, and sequences other than ranges, shown as `seq(..)`. `eprint` does the same.
+`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, and a `seq`, shown as `seq(..)` unless it comes from a range. `eprint` does the same.
 
 ```
 fn main() {
@@ -1741,6 +1795,7 @@ In the tables below, methods that end in `!` change the value they are called on
 | Method | On | |
 | --- | --- | --- |
 | `min($x)`, `max($x)` | All | The smaller or larger of the two |
+| `between?($range)` | All | Whether it is in a [range](#ranges), as in `$x.between?(1...5)`. NaN never is |
 | `abs()` | Signed and decimal | |
 | `pow($n)` | All | `$n` is a `u32` for integers, and the number's own type for decimals |
 | `sqrt()`, `floor()`, `ceil()` | Decimal | |
@@ -1756,6 +1811,7 @@ In the tables below, methods that end in `!` change the value they are called on
 | --- | --- |
 | `alphabetic?()`, `alphanumeric?()`, `whitespace?()`, `uppercase?()`, `lowercase?()` | By the rules of Unicode |
 | `digit?()` | `0` to `9` only |
+| `between?($range)` | Whether it is in a [range](#ranges) of `char`s |
 | `to_upper()`, `to_lower()` | A `char`, unchanged if its other form takes several |
 
 ### `str`
@@ -1783,7 +1839,7 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `len()`, `empty?()` | |
 | `get($i) -> option<T>` | |
 | `contains?($x)` | |
-| `slice($start, $end)` | Leaves out the item at `$end` |
+| `slice($start, $end)` | Leaves out the item at `$end`. [`$xs[1...3]`](#slices) takes a range |
 | `join($between: str, $prefix: str = "", $suffix: str = "") -> str` | For `str` and `char`. `$prefix` and `$suffix` go once around the whole text |
 | `to_seq() -> seq<T>` | |
 | `enumerate() -> seq<(u64, T)>` | Each item with its position |
@@ -1827,6 +1883,14 @@ fn main() {
 | `flat_map($f)` | `$f` gives a `seq` for each item, and all are joined |
 | `to_arr()`, `count()`, `fold($start, $f)`, `all?($f)` | Go through all items, or for `all?` until one does not fit |
 | `first()`, `find($f)`, `any?($f)` | Stop at the first item that fits |
+
+### `range<T>`
+
+| Method | |
+| --- | --- |
+| `contains?($x)` | Whether it is in the range. NaN never is |
+| `to_seq() -> seq<T>` | Only for integers and `char`s |
+| All methods of `seq` | The same |
 
 ### `option<T>`
 

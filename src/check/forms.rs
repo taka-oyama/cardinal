@@ -34,7 +34,7 @@ impl<'a> Checker<'a> {
         if !sorts && !matches!(head, Head::Adt(_)) {
             return err(span, format!("`{name}` is `Codable` already"));
         }
-        if !sorts && matches!(head, Head::Adt(id) if id <= SEQ) {
+        if !sorts && matches!(head, Head::Adt(id) if id <= RANGE) {
             return err(span, "only structs and enums can implement `Codable`");
         }
         if self.impls.contains_key(&(tid, head)) {

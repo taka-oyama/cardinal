@@ -803,10 +803,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn place(&mut self, e: &'a Expr) -> R<PlaceInfo> {
-        let p = self.place_in(e)?;
-        self.note_use(&p, false);
-        Ok(p)
+    /// What `is_place` says is a variable or the way into one. It is a value from a slice on, as in
+    /// `$xs[1...3][0]`.
+    fn place(&mut self, e: &'a Expr) -> R<Operand> {
+        let o = self.place_in(e)?;
+        if let Operand::Place(p) = &o {
+            self.note_use(p, false);
+        }
+        Ok(o)
     }
 
     /// Remembers what an immediate closure uses, for the call it is passed to.
@@ -832,41 +836,58 @@ impl<'a> Checker<'a> {
         Ok(Some(slot))
     }
 
-    fn place_in(&mut self, e: &'a Expr) -> R<PlaceInfo> {
-        match &e.kind {
+    fn place_in(&mut self, e: &'a Expr) -> R<Operand> {
+        Ok(Operand::Place(match &e.kind {
             ExprKind::Var { name, mutable } => {
                 let slot = self.lookup(name, *mutable, e.span)?;
                 if self.cx.f.locals[slot as usize].immediate {
                     let name = format!("{}{name}", if *mutable { '@' } else { '$' });
                     return Err(not_deferred(&name, e.span));
                 }
-                Ok(PlaceInfo {
+                PlaceInfo {
                     ir: ir::Place { slot, steps: vec![] },
                     path: vec![],
                     ty: self.cx.f.locals[slot as usize].ty.clone(),
                     root: format!("{}{name}", if *mutable { '@' } else { '$' }),
                     mutable: *mutable,
                     captured: self.cx.f.locals[slot as usize].captured,
-                })
+                }
             }
             ExprKind::Field(b, f) => {
-                let mut p = self.place_in(b)?;
+                let mut p = match self.place_in(b)? {
+                    Operand::Place(p) => p,
+                    Operand::Value(v, t, _) => {
+                        let (i, t) = self.field(&t, f, b.span)?;
+                        return Ok(Operand::Value(E::Field(Box::new(v), i), t, None));
+                    }
+                };
                 let (i, ty) = self.field(&p.ty, f, b.span)?;
                 p.ir.steps.push(ir::Step::Field(i));
                 p.path.push(Some(i));
                 p.ty = ty;
-                Ok(p)
+                p
             }
             ExprKind::Index(b, i) => {
-                let mut p = self.place_in(b)?;
+                let mut p = match self.place_in(b)? {
+                    Operand::Place(p) => p,
+                    Operand::Value(v, t, _) => {
+                        let (v, t) = self.index_of(v, t, i, b.span, e.span)?;
+                        return Ok(Operand::Value(v, t, None));
+                    }
+                };
                 let (index, ty) = self.index(&p.ty, i, b.span)?;
+                let Some(ty) = ty else {
+                    self.note_use(&p, false);
+                    self.check_free(&p, b.span)?;
+                    return Ok(Operand::Value(self.slice(E::Load(p.ir), index, e.span), p.ty, None));
+                };
                 p.ir.steps.push(ir::Step::Index(index, e.span));
                 p.path.push(None);
                 p.ty = ty;
-                Ok(p)
+                p
             }
-            _ => err(e.span, "this is not a variable"),
-        }
+            _ => return err(e.span, "this is not a variable"),
+        }))
     }
 
     /// Checks that no loop is holding a place that is read or changed now.
@@ -877,12 +898,6 @@ impl<'a> Checker<'a> {
                 .help("use the loop variable, or loop over a copy"));
         }
         Ok(())
-    }
-
-    fn free_place(&mut self, e: &'a Expr) -> R<PlaceInfo> {
-        let p = self.place(e)?;
-        self.check_free(&p, e.span)?;
-        Ok(p)
     }
 
     fn mutable_place(&mut self, e: &'a Expr, action: &str) -> R<PlaceInfo> {
@@ -897,6 +912,10 @@ impl<'a> Checker<'a> {
                 let own = name.rsplit('.').next().unwrap_or(&name).to_lowercase();
                 return Err(Diag::new(span, format!("cannot {action} the constant `{name}`"))
                     .help(format!("copy it into a variable first, as in `@{own} := {name}`")));
+            }
+            Operand::Value(e, ..) if in_slice(&e) => {
+                return Err(Diag::new(span, format!("cannot {action} a slice, which is a copy"))
+                    .help("change the items by their index, or store the slice in a mutable variable"));
             }
             Operand::Value(..) => {
                 return Err(Diag::new(span, format!("cannot {action} a temporary value"))
@@ -927,7 +946,7 @@ impl<'a> Checker<'a> {
     /// Checks an expression that may be used either by value or by reference.
     fn operand(&mut self, e: &'a Expr) -> R<Operand> {
         if Self::is_place(e) {
-            return Ok(Operand::Place(self.place(e)?));
+            return self.place(e);
         }
         let (ir, ty) = self.expr(e, &Want::Any)?;
         Ok(Operand::Value(ir, ty, self.constant_in(e)))
@@ -990,20 +1009,22 @@ impl<'a> Checker<'a> {
         })
     }
 
-    fn index(&mut self, ty: &Ty, i: &'a Expr, span: Span) -> R<(E, Ty)> {
+    /// An index into a value of type `ty`, and the type of what is there. A range has none, as it gives
+    /// another `arr`.
+    fn index(&mut self, ty: &Ty, i: &'a Expr, span: Span) -> R<(E, Option<Ty>)> {
         match self.known(ty, span)? {
-            Ty::Arr(_) if matches!(i.kind, ExprKind::Range { .. }) => {
-                Err(Diag::new(i.span, "an index is one number, not a range")
-                    .help("use `slice(start, end)`, which leaves out the item at `end`"))
-            }
             Ty::Arr(elem) => {
                 let (e, t) = self.expr(i, &Want::Any)?;
+                if let Ty::Adt(RANGE, item) = self.shallow(&t) {
+                    self.need(&item[0], Need::Int, i.span);
+                    return Ok((e, None));
+                }
                 self.need(&t, Need::Int, i.span);
-                Ok((e, (*elem).clone()))
+                Ok((e, Some((*elem).clone())))
             }
             Ty::Map(k, v) => {
                 let (e, _) = self.expr(i, &Want::Ty((*k).clone()))?;
-                Ok((e, (*v).clone()))
+                Ok((e, Some((*v).clone())))
             }
             t => {
                 let d = Diag::new(span, format!("`{}` cannot be indexed", self.show(&self.apply(&t))));
@@ -1014,6 +1035,14 @@ impl<'a> Checker<'a> {
                 })
             }
         }
+    }
+
+    /// `v[i]` for a value of type `ty`, which stands at `at`.
+    fn index_of(&mut self, v: E, ty: Ty, i: &'a Expr, at: Span, span: Span) -> R<(E, Ty)> {
+        Ok(match self.index(&ty, i, at)? {
+            (i, Some(item)) => (E::Index(Box::new(v), Box::new(i), span), item),
+            (i, None) => (self.slice(v, i, span), ty),
+        })
     }
 
     // ---- blocks ----
@@ -1110,6 +1139,14 @@ impl<'a> Checker<'a> {
         };
         match want {
             Want::Any => Ok((ir, ty)),
+            // A range is no `seq`, but it becomes one where a `seq` is needed.
+            Want::Ty(t)
+                if let (Ty::Adt(RANGE, from), Ty::Adt(SEQ, to)) = (self.shallow(&ty), self.shallow(t))
+                    && self.unify(&from[0], &to[0]) =>
+            {
+                self.need(&from[0], Need::Count, e.span);
+                Ok((self.range_seq(ir, e.span), t.clone()))
+            }
             Want::Ty(t) => {
                 self.coerce(&ty, t, e.span)?;
                 let never = self.shallow(&ty) == Ty::Never;
@@ -1121,6 +1158,9 @@ impl<'a> Checker<'a> {
                     .help("handle it with `try` or `match`, or write `_ = ..` to ignore it")),
                 Ty::Adt(SEQ, _) => Err(Diag::new(e.span, "this `seq` is not used, so none of it runs")
                     .help("loop over it with `for`, or write `_ = ..` to ignore it")),
+                _ if matches!(ir, E::Struct(RANGE, _)) => {
+                    Err(Diag::new(e.span, "this range is not used").help("loop over it with `for`"))
+                }
                 _ if matches!(ir, E::Panics(..)) => {
                     Err(Diag::new(e.span, "nothing checks the answer of `panics?`").help("write `assert(panics?(..))`"))
                 }
@@ -1659,16 +1699,16 @@ impl<'a> Checker<'a> {
                 (E::Interp(out), Ty::Str)
             }
             ExprKind::Var { .. } => {
-                let p = self.free_place(e)?;
-                (E::Load(p.ir), p.ty)
+                let o = self.operand(e)?;
+                self.by_value(o, span)?
             }
             ExprKind::Field(b, f) => {
                 if let Some(path) = self.path_in_front(b) {
                     return self.named_in(&path, f, want, span);
                 }
                 if Self::is_place(e) {
-                    let p = self.free_place(e)?;
-                    return Ok((E::Load(p.ir), p.ty));
+                    let o = self.operand(e)?;
+                    return self.by_value(o, span);
                 }
                 let (b_ir, t) = self.expr(b, &Want::Any)?;
                 let (i, t) = self.field(&t, f, b.span)?;
@@ -1676,12 +1716,11 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Index(b, i) => {
                 if Self::is_place(e) {
-                    let p = self.free_place(e)?;
-                    return Ok((E::Load(p.ir), p.ty));
+                    let o = self.operand(e)?;
+                    return self.by_value(o, span);
                 }
                 let (b_ir, t) = self.expr(b, &Want::Any)?;
-                let (i, t) = self.index(&t, i, b.span)?;
-                (E::Index(Box::new(b_ir), Box::new(i), span), t)
+                self.index_of(b_ir, t, i, b.span, span)?
             }
             ExprKind::Name(n) => return self.name(n, want, span),
             ExprKind::Call { name, targs, args } => self.call(None, name, targs, args, want, span)?,
@@ -1728,12 +1767,25 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Binary(op, l, r) => self.binary(*op, l, r, span)?,
             ExprKind::Range { lo, hi, inclusive } => {
-                let (lo, t) = self.range_start(lo)?;
-                let hi = match hi {
-                    Some(hi) => Some(Box::new(self.expr(hi, &Want::Ty(t.clone()))?.0)),
-                    None => None,
+                // A type that is known tells what is wrong with a number in it.
+                let item = match want {
+                    Want::Ty(t) => match self.shallow(t) {
+                        Ty::Adt(RANGE | SEQ, item) => Want::Ty(item[0].clone()),
+                        _ => Want::Any,
+                    },
+                    _ => Want::Any,
                 };
-                (E::Range(lo, hi, *inclusive), Ty::Adt(SEQ, [t].into()))
+                let (first, t) = self.expr(lo, &item)?;
+                self.need(&t, Need::Range, lo.span);
+                let end = match hi {
+                    Some(hi) => E::Variant(OPTION, SOME, vec![self.expr(hi, &Want::Ty(t.clone()))?.0]),
+                    None => E::Variant(OPTION, NONE, vec![]),
+                };
+                let inclusive = self.pooled(Value::Bool(*inclusive));
+                (
+                    E::Struct(RANGE, vec![(0, first), (1, end), (2, inclusive)]),
+                    builtins::range(t),
+                )
             }
             ExprKind::Cast(inner, to) => {
                 let (i, t) = self.expr(inner, &Want::Any)?;
@@ -1960,13 +2012,6 @@ impl<'a> Checker<'a> {
         (E::Lit(self.lit(t.clone(), Lit::Int { neg, value }, span)), t)
     }
 
-    /// The first number of a range, and the type of all its numbers.
-    fn range_start(&mut self, lo: &'a Expr) -> R<(Box<E>, Ty)> {
-        let (first, t) = self.expr(lo, &Want::Any)?;
-        self.need(&t, Need::Count, lo.span);
-        Ok((Box::new(first), t))
-    }
-
     fn binary(&mut self, op: BinOp, l: &'a Expr, r: &'a Expr, span: Span) -> R<(E, Ty)> {
         if op == BinOp::Or {
             let (l, _) = self.expr(l, &Want::Ty(Ty::Bool))?;
@@ -2172,7 +2217,8 @@ impl<'a> Checker<'a> {
                 ..
             }) => {
                 loop_ref(pat, false)?;
-                let (lo, t) = self.range_start(lo)?;
+                let (first, t) = self.expr(lo, &Want::Any)?;
+                self.need(&t, Need::Count, lo.span);
                 let (hi, _) = self.expr(hi, &Want::Ty(t.clone()))?;
                 if let PatKind::Tuple(_) = pat.kind {
                     return err(pat.span, "a range gives one number at a time");
@@ -2180,7 +2226,7 @@ impl<'a> Checker<'a> {
                 let (_, slot, body) = self.loop_body(label, None, (pat, t), body)?;
                 return Ok(E::ForRange {
                     slot,
-                    lo,
+                    lo: Box::new(first),
                     hi: Box::new(hi),
                     inclusive: *inclusive,
                     body: Box::new(body),
@@ -2202,7 +2248,10 @@ impl<'a> Checker<'a> {
                 if !Self::is_place(e) {
                     return err(e.span, "`&` needs a variable");
                 }
-                let p = self.free_place(e)?;
+                let Operand::Place(p) = self.place(e)? else {
+                    return err(e.span, "`&` needs a variable");
+                };
+                self.check_free(&p, e.span)?;
                 (Ok(E::Load(p.ir)), p.ty, e.span)
             }
         };
@@ -2221,6 +2270,10 @@ impl<'a> Checker<'a> {
             (Ty::Arr(t), _) => (None, (pat, (**t).clone())),
             (Ty::Str, _) if source.is_ok() => (None, (pat, Ty::Char)),
             (Ty::Adt(SEQ, t), _) if source.is_ok() => (None, (pat, t[0].clone())),
+            (Ty::Adt(RANGE, t), _) if source.is_ok() => {
+                self.need(&t[0], Need::Count, over_span);
+                (None, (pat, t[0].clone()))
+            }
             _ => {
                 return err(
                     over_span,
@@ -2478,6 +2531,9 @@ impl<'a> Checker<'a> {
                 .help(format!("write `{}({field}..)`", name.name)));
         }
         let id = self.adt_named(name)?;
+        if id == RANGE {
+            return Err(Diag::new(name.span, "a range is not made by its fields").help("write `1...5` or `1..<5`"));
+        }
         let AdtKind::Struct(decl) = &self.adts[id as usize].kind else {
             return err(
                 name.span,
@@ -3242,7 +3298,7 @@ impl<'a> Checker<'a> {
         let mut recv = self.operand(recv)?;
         let (Operand::Place(PlaceInfo { ty, .. }) | Operand::Value(_, ty, _)) = &recv;
         let ty = ty.clone();
-        let ty = self.known(&ty, recv_span)?;
+        let mut ty = self.known(&ty, recv_span)?;
 
         if let Ty::Adt(id @ (TYPE | FIELD | VARIANT), _) = ty
             && let Some(m) = self.type_method(id, name, targs, span)?
@@ -3310,7 +3366,9 @@ impl<'a> Checker<'a> {
                 Err(place) => E::BuiltinMut(m.builtin, place, out, span),
                 Ok(r) => {
                     out.insert(0, r);
-                    if order.is_sorted() {
+                    if let ir::Builtin::Between | ir::Builtin::InRange = m.builtin {
+                        self.in_range(m.builtin, out, span)?
+                    } else if order.is_sorted() {
                         E::Builtin(m.builtin, out, span)
                     } else {
                         // They are worked out as written, after the receiver.
@@ -3327,6 +3385,19 @@ impl<'a> Checker<'a> {
                 }
             };
             return Ok((e, m.ret));
+        }
+
+        // It has the methods of `seq`, unless it has one with the same name.
+        if let Ty::Adt(RANGE, item) = &ty
+            && !self.has_method(Head::Adt(RANGE), &name.name)
+            && self.has_method(Head::Adt(SEQ), &name.name)
+        {
+            let item = item[0].clone();
+            self.need(&item, Need::Count, recv_span);
+            let e = self.by_value(recv, recv_span)?.0;
+            let e = self.range_seq(e, recv_span);
+            ty = builtins::seq(item);
+            recv = Operand::Value(e, ty.clone(), None);
         }
 
         let key = ty.head().map(|head| (head, name.name.clone()));
@@ -3459,6 +3530,95 @@ impl<'a> Checker<'a> {
     }
 
     /// `Prints.show($card)`, which says whose `show` is meant. The value is passed like any argument.
+    /// Whether a method with this name is declared for a type, by itself or by a trait.
+    fn has_method(&self, head: Head, name: &str) -> bool {
+        let key = (head, name.to_string());
+        let mut traits = (0..self.traits.len() as u32).filter(|t| self.impls.contains_key(&(*t, head)));
+        self.methods.contains_key(&key)
+            || self.added_methods.contains_key(&key)
+            || traits.any(|t| self.traits[t as usize].methods.iter().any(|(m, _)| m.name == name))
+    }
+
+    /// `between?` or `contains?`, whose arguments are in this order. If the range is written out, this
+    /// makes two comparisons of it.
+    fn in_range(&mut self, method: ir::Builtin, mut args: Vec<E>, span: Span) -> R<E> {
+        let first = method == ir::Builtin::InRange;
+        let range = args.remove(!first as usize);
+        let value = args.remove(0);
+        let (lo, hi, inclusive) = match self.range_ends(range) {
+            Ok(ends) => ends,
+            Err(range) if first => return Ok(E::Builtin(method, vec![range, value], span)),
+            Err(range) => return Ok(E::Builtin(method, vec![value, range], span)),
+        };
+        // In the order in which they are worked out.
+        let mut parts: Vec<E> = [Some(lo), hi].into_iter().flatten().collect();
+        let at = if first { parts.len() } else { 0 };
+        parts.insert(at, value);
+        let mut steps = Vec::new();
+        // A variable is read later than it stands here, so nothing may change it in between. And what
+        // may stop the program does so even if the first comparison decides.
+        let fixed = |e: &E| matches!(e, E::Lit(_) | E::Const(_));
+        if !parts.iter().all(|e| fixed(e) || is_variable(e)) {
+            for e in parts.iter_mut().filter(|e| !fixed(e)) {
+                let slot = self.declare_local("", false, Ty::Unit, span)?;
+                let load = E::Load(ir::Place { slot, steps: vec![] });
+                steps.push(E::Let(slot, Box::new(std::mem::replace(e, load))));
+            }
+        }
+        let value = parts.remove(at);
+        let mut ends = parts.into_iter();
+        let mut compare = |op, value: E| {
+            let end = ends.next()?;
+            Some(E::Binary(op, Box::new(value), Box::new(end), span))
+        };
+        let above = compare(BinOp::Ge, value.clone()).expect("a range has a start");
+        let below = compare(if inclusive { BinOp::Le } else { BinOp::Lt }, value);
+        let both = match below {
+            Some(below) => E::And(Box::new(above), Box::new(below)),
+            None => above,
+        };
+        if steps.is_empty() {
+            return Ok(both);
+        }
+        steps.push(both);
+        Ok(E::Block(steps))
+    }
+
+    /// The items of an `arr` at the positions in a range.
+    fn slice(&self, items: E, range: E, span: Span) -> E {
+        match self.range_ends(range) {
+            Ok((lo, hi, inclusive)) => {
+                let args = [Some(items), Some(lo), hi].into_iter().flatten().collect();
+                E::Builtin(ir::Builtin::SliceEnds(inclusive), args, span)
+            }
+            Err(range) => E::Builtin(ir::Builtin::SliceRange, vec![items, range], span),
+        }
+    }
+
+    /// A `seq` of the numbers in a range.
+    fn range_seq(&self, range: E, span: Span) -> E {
+        match self.range_ends(range) {
+            Ok((lo, hi, inclusive)) => E::Range(Box::new(lo), hi.map(Box::new), inclusive),
+            Err(range) => E::Builtin(ir::Builtin::ToSeq, vec![range], span),
+        }
+    }
+
+    /// The start of a range that is written out in this place, its end if it has one, and whether that
+    /// belongs to it.
+    fn range_ends(&self, range: E) -> Result<(E, Option<E>, bool), E> {
+        let E::Struct(RANGE, fields) = range else {
+            return Err(range);
+        };
+        let mut fields = fields.into_iter().map(|(_, e)| e);
+        match (fields.next(), fields.next(), fields.next()) {
+            (Some(start), Some(E::Variant(_, _, mut end)), Some(E::Lit(inclusive))) => {
+                let inclusive = matches!(self.pool[inclusive as usize], Value::Bool(true));
+                Ok((start, end.pop(), inclusive))
+            }
+            _ => unreachable!("only `...` and `..<` make one"),
+        }
+    }
+
     fn trait_fn(
         &mut self,
         tid: u32,
@@ -3545,5 +3705,19 @@ impl<'a> Checker<'a> {
             }
         }
         Ok(None)
+    }
+}
+
+/// Whether this only reads a variable, or a field in one.
+fn is_variable(e: &E) -> bool {
+    matches!(e, E::Load(p) if p.steps.iter().all(|s| matches!(s, ir::Step::Field(_))))
+}
+
+/// Whether this is a part of an `arr`, given by a range, or something in one.
+fn in_slice(e: &E) -> bool {
+    match e {
+        E::Index(e, ..) | E::Field(e, _) => in_slice(e),
+        E::Builtin(b, ..) => matches!(b, ir::Builtin::SliceRange | ir::Builtin::SliceEnds(_)),
+        _ => false,
     }
 }

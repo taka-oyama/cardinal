@@ -1,0 +1,43 @@
+const NUMBERS: arr<i64> = [1, 2, 3, 4]
+const SOME: arr<i64> = NUMBERS[1...2]
+
+struct Page { rows: arr<str> }
+
+fn middle<T, I: Int>($xs: arr<T>, $r: range<I>) -> arr<T> { $xs[$r] }
+
+fn main() {
+  $xs := [10, 20, 30, 40]
+  print($xs[1..<3])                             //> [20, 30]
+  print($xs[1...3])                             //> [20, 30, 40]
+  print($xs[2...])                              //> [30, 40]
+  print($xs[4...])                              //> []
+  print($xs[0...])                              //> [10, 20, 30, 40]
+  // An empty range gives nothing, wherever it is.
+  print(($xs[2..<2], $xs[3...1], $xs[9..<9]))   //> ([], [], [])
+  $r := 0...1
+  print($xs[$r])                                //> [10, 20]
+  print(middle(["a", "b", "c"], 1u8...1))       //> ["b"]
+  print(($xs[1...3][0], $xs[1...][1...][1], $xs[1..<3].len()))  //> (20, 40, 2)
+  print((NUMBERS[2...], SOME))                  //> ([3, 4], [2, 3])
+  $page := Page { rows: ["a", "b", "c"] }
+  print($page.rows[1...])                       //> ["b", "c"]
+  print(["x": [1, 2, 3]]["x"][0...1])           //> [1, 2]
+
+  // It is a copy.
+  @ys := [1, 2, 3]
+  @part := @ys[0...]
+  @part[0] = 9
+  @part.push!(4)
+  print((@ys, @part))                           //> ([1, 2, 3], [9, 2, 3, 4])
+  @ys = @ys[1...]
+  print(@ys)                                    //> [2, 3]
+  for $y in @ys[0..<1] { @ys.push!($y) }
+  print(@ys)                                    //> [2, 3, 2]
+  print([1, 2].map(|$n| @ys[0..<$n]))           //> [[2], [2, 3]]
+
+  // The items are those at each position in the range.
+  for $lo in 0...4 {
+    for $hi in 0...3 { assert($xs[$lo...$hi] == ($lo...$hi).map(|$i| $xs[$i]).to_arr()) }
+    for $hi in 0...4 { assert($xs[$lo..<$hi] == ($lo..<$hi).map(|$i| $xs[$i]).to_arr()) }
+  }
+}

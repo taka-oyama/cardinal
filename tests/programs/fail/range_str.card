@@ -1,4 +1,3 @@
 fn main() {
-  $r := "a"..."z"
-  print($r)  //! a range cannot go through `str`
+  $r := "a"..."z"  //! there is no range of `str`
 }

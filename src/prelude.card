@@ -1,4 +1,4 @@
-// Loaded before every program. `option`, `result` and `seq` must stay first and in this order.
+// Loaded before every program. `option`, `result`, `seq` and `range` must stay first and in this order.
 
 enum option<T> {
   some(T)
@@ -100,6 +100,16 @@ enum seq<T> {
     for $x in $self { if not $f($x) { return false } }
     true
   }
+}
+
+// Only `...` and `..<` make one, so `T` is a number type or `char`. It has the methods of `seq` too, which
+// the checker calls on a `seq` of the same numbers.
+struct range<T> {
+  pub start: T
+  // As it is written. There is none in `5...`.
+  pub end: option<T>
+  // Whether it is written with `...`.
+  pub inclusive: bool
 }
 
 // The next four must follow, in this order. `Type.of` makes the first three, and only the

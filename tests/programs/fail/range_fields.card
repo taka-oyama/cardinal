@@ -1,0 +1,3 @@
+fn main() {
+  print(range { start: 1, end: none, inclusive: true })  //! write `1...5` or `1..<5`
+}

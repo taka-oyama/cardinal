@@ -7,7 +7,7 @@ use crate::deep::{self, Holds, Shared, share};
 use crate::hash::Keyed;
 use crate::ir::{Look, Program};
 use crate::time;
-use crate::types::{FIELD, Head, IntTy, SEQ, TYPE};
+use crate::types::{FIELD, Head, IntTy, RANGE, SEQ, TYPE};
 use crate::uuid;
 use crate::zone;
 use std::cell::{Cell, RefCell};
@@ -125,6 +125,12 @@ pub enum Iter {
     Range(Range, Option<(i128, i128)>),
 }
 
+impl From<Range> for Iter {
+    fn from(r: Range) -> Iter {
+        Iter::Range(r, r.last().map(|last| (r.lo, last)))
+    }
+}
+
 impl Holds for FnVal {
     fn empty(&mut self, out: &mut Vec<Value>) {
         out.extend(self.captures.drain(..).map(|(_, v)| v));
@@ -164,6 +170,25 @@ pub struct Range {
 }
 
 impl Range {
+    /// `None` for `hi` is an open end.
+    pub fn new(lo: &Value, hi: Option<&Value>, inclusive: bool) -> Range {
+        let end = |v: &Value| match v {
+            Value::Char(c) => (None, *c as i128),
+            v => v
+                .num()
+                .map(|(t, n)| (Some(t), n))
+                .expect("checked: a range has integers or chars"),
+        };
+        let (ty, lo) = end(lo);
+        Range {
+            ty,
+            lo,
+            hi: hi.map_or(ty.map_or(char::MAX as i128, IntTy::max), |hi| end(hi).1),
+            inclusive,
+            open: hi.is_none(),
+        }
+    }
+
     pub fn item(&self, i: i128) -> Value {
         match self.ty {
             Some(t) => Value::int(t, i),
@@ -201,6 +226,17 @@ impl Range {
 }
 
 impl Value {
+    /// The start of a `range`, its end if it has one, and whether that belongs to it.
+    pub fn as_range(&self) -> Option<(&Value, Option<&Value>, bool)> {
+        let Value::Struct(RANGE, parts) = self else {
+            return None;
+        };
+        let [start, Value::Enum(_, _, end), Value::Bool(inclusive)] = &parts[..] else {
+            unreachable!("these are its fields")
+        };
+        Some((start, end.as_ref().map(|end| &end[0]), *inclusive))
+    }
+
     /// Whether the value is all there is to it, so that copying or dropping it takes nothing more.
     #[inline(always)]
     pub fn is_plain(&self) -> bool {
@@ -395,6 +431,11 @@ impl Value {
                     (Look::Date, [Value::Int(_, days)]) => return time::show_date(*days, out),
                     (Look::DateTime, [Value::Wide(_, nanos), Value::Int(_, offset), Value::Struct(_, zone)]) => {
                         return zone::show(**nanos, *offset, zone[0].text().unwrap_or(""), out);
+                    }
+                    (Look::Range, [start, Value::Enum(_, _, end), Value::Bool(inclusive)]) => {
+                        start.show(prog, false, out);
+                        out.push_str(if *inclusive || end.is_none() { "..." } else { "..<" });
+                        return end.iter().for_each(|end| end[0].show(prog, false, out));
                     }
                     (Look::TimeZone, [name]) => return out.push_str(name.text().unwrap_or("")),
                     _ => {}

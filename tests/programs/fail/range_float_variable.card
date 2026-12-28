@@ -1,0 +1,4 @@
+fn main() {
+  $r := 0.0...1.0
+  for $x in $r { print($x) }  //! a range cannot go through `f64`
+}

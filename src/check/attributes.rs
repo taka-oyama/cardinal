@@ -105,8 +105,8 @@ impl<'a> Checker<'a> {
         let (code, ty) = self.fixed(self.file, Scope::new(), "an attribute", |c| c.attribute_value(e))?;
         let span = e.span;
         match &ty {
-            Ty::Adt(adt, args) if *adt > SEQ && args.is_empty() => Ok(Attribute { code, adt: *adt, span }),
-            Ty::Adt(adt, _) if *adt > SEQ => {
+            Ty::Adt(adt, args) if *adt > RANGE && args.is_empty() => Ok(Attribute { code, adt: *adt, span }),
+            Ty::Adt(adt, _) if *adt > RANGE => {
                 let msg = format!("an attribute cannot have type arguments, as in `{}`", self.show(&ty));
                 err(span, msg)
             }

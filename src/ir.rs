@@ -84,6 +84,8 @@ pub enum Look {
     DateTime,
     /// As the text in the one field.
     TimeZone,
+    /// As in the program, `1...5`.
+    Range,
 }
 
 pub struct AdtInfo {
@@ -265,6 +267,7 @@ pub enum Expr {
     /// `<`, `<=`, `>` or `>=` on values that may have an order of their own, from `Sortable`. Or `==` or
     /// `!=` on values that hold others, with the place in `Program::in_full`.
     Compare(BinOp, Box<Expr>, Box<Expr>, Option<u32>, Span),
+    /// A `seq` of the numbers in a range. The range itself is a `Struct`.
     Range(Box<Expr>, Option<Box<Expr>>, bool),
     And(Box<Expr>, Box<Expr>),
     Or(Box<Expr>, Box<Expr>),
@@ -414,6 +417,15 @@ pub enum Builtin {
     ArrContains(Option<u32>),
     ArrSlice,
     ToSeq,
+    /// Whether a number is in a range.
+    Between,
+    /// The same, with the range first.
+    InRange,
+    /// The items of an arr at the positions in a range.
+    SliceRange,
+    /// The same for a range that is written in the brackets. It gets the ends, without a second one if
+    /// there is none, and this tells whether the last one belongs to it.
+    SliceEnds(bool),
     /// The items of all its arguments.
     Merge,
     SortByKeys,

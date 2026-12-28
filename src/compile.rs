@@ -1707,7 +1707,10 @@ pub fn gives_plain(e: &Expr) -> bool {
         | Expr::Neg(..)
         | Expr::Cast(..) => true,
         Expr::Binary(op, ..) => *op != BinOp::Add,
-        Expr::Builtin(b, ..) => matches!(b, Builtin::Len | Builtin::IsEmpty | Builtin::ByteLen),
+        Expr::Builtin(b, ..) => matches!(
+            b,
+            Builtin::Len | Builtin::IsEmpty | Builtin::ByteLen | Builtin::Between | Builtin::InRange
+        ),
         Expr::Inline(i) => !i.returns && gives_plain(&i.body),
         _ => false,
     }

@@ -2,14 +2,14 @@
 
 use crate::ast::BinOp;
 use crate::bytecode::Size;
-use crate::deep::{self, share};
+use crate::deep::{self, Shared, share};
 use crate::http;
 use crate::ir::{Builtin, CharKind};
 use crate::source::Span;
 use crate::time;
 use crate::types::*;
 use crate::uuid;
-use crate::value::{OrdMap, Seq, Value};
+use crate::value::{OrdMap, Range, Seq, Value};
 use crate::vm::{Fail, Vm, index, panic};
 use crate::zone;
 use std::ffi::OsString;
@@ -442,6 +442,19 @@ fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize),
     Ok((a, b))
 }
 
+/// The start of a `range`, its end if it has one, and whether that belongs to it.
+type Ends<'v> = (&'v Value, Option<&'v Value>, bool);
+
+fn ends(r: &Value) -> Ends<'_> {
+    r.as_range().expect("checked: this is a range")
+}
+
+/// Whether a number is in a range. NaN never is.
+fn within(v: &Value, (lo, hi, inclusive): Ends) -> bool {
+    v.compare(lo).is_some_and(|o| o.is_ge())
+        && hi.is_none_or(|hi| v.compare(hi).is_some_and(|o| o.is_lt() || inclusive && o.is_eq()))
+}
+
 macro_rules! float_fn {
     ($v:expr, $f:ident) => {
         match $v {
@@ -453,6 +466,30 @@ macro_rules! float_fn {
 }
 
 impl Vm<'_> {
+    /// The items at the positions in a range, all of which must be there.
+    fn slice(&self, items: &Shared<Vec<Value>>, (lo, hi, inclusive): Ends, span: Span) -> Result<Value, Fail> {
+        let len = items.len();
+        let within = |v: &Value| index(v, len, span).ok();
+        let r = Range::new(lo, hi, inclusive);
+        let found = match (hi, r.last()) {
+            // One past the last item there is nothing left, which is no mistake.
+            (None, _) if r.lo == len as i128 => Some(len..len),
+            (None, _) => within(lo).map(|a| a..len),
+            (Some(_), None) => Some(0..0),
+            (Some(_), Some(last)) => within(lo).zip(within(&r.item(last))).map(|(a, b)| a..b + 1),
+        };
+        match found {
+            Some(all) if all == (0..len) => Ok(Value::Arr(Rc::clone(items))),
+            Some(part) => Ok(Value::arr(items[part].to_vec())),
+            None => {
+                let dots = if inclusive { "..." } else { "..<" };
+                let hi = hi.map_or(String::new(), |hi| self.show(hi));
+                let range = format!("{}{dots}{hi}", self.show(lo));
+                panic(span, format!("the slice {range} is out of range for length {len}"))
+            }
+        }
+    }
+
     #[inline(never)]
     pub fn builtin(&mut self, b: Builtin, args: &[Value], span: Span) -> Result<Value, Fail> {
         use Builtin::*;
@@ -587,7 +624,13 @@ impl Vm<'_> {
                 let (a, b) = range(a, b, v.len(), span)?;
                 Value::arr(v[a..b].to_vec())
             }
-            (ToSeq, [v]) => Value::Seq(share(Seq::Items(v.clone()))),
+            (SliceRange, [Value::Arr(v), r]) => self.slice(v, ends(r), span)?,
+            (SliceEnds(inclusive), [Value::Arr(v), lo, hi @ ..]) => self.slice(v, (lo, hi.first(), inclusive), span)?,
+            (Between, [v, r]) | (InRange, [r, v]) => Value::Bool(within(v, ends(r))),
+            (ToSeq, [v]) => Value::Seq(share(match v.as_range() {
+                Some((lo, hi, inclusive)) => Seq::Range(Range::new(lo, hi, inclusive)),
+                None => Seq::Items(v.clone()),
+            })),
             (TypeOf(place), [v]) => self.type_of(place, v),
             (Attribute(adt), [v]) => option(self.attribute(v, adt)),
             (Attributes(adt), [v]) => self.all_attributes(v, adt),

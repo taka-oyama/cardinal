@@ -253,6 +253,10 @@ impl Checker<'_> {
             d = d.help("make one with `TimeZone.new(..)`, which gives a `result`");
         } else if (&want, &got) == (&Ty::Char, &Ty::Str) {
             d = d.help("a `char` is written in single quotes, as in `'a'`");
+        } else if let (Ty::Adt(SEQ, _), Ty::Adt(RANGE, _)) | (Ty::Adt(RANGE, _), Ty::Adt(SEQ, _)) = (&want, &got) {
+            d = d.help("`to_seq()` makes a `seq` of a range");
+        } else if let (Ty::Arr(_), Ty::Adt(SEQ | RANGE, _)) = (&want, &got) {
+            d = d.help("collect the items with `to_arr()`");
         }
         Err(d)
     }
@@ -357,10 +361,22 @@ impl Checker<'_> {
             Need::Arith(BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) => (is_num, "be used in arithmetic"),
             Need::Arith(_) => (is_int, "be used with bit operators"),
             Need::Count if !is_int && *t != Ty::Char => {
-                return Err(Diag::new(span, format!("a range cannot go through `{}`", self.show(t)))
-                    .help("it takes integers or `char`; only `match` also takes decimals"));
+                let d = Diag::new(span, format!("a range cannot go through `{}`", self.show(t)));
+                return Err(d.help(if is_num {
+                    "a range of decimals can only check a number, as in `$x.between?(0.0...1.0)`"
+                } else {
+                    "it takes integers or `char`"
+                }));
             }
             Need::Count => return Ok(()),
+            Need::Range if !is_num && *t != Ty::Char => {
+                let d = Diag::new(span, format!("there is no range of `{}`", self.show(t)));
+                return Err(match t {
+                    Ty::Param(p) => self.add_bound(d, *p, "Number"),
+                    _ => d.help("it takes numbers or `char`"),
+                });
+            }
+            Need::Range => return Ok(()),
             Need::Code => (is_num || *t == Ty::Char, "be converted to an integer"),
             Need::Int => (is_int, "be used where an integer is needed"),
             Need::Number => (is_num, "be converted to a number"),
@@ -433,7 +449,7 @@ impl Checker<'_> {
             Ty::Arr(e) => self.order_help(e),
             Ty::Tuple(parts) => self.order_help(parts.iter().find(|t| !ordered(t))?),
             Ty::Param(p) => self.bound_help(*p, "Sortable"),
-            Ty::Adt(id, args) if *id > SEQ => {
+            Ty::Adt(id, args) if *id > RANGE => {
                 if !self.impls.contains_key(&(SORTABLE, Head::Adt(*id))) {
                     return Some(format!(
                         "write {} with `pub fn order($self) -> i64`, or with another type",
@@ -507,7 +523,7 @@ impl Checker<'_> {
             return false;
         }
         let built_in = match t {
-            Ty::Adt(id, _) => codable && *id <= SEQ || b == EQUAL && !own_equal,
+            Ty::Adt(id, _) => codable && *id <= RANGE || b == EQUAL && !own_equal,
             Ty::Map(..) => codable || b == EQUAL,
             _ => codable || matches!(b, ORDERED | EQUAL),
         };

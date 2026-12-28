@@ -46,7 +46,7 @@ fn main() {
   //> 340282366920938463463374607431768211454
   //> 340282366920938463463374607431768211455
 
-  // A range is a `seq`, so it can be stored, passed on and chained.
+  // A range can be stored, passed on as a `seq` and chained.
   $r := 0..<4
   print($r)                                     //> 0..<4
   print(-1...1)                                 //> -1...1

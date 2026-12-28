@@ -1,0 +1,3 @@
+fn main() {
+  $r: option<range<str>> = none  //! there is no range of `str`
+}

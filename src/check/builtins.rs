@@ -65,8 +65,12 @@ pub(super) fn option(t: Ty) -> Ty {
     Ty::Adt(OPTION, [t].into())
 }
 
-fn seq(t: Ty) -> Ty {
+pub(super) fn seq(t: Ty) -> Ty {
     Ty::Adt(SEQ, [t].into())
+}
+
+pub(super) fn range(t: Ty) -> Ty {
+    Ty::Adt(RANGE, [t].into())
 }
 
 pub(super) fn result(t: Ty, e: Ty) -> Ty {
@@ -181,6 +185,7 @@ impl Checker<'_> {
             }
 
             (Ty::Char, "to_upper") => get(B::ToUpper, vec![], Ty::Char),
+            (Ty::Char, "between?") => get(B::Between, vec![range(Ty::Char)], Ty::Bool),
             (Ty::Char, "to_lower") => get(B::ToLower, vec![], Ty::Char),
             (Ty::Char, _) => {
                 let kind = match name {
@@ -258,6 +263,16 @@ impl Checker<'_> {
                 }
             }
 
+            (Ty::Adt(RANGE, t), "contains?") => get(B::InRange, t.to_vec(), Ty::Bool),
+            (Ty::Adt(RANGE, t), "to_seq") => {
+                let needs = Some((t[0].clone(), Need::Count));
+                Method {
+                    needs,
+                    ..get(B::ToSeq, vec![], seq(t[0].clone()))
+                }
+            }
+
+            (t, "between?") if self.is_num(t) => get(B::Between, vec![range(recv.clone())], Ty::Bool),
             (t, "min") if self.is_num(t) => get(B::Min, vec![recv.clone()], recv.clone()),
             (t, "max") if self.is_num(t) => get(B::Max, vec![recv.clone()], recv.clone()),
             (Ty::Int(i), "abs") if i.signed() => get(B::Abs, vec![], recv.clone()),

@@ -1,0 +1,4 @@
+fn main() {
+  $small: u8 = 3
+  print(5.between?($small...9))  //! expected `i64`, found `u8`
+}

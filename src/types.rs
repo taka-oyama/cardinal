@@ -188,15 +188,16 @@ impl Ty {
     }
 }
 
-/// `option`, `result` and `seq` come first in the prelude, so their ids are fixed.
+/// `option`, `result`, `seq` and `range` come first in the prelude, so their ids are fixed.
 pub const OPTION: u32 = 0;
 pub const RESULT: u32 = 1;
 pub const SEQ: u32 = 2;
+pub const RANGE: u32 = 3;
 /// What `Type.of` gives, and the attributes for JSON.
-pub const TYPE: u32 = 3;
-pub const FIELD: u32 = 4;
-pub const VARIANT: u32 = 5;
-pub const JSON: u32 = 6;
+pub const TYPE: u32 = 4;
+pub const FIELD: u32 = 5;
+pub const VARIANT: u32 = 6;
+pub const JSON: u32 = 7;
 /// Variants of `option` and `result`.
 pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;

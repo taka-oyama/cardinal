@@ -261,7 +261,7 @@ macro_rules! divide {
 }
 
 impl<'m> Vm<'m> {
-    fn show(&self, v: &Value) -> String {
+    pub fn show(&self, v: &Value) -> String {
         shown(self.prog, v)
     }
 
@@ -956,7 +956,7 @@ impl<'m> Vm<'m> {
                     }
                 }
                 Op::Range { inclusive, dst, lo, hi } => {
-                    let r = range(get!(lo), (hi != NO_REG).then(|| get!(hi)), inclusive);
+                    let r = Range::new(get!(lo), (hi != NO_REG).then(|| get!(hi)), inclusive);
                     set!(dst, Value::Seq(share(Seq::Range(r))));
                 }
                 Op::Closure { dst, closure } => {
@@ -1199,7 +1199,7 @@ impl<'m> Vm<'m> {
                             || inclusive && lo == hi)
                             .then(|| (Value::Int(*t, *lo), Value::Int(*t, *hi - !inclusive as i64))),
                         (lo, hi) => {
-                            let r = range(lo, Some(hi), inclusive);
+                            let r = Range::new(lo, Some(hi), inclusive);
                             r.last().map(|last| (r.item(r.lo), r.item(last)))
                         }
                     };
@@ -1219,7 +1219,7 @@ impl<'m> Vm<'m> {
                         }
                         (i, last) if i == last => None,
                         (i, last) => {
-                            let r = range(i, Some(last), true);
+                            let r = Range::new(i, Some(last), true);
                             Some(r.item(r.next(r.lo)))
                         }
                     };
@@ -1558,6 +1558,9 @@ impl<'m> Vm<'m> {
     /// The state of a loop over this value.
     fn iterate(&self, mut v: Value) -> Value {
         loop {
+            if let Some((lo, hi, inclusive)) = v.as_range() {
+                return Value::Iter(share(RefCell::new(Range::new(lo, hi, inclusive).into())));
+            }
             let Value::Seq(s) = &v else {
                 return v;
             };
@@ -1567,7 +1570,7 @@ impl<'m> Vm<'m> {
                     continue;
                 }
                 Seq::Graphemes(s) => Iter::Graphemes(s.clone(), 0),
-                Seq::Range(r) => Iter::Range(*r, r.last().map(|last| (r.lo, last))),
+                Seq::Range(r) => (*r).into(),
                 Seq::Call { func, args } => {
                     let mut regs = Vec::with_capacity(self.module.fns[*func as usize].regs);
                     regs.extend_from_slice(args);
@@ -1861,24 +1864,6 @@ fn no_key<T>(prog: &Program, k: &Value, span: Span) -> R<T> {
     // The search may have stopped early.
     builtins::check_depth(span)?;
     panic(span, format!("the map has no key {}", shown(prog, k)))
-}
-
-fn range(lo: &Value, hi: Option<&Value>, inclusive: bool) -> Range {
-    let end = |v: &Value| match v {
-        Value::Char(c) => (None, *c as i128),
-        v => v
-            .num()
-            .map(|(t, n)| (Some(t), n))
-            .expect("checked: a range has integers or chars"),
-    };
-    let (ty, lo) = end(lo);
-    Range {
-        ty,
-        lo,
-        hi: hi.map_or(ty.map_or(char::MAX as i128, IntTy::max), |hi| end(hi).1),
-        inclusive,
-        open: hi.is_none(),
-    }
 }
 
 /// Checks an index against a length.

@@ -1,0 +1,4 @@
+fn main() {
+  $i := 3; $lo := 1; $hi := 5
+  print($i is $lo...$hi)  //! use `between?` for others, as in `$x.between?($lo...$hi)`
+}

@@ -144,7 +144,7 @@ fn main() {
 }
 ```
 
-**Sequences do only the work you ask for.** A function that uses `yield` gives a lazy `seq`, and ranges are sequences too, even those without an end:
+**Sequences do only the work you ask for.** A function that uses `yield` gives a lazy `seq`, and a range works as one too, even without an end:
 
 ```
 fn powers($of: i64) -> seq<i64> {
@@ -171,7 +171,7 @@ fn main() {
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
 | Command line | `proc.args()` for the arguments, and exit codes from `fn main() -> u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
-| Collections | `arr`, tuples, and a `map` that keeps the order of its keys |
+| Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)` |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
 | Tests | `test("name") { .. }` next to the code, `cardinal test` to run them, and an `assert` that shows both sides |
 | Larger programs | Modules with `mod`, `use` and `pub`. All names are private unless they say otherwise |

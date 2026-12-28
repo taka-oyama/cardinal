@@ -74,7 +74,7 @@ impl<'a> Checker<'a> {
             Ty::Param(p) => self.bound_help(*p, "Codable"),
             Ty::Adt(SEQ, _) => Some("collect the items with `to_arr()`".into()),
             Ty::Adt(id, args) => {
-                if *id > SEQ && !self.impls.contains_key(&(CODABLE, Head::Adt(*id))) {
+                if *id > RANGE && !self.impls.contains_key(&(CODABLE, Head::Adt(*id))) {
                     let adt = &self.adts[*id as usize];
                     if self.is_built_in(&adt.module) {
                         let shown = &adt.shown;

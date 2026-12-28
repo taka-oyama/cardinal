@@ -1,0 +1,129 @@
+struct Rule impl Codable { ages: range<i64>, share: range<f64> }
+
+struct Band {
+  ages: range<i64>
+  name: str
+
+  const TEEN: range<u8> = 13...19
+
+  fn fits?($self, $age: i64) -> bool { $self.ages.contains?($age) }
+}
+
+trait Shown {
+  fn shown($self) -> str
+}
+
+trait Counted {
+  fn counted($self) -> str
+}
+
+extend<T> range<T> impl Shown { fn shown($self) -> str { $"from {$self.start}" } }
+extend<T> seq<T> impl Counted { fn counted($self) -> str { $"{$self.count()} items" } }
+
+const ADULT: range<i64> = 18...64
+const FIRST: i64 = 1
+
+fn total<T: Int>($r: range<T>) -> T {
+  @sum := 0 as T
+  for $x in $r { @sum += $x }
+  @sum
+}
+fn clamp<T: Number>($x: T, $r: range<T>) -> T { if $x.between?($r) { $x } else { $r.start } }
+fn upto($n: i64) -> seq<i64> { 1...$n }
+fn pages($r: range<i64> = 1...3, $rest: seq<i64> = 7..<9) -> arr<i64> { [..$r.to_arr(), ..$rest.to_arr()] }
+fn noted($x: i64) -> i64 {
+  print($"noted {$x}")
+  $x
+}
+fn grow($x: i64, &@n: i64) -> i64 {
+  @n += 100
+  $x
+}
+
+fn main() {
+  // Its parts
+  $r: range<i64> = 1..<5
+  print(($r.start, $r.end, $r.inclusive))              //> (1, some(5), false)
+  $open := 5...
+  print(($open.start, $open.end, $open.inclusive))     //> (5, none, true)
+  print([$r, $open])                                   //> [1..<5, 5...]
+  print((0.5...1.5, 'a'...'c', -2...))                 //> (0.5...1.5, 'a'...'c', -2...)
+  print(ADULT.start)                                   //> 18
+  @moved := 1...3
+  @moved.end = some(9)
+  print(@moved)                                        //> 1...9
+
+  // `contains?` and `between?`
+  print([0, 1, 4, 5].map(|$x| $r.contains?($x)))       //> [false, true, true, false]
+  print([0, 1, 4, 5].map(|$x| $x.between?($r)))        //> [false, true, true, false]
+  print([17, 18, 64, 65].map(|$x| ADULT.contains?($x)))  //> [false, true, true, false]
+  print([4, 5, 900].map(|$x| $x.between?($open)))      //> [false, true, true]
+  print((5.between?(FIRST...9), (FIRST...9).contains?(0)))  //> (true, false)
+  print(5.between?(9...1))                             //> false
+  print((0.5.between?(0.0...1.0), 1.0.between?(0.0..<1.0), 1.0.between?(0.5...)))  //> (true, false, true)
+  print((0.0 / 0.0).between?(0.0...))                  //> false
+  print(('b'.between?('a'...'c'), 'd'.between?('a'...'c')))  //> (true, false)
+  $wide: u128 = 340282366920938463463374607431768211455
+  print(($wide.between?(5...), 3u64.between?(4...18446744073709551615)))  //> (true, false)
+  print(15u8.between?(Band.TEEN))                      //> true
+  print(Band { ages: 1...3, name: "a" }.fits?(4))      //> false
+  print((clamp(5, 1...9), clamp(5, 6...9), clamp(0.5, 0.0...1.0)))  //> (5, 6, 0.5)
+
+  // All ends are worked out, in the order in which they are written.
+  print(noted(2).between?(noted(3)...noted(4)))
+  //> noted 2
+  //> noted 3
+  //> noted 4
+  //> false
+  print((noted(3)..<noted(4)).contains?(noted(3)))
+  //> noted 3
+  //> noted 4
+  //> noted 3
+  //> true
+  @n := 5
+  print(@n.between?(0...grow(9, &@n)))                 //> true
+  print((@n...@n).contains?(grow(105, &@n)))           //> true
+
+  // It works the same written out, in a variable and with two comparisons.
+  for $lo in -2...4 {
+    for $hi in -2...4 {
+      ($closed, $half) := ($lo...$hi, $lo..<$hi)
+      for $x in -3...5 {
+        $want := $x >= $lo and $x <= $hi
+        assert($x.between?($lo...$hi) == $want and $x.between?($closed) == $want and $closed.contains?($x) == $want)
+        $less := $x >= $lo and $x < $hi
+        assert($x.between?($lo..<$hi) == $less and $x.between?($half) == $less and $half.contains?($x) == $less)
+      }
+      assert($closed.count() == $closed.to_arr().len())
+    }
+  }
+
+  // Loops, and what a `seq` can do
+  for $x in $r { if $x > 2 { break }; print($x) }
+  //> 1
+  //> 2
+  for $x in $open { if $x > 6 { break }; print($x) }
+  //> 5
+  //> 6
+  print((total(1...4), total(1u8..<4)))                //> (10, 6)
+  print($r.map(|$x| $x * $x).to_arr())                 //> [1, 4, 9, 16]
+  print(($r.count(), $r.first(), $r.fold(0, |$a, $x| $a + $x)))  //> (4, some(1), 10)
+  print($r.to_seq().take(2).to_arr())                  //> [1, 2]
+  print(upto(3).to_arr())                              //> [1, 2, 3]
+  print(pages())                                       //> [1, 2, 3, 7, 8]
+  print(pages(2...2, 0...1))                           //> [2, 0, 1]
+  $all: arr<seq<i64>> = [$r, 1..., upto(2)]
+  print($all.map(|$s| $s.take(3).count()))             //> [3, 3, 2]
+  print((1...3).flat_map(|$x| $x..<4).to_arr())        //> [1, 2, 3, 2, 3, 3]
+  print(($r.shown(), $r.counted()))                    //> ("from 1", "4 items")
+
+  // Equality, keys, JSON and `Type.of`
+  print((1...3 == 1...3, 1...3 == 1..<4, (0.5...) == (0.5...)))  //> (true, false, true)
+  $prices: map<range<i64>, str> = [0...17: "half", 18...64: "full"]
+  print($prices[0...17])                               //> half
+  print($prices)                                       //> [0...17: "half", 18...64: "full"]
+  $text := Json.encode(Rule { ages: 1..<4, share: 0.0... })
+  print($text)                                         //> {"ages":{"start":1,"end":4,"inclusive":false},"share":{"start":0.0,"end":null,"inclusive":true}}
+  print(Json.decode<Rule>($text))                      //> ok(Rule { ages: 1..<4, share: 0.0... })
+  print(Type.of($r).fields.map(|$f| $f.type_name))     //> ["i64", "option<i64>", "bool"]
+}

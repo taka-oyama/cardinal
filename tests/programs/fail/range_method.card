@@ -1,0 +1,3 @@
+fn main() {
+  print((1...3).push!(4))  //! `range<integer>` has no method `push!`
+}

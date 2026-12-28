@@ -67,6 +67,8 @@ enum Need {
     Int,
     /// Has a next value, so a range can go through it.
     Count,
+    /// Can be the ends of a range.
+    Range,
     /// Converts to an integer.
     Code,
     Number,
@@ -451,6 +453,7 @@ impl<'a> Checker<'a> {
                             "Date" if self.in_built_in() => ir::Look::Date,
                             "DateTime" if self.in_built_in() => ir::Look::DateTime,
                             "TimeZone" if self.in_built_in() => ir::Look::TimeZone,
+                            "range" if self.in_built_in() => ir::Look::Range,
                             _ => ir::Look::Fields,
                         },
                         shown,
@@ -822,6 +825,9 @@ impl<'a> Checker<'a> {
                 for b in self.params[p as usize].bounds.clone() {
                     self.type_needs.push((args[i].clone(), b, t.args[i].span));
                 }
+            }
+            if id == RANGE && !matches!(args[0], Ty::Param(_)) {
+                self.require(&args[0], Need::Range, t.args[0].span)?;
             }
             return Ok(Ty::Adt(id, args.into()));
         }

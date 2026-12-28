@@ -123,6 +123,12 @@ fn no_attributes(span: Span) -> Diag {
         .help("only a function outside of types and traits can")
 }
 
+/// The error for `$lo...$hi` as a pattern.
+fn no_limit(span: Span) -> Diag {
+    Diag::new(span, "the ends of a range in a pattern must be written out")
+        .help("use `between?` for others, as in `$x.between?($lo...$hi)`")
+}
+
 fn no_last(op: Span) -> Diag {
     Diag::new(op, "`..<` needs a last number").help("write `...` for a range without an end")
 }
@@ -2081,7 +2087,10 @@ impl Parser {
         let t = self.bump();
         let kind = match t.tok {
             Tok::Ident(n) if n == "_" => PatKind::Wild,
-            Tok::Var { name, mutable } => PatKind::Var { name, mutable },
+            Tok::Var { name, mutable } => {
+                self.not_a_limit(t.span)?;
+                PatKind::Var { name, mutable }
+            }
             Tok::Punct("&") => match self.bump().tok {
                 Tok::Var { name, mutable } => PatKind::Ref { name, mutable },
                 _ => return Err(Diag::new(self.prev_span(), "expected a variable after `&`")),
@@ -2113,6 +2122,7 @@ impl Parser {
                     let last = std::mem::replace(&mut name, next);
                     enum_ = Some(enum_.map_or(last.clone(), |path| path.join(&last)));
                 }
+                self.not_a_limit(t.span.to(self.prev_span()))?;
                 self.variant_pattern(enum_, false, name)?
             }
             Tok::Punct(".") => {
@@ -2131,6 +2141,14 @@ impl Parser {
             kind,
             span: t.span.to(self.prev_span()),
         })
+    }
+
+    /// Refuses a range that starts with a variable or a constant, which was just read.
+    fn not_a_limit(&self, span: Span) -> R<()> {
+        if self.continues("...") || self.continues("..<") {
+            return Err(no_limit(span));
+        }
+        Ok(())
     }
 
     /// The rest of a variant after its name.
@@ -2222,6 +2240,7 @@ impl Parser {
             Tok::Int(value, ty) => PatKind::Int { value, neg, ty },
             Tok::Float(f, ty) => PatKind::Float(if neg { -f } else { f }, ty),
             Tok::Char(c) if !neg => PatKind::Char(c),
+            Tok::Var { .. } | Tok::Ident(_) => return Err(no_limit(self.prev_span())),
             tok => {
                 let found = describe(&tok);
                 return Err(Diag::new(self.prev_span(), format!("expected a number, found {found}")));
