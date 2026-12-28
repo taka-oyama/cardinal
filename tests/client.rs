@@ -292,6 +292,24 @@ fn what_redirects_pass_on() {
     }
 }
 
+/// The sums leave numbers where the variables of the next function are, which must not be sent. The loops
+/// keep those functions out of `main`.
+#[test]
+fn bodies_that_are_nothing() {
+    let (address, _) = serve(|_, r| Some(ok(r.split_once("\r\n\r\n").unwrap().1)));
+    let sum = (0..24).fold("$n - 100".to_string(), |s, _| format!("($n - 100) - ({s})"));
+    let methods = ["post", "put", "patch", "query"];
+    let sends = methods.map(|m| {
+        format!(
+            "fn {m}($c: Client): str {{ for _ in 0..<1 {{ return $c.{m}(\"/\", nothing).unwrap().body }}; \"\" }}\n"
+        )
+    });
+    let calls = methods.map(|m| format!("print({sum})\nprint({m}($c))\n"));
+    let main = "$n := -1\n$c := Client.new(base_url: $\"http://{proc.args()[0]}\")";
+    let text = format!("{}fn main() {{\n{main}\n{}}}", sends.concat(), calls.concat());
+    prints(program("nothing", &text).arg(address), &"-101\nnull\n".repeat(4));
+}
+
 #[test]
 fn bodies_that_are_no_text() {
     let (sender, seen) = channel();
