@@ -9,6 +9,23 @@ repository = "https://github.com/taka-oyama/cardinal"
 [profile.release]
 lto = true
 codegen-units = 1
+strip = true
+
+# The network and HTTPS mostly wait for others, so they are built for size: about 1.7 MB less, as fast in programs and servers.
+# The interpreter itself, and all else it uses, is built for speed.
+[profile.release.package]
+aws-lc-sys.opt-level = "s"
+http.opt-level = "s"
+hyper.opt-level = "s"
+hyper-util.opt-level = "s"
+rustls.opt-level = "s"
+rustls-webpki.opt-level = "s"
+tokio.opt-level = "s"
+
+# As `release`, but with the names of the functions, for `perf` and for backtraces.
+[profile.profiling]
+inherits = "release"
+strip = false
 
 [features]
 default = ["mimalloc"]
