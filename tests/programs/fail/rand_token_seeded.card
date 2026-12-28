@@ -1,5 +1,5 @@
-use rand.XoshiroGenerator
+use rand.Xoshiro
 fn main() {
-  $rng := XoshiroGenerator.new(seed: 1)
-  print($rng.token(32)) //! `XoshiroGenerator` has no method `token`
+  $rng := Xoshiro.new(seed: 1)
+  print($rng.token(32)) //! `Xoshiro` has no method `token`
 }

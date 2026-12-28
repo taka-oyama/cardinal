@@ -2327,21 +2327,21 @@ A generator is a value that makes random numbers. Two come with the module:
 
 | Type | |
 | --- | --- |
-| `SecureGenerator.new()` | Does the same as the functions above, and has `token` too |
-| `XoshiroGenerator.new($seed: u64)` | Gives the same numbers for the same seed, for tests, games and simulations |
+| `Secure.new()` | Does the same as the functions above, and has `token` too |
+| `Xoshiro.new($seed: u64)` | Gives the same numbers for the same seed, for tests, games and simulations |
 
 `Generator` is their [trait](#12-traits-and-generics), so a function can take either:
 
 ```
-use rand.{Generator, SecureGenerator, XoshiroGenerator}
+use rand.{Generator, Secure, Xoshiro}
 
 fn roll(&@rng: Generator) -> i64 { @rng.pick(1...6) + @rng.pick(1...6) }
 
 fn main() {
-  @rng := XoshiroGenerator.new(seed: 42)
+  @rng := Xoshiro.new(seed: 42)
   print(roll(&@rng))                        //> 4
   print(@rng.shuffle(["a", "b", "c"]))      //> ["b", "c", "a"]
-  @secure := SecureGenerator.new()
+  @secure := Secure.new()
   print(roll(&@secure).between?(2...12))    //> true
 }
 ```
@@ -2351,9 +2351,9 @@ fn main() {
 | `next() -> u64` | Any `u64`. The only one that a type has to write itself |
 | `pick`, `sample`, `shuffle`, `shuffle!` | The same as the functions above |
 
-They change the generator, so it has to be in an `@` variable. A copy of an `XoshiroGenerator` gives the same numbers from there on as the original.
+They change the generator, so it has to be in an `@` variable. A copy of a `Xoshiro` gives the same numbers from there on as the original.
 
-`XoshiroGenerator` is xoshiro256\*\*, with a state that SplitMix64 fills from the seed. What it gives for a seed, also through `pick` and the others, stays the same in all versions of Cardinal and on all systems. It is not for passwords or keys, as anyone who knows the seed or sees enough of its numbers can work out the rest. So it has no `token`.
+`Xoshiro` is xoshiro256\*\*, with a state that SplitMix64 fills from the seed. What it gives for a seed, also through `pick` and the others, stays the same in all versions of Cardinal and on all systems. It is not for passwords or keys, as anyone who knows the seed or sees enough of its numbers can work out the rest. So it has no `token`.
 
 A program can write its own generator, such as one with fixed numbers for a test:
 

@@ -1,5 +1,5 @@
-use rand.XoshiroGenerator
+use rand.Xoshiro
 fn main() {
-  $rng := XoshiroGenerator.new(seed: 1)
+  $rng := Xoshiro.new(seed: 1)
   print($rng.pick(1...6)) //! cannot call a method that changes `$rng` because it is immutable
 }

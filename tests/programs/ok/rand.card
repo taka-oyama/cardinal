@@ -1,10 +1,10 @@
 // Random numbers, from the built-in module `rand`.
 use rand
-use rand.{Generator, SecureGenerator, XoshiroGenerator}
+use rand.{Generator, Secure, Xoshiro}
 
-// Uses what the trait has for `pick` and the others, where `XoshiroGenerator` has its own.
+// Uses what the trait has for `pick` and the others, where `Xoshiro` has its own.
 struct Same impl Generator {
-  inner: XoshiroGenerator
+  inner: Xoshiro
 
   pub fn next(&@self) -> u64 { @self.inner.next() }
 }
@@ -44,16 +44,16 @@ fn sorted(@items: arr<i64>) -> arr<i64> {
 
 fn main() {
   // What a seed gives stays the same in every version. Do not change these to make the test pass.
-  @seeded := XoshiroGenerator.new(seed: 42)
+  @seeded := Xoshiro.new(seed: 42)
   print([@seeded.next(), @seeded.next(), @seeded.next()])   //> [1546998764402558742, 6990951692964543102, 12544586762248559009]
-  @seeded = XoshiroGenerator.new(seed: 42)
+  @seeded = Xoshiro.new(seed: 42)
   @same := Same { inner: @seeded }
   print(picks(&@seeded))
   //> [2, 2, 5, 1, 3, 6, 2, 6] 182 -358693013279345356822718 (0.6672862645243633, 1.1303073) ('u', 'ퟙ', some("Bo"))
   print(mixed(&@seeded, (1...10).to_arr()))        //> [4, 5, 10, 7, 9, 6, 3, 8, 2, 1]
 
   // The methods of the trait do the same.
-  @seeded = XoshiroGenerator.new(seed: 7)
+  @seeded = Xoshiro.new(seed: 7)
   @same = Same { inner: @seeded }
   @equal := true
   for $n in 0..<200 {
@@ -73,7 +73,7 @@ fn main() {
   print([@fixed.pick(1...6), @fixed.pick(1...6), @fixed.pick(1...6)])   //> [1, 6, 1]
 
   // Without a seed.
-  @secure := SecureGenerator.new()
+  @secure := Secure.new()
   $list := (1...50).to_arr()
   @all: map<i64, bool> = [:]
   @inside := true

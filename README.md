@@ -172,7 +172,7 @@ fn main() {
 | Command line | `proc.args()` for the arguments, and exit codes from `fn main() -> u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
 | Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)` |
-| Random numbers | `rand.pick(1...6)`, `rand.sample($names)`, `rand.shuffle($cards)` and `rand.token(32)`, which cannot be guessed, and `XoshiroGenerator.new(seed: 42)` for the same numbers on every run |
+| Random numbers | `rand.pick(1...6)`, `rand.sample($names)`, `rand.shuffle($cards)` and `rand.token(32)`, which cannot be guessed, and `rand.Xoshiro.new(seed: 42)` for the same numbers on every run |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
 | Tests | `test("name") { .. }` next to the code, `cardinal test` to run them, and an `assert` that shows both sides |
 | Larger programs | Modules with `mod`, `use` and `pub`. All names are private unless they say otherwise |

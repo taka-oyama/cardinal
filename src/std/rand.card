@@ -2,7 +2,7 @@ mod rand
 
 const ANY: range<u64> = 0...18_446_744_073_709_551_615
 
-// The functions use the random numbers of the operating system, as `SecureGenerator` does.
+// The functions use the random numbers of the operating system, as `Secure` does.
 
 // Any number or `char` in the range.
 pub fn pick<T>($range: range<T>) -> T { $range.__pick() }
@@ -62,7 +62,7 @@ pub trait Generator {
 }
 
 // Nobody can guess its numbers.
-pub struct SecureGenerator impl Generator {
+pub struct Secure impl Generator {
   pub fn new() -> self { self {} }
   pub fn next(&@self) -> u64 { pick(ANY) }
   pub fn pick<T>(&@self, $range: range<T>) -> T { pick($range) }
@@ -72,7 +72,7 @@ pub struct SecureGenerator impl Generator {
 
 // xoshiro256** by David Blackman and Sebastiano Vigna. It gives the same for a seed on every run and
 // in every version of the interpreter. Who sees some of its numbers can work out the next ones.
-pub struct XoshiroGenerator impl Generator {
+pub struct Xoshiro impl Generator {
   state: arr<u64>
 
   pub fn new($seed: u64) -> self { self { state: __seeded($seed) } }

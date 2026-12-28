@@ -375,7 +375,7 @@ pub enum Builtin {
     UuidV7,
     /// Anything in a range, from the numbers of the system.
     Pick,
-    /// The same from the state of a `rand.XoshiroGenerator`, which it changes. The state comes first.
+    /// The same from the state of a `rand.Xoshiro`, which it changes. The state comes first.
     PickBy,
     /// The same from an arr of numbers, or `none` if it needs more of them.
     PickFrom,
