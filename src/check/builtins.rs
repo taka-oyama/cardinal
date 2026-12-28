@@ -113,6 +113,11 @@ impl Checker<'_> {
             "__now" => (B::Now, vec![], Ty::Int(IntTy::I128)),
             "__sleep" => (B::Sleep, vec![Some(wide)], Ty::Unit),
             "__stop_requested" => (B::StopRequested, vec![Some(wide)], Ty::Bool),
+            "__next_signal" => {
+                let signal = Ty::Adt(self.adt_names["proc.Signal"], [].into());
+                let inputs = [Ty::Arr(signal.clone().into()), wide];
+                (B::NextSignal, inputs.map(Some).into(), option(signal))
+            }
             "__clock" => (B::Clock, vec![], Ty::Int(IntTy::I64)),
             "__parse_instant" => (B::ParseInstant, vec![Some(Ty::Str)], result(wide, Ty::Str)),
             "__parse_date" => (B::ParseDate, vec![Some(Ty::Str)], result(int, Ty::Str)),

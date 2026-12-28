@@ -352,6 +352,9 @@ pub enum Builtin {
     /// Whether the program was told to stop. If not, it waits for that, but at most for that many
     /// nanoseconds.
     StopRequested,
+    /// The first of some signals that has arrived. If there is none, it waits for one, but at most for
+    /// that many nanoseconds.
+    NextSignal,
     /// Makes the variable of an `Expr::Tasks`. Only the compiler uses it.
     NewTasks,
     /// Starts a task. The first argument is the variable of the `Expr::Tasks` around it, and the
@@ -508,6 +511,9 @@ impl Builtin {
     /// Whether other tasks may run before it gives its result.
     pub fn waits(self) -> bool {
         use Builtin::*;
-        matches!(self, Sleep | StopRequested | Wait | WaitAll | HttpNext | HttpLock)
+        matches!(
+            self,
+            Sleep | StopRequested | NextSignal | Wait | WaitAll | HttpNext | HttpLock
+        )
     }
 }

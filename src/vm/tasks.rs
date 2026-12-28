@@ -17,6 +17,7 @@ use crate::value::{Task, Waiter};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 use std::time::Duration;
+use tokio::sync::watch;
 
 /// The number of the task that runs `main`. It belongs to nothing.
 const MAIN: usize = 0;
@@ -48,8 +49,10 @@ struct Own {
     started: bool,
     /// Whether what it waited for has happened. The operation that waits asks this when it runs again.
     woken: bool,
-    /// The turn in which a signal wakes it too.
-    until_stop: Option<u64>,
+    /// The turn in which a signal to stop wakes it too, or one of these others.
+    until_signal: Option<(u64, Vec<usize>)>,
+    /// The one of the others that has woken it, which nothing else gets.
+    signal: Option<usize>,
     /// Whether it has the state of the routes, and if so, whether it can change it.
     lock: Option<bool>,
     /// Where the answer to the request goes that it was started for.
@@ -94,8 +97,8 @@ pub(super) struct Tasks<'m> {
     /// Those that sleep, by the time when that ends. The turn, which comes next, keeps those that end
     /// together in order.
     sleeping: BinaryHeap<Reverse<(Instant, u64, usize)>>,
-    /// Whether a signal has woken those that wait for one. After that, none waits for it again.
-    stop_seen: bool,
+    /// Changes at each signal. Set together with `Vm::signals`.
+    news: Option<watch::Receiver<()>>,
     /// The one that waits for requests, and what it gets, which is nothing if there will be no more.
     listening: Option<Waiter>,
     received: Option<Option<Received>>,
@@ -109,6 +112,14 @@ fn end_of(length: Duration) -> Instant {
     let now = Instant::now();
     now.checked_add(length)
         .unwrap_or_else(|| now + Duration::from_secs(100 * 365 * 86_400))
+}
+
+/// The place of a `proc.Signal` among those that `Signals` takes note of.
+fn place_of_signal(v: &Value) -> usize {
+    let Value::Enum(_, variant, _) = v else {
+        unreachable!("checked: this is a signal")
+    };
+    *variant as usize
 }
 
 impl Tasks<'_> {
@@ -226,11 +237,12 @@ impl<'m> Vm<'m> {
             if !self.tasks.sleeping.is_empty() {
                 self.wake_sleeping();
             }
-            if self
-                .signals
-                .is_some_and(|s| !self.tasks.stop_seen && s.stop_requested())
+            if let Some(news) = &mut self.tasks.news
+                && news.has_changed().unwrap_or(false)
             {
-                self.wake_for_stop();
+                // First, so that one that arrives from now on is news again.
+                news.mark_unchanged();
+                self.wake_for_signals();
             }
             if self.tasks.listening.is_some()
                 && let Some(r) = self.server.as_mut().expect("it was started").try_next()
@@ -259,19 +271,28 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// Wakes all that a signal wakes, in the order in which they started to wait.
-    fn wake_for_stop(&mut self) {
+    /// Wakes those that wait for a signal that has arrived, in the order in which they started to wait.
+    /// One to stop wakes all of them, and any other only the first that waits for it.
+    fn wake_for_signals(&mut self) {
+        let signals = self.signals.expect("it is set together with `news`");
+        let stop = signals.stop_requested();
         let t = &mut self.tasks;
-        t.stop_seen = true;
-        let others = t.others.iter().enumerate();
-        let mut waiting: Vec<Waiter> = others
+        let others = t.others.iter_mut().enumerate();
+        let mut waiting: Vec<(usize, &mut Own)> = others
             .filter_map(|(task, o)| {
-                let own = &o.as_ref()?.own;
-                (own.until_stop == Some(own.turn)).then_some(Waiter { task, turn: own.turn })
+                let own = &mut o.as_mut()?.own;
+                let waits = own.until_signal.as_ref().is_some_and(|(turn, _)| *turn == own.turn);
+                // One that has got a signal, but had no turn since, gets no second one.
+                (waits && own.signal.is_none()).then_some((task, own))
             })
             .collect();
-        waiting.sort_unstable_by_key(|w| w.turn);
-        t.wake(waiting);
+        waiting.sort_unstable_by_key(|(_, own)| own.turn);
+        for (task, own) in waiting {
+            own.signal = own.until_signal.as_ref().and_then(|(_, others)| signals.take(others));
+            if stop || own.signal.is_some() {
+                t.ready.push_back(Waiter { task, turn: own.turn });
+            }
+        }
     }
 
     fn receive(&mut self, r: Option<Received>) {
@@ -292,18 +313,18 @@ impl<'m> Vm<'m> {
         // finds out.
         let _ = self.out.flush();
         // Those that a signal wakes are among the ones that sleep.
-        let signals = self.signals.filter(|_| !self.tasks.stop_seen);
+        let news = &self.tasks.news;
         if self.tasks.listening.is_some() {
             let server = self.server.as_mut().expect("it was started");
-            if let Some(r) = server.next(end, signals.map(signals::Signals::subscribe)) {
+            if let Some(r) = server.next(end, news.clone()) {
                 self.receive(r);
             }
         } else {
             // A task only waits for others that it has started or that are older, so they never all
             // wait for each other.
             let end = end.expect("some task sleeps");
-            match signals {
-                Some(s) => s.wait(end),
+            match news {
+                Some(news) => signals::wait(end, || news.has_changed().unwrap_or(false)),
                 None => std::thread::sleep(end.saturating_duration_since(Instant::now())),
             }
         }
@@ -445,14 +466,7 @@ impl<'m> Vm<'m> {
                     return Ok(Some(Value::Unit));
                 }
                 let Some(length) = time::to_wait(**nanos) else {
-                    // The others get a turn, if there are some.
-                    let t = &mut self.tasks;
-                    if self.inside > 0 || t.ready.is_empty() && t.sleeping.is_empty() && t.listening.is_none() {
-                        return Ok(Some(Value::Unit));
-                    }
-                    let w = t.wait();
-                    t.wake([w]);
-                    return Ok(None);
+                    return Ok((!self.let_others_go()).then_some(Value::Unit));
                 };
                 self.write_before_wait(span)?;
                 if self.inside > 0 {
@@ -475,13 +489,51 @@ impl<'m> Vm<'m> {
                 let end = end_of(length);
                 if self.inside > 0 {
                     match self.signals {
-                        Some(s) => s.wait(end),
+                        Some(s) => signals::wait(end, || s.stop_requested()),
                         None => std::thread::sleep(length),
                     }
                     return Ok(Some(Value::Bool(self.stop_requested(span)?)));
                 }
                 let w = self.tasks.sleep(end);
-                self.tasks.own.until_stop = Some(w.turn);
+                self.tasks.own.until_signal = Some((w.turn, vec![]));
+            }
+            Builtin::NextSignal => {
+                let (Value::Arr(wanted), Value::Wide(_, nanos)) = (&self.stack[args], &self.stack[args + 1]) else {
+                    unreachable!("checked: these are signals and a number of nanoseconds")
+                };
+                let (wanted, nanos) = (wanted.clone(), **nanos);
+                let places: Vec<usize> = wanted.iter().map(place_of_signal).collect();
+                let result = |place: Option<usize>| {
+                    let found = place.and_then(|p| places.iter().position(|q| *q == p));
+                    Ok(Some(builtins::option(found.map(|i| wanted[i].clone()))))
+                };
+                let given = self.tasks.own.signal.take();
+                if !self.in_test {
+                    self.listens(signals::listen_for(&places), span)?;
+                }
+                let signals = self.signals;
+                let found = given.or_else(|| signals?.take(&places));
+                let length = time::to_wait(nanos).filter(|_| found.is_none() && !woken);
+                let Some(length) = length else {
+                    return result(found);
+                };
+                self.write_before_wait(span)?;
+                let stop = || signals.is_some_and(|s| s.stop_requested());
+                if stop() {
+                    // A loop that does not ask for this must not keep the others from their last work.
+                    return if self.let_others_go() { Ok(None) } else { result(None) };
+                }
+                let end = end_of(length);
+                if self.inside > 0 {
+                    let mut found = None;
+                    signals::wait(end, || {
+                        found = signals.and_then(|s| s.take(&places));
+                        found.is_some() || stop()
+                    });
+                    return result(found);
+                }
+                let w = self.tasks.sleep(end);
+                self.tasks.own.until_signal = Some((w.turn, places));
             }
             Builtin::Wait => {
                 let Value::Task(t) = &self.stack[args] else {
@@ -546,6 +598,17 @@ impl<'m> Vm<'m> {
         Ok(None)
     }
 
+    /// Has the current task wait until the others that are ready had a turn, if there may be some.
+    fn let_others_go(&mut self) -> bool {
+        let t = &mut self.tasks;
+        if self.inside > 0 || t.ready.is_empty() && t.sleeping.is_empty() && t.listening.is_none() {
+            return false;
+        }
+        let w = t.wait();
+        t.wake([w]);
+        true
+    }
+
     /// Writes what was printed, which should not wait too. If nobody reads it any more, a program that
     /// prints and sleeps in a loop would otherwise go on for long.
     fn write_before_wait(&mut self, span: Span) -> R<()> {
@@ -560,14 +623,17 @@ impl<'m> Vm<'m> {
         if self.in_test {
             return Ok(false);
         }
-        let signals = match self.signals {
-            Some(s) => s,
-            None => {
-                signals::listen_for_program().or_else(|e| panic(span, format!("cannot listen for signals: {e}")))?
-            }
-        };
-        self.signals = Some(signals);
-        Ok(signals.stop_requested())
+        Ok(self.listens(signals::listen_for_program(), span)?.stop_requested())
+    }
+
+    /// Notes that the program listens for signals, so that they wake its tasks.
+    fn listens(&mut self, signals: std::io::Result<&'static Signals>, span: Span) -> R<&'static Signals> {
+        let s = signals.or_else(|e| panic(span, format!("cannot listen for signals: {e}")))?;
+        if self.signals.is_none() {
+            self.signals = Some(s);
+            self.tasks.news = Some(s.news());
+        }
+        Ok(s)
     }
 
     /// Refuses to wait for a task in a function that the interpreter has called itself, as the others

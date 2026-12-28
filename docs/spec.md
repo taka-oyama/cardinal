@@ -1648,7 +1648,7 @@ fn main() {
 
 ### When tasks take turns
 
-All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in [`proc.stop_requested?`](#stopping-cleanly) with a `wait`, in `wait()`, at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
+All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in [`proc.stop_requested?`](#stopping-cleanly) and [`proc.next_signal`](#other-signals) with a `wait`, in `wait()`, at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
 
 So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks, and so does `read_line`. `time.sleep(0s)` in a long loop lets the others have a turn.
 
@@ -2505,7 +2505,7 @@ A variable that is not valid UTF-8 stops the program once it asks for that varia
 
 ### `proc`
 
-This module comes with the interpreter. It has what a program is started with, its arguments, and what it ends with, its exit code. It also tells whether somebody has [asked the program to stop](#stopping-cleanly).
+This module comes with the interpreter. It has what a program is started with, its arguments, and what it ends with, its exit code. It also tells whether somebody has [asked the program to stop](#stopping-cleanly), and which [other signals](#other-signals) it got.
 
 ```
 use proc
@@ -2524,6 +2524,7 @@ fn main() -> u8 {
 | --- | --- |
 | `proc.args() -> arr<str>` | The arguments for the program, without the name of its file |
 | `proc.stop_requested?($wait: Duration = 0s) -> bool` | Whether Ctrl+C or a `SIGTERM` has asked the program to [stop](#stopping-cleanly) |
+| `proc.next_signal($signals: arr<Signal>, $wait: Duration = 0s) -> option<Signal>` | One of these [other signals](#other-signals), if it has arrived |
 
 Everything after the file on the command line is for the program, also what starts with a `-`. So `cardinal app.card --port 80` gives `["--port", "80"]`. In a [test](#20-tests), there are no arguments. An argument that is not valid UTF-8 stops the program when it calls `proc.args()`.
 
@@ -2575,6 +2576,57 @@ fn main() {
 ```
 
 A `time.sleep(1m)` in place of the `wait` would hold up the end of the program for up to a minute.
+
+#### Other signals
+
+Other programs can send signals that do not ask to stop, as `kill -USR1 <pid>` does in a shell. What they mean is up to the program that gets them. `proc.next_signal` asks for them at a point that suits the program:
+
+```
+use proc
+
+fn main() {
+  @done := 0
+  for $file in ["a.png", "b.png"] {
+    print($"converting {$file}")
+    @done += 1
+    if proc.next_signal([.usr1]) is some(_) { eprint($"{@done} files done") }
+  }
+  //> converting a.png
+  //> converting b.png
+}
+```
+
+The enum `proc.Signal` has the signals that it can ask for:
+
+| Variant | Signal | Often used to |
+| --- | --- | --- |
+| `.hup` | `SIGHUP` | read the settings again. A terminal that is closed sends it too |
+| `.usr1` | `SIGUSR1` | whatever the program says |
+| `.usr2` | `SIGUSR2` | whatever the program says |
+
+- It gives `some(..)` if one of the signals in the list has arrived since the program last asked for it, and otherwise `none`. If several have, it gives the one that is first in the list, and the next call gives the next one.
+- A signal that arrives again before the program has asked for it counts once.
+- With `wait`, it waits for one of them, but no longer than that. Meanwhile [other tasks](#when-tasks-take-turns) run, and what `print` has collected is written. Without it, or with a duration of zero or a negative one, it answers at once, and no other task gets a turn.
+- From the first call on, the signals in its list do not end the program any more. Until then they do, and so do those that no call has in its list. To be safe from the start, ask once at the top of `main`.
+- Ctrl+C and `SIGTERM` are not among them. They end the program as before, unless it calls [`proc.stop_requested?`](#stopping-cleanly). In one that does, and in an [HTTP server](#many-requests-at-once), a request to stop also ends the `wait`, with `none`. After that, no call waits any more, so a loop has to ask `proc.stop_requested?` too.
+- If several tasks wait for the same signal, only the one that has waited longest gets it.
+- Nothing else is cut short, such as `time.sleep` or `read_line`.
+- In a [test](#20-tests) it is always `none`, and a signal ends the tests. Windows does not have these signals, so there it is always `none` too.
+
+Beside a server, a task can wait for them:
+
+```text
+fn main() {
+  spawn {
+    while not proc.stop_requested?() {
+      if proc.next_signal([.usr1], wait: 1m) is some(_) { delete_old_files() }
+    }
+  }
+  http.serve()
+}
+```
+
+Such a task cannot change the state that the routes share as `&@app`, since a [task](#15-tasks) only has copies of the variables around it. So it can do work of its own, but cannot give the routes new settings, for example.
 
 ### `rand`
 

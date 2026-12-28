@@ -81,21 +81,21 @@ impl Server {
     }
 
     /// Waits for a request, but no longer than until `end`. After that it gives nothing, and `Some(None)`
-    /// once the program is told to stop and the last answers are sent. With `stop`, the first signal
-    /// ends the wait too.
-    pub fn next(&mut self, end: Option<Instant>, stop: Option<watch::Receiver<u32>>) -> Option<Option<Received>> {
+    /// once the program is told to stop and the last answers are sent. A change of `news` ends the wait
+    /// too.
+    pub fn next(&mut self, end: Option<Instant>, news: Option<watch::Receiver<()>>) -> Option<Option<Received>> {
         let Some(end) = end else {
             return Some(self.requests.blocking_recv());
         };
         let runtime = self.runtime.as_ref().expect("only `drop` takes it");
         runtime.block_on(async {
             let request = timeout_at(end.into(), self.requests.recv());
-            let Some(stop) = stop else {
+            let Some(mut news) = news else {
                 return request.await.ok();
             };
             tokio::select! {
                 r = request => r.ok(),
-                () = signals::requested(stop) => None,
+                _ = news.changed() => None,
             }
         })
     }

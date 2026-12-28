@@ -232,7 +232,7 @@ pub struct Vm<'m> {
     pub last_error: Option<Fail>,
     /// What `http.serve` started.
     pub server: Option<Server>,
-    /// Set once the program has called `proc.stop_requested?`, but not in a test.
+    /// Set once the program has called `proc.stop_requested?` or `proc.next_signal`, but not in a test.
     signals: Option<&'static Signals>,
     tasks: Tasks<'m>,
     /// How many functions run that the interpreter has called itself, each inside the one before.
@@ -1098,6 +1098,7 @@ impl<'m> Vm<'m> {
                         // They share one arm, as another one makes the loop slower.
                         b @ (Builtin::Sleep
                         | Builtin::StopRequested
+                        | Builtin::NextSignal
                         | Builtin::Wait
                         | Builtin::WaitAll
                         | Builtin::HttpNext
