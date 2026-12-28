@@ -11,8 +11,8 @@ use base64::prelude::BASE64_STANDARD as STANDARD;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::{
-    CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LOCATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, LOCATION,
-    PROXY_AUTHORIZATION, USER_AGENT,
+    CONNECTION, CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LOCATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue,
+    LOCATION, PROXY_AUTHORIZATION, USER_AGENT,
 };
 use hyper::rt::{Read, ReadBufCursor, Write};
 use hyper::{Method, Request, Response, StatusCode, Uri};
@@ -47,8 +47,6 @@ use tower_service::Service;
 const MAX_BODY: usize = 100 << 20;
 /// Up to this size, the body of a redirect is read, so that its connection can be used again.
 const SMALL_BODY: u64 = 64 << 10;
-/// How long a connection stays open for the next request to the same server.
-const IDLE_TIME: Duration = Duration::from_secs(30);
 
 pub struct Sent {
     pub method: Method,
@@ -69,6 +67,8 @@ pub struct Way {
     /// Servers to reach without them, separated by commas.
     pub no_proxy: String,
     pub limit: Option<Limit>,
+    /// How long a connection stays open for the next request to the same server.
+    pub keep_alive: Duration,
 }
 
 /// How many requests a client can have under way to one server.
@@ -223,6 +223,7 @@ struct Key {
     extra_ca: String,
     proxy: Option<Proxy>,
     limit: Option<Limit>,
+    keep_alive: Duration,
 }
 
 /// Open connections, which are used again.
@@ -261,17 +262,18 @@ impl Sets {
         }
         self.cleared = Some(now);
         self.all
-            .retain(|_, (set, used)| Arc::strong_count(set) > 1 || now < *used + IDLE_TIME);
+            .retain(|key, (set, used)| Arc::strong_count(set) > 1 || now < *used + key.keep_alive);
     }
 }
 
-fn pool<C>(connector: C) -> Pool<C, Full<Bytes>>
+fn pool<C>(connector: C, keep_alive: Duration) -> Pool<C, Full<Bytes>>
 where
     C: legacy::connect::Connect + Clone,
 {
     Pool::builder(TokioExecutor::new())
         .pool_timer(TokioTimer::new())
-        .pool_idle_timeout(IDLE_TIME)
+        .pool_idle_timeout(keep_alive)
+        .pool_max_idle_per_host(if keep_alive.is_zero() { 0 } else { usize::MAX })
         .build(connector)
 }
 
@@ -320,9 +322,9 @@ fn trust(extra_ca: &str) -> Result<ClientConfig, String> {
 }
 
 impl Set {
-    async fn secure(&self, extra_ca: &str) -> Result<&Pool<HttpsConnector<Dial>, Full<Bytes>>, String> {
+    async fn secure(&self, key: &Key) -> Result<&Pool<HttpsConnector<Dial>, Full<Bytes>>, String> {
         let load = async || {
-            let extra_ca = extra_ca.to_string();
+            let extra_ca = key.extra_ca.clone();
             let read = tokio::task::spawn_blocking(move || trust(&extra_ca)).await;
             read.unwrap_or_else(|e| Err(e.to_string()))
         };
@@ -338,6 +340,7 @@ impl Set {
                     .https_only()
                     .enable_http1()
                     .wrap_connector(self.dial.clone()),
+                key.keep_alive,
             )
         }))
     }
@@ -371,7 +374,7 @@ impl Pools {
         };
         let dial = Dial::new(key);
         let set = Arc::new(Set {
-            plain: pool(dial.clone()),
+            plain: pool(dial.clone(), key.keep_alive),
             dial,
             secure: OnceLock::new(),
             trusted,
@@ -440,20 +443,26 @@ impl Pools {
         *request.method_mut() = r.method.clone();
         *request.uri_mut() = r.address.clone();
         *request.headers_mut() = r.headers.clone();
+        if r.way.keep_alive.is_zero() {
+            request
+                .headers_mut()
+                .insert(CONNECTION, HeaderValue::from_static("close"));
+        }
         let key = Key {
             extra_ca: r.way.extra_ca.clone(),
             proxy: proxies.find(&r.address).cloned(),
             limit: r.way.limit,
+            keep_alive: r.way.keep_alive,
         };
         let set = self.set(&key);
         let (_under_way, over) = watch::channel(());
         Ok(if r.address.scheme_str() == Some("http") {
-            if let Some(login) = key.proxy.and_then(|p| p.login) {
+            if let Some(login) = key.proxy.as_ref().and_then(|p| p.login.clone()) {
                 request.headers_mut().insert(PROXY_AUTHORIZATION, login);
             }
             OVER.scope(over, set.plain.request(request)).await
         } else {
-            let pool = set.secure(&key.extra_ca).await?;
+            let pool = set.secure(&key).await?;
             OVER.scope(over, pool.request(request)).await
         })
     }
@@ -993,6 +1002,7 @@ mod tests {
 
     #[test]
     fn sets_are_dropped_when_nobody_uses_them() {
+        const IDLE_TIME: Duration = Duration::from_secs(30);
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -1004,6 +1014,7 @@ mod tests {
                 extra_ca: max.to_string(),
                 proxy: None,
                 limit: Some(Limit { client: 1, max }),
+                keep_alive: IDLE_TIME,
             })
         };
         let under_way = set(1);
@@ -1035,6 +1046,7 @@ mod tests {
                 proxies,
                 no_proxy: not_for.into(),
                 limit: None,
+                keep_alive: Duration::ZERO,
             };
             let to = address(to).unwrap();
             let found = Proxies::new(&way).unwrap().find(&to).map(|p| p.address.to_string());

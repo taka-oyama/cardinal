@@ -98,7 +98,7 @@ impl Checker<'_> {
             "__env" => (B::EnvVar, vec![Some(Ty::Str)], option(Ty::Str)),
             "__args" => (B::Args, vec![], Ty::Arr(Ty::Str.into())),
             "__listen" => {
-                let inputs = [Ty::Str, Ty::Int(IntTy::U16), Ty::Int(IntTy::U64)];
+                let inputs = [Ty::Str, Ty::Int(IntTy::U16), Ty::Int(IntTy::U64), wide.clone()];
                 (B::HttpListen, inputs.map(Some).into(), result(Ty::Unit, Ty::Str))
             }
             "__next_request" => (B::HttpNext, vec![], option(self.http_struct("Request"))),
@@ -108,11 +108,15 @@ impl Checker<'_> {
                 let answer = result(self.http_struct("Response"), self.http_struct("Error"));
                 let headers = Ty::Arr(Ty::Tuple(vec![Ty::Str, Ty::Str].into()).into());
                 let limit = Ty::Tuple(vec![Ty::Int(IntTy::U64), Ty::Int(IntTy::U32)].into());
-                let request = [self.http_struct("Request"), wide, Ty::Int(IntTy::U32)];
-                let inputs =
-                    request
-                        .into_iter()
-                        .chain([Ty::Str, headers, Ty::Str, Ty::Arr(Ty::Str.into()), option(limit)]);
+                let request = [self.http_struct("Request"), wide.clone(), Ty::Int(IntTy::U32)];
+                let inputs = request.into_iter().chain([
+                    Ty::Str,
+                    headers,
+                    Ty::Str,
+                    Ty::Arr(Ty::Str.into()),
+                    option(limit),
+                    wide.clone(),
+                ]);
                 (B::HttpSend, inputs.map(Some).collect(), answer)
             }
             "__check_client" => {

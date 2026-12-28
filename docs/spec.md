@@ -2588,7 +2588,7 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 
 | Function | Does |
 | --- | --- |
-| `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes |
+| `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152, $keep_alive_timeout: dur = 75s)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes. `$keep_alive_timeout` is how long the connection of a client stays open between two requests. The default is longer than the 60 seconds that many load balancers use, as the server should not be the first to close it. With `0s`, each request gets a connection of its own |
 | `serve_with(&@state, ..)` | The same, for routes that take a state |
 | `handle($request: Request): Response` | Answers one request |
 | `handle_with(&@state, $request: Request): Response` | The same, with a state |
@@ -2793,6 +2793,7 @@ They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Erro
 | `extra_ca: str` | Certificates to trust besides those of the system, as text (PEM), for servers with a certificate authority of your own |
 | `proxy: option<str>` | A [proxy](#proxies) |
 | `max_connections: u32` | How many [connections](#connections) it can have to one server at the same time. No limit by default |
+| `keep_alive_timeout: dur` | How long a [connection](#connections) without a request can be used again. 30 seconds by default, and `0s` turns it off |
 
 Options that make no sense, such as a `base_url` that is no URL, stop the program in `Client.new`, so this shows when it starts.
 
@@ -2804,9 +2805,9 @@ A redirect with the status 303 is followed with a `GET`, and so is a `POST` that
 
 ##### Connections
 
-Nobody has to close a connection. Once the answer has been read, the next request to the same server can use it. One that no request has used for 30 seconds is closed, and so is that of a request that is cancelled or takes too long. If the server closes one just as a request uses it, the request is sent once more, but not a `POST` or `PATCH`.
+Nobody has to close a connection. Once the answer has been read, the next request to the same server can use it. One that no request has used for 30 seconds is not used again, and closed within as long again. With `keep_alive_timeout`, a client chooses another time. It should be shorter than that of the server, which might otherwise close a connection just as a request uses it. The connection of a request that is cancelled or takes too long is closed at once. If the server does close one in that moment, the request is sent once more, but not a `POST` or `PATCH`.
 
-All clients share their connections, also those made separately, and so do `http.get` and the like. Only clients with another `extra_ca` or another proxy never do. A user or password makes it another proxy.
+All clients share their connections, also those made separately, and so do `http.get` and the like. Only clients with another `extra_ca`, `keep_alive_timeout` or proxy never do. A user or password makes it another proxy.
 
 `max_connections` is for servers that allow only so many:
 

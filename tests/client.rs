@@ -397,6 +397,33 @@ fn through_a_proxy() {
 }
 
 #[test]
+fn how_long_connections_stay_open() {
+    let (address, seen) = serve(|i, _| Some(ok(&i.to_string())));
+    let mut c = program(
+        "keep_alive",
+        r#"
+        use time
+        fn main() {
+          $at := $"http://{proc.args()[0]}/"
+          $get := |$c: Client| $c.get($at).unwrap().body.parse<i64>().unwrap()
+          $api := Client.new(keep_alive_timeout: 300ms)
+          print([$get($api), $get($api), $get(Client.new(keep_alive_timeout: 300ms))])
+          time.sleep(400ms)
+          print($get($api))
+          // Those with another time have connections of their own.
+          print([$get(Client.new()), $get($api)])
+          $once := Client.new(keep_alive_timeout: 0s)
+          print([$get($once), $get($once), $get(Client.new(keep_alive_timeout: 0s, max_connections: 1))])
+          print([$get(Client.new()), $get(Client.new(keep_alive_timeout: 30s))])
+        }"#,
+    );
+    prints(c.arg(address), "[0, 0, 0]\n1\n[2, 1]\n[3, 4, 5]\n[2, 2]\n");
+    let seen: Vec<String> = seen.try_iter().collect();
+    let once = seen.iter().filter(|r| r.contains("connection: close"));
+    assert_eq!(once.count(), 3, "{seen:?}");
+}
+
+#[test]
 fn clients_with_the_same_proxy_share_its_connections() {
     let (secure, ca) = serve_https("safe");
     let (proxy, seen) = proxy();
@@ -633,6 +660,10 @@ fn a_mistake_in_the_options_stops_the_program() {
             "\"a b\" cannot be the name of a header",
         ),
         ("Client.new(max_connections: 0)", "`max_connections` must be at least 1"),
+        (
+            "Client.new(keep_alive_timeout: 1s - 2s)",
+            "`keep_alive_timeout` cannot be negative",
+        ),
         (
             r#"Client.new(proxy: some("ftp://me:secret@a"))"#,
             "`proxy`: the address must start with `http://`",

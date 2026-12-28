@@ -569,7 +569,7 @@ impl Vm<'_> {
             (ZonedAt, [z, Value::Wide(_, n)]) => result(zone::at(text(z), **n).map(zoned).map_err(Value::str)),
             (ZonedShown, [z, Value::Wide(_, n)]) => result(zone::shown(text(z), **n).map(zoned).map_err(Value::str)),
 
-            (HttpListen, [host, port, max_body]) => self.http_listen(text(host), port, max_body, span)?,
+            (HttpListen, [host, rest @ ..]) => self.http_listen(text(host), rest, span)?,
             (HttpDone, _) => {
                 self.http_done();
                 Value::Unit

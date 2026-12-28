@@ -12,19 +12,27 @@ use hyper::header::{CONTENT_TYPE, HeaderName, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, StatusCode};
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::rt::TokioIo;
 use std::convert::Infallible;
 use std::future::pending;
+use std::io::{self, IoSlice};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
-use tokio::time::{sleep, sleep_until, timeout};
+use tokio::time::{Sleep, sleep, sleep_until, timeout};
 
 /// How many requests can wait for the program. More of them wait with their clients.
 const QUEUE: usize = 1024;
+/// How long a client can take to send all that comes before the body.
+const HEAD_TIME: Duration = Duration::from_secs(30);
 /// How long a client can take to send a body.
 const BODY_TIME: Duration = Duration::from_secs(30);
 /// How long the last responses can take when the program is told to stop.
@@ -60,7 +68,7 @@ pub struct Server {
 
 impl Server {
     /// Starts to listen, and says so.
-    pub fn start(host: &str, port: u16, max_body: usize) -> Result<Server, String> {
+    pub fn start(host: &str, port: u16, max_body: usize, keep_alive: Duration) -> Result<Server, String> {
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(threads)
@@ -75,7 +83,14 @@ impl Server {
         let signals = signals::listen().map_err(|e| format!("cannot start a server: {e}"))?;
         let (queue, requests) = mpsc::channel(QUEUE);
         let (noticed, program_noticed) = oneshot::channel();
-        runtime.spawn(accept(listener, signals.subscribe(), queue, max_body, program_noticed));
+        runtime.spawn(accept(
+            listener,
+            signals.subscribe(),
+            queue,
+            max_body,
+            keep_alive,
+            program_noticed,
+        ));
         eprintln!("listening on http://{address}");
         Ok(Server {
             requests,
@@ -151,6 +166,7 @@ async fn accept(
     mut signals: watch::Receiver<u32>,
     queue: mpsc::Sender<Received>,
     max_body: usize,
+    keep_alive: Duration,
     program_noticed: oneshot::Receiver<()>,
 ) {
     let (stop, stopped) = watch::channel(false);
@@ -159,7 +175,7 @@ async fn accept(
         tokio::select! {
             client = listener.accept() => match client {
                 Ok((stream, _)) => {
-                    clients.spawn(serve(stream, queue.clone(), stopped.clone(), max_body));
+                    clients.spawn(serve(stream, queue.clone(), stopped.clone(), max_body, keep_alive));
                 }
                 // Such as too many open files. It may go better once a client has left.
                 Err(_) => sleep(Duration::from_millis(50)).await,
@@ -188,19 +204,156 @@ async fn accept(
 }
 
 /// Answers the requests of one client.
-async fn serve(stream: TcpStream, queue: mpsc::Sender<Received>, mut stopped: watch::Receiver<bool>, max_body: usize) {
+async fn serve(
+    stream: TcpStream,
+    queue: mpsc::Sender<Received>,
+    mut stopped: watch::Receiver<bool>,
+    max_body: usize,
+    keep_alive: Duration,
+) {
     let _ = stream.set_nodelay(true);
-    let service = service_fn(|request| answer(request, &queue, max_body));
-    // The timer closes the connection of a client that sends nothing for a while.
+    let turn = Arc::new(AtomicU32::new(0));
+    let service = service_fn(async |request| {
+        turn.fetch_add(1, Ordering::Relaxed);
+        let answer = answer(request, &queue, max_body).await;
+        turn.fetch_add(1, Ordering::Relaxed);
+        answer
+    });
+    let line = Line {
+        stream,
+        keep_alive,
+        turn: Arc::clone(&turn),
+        seen: 0,
+        waits: Waits::Head,
+        since: Instant::now(),
+        blocked: false,
+        timer: Box::pin(sleep(HEAD_TIME)),
+    };
     let client = http1::Builder::new()
-        .timer(TokioTimer::new())
-        .serve_connection(TokioIo::new(stream), service);
+        // `Line` does this better: it knows whether the client still takes the last answer.
+        .header_read_timeout(None)
+        .keep_alive(!keep_alive.is_zero())
+        .serve_connection(TokioIo::new(line), service);
     tokio::pin!(client);
     tokio::select! {
         _ = client.as_mut() => return,
         _ = stopped.wait_for(|s| *s) => client.as_mut().graceful_shutdown(),
     }
     let _ = client.await;
+}
+
+/// What a client is to send next.
+#[derive(Clone, Copy, PartialEq)]
+enum Waits {
+    /// Another request, or nothing any more.
+    Request,
+    /// The rest of a request, or the first one.
+    Head,
+}
+
+/// The connection to a client. It ends once the client has sent nothing for too long.
+struct Line {
+    stream: TcpStream,
+    keep_alive: Duration,
+    /// Goes up when a request goes to `answer` and when it comes back. So it is odd in between.
+    turn: Arc<AtomicU32>,
+    /// The last `turn` that this has seen.
+    seen: u32,
+    waits: Waits,
+    since: Instant,
+    /// Whether the client has not taken all of the last answer yet.
+    blocked: bool,
+    timer: Pin<Box<Sleep>>,
+}
+
+impl Line {
+    /// Whether the client is to send something, and not to get an answer.
+    fn waits(&mut self) -> bool {
+        let turn = self.turn.load(Ordering::Relaxed);
+        if turn != self.seen {
+            self.seen = turn;
+            self.waits = Waits::Request;
+            self.since = Instant::now();
+        }
+        turn.is_multiple_of(2) && !self.blocked
+    }
+
+    /// Whether that took too long. If not, the task wakes up when it does.
+    fn poll_too_late(&mut self, cx: &mut Context) -> Poll<()> {
+        let time = match self.waits {
+            Waits::Request => self.keep_alive,
+            Waits::Head => HEAD_TIME,
+        };
+        let end = self.since + time;
+        // Setting the timer costs more than to look again when it rings too early.
+        if self.timer.deadline() > end.into() {
+            self.timer.as_mut().reset(end.into());
+        }
+        while self.timer.as_mut().poll(cx).is_ready() {
+            if Instant::now() >= end {
+                return Poll::Ready(());
+            }
+            self.timer.as_mut().reset(end.into());
+        }
+        Poll::Pending
+    }
+}
+
+impl AsyncRead for Line {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context, buf: &mut ReadBuf) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
+        let read = Pin::new(&mut self.stream).poll_read(cx, buf);
+        if !self.waits() {
+            return read;
+        }
+        if read.is_pending() {
+            // Like this, it looks as if the client had closed the connection.
+            return self.poll_too_late(cx).map(Ok);
+        }
+        if self.waits == Waits::Request && buf.filled().len() > before {
+            self.waits = Waits::Head;
+            self.since = Instant::now();
+        }
+        read
+    }
+}
+
+impl Line {
+    fn wrote(&mut self, cx: &mut Context, result: Poll<io::Result<usize>>) -> Poll<io::Result<usize>> {
+        let was_blocked = std::mem::replace(&mut self.blocked, result.is_pending());
+        if self.waits() && self.waits == Waits::Request {
+            self.since = Instant::now();
+            if was_blocked {
+                // There may be no more reads until the timer rings, so this sets it.
+                let _ = self.poll_too_late(cx);
+            }
+        }
+        result
+    }
+}
+
+impl AsyncWrite for Line {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context, buf: &[u8]) -> Poll<io::Result<usize>> {
+        let result = Pin::new(&mut self.stream).poll_write(cx, buf);
+        self.wrote(cx, result)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.stream.is_write_vectored()
+    }
+
+    fn poll_write_vectored(mut self: Pin<&mut Self>, cx: &mut Context, bufs: &[IoSlice]) -> Poll<io::Result<usize>> {
+        let result = Pin::new(&mut self.stream).poll_write_vectored(cx, bufs);
+        self.wrote(cx, result)
+    }
 }
 
 async fn answer(

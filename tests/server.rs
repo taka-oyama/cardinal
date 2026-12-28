@@ -87,8 +87,12 @@ struct Server {
 
 impl Server {
     fn start(name: &str) -> Server {
+        Server::run(name, PROGRAM)
+    }
+
+    fn run(name: &str, program: &str) -> Server {
         let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.card"));
-        std::fs::write(&path, PROGRAM).unwrap();
+        std::fs::write(&path, program).unwrap();
         let mut process = Command::new(env!("CARGO_BIN_EXE_cardinal"))
             .arg(path)
             .stdout(Stdio::piped())
@@ -343,4 +347,98 @@ fn a_signal_ends_what_follows() {
     assert_eq!(s.process.try_wait().unwrap(), None);
     s.terminate();
     assert_eq!(s.process.wait().unwrap().code(), Some(1));
+}
+
+/// A server that gives up on unused connections after that time.
+fn keeps_alive(name: &str, time: &str) -> Server {
+    let program = r#"
+use http
+use http.{Response, Route}
+use time
+
+#[Route.get("/quick")]
+fn quick(): str { "quick" }
+
+#[Route.get("/slow")]
+fn slow(): str {
+  time.sleep(900ms)
+  "slow"
+}
+
+#[Route.get("/large")]
+fn large(): Response {
+  @text := "0123456789"
+  for $_ in 0..<20 { @text = $"{@text}{@text}" }
+  Response.text(@text)
+}
+
+fn main() { http.serve(port: 0, keep_alive_timeout: TIME) }
+"#;
+    Server::run(name, &program.replace("TIME", time))
+}
+
+/// Sends a request and reads the answer, which ends with that text.
+fn ask(s: &mut TcpStream, path: &str, end: &str) -> String {
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: a\r\n\r\n").as_bytes())
+        .unwrap();
+    read_to(s, end)
+}
+
+fn read_to(s: &mut TcpStream, end: &str) -> String {
+    let (mut out, mut part) = (Vec::new(), [0; 1 << 16]);
+    while !out.ends_with(end.as_bytes()) {
+        let n = s.read(&mut part).unwrap();
+        assert!(n > 0, "it ended after {} bytes", out.len());
+        out.extend_from_slice(&part[..n]);
+    }
+    String::from_utf8(out).unwrap()
+}
+
+#[test]
+fn unused_connections_are_closed() {
+    let s = keeps_alive("keep_alive", "400ms");
+    let mut c = s.connect();
+    ask(&mut c, "/quick", "\"quick\"");
+    std::thread::sleep(Duration::from_millis(200));
+    ask(&mut c, "/quick", "\"quick\"");
+    std::thread::sleep(Duration::from_millis(300));
+    // What takes longer than that is not unused: a function that works, ..
+    ask(&mut c, "/slow", "\"slow\"");
+    // .. a client that is slow to send the start of its request, ..
+    c.write_all(b"GET /quick HTTP/1.1\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(900));
+    c.write_all(b"Host: a\r\n\r\n").unwrap();
+    read_to(&mut c, "\"quick\"");
+    // .. and one that is slow to read the answer.
+    c.write_all(b"GET /large HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(1200));
+    let mut size = 0;
+    let mut part = vec![0; 1 << 16];
+    while size < 10 << 20 {
+        let n = c.read(&mut part).unwrap();
+        assert!(n > 0, "it ended after {size} bytes");
+        size += n;
+    }
+    let start = Instant::now();
+    while c.read(&mut part).unwrap() > 0 {}
+    let time = start.elapsed();
+    assert!(
+        time > Duration::from_millis(300) && time < Duration::from_secs(3),
+        "{time:?}"
+    );
+    // The first request of a client has more time.
+    let mut c = s.connect();
+    std::thread::sleep(Duration::from_millis(700));
+    ask(&mut c, "/quick", "\"quick\"");
+}
+
+#[test]
+fn connections_for_one_request() {
+    let s = keeps_alive("no_keep_alive", "0s");
+    for (path, end) in [("/quick", "\"quick\""), ("/slow", "\"slow\"")] {
+        let mut c = s.connect();
+        let answer = ask(&mut c, path, end);
+        assert!(answer.contains("connection: close"), "{answer}");
+        assert_eq!(c.read(&mut [0; 1]).unwrap(), 0);
+    }
 }

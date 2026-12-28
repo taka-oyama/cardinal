@@ -9,13 +9,14 @@ use crate::deep::share;
 use crate::ir::Builtin;
 use crate::server::{Answer, Received, Server, wrong_answer, wrong_header};
 use crate::source::Span;
-use crate::time::show_duration;
+use crate::time::{self, show_duration};
 use crate::types::*;
 use crate::value::Value;
 use crate::vm::{Fail, Vm, panic};
 use hyper::Method;
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 use std::borrow::Cow;
+use std::time::Duration;
 use tokio::sync::oneshot;
 
 /// The variants of `http.Method`, in their order.
@@ -32,6 +33,12 @@ fn method_name(v: &Value) -> &'static str {
         Value::Enum(_, variant, _) => METHODS[*variant as usize],
         _ => unreachable!("checked: this is a method"),
     }
+}
+
+/// How long to keep an unused connection. One that never ends would be too long for the clock.
+fn keep_alive_time(nanos: &Value) -> Duration {
+    const YEAR: Duration = Duration::from_hours(24 * 365);
+    time::to_wait(number(nanos)).map_or(Duration::ZERO, |d| d.min(YEAR))
 }
 
 /// The routes of a program, and the structs of the module that the interpreter makes.
@@ -358,8 +365,19 @@ impl Vm<'_> {
     /// What `HttpSend` sends, or the `err` for a request without a valid address. What else is wrong with it
     /// is a mistake of the program.
     pub fn http_sent(&self, args: &[Value], span: Span) -> Result<Result<Sent, Value>, Fail> {
-        let [request, _, redirects, base, of_client, extra_ca, proxies, limit] = args else {
-            unreachable!("checked: it has eight arguments")
+        let [
+            request,
+            _,
+            redirects,
+            base,
+            of_client,
+            extra_ca,
+            proxies,
+            limit,
+            keep_alive,
+        ] = args
+        else {
+            unreachable!("checked: it has nine arguments")
         };
         let [method, path, search, sent, body, ..] = fields(request) else {
             unreachable!("a request has more fields")
@@ -394,6 +412,7 @@ impl Vm<'_> {
                 extra_ca: text(extra_ca).into(),
                 proxies: [0, 1].map(|i| text(&items(proxies)[i]).into()),
                 no_proxy: text(&items(proxies)[2]).into(),
+                keep_alive: keep_alive_time(keep_alive),
                 limit: match limit {
                     Value::Enum(_, _, Some(both)) => match &both[0] {
                         Value::Tuple(both) => Some(Limit {
@@ -429,21 +448,27 @@ impl Vm<'_> {
 
     // ---- the server ----
 
-    pub fn http_listen(&mut self, host: &str, port: &Value, max_body: &Value, span: Span) -> Result<Value, Fail> {
+    pub fn http_listen(&mut self, host: &str, options: &[Value], span: Span) -> Result<Value, Fail> {
+        let [port, max_body, keep_alive] = options else {
+            unreachable!("checked: it has three more arguments")
+        };
         if self.server.as_ref().is_some_and(|s| !s.stopped()) {
             return panic(span, "this program is a server already");
         }
         // One that has stopped would end the program at the next signal.
         self.server = None;
         let max_body = usize::try_from(number(max_body)).unwrap_or(usize::MAX);
-        Ok(result(match Server::start(host, number(port) as u16, max_body) {
-            Ok(server) => {
-                self.server = Some(server);
-                self.serve_here();
-                Ok(Value::Unit)
-            }
-            Err(why) => Err(Value::str(why)),
-        }))
+        let keep_alive = keep_alive_time(keep_alive);
+        Ok(result(
+            match Server::start(host, number(port) as u16, max_body, keep_alive) {
+                Ok(server) => {
+                    self.server = Some(server);
+                    self.serve_here();
+                    Ok(Value::Unit)
+                }
+                Err(why) => Err(Value::str(why)),
+            },
+        ))
     }
 
     /// The struct for a request, and where its answer goes.
