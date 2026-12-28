@@ -1610,7 +1610,7 @@ fn main() {
 
 ### When tasks take turns
 
-All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in `wait()`, at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
+All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in [`proc.stop_requested?`](#stopping-cleanly) with a `wait`, in `wait()`, at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
 
 So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks, and so does `read_line`. `time.sleep(0s)` in a long loop lets the others have a turn.
 
@@ -1920,7 +1920,7 @@ fn main() {
 }
 ```
 
-In a terminal, what `print` writes shows at once, also without a newline. If the output goes to a file or another program, it is collected and written in larger parts, which is faster. It is written at the latest when the program ends, calls `read_line` or `eprint`, [sleeps](#time), or [waits for a request](#http). `eprint` always writes at once.
+In a terminal, what `print` writes shows at once, also without a newline. If the output goes to a file or another program, it is collected and written in larger parts, which is faster. It is written at the latest when the program ends, calls `read_line` or `eprint`, [sleeps](#time), [waits for a signal](#stopping-cleanly), or [waits for a request](#http). `eprint` always writes at once.
 
 In the tables below, methods that end in `!` change the value they are called on.
 
@@ -2281,7 +2281,7 @@ fn main() {
 - It never waits for less than the duration, but the system can take a little longer to go on. Setting the clock makes no difference.
 - With a duration of zero or a negative one there is no wait, but other tasks that are ready go first.
 - What `print` has collected is written before the wait. If it cannot be written, because nobody reads it any more, the program stops there.
-- Ctrl+C or a `SIGTERM` ends a program that sleeps, as at any other time.
+- Ctrl+C or a `SIGTERM` ends a program that sleeps, as at any other time. In one that uses [`proc.stop_requested?`](#stopping-cleanly), the sleep goes on, and `proc.stop_requested?(wait: 5s)` is a wait that a signal ends.
 - In a function that answers an HTTP request, other requests are answered meanwhile. If it [changes the state](#many-requests-at-once), those that need the state wait too.
 
 ### `http`
@@ -2438,6 +2438,8 @@ An error that stops a function, such as a bad index, does not stop the server. T
 
 `serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or after 10 seconds. A function that sleeps then is not woken, and counts as one that is still busy. A second signal ends the program at once, also if `serve` has returned and the program does something else.
 
+If a function is still busy when `serve` should return, the program ends about a second later, with exit code 1. One that calls [`proc.stop_requested?`](#stopping-cleanly) has all the time it needs instead, until a second signal. In such a program, `serve` returns at once if the first signal has come before it is called.
+
 ### `env`
 
 This module comes with the interpreter and reads environment variables.
@@ -2465,7 +2467,7 @@ A variable that is not valid UTF-8 stops the program once it asks for that varia
 
 ### `proc`
 
-This module comes with the interpreter. It has what a program is started with, its arguments, and what it ends with, its exit code.
+This module comes with the interpreter. It has what a program is started with, its arguments, and what it ends with, its exit code. It also tells whether somebody has [asked the program to stop](#stopping-cleanly).
 
 ```
 use proc
@@ -2483,6 +2485,7 @@ fn main() -> u8 {
 | Function | |
 | --- | --- |
 | `proc.args() -> arr<str>` | The arguments for the program, without the name of its file |
+| `proc.stop_requested?($wait: Duration = 0s) -> bool` | Whether Ctrl+C or a `SIGTERM` has asked the program to [stop](#stopping-cleanly) |
 
 Everything after the file on the command line is for the program, also what starts with a `-`. So `cardinal app.card --port 80` gives `["--port", "80"]`. In a [test](#20-tests), there are no arguments. An argument that is not valid UTF-8 stops the program when it calls `proc.args()`.
 
@@ -2494,6 +2497,46 @@ Everything after the file on the command line is for the program, also what star
 | `proc.EXIT_PANIC` | 101 | What the interpreter gives if [an error stops the program](#errors-that-stop-the-program), such as a `panic` or an overflow |
 
 They are of the type `u8`, and [`main`](#1-programs) can return any other number of it as well.
+
+#### Stopping cleanly
+
+Ctrl+C in a terminal, or the signal `SIGTERM` that systems such as Docker send, ends a program in the middle of what it does. One that calls `proc.stop_requested?` can finish its work instead:
+
+```
+use proc
+
+fn main() {
+  @jobs := ["a", "b", "c"]
+  while not @jobs.empty?() and not proc.stop_requested?(wait: 10ms) {
+    print($"job {@jobs.pop!().unwrap()}")
+  }
+  print($"{@jobs.len()} left")   // here is time to save them
+  //> job c
+  //> job b
+  //> job a
+  //> 0 left
+}
+```
+
+- It is `true` from the first signal on, and stays so.
+- With `wait`, it waits for a signal, but no longer than that. Meanwhile [other tasks](#when-tasks-take-turns) run, and as before a [sleep](#waiting), what `print` has collected is written. Without it, or with a duration of zero or a negative one, it answers at once, and no other task gets a turn.
+- From the first call on, a signal does not end the program by itself. The program goes on until `main` returns, which gives the exit code as usual. Nothing else is cut short, such as `time.sleep` or `read_line`.
+- A second signal always ends the program at once, with exit code 1. So one that is stuck can still be stopped.
+- A program that never calls it ends at the first signal. If it is an [HTTP server](#many-requests-at-once), it answers the requests it has first.
+- In a [test](#20-tests) it is always `false`, and a signal ends the tests.
+
+It also ends what runs beside a server. Here `http.serve` returns after a signal, and `main` then waits for the task:
+
+```text
+fn main() {
+  spawn {
+    while not proc.stop_requested?(wait: 1m) { delete_old_sessions() }
+  }
+  http.serve()
+}
+```
+
+A `time.sleep(1m)` in place of the `wait` would hold up the end of the program for up to a minute.
 
 ### `rand`
 

@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::server::Received;
+use crate::signals;
 use crate::time;
 use crate::value::{Task, Waiter};
 use std::cmp::Reverse;
@@ -47,6 +48,8 @@ struct Own {
     started: bool,
     /// Whether what it waited for has happened. The operation that waits asks this when it runs again.
     woken: bool,
+    /// The turn in which a signal wakes it too.
+    until_stop: Option<u64>,
     /// Whether it has the state of the routes, and if so, whether it can change it.
     lock: Option<bool>,
     /// Where the answer to the request goes that it was started for.
@@ -91,12 +94,21 @@ pub(super) struct Tasks<'m> {
     /// Those that sleep, by the time when that ends. The turn, which comes next, keeps those that end
     /// together in order.
     sleeping: BinaryHeap<Reverse<(Instant, u64, usize)>>,
+    /// Whether a signal has woken those that wait for one. After that, none waits for it again.
+    stop_seen: bool,
     /// The one that waits for requests, and what it gets, which is nothing if there will be no more.
     listening: Option<Waiter>,
     received: Option<Option<Received>>,
     /// Where the answer to the last request goes, until a task is started for it.
     answer: Option<oneshot::Sender<Answer>>,
     state: State,
+}
+
+/// When a wait that starts now ends. One that never ends takes a century.
+fn end_of(length: Duration) -> Instant {
+    let now = Instant::now();
+    now.checked_add(length)
+        .unwrap_or_else(|| now + Duration::from_secs(100 * 365 * 86_400))
 }
 
 impl Tasks<'_> {
@@ -124,6 +136,13 @@ impl Tasks<'_> {
             task: self.current,
             turn: self.turn,
         }
+    }
+
+    /// The same, until that time.
+    fn sleep(&mut self, end: Instant) -> Waiter {
+        let w = self.wait();
+        self.sleeping.push(Reverse((end, w.turn, w.task)));
+        w
     }
 
     fn is_waiting(&self, w: Waiter) -> bool {
@@ -207,6 +226,12 @@ impl<'m> Vm<'m> {
             if !self.tasks.sleeping.is_empty() {
                 self.wake_sleeping();
             }
+            if self
+                .signals
+                .is_some_and(|s| !self.tasks.stop_seen && s.stop_requested())
+            {
+                self.wake_for_stop();
+            }
             if self.tasks.listening.is_some()
                 && let Some(r) = self.server.as_mut().expect("it was started").try_next()
             {
@@ -234,6 +259,21 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// Wakes all that a signal wakes, in the order in which they started to wait.
+    fn wake_for_stop(&mut self) {
+        let t = &mut self.tasks;
+        t.stop_seen = true;
+        let others = t.others.iter().enumerate();
+        let mut waiting: Vec<Waiter> = others
+            .filter_map(|(task, o)| {
+                let own = &o.as_ref()?.own;
+                (own.until_stop == Some(own.turn)).then_some(Waiter { task, turn: own.turn })
+            })
+            .collect();
+        waiting.sort_unstable_by_key(|w| w.turn);
+        t.wake(waiting);
+    }
+
     fn receive(&mut self, r: Option<Received>) {
         self.tasks.received = Some(r);
         let listening = self.tasks.listening.take();
@@ -251,15 +291,21 @@ impl<'m> Vm<'m> {
         // What was printed should not wait too. If that fails, the next one that prints or sleeps
         // finds out.
         let _ = self.out.flush();
+        // Those that a signal wakes are among the ones that sleep.
+        let signals = self.signals.filter(|_| !self.tasks.stop_seen);
         if self.tasks.listening.is_some() {
-            if let Some(r) = self.server.as_mut().expect("it was started").next(end) {
+            let server = self.server.as_mut().expect("it was started");
+            if let Some(r) = server.next(end, signals.map(signals::Signals::subscribe)) {
                 self.receive(r);
             }
         } else {
             // A task only waits for others that it has started or that are older, so they never all
             // wait for each other.
             let end = end.expect("some task sleeps");
-            std::thread::sleep(end.saturating_duration_since(Instant::now()));
+            match signals {
+                Some(s) => s.wait(end),
+                None => std::thread::sleep(end.saturating_duration_since(Instant::now())),
+            }
         }
     }
 
@@ -408,22 +454,34 @@ impl<'m> Vm<'m> {
                     t.wake([w]);
                     return Ok(None);
                 };
-                // What was printed before should not wait too. If nobody reads it any more, a program
-                // that prints and sleeps in a loop would otherwise go on for long.
-                if self.out.flush().is_err() {
-                    return panic(span, "cannot write to standard output");
-                }
+                self.write_before_wait(span)?;
                 if self.inside > 0 {
                     std::thread::sleep(length);
                     return Ok(Some(Value::Unit));
                 }
-                let now = Instant::now();
-                // One that never ends sleeps for a century.
-                let end = now
-                    .checked_add(length)
-                    .unwrap_or_else(|| now + Duration::from_secs(100 * 365 * 86_400));
-                let w = self.tasks.wait();
-                self.tasks.sleeping.push(Reverse((end, w.turn, w.task)));
+                self.tasks.sleep(end_of(length));
+            }
+            Builtin::StopRequested => {
+                let Value::Wide(_, nanos) = &self.stack[args] else {
+                    unreachable!("checked: this is a number of nanoseconds")
+                };
+                let nanos = **nanos;
+                let requested = self.stop_requested(span)?;
+                let length = time::to_wait(nanos).filter(|_| !requested && !woken);
+                let Some(length) = length else {
+                    return Ok(Some(Value::Bool(requested)));
+                };
+                self.write_before_wait(span)?;
+                let end = end_of(length);
+                if self.inside > 0 {
+                    match self.signals {
+                        Some(s) => s.wait(end),
+                        None => std::thread::sleep(length),
+                    }
+                    return Ok(Some(Value::Bool(self.stop_requested(span)?)));
+                }
+                let w = self.tasks.sleep(end);
+                self.tasks.own.until_stop = Some(w.turn);
             }
             Builtin::Wait => {
                 let Value::Task(t) = &self.stack[args] else {
@@ -486,6 +544,30 @@ impl<'m> Vm<'m> {
             _ => unreachable!("only these wait"),
         }
         Ok(None)
+    }
+
+    /// Writes what was printed, which should not wait too. If nobody reads it any more, a program that
+    /// prints and sleeps in a loop would otherwise go on for long.
+    fn write_before_wait(&mut self, span: Span) -> R<()> {
+        self.out
+            .flush()
+            .or_else(|_| panic(span, "cannot write to standard output"))
+    }
+
+    /// Whether there was a signal to stop. From the first call on, a signal does not end the program by
+    /// itself. In a test there is none, and it does.
+    fn stop_requested(&mut self, span: Span) -> R<bool> {
+        if self.in_test {
+            return Ok(false);
+        }
+        let signals = match self.signals {
+            Some(s) => s,
+            None => {
+                signals::listen_for_program().or_else(|e| panic(span, format!("cannot listen for signals: {e}")))?
+            }
+        };
+        self.signals = Some(signals);
+        Ok(signals.stop_requested())
     }
 
     /// Refuses to wait for a task in a function that the interpreter has called itself, as the others

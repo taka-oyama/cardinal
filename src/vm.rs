@@ -20,6 +20,7 @@ use crate::deep::{self, Shared, share};
 use crate::ir::{Builtin, Pat, Program};
 use crate::reflect::KnownField;
 use crate::server::{Answer, Server};
+use crate::signals::Signals;
 use crate::source::{Diag, Sources, Span};
 use crate::types::*;
 use crate::uuid;
@@ -76,7 +77,7 @@ pub const EXIT_PANIC: u8 = 101;
 /// stopped with one or `main` returned an `err`.
 pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn Write) -> (u8, Option<Panic>) {
     let (main, span) = module.main.as_ref().expect("checked: there is a `main` to run");
-    let v = match start(module, main, args, sources, out) {
+    let v = match start(module, main, Some(args), sources, out) {
         Ok(v) => v,
         Err(p) => return (EXIT_PANIC, Some(*p)),
     };
@@ -97,15 +98,17 @@ pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn 
 
 /// Runs the call of one test. It shares nothing with the others.
 pub fn run_test(module: &Module, call: &Code, sources: &Sources, out: &mut dyn Write) -> Result<(), Panic> {
-    start(module, call, &[], sources, out).map(|_| ()).map_err(|p| *p)
+    start(module, call, None, sources, out).map(|_| ()).map_err(|p| *p)
 }
 
-fn start(module: &Module, code: &Code, args: &[OsString], sources: &Sources, out: &mut dyn Write) -> R<Value> {
+/// Runs code that nothing has called. There are no `args` if it is a test.
+fn start(module: &Module, code: &Code, args: Option<&[OsString]>, sources: &Sources, out: &mut dyn Write) -> R<Value> {
     deep::start();
     let mut vm = Vm {
         module,
         prog: module.prog,
-        args,
+        args: args.unwrap_or_default(),
+        in_test: args.is_none(),
         out,
         in_terminal: std::io::stdout().is_terminal(),
         stack: vec![],
@@ -123,6 +126,7 @@ fn start(module: &Module, code: &Code, args: &[OsString], sources: &Sources, out
         sources,
         last_error: None,
         server: None,
+        signals: None,
         tasks: Tasks::new(),
         inside: 0,
     };
@@ -201,6 +205,7 @@ pub struct Vm<'m> {
     pub prog: &'m Program,
     /// What follows the program on the command line.
     pub args: &'m [OsString],
+    in_test: bool,
     pub out: &'m mut dyn Write,
     /// Whether someone may be watching the output, so that it should not wait.
     pub in_terminal: bool,
@@ -227,6 +232,8 @@ pub struct Vm<'m> {
     pub last_error: Option<Fail>,
     /// What `http.serve` started.
     pub server: Option<Server>,
+    /// Set once the program has called `proc.stop_requested?`, but not in a test.
+    signals: Option<&'static Signals>,
     tasks: Tasks<'m>,
     /// How many functions run that the interpreter has called itself, each inside the one before.
     inside: usize,
@@ -1090,6 +1097,7 @@ impl<'m> Vm<'m> {
                         }
                         // They share one arm, as another one makes the loop slower.
                         b @ (Builtin::Sleep
+                        | Builtin::StopRequested
                         | Builtin::Wait
                         | Builtin::WaitAll
                         | Builtin::HttpNext

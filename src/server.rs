@@ -4,6 +4,7 @@
 //! program runs on the thread it always had, and takes the requests from a queue, so slow clients do
 //! not hold it up.
 
+use crate::signals;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::{CONTENT_TYPE, HeaderName, HeaderValue};
@@ -67,13 +68,10 @@ impl Server {
         let listener = runtime.block_on(TcpListener::bind((host, port))).map_err(cannot)?;
         let address = listener.local_addr().map_err(cannot)?;
         // Before anyone knows the address, so that a signal is never missed.
-        let signals = {
-            let _inside = runtime.enter();
-            Signals::new().map_err(|e| format!("cannot start a server: {e}"))?
-        };
+        let signals = signals::listen().map_err(|e| format!("cannot start a server: {e}"))?;
         let (queue, requests) = mpsc::channel(QUEUE);
         let (noticed, program_noticed) = oneshot::channel();
-        runtime.spawn(accept(listener, signals, queue, max_body, program_noticed));
+        runtime.spawn(accept(listener, signals.subscribe(), queue, max_body, program_noticed));
         eprintln!("listening on http://{address}");
         Ok(Server {
             requests,
@@ -83,13 +81,23 @@ impl Server {
     }
 
     /// Waits for a request, but no longer than until `end`. After that it gives nothing, and `Some(None)`
-    /// once the program is told to stop and the last answers are sent.
-    pub fn next(&mut self, end: Option<Instant>) -> Option<Option<Received>> {
+    /// once the program is told to stop and the last answers are sent. With `stop`, the first signal
+    /// ends the wait too.
+    pub fn next(&mut self, end: Option<Instant>, stop: Option<watch::Receiver<u32>>) -> Option<Option<Received>> {
         let Some(end) = end else {
             return Some(self.requests.blocking_recv());
         };
         let runtime = self.runtime.as_ref().expect("only `drop` takes it");
-        runtime.block_on(async { timeout_at(end.into(), self.requests.recv()).await.ok() })
+        runtime.block_on(async {
+            let request = timeout_at(end.into(), self.requests.recv());
+            let Some(stop) = stop else {
+                return request.await.ok();
+            };
+            tokio::select! {
+                r = request => r.ok(),
+                () = signals::requested(stop) => None,
+            }
+        })
     }
 
     /// The same without waiting.
@@ -122,48 +130,11 @@ impl Drop for Server {
     }
 }
 
-/// What tells the program to stop.
-struct Signals {
-    #[cfg(unix)]
-    interrupt: tokio::signal::unix::Signal,
-    #[cfg(unix)]
-    terminate: tokio::signal::unix::Signal,
-}
-
-#[cfg(unix)]
-impl Signals {
-    fn new() -> std::io::Result<Signals> {
-        use tokio::signal::unix::{SignalKind, signal};
-        Ok(Signals {
-            interrupt: signal(SignalKind::interrupt())?,
-            terminate: signal(SignalKind::terminate())?,
-        })
-    }
-
-    async fn next(&mut self) {
-        tokio::select! {
-            _ = self.interrupt.recv() => {}
-            _ = self.terminate.recv() => {}
-        }
-    }
-}
-
-#[cfg(not(unix))]
-impl Signals {
-    fn new() -> std::io::Result<Signals> {
-        Ok(Signals {})
-    }
-
-    async fn next(&mut self) {
-        let _ = tokio::signal::ctrl_c().await;
-    }
-}
-
 /// Takes in clients until the program is told to stop. The program sees the end of the queue when
 /// this and all clients are done.
 async fn accept(
     listener: TcpListener,
-    mut signals: Signals,
+    mut signals: watch::Receiver<u32>,
     queue: mpsc::Sender<Received>,
     max_body: usize,
     program_noticed: oneshot::Receiver<()>,
@@ -180,7 +151,7 @@ async fn accept(
                 Err(_) => sleep(Duration::from_millis(50)).await,
             },
             Some(_) = clients.join_next() => {}
-            _ = signals.next() => break,
+            _ = signals.changed() => break,
         }
     }
     drop(listener);
@@ -189,14 +160,15 @@ async fn accept(
     tokio::select! {
         _ = timeout(STOP_TIME, all) => {}
         // Asked twice, so somebody is in a hurry.
-        _ = signals.next() => std::process::exit(1),
+        _ = signals.changed() => std::process::exit(1),
     }
     clients.shutdown().await;
     drop(queue);
     // By now the program goes on, unless it is stuck in a function that answers. What it does next
-    // may take long, and only this still listens for signals.
-    if timeout(Duration::from_secs(1), program_noticed).await.is_ok() {
-        signals.next().await;
+    // may take long, and only this still ends it at a signal. One that asks for signals itself can be
+    // busy with its last work instead, and has all the time it needs.
+    if timeout(Duration::from_secs(1), program_noticed).await.is_ok() || signals::program_asks() {
+        let _ = signals.changed().await;
     }
     std::process::exit(1);
 }

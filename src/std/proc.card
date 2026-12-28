@@ -1,5 +1,7 @@
 mod proc
 
+use time.Duration
+
 // What `main` can return. The interpreter has the same numbers in `src/vm.rs`.
 pub const EXIT_OK: u8 = 0
 // Also what an `err` from `main` gives.
@@ -11,3 +13,7 @@ pub const EXIT_PANIC: u8 = 101
 
 // What follows the file on the command line.
 pub fn args() -> arr<str> { __args() }
+
+// Whether Ctrl+C or a `SIGTERM` has asked the program to stop. If not, it waits for that, for at most
+// `$wait`. From the first call on, only a second signal ends the program by itself.
+pub fn stop_requested?($wait: Duration = 0s) -> bool { __stop_requested($wait.order()) }

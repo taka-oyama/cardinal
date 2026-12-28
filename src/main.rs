@@ -17,6 +17,7 @@ mod parser;
 mod rand;
 mod reflect;
 mod server;
+mod signals;
 mod source;
 mod time;
 mod types;

@@ -112,6 +112,7 @@ impl Checker<'_> {
             "__token" => (B::Token, vec![Some(Ty::Int(IntTy::U64))], Ty::Str),
             "__now" => (B::Now, vec![], Ty::Int(IntTy::I128)),
             "__sleep" => (B::Sleep, vec![Some(wide)], Ty::Unit),
+            "__stop_requested" => (B::StopRequested, vec![Some(wide)], Ty::Bool),
             "__clock" => (B::Clock, vec![], Ty::Int(IntTy::I64)),
             "__parse_instant" => (B::ParseInstant, vec![Some(Ty::Str)], result(wide, Ty::Str)),
             "__parse_date" => (B::ParseDate, vec![Some(Ty::Str)], result(int, Ty::Str)),
