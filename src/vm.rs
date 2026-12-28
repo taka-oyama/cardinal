@@ -786,10 +786,6 @@ impl<'m> Vm<'m> {
                 Op::WrapAddInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_add(*y)),
                 Op::WrapSubInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_sub(*y)),
                 Op::WrapMulInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_mul(*y)),
-                Op::WrapNeg { dst, a } => {
-                    let v = builtins::wrapping_negate(get!(a)).or_else(|m| panic(span!(), m))?;
-                    set!(dst, v);
-                }
                 Op::WrapCast { dst, a, to } => {
                     let to = &self.prog.pool[to as usize];
                     let v = builtins::wrapping_cast(get!(a), to).or_else(|m| panic(span!(), m))?;
@@ -804,10 +800,6 @@ impl<'m> Vm<'m> {
                 Op::Compare { op, dst, a, b } => {
                     self.compare_at(op, base, code, [dst, a, b], span!())?;
                     refresh!();
-                }
-                Op::Neg { dst, a } => {
-                    let v = fits!(builtins::negate(get!(a)).or_else(|m| panic(span!(), m)));
-                    set!(dst, v);
                 }
                 Op::Cast { dst, a, to } => {
                     let to = &self.prog.pool[to as usize];

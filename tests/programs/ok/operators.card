@@ -1,6 +1,6 @@
-// Operators of structs and enums, from the traits `Add` to `Neg`.
+// Operators of structs and enums, from the traits `Add` to `Rem`.
 
-struct Vec2 impl Add, Sub, Mul<f64>, Div<f64>, Neg {
+struct Vec2 impl Add, Sub, Mul<f64>, Div<f64> {
   x: f64
   y: f64
 
@@ -8,7 +8,6 @@ struct Vec2 impl Add, Sub, Mul<f64>, Div<f64>, Neg {
   pub fn sub($self, $other: self): self { self { x: $self.x - $other.x, y: $self.y - $other.y } }
   pub fn mul($self, $by: f64): self { self { x: $self.x * $by, y: $self.y * $by } }
   pub fn div($self, $by: f64): self { $self * (1.0 / $by) }
-  pub fn neg($self): self { self { x: -$self.x, y: -$self.y } }
 }
 
 struct Money impl Add, Sub, Mul<i64>, Rem<i64>, Sortable<i64> {
@@ -59,7 +58,6 @@ fn sum<T: Add>($start: T, $items: arr<T>): T {
 }
 fn twice($x: Add) { print($x + $x) }
 fn math<T: Sub + Mul + Div + Rem>($a: T, $b: T): (T, T, T, T) { ($a - $b, $a * $b, $a / $b, $a % $b) }
-fn flip<T: Neg>($x: T): T { -$x }
 fn next<T: Number>($x: T): T { sum($x, [1, $x]) }
 
 fn say($s: str, $n: u64): u64 { print($s); $n }
@@ -70,7 +68,7 @@ fn main() {
   $w := Vec2 { x: 0.5, y: -1.0 }
   print($v + $w)                //> Vec2 { x: 1.5, y: 1.0 }
   print($v - $w * 2.0 / 4.0)    //> Vec2 { x: 0.75, y: 2.5 }
-  print(-$v + -(-$w))           //> Vec2 { x: -0.5, y: -3.0 }
+  print($v * -1.0 + $w)         //> Vec2 { x: -0.5, y: -3.0 }
   @pos := $v
   @pos += $w * 2.0
   @pos -= Vec2 { x: 1.0, y: 0.0 }
@@ -114,11 +112,9 @@ fn main() {
   twice(4i128)                  //> 8
   twice($v)                     //> Vec2 { x: 2.0, y: 4.0 }
   print((math(7, 2), math(7.5, 2.0)))           //> ((5, 14, 3, 1), (5.5, 15.0, 3.75, 1.5))
-  print((flip(5), flip(-2.5f32), flip($v)))     //> (-5, 2.5, Vec2 { x: -1.0, y: -2.0 })
   print((next(3u8), next(0.5)))                 //> (7, 2.0)
-  print([$v, $w].fold(-$v, |$a, $b| $a + $b))   //> Vec2 { x: 0.5, y: -1.0 }
+  print([$v, $w].fold($v * -1.0, |$a, $b| $a + $b))   //> Vec2 { x: 0.5, y: -1.0 }
 
   // The methods can be called as well.
   print($v.add($w).mul(2.0) == Mul.mul(Add.add($v, $w), 2.0))   //> true
-  print(Neg.neg($v))            //> Vec2 { x: -1.0, y: -2.0 }
 }

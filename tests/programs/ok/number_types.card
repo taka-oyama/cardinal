@@ -28,7 +28,7 @@ fn main() {
   $m := 200u8
   print($m.wrapping_add(100))           //> 44
   print(-128i8)                         //> -128
-  print(-(5i32))                        //> -5
+  print(5i32 * -1)                      //> -5
   // `_` groups digits and changes nothing.
   print(1_000_000)                      //> 1000000
   print(1_234.567_8)                    //> 1234.5678

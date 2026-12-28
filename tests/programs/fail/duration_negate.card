@@ -1,2 +1,1 @@
-fn main() { print(-5s.add(1s)) } //! `dur` cannot be negated
-//! or put the `-` inside, as in `(-5s).add(1s)`
+fn main() { print(-5s.add(1s)) }   //! a number with a `-` needs parentheses before a `.`

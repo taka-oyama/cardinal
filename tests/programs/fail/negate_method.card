@@ -1,0 +1,2 @@
+fn main() { print(-2.pow(2)) }     //! a number with a `-` needs parentheses before a `.`
+//! help: write it as in `(-5).abs()`

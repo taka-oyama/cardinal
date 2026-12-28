@@ -5,7 +5,7 @@ struct Player impl Sortable<i64> {
   name: str
   score: i64
 
-  pub fn order($self): i64 { -$self.score }           // the best score first
+  pub fn order($self): i64 { $self.score * -1 }      // the best score first
 }
 
 enum Size impl Sortable<i64> {

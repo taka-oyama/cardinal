@@ -12,14 +12,14 @@ fn total($items: arr<Item>): option<u32> {
 
 fn main() {
   $max := 9_223_372_036_854_775_807
-  $low := -$max - 1
+  $low := $max * -1 - 1
   $one := 1
   print(checked($max + $one))    //> none
   print(checked($max - $one))    //> some(9223372036854775806)
   print(checked($max + 1))    //> none
-  print(checked(-$max - 2))    //> none
+  print(checked($max * -1 - 2))    //> none
   print(checked($max * 2).unwrap_or(0))    //> 0
-  print($"{checked(-$low)} {checked($low / -1)} {checked($low % -1)} {checked($low.abs())} {checked($one.abs())}")    //> none none some(0) none some(1)
+  print($"{checked($low * -1)} {checked($low / -1)} {checked($low % -1)} {checked($low.abs())} {checked($one.abs())}")    //> none none some(0) none some(1)
   print($"{checked(10.pow(18))} {checked(10.pow(19))} {checked(2u8.pow(7) * 2)}")    //> some(1000000000000000000) none none
   print($"{checked(0i128 - 170_141_183_460_469_231_731_687_303_715_884_105_727 - 1)}")    //> some(-170141183460469231731687303715884105728)
   print($"{checked((0i128 - 170_141_183_460_469_231_731_687_303_715_884_105_727 - 1) % -1)}")    //> some(0)
