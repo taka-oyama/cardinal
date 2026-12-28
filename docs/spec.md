@@ -546,7 +546,7 @@ print(match $n {
 })   //> odd
 ```
 
-The arms must cover every value, which is checked before the program runs. Arms with a guard do not count towards that. Integer ranges that together cover every number of the type need no `_`.
+The arms must cover every value, which is checked before the program runs. Arms with a guard do not count towards that, nor do [constants](#8-patterns). Integer ranges that together cover every number of the type need no `_`.
 
 ### Loops
 
@@ -618,6 +618,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `_` | Everything |
 | `$x`, `@x` | Everything, and declares the variable with a copy |
 | `5`, `-5u8`, `'a'`, `"text"`, `true` | That value |
+| `LIMIT`, `Status.NOT_FOUND` | What equals that [constant](#16-constants) |
 | `1...5`, `1..<5` | A range of integers, `char`s or decimal numbers |
 | `5...`, `...5`, `..<5` | A range that is open at one end |
 | `(p, q)` | A tuple whose parts fit |
@@ -627,7 +628,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `Shape.name(p)` | The same, with the enum written out |
 | `p \| q` | Either one. These cannot declare variables |
 
-A decimal number alone cannot be a pattern, so use a range or a guard. Durations such as `5s` only work in a guard. The ends of a range are written out here. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns, and constants are none, but a guard can compare with one: `$x if $x == LIMIT`. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
+A decimal number alone cannot be a pattern, so use a range or a guard. A duration such as `5s` needs a constant or a guard. The ends of a range are written out here, and cannot be constants. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns of their own, only constants. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
 
 ```
 enum Shape { circle(f64), rect(f64, f64), empty }
@@ -644,6 +645,39 @@ fn main() {
   print(area(Shape.rect(2.0, 5.0)))   //> 10.0
 }
 ```
+
+A constant works as a pattern wherever another value does, also inside `some(..)` or a tuple:
+
+```
+use http
+
+const LIMIT: u16 = 400 + 29
+
+struct Point {
+  x: i64, y: i64
+
+  const ORIGIN: self = self { x: 0, y: 0 }
+}
+
+fn describe($status: u16): str {
+  match $status {
+    http.Status.OK | http.Status.CREATED => "fine"
+    LIMIT => "too many"
+    _ => "other"
+  }
+}
+
+fn main() {
+  print(describe(201))                          //> fine
+  print(describe(429))                          //> too many
+  print(Point { x: 0, y: 0 } is Point.ORIGIN)   //> true
+}
+```
+
+- It is written as elsewhere, so one of a type has the type in front. If a variant of the value's enum has the same name, that goes first.
+- It must have the type of the value, and nothing is converted.
+- It does not count towards covering every value, so a `match` stays right when the constant changes. With `const ON: bool = true`, the arms `ON` and `false` still need one for `true`, or a `_`.
+- A constant that is or holds a decimal number cannot be a pattern, nor can one with an [`==` of its own](#operators). A guard compares with those, as in `$x if $x == HALF`.
 
 In `:=`, `for` and parameters the pattern must fit every value of its type.
 
@@ -2629,7 +2663,7 @@ fn main() {
 
 `Header` has `ACCEPT`, `ACCEPT_ENCODING`, `ACCEPT_LANGUAGE`, `ACCESS_CONTROL_ALLOW_CREDENTIALS`, `ACCESS_CONTROL_ALLOW_HEADERS`, `ACCESS_CONTROL_ALLOW_METHODS`, `ACCESS_CONTROL_ALLOW_ORIGIN`, `ACCESS_CONTROL_EXPOSE_HEADERS`, `ACCESS_CONTROL_MAX_AGE`, `ALLOW`, `AUTHORIZATION`, `CACHE_CONTROL`, `CONTENT_DISPOSITION`, `CONTENT_ENCODING`, `CONTENT_LENGTH`, `CONTENT_TYPE`, `COOKIE`, `ETAG`, `EXPIRES`, `HOST`, `IF_MODIFIED_SINCE`, `IF_NONE_MATCH`, `LAST_MODIFIED`, `LOCATION`, `ORIGIN`, `REFERER`, `RETRY_AFTER`, `SET_COOKIE`, `USER_AGENT`, `VARY`, `WWW_AUTHENTICATE`, `X_FORWARDED_FOR`, `X_FORWARDED_PROTO`, `X_REQUEST_ID`.
 
-`Status` has all codes from 200 to 511 that are in use, called as in the [registry](https://www.iana.org/assignments/http-status-codes): `OK`, `CREATED`, `NO_CONTENT`, `NOT_FOUND`, `UNPROCESSABLE_CONTENT`, `BAD_GATEWAY` and so on. As constants are [no patterns](#8-patterns), a `match` has the numbers, or a guard such as `$s if $s == Status.NOT_FOUND`.
+`Status` has all codes from 200 to 511 that are in use, called as in the [registry](https://www.iana.org/assignments/http-status-codes): `OK`, `CREATED`, `NO_CONTENT`, `NOT_FOUND`, `UNPROCESSABLE_CONTENT`, `BAD_GATEWAY` and so on. They work as [patterns](#8-patterns) in a `match`, as in `Status.NOT_FOUND => ..`, next to plain numbers and ranges such as `500...599`.
 
 #### `Uri`
 

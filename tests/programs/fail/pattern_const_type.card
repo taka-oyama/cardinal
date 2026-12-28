@@ -1,0 +1,6 @@
+struct Status { const OK: u16 = 200 }
+fn main() {
+  $n: i64 = 200
+  match $n { Status.OK => print("ok"), _ => {} }   //! expected `i64`, found `u16`
+}
+//! convert the value that is compared, with `as u16`

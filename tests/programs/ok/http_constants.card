@@ -3,8 +3,8 @@ use http.{Header, Request, Response, Status}
 
 fn kind($status: u16): str {
   match $status {
-    $s if $s == Status.NOT_FOUND => "not found"
-    $s if $s == http.Status.OK => "ok"
+    Status.NOT_FOUND => "not found"
+    http.Status.OK => "ok"
     _ => "other"
   }
 }

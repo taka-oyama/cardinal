@@ -1866,17 +1866,22 @@ impl<'a> Checker<'a> {
                 self.coerce(&Ty::Unit, ty, p.span)?;
                 (ir::Pat::Wild, Cover::Any)
             }
+            PatKind::Variant {
+                enum_,
+                dot: false,
+                name,
+                args: None,
+            } if let Some(id) = self.const_in_pattern(enum_.as_ref(), name, ty) => {
+                let path = enum_.as_ref().map_or(name.clone(), |n| n.join(name));
+                (self.const_pattern(id, &path, name.span, ty)?, Cover::Literal)
+            }
             PatKind::Variant { enum_, dot, name, args } => {
                 let t = self.known(ty, p.span)?;
+                if !dot && args.is_none() {
+                    self.is_no_const(enum_.as_ref(), name, &t, p.span)?;
+                }
                 let shown = self.show(&self.apply(&t));
                 let Ty::Adt(id, targs) = &t else {
-                    let path = enum_
-                        .as_ref()
-                        .map_or(name.name.clone(), |n| format!("{}.{}", n.name, name.name));
-                    if !dot && self.find_const(&path).is_some() {
-                        return Err(Diag::new(p.span, "a constant cannot be a pattern")
-                            .help(format!("use a guard, as in `$x if $x == {path}`")));
-                    }
                     let d = Diag::new(p.span, format!("`{shown}` has no variant `{}`", name.name));
                     return Err(if *dot {
                         d
@@ -1944,6 +1949,73 @@ impl<'a> Checker<'a> {
                 (ir::Pat::Variant(i as u32, pats), Cover::Variant(i as u32, covers))
             }
         })
+    }
+
+    /// The constant that a name in a pattern for a value of type `ty` stands for. A variant of that
+    /// type goes first.
+    fn const_in_pattern(&self, front: Option<&ast::Ident>, name: &ast::Ident, ty: &Ty) -> Option<u32> {
+        match (front, self.shallow(ty)) {
+            (None, Ty::Adt(id, _)) if self.variant_named(id, &name.name).is_some() => None,
+            (None, _) => self.find_const(&name.name),
+            (Some(front), _) => self.find_const(&front.join(name).name),
+        }
+    }
+
+    /// Says what is wrong with a name in a pattern that looks like a constant, but is none that can be used.
+    fn is_no_const(&mut self, front: Option<&ast::Ident>, name: &ast::Ident, ty: &Ty, span: Span) -> R<()> {
+        let is_adt = matches!(ty, Ty::Adt(..));
+        match front {
+            Some(front) if !is_adt || self.is_module(&front.name) => {
+                self.named_in(front, name, &Want::Any, span)?;
+            }
+            None if !is_adt && names::in_capitals(&name.name) == name.name => {
+                self.name(&name.name, &Want::Any, span)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// A constant as a pattern, which fits the values that equal it. `path` is how it is written.
+    fn const_pattern(&mut self, id: u32, path: &ast::Ident, name: Span, ty: &Ty) -> R<ir::Pat> {
+        self.reach_const(id, name)?;
+        let (mut value, own) = self.constant(id, path.span)?;
+        if let Err(d) = self.coerce(&own, ty, path.span) {
+            // Only the value can be converted, as a pattern cannot.
+            let numbers = self.is_num(&own) && self.is_num(&self.apply(ty));
+            return Err(if numbers {
+                d.help(format!(
+                    "convert the value that is compared, with `as {}`",
+                    self.show(&own)
+                ))
+            } else {
+                d
+            });
+        }
+        self.require(&own, Need::Bound(EQUAL), path.span)?;
+        // The others are the same as with `==`, without calling a function.
+        if self.in_full(&own) {
+            let own_equal = self.has_own_equal(&own);
+            let why = if own_equal {
+                "an `==` of its own"
+            } else {
+                "a decimal number"
+            };
+            return Err(
+                Diag::new(path.span, format!("a constant with {why} cannot be a pattern"))
+                    .help(format!("use a guard, as in `$x if $x == {}`", path.name)),
+            );
+        }
+        loop {
+            match value {
+                E::Lit(i) => return Ok(ir::Pat::Lit(i)),
+                E::Const(i) => match self.const_code[i as usize].0 {
+                    ref code @ (E::Lit(_) | E::Const(_)) => value = code.clone(),
+                    _ => return Ok(ir::Pat::Const(i)),
+                },
+                _ => unreachable!("a constant is code of its own"),
+            }
+        }
     }
 
     /// The type of a number in a pattern for a value of type `ty`. `own` is the type it ends in.

@@ -171,6 +171,8 @@ pub enum Pat {
     Wild,
     Bind(u32),
     Lit(u32),
+    /// A constant that is no literal.
+    Const(u32),
     /// The literals at its ends, and whether the last one belongs to it.
     Range(Option<u32>, Option<u32>, bool),
     Variant(u32, Vec<Pat>),

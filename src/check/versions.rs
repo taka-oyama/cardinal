@@ -642,7 +642,7 @@ fn literals(e: &mut E, f: &mut dyn FnMut(&mut u32)) {
 
 fn pattern_literals(p: &mut Pat, f: &mut dyn FnMut(&mut u32)) {
     match p {
-        Pat::Wild | Pat::Bind(_) => {}
+        Pat::Wild | Pat::Bind(_) | Pat::Const(_) => {}
         Pat::Lit(l) => f(l),
         Pat::Range(lo, hi, _) => lo.iter_mut().chain(hi).for_each(f),
         Pat::Variant(_, parts) | Pat::Tuple(parts) | Pat::Or(parts) => {

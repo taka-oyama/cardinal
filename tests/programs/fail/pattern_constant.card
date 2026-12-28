@@ -1,8 +1,0 @@
-struct Status { const OK: u16 = 200 }
-
-fn main() {
-  match 200u16 {
-    Status.OK => print("ok")     //! use a guard, as in `$x if $x == Status.OK`
-    _ => {}
-  }
-}

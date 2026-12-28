@@ -1,0 +1,2 @@
+use vault
+fn main() { print(1 is vault.LIMIT) } //! write `pub const LIMIT` there

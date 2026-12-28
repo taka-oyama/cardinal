@@ -1,0 +1,2 @@
+const ONE: i64 = 1
+fn main() { print(1 is ONE(2)) }   //! `i64` has no variant `ONE`

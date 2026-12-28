@@ -1,0 +1,4 @@
+const ON: bool = true
+fn main() {
+  match false { ON => print(1), false => print(2) }   //! this `match` does not cover `true`
+}
