@@ -50,6 +50,7 @@ pub enum Shape {
     Char,
     Str,
     Uuid,
+    Secret,
     Option(u32),
     Arr(u32),
     Map(u32, u32),
@@ -92,6 +93,8 @@ pub enum Look {
     Uri,
     /// As its fields, but without what is secret in its headers, and without private fields that are not set.
     Http,
+    /// As its fields, but without what is secret in an `http.Client` or `http.Cookie`.
+    Hiding,
 }
 
 pub struct AdtInfo {
@@ -442,6 +445,8 @@ pub enum Builtin {
     Unquoted,
     UuidV4,
     UuidV7,
+    SecretNew,
+    Reveal,
     /// Anything in a range, from the numbers of the system.
     Pick,
     /// The same from the state of a `rand.Xoshiro`, which it changes. The state comes first.

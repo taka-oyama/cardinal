@@ -7,6 +7,7 @@ use crate::builtins::{items, option, result, text};
 use crate::client::{self, Answered, Last, Sent, Session, Way};
 use crate::deep::share;
 use crate::ir::{AdtInfo, Builtin};
+use crate::secret::HIDDEN;
 use crate::server::{Answer, Options, Received, Server, wrong_answer, wrong_header};
 use crate::source::Span;
 use crate::time::{self, show_duration};
@@ -256,8 +257,30 @@ pub fn without_secrets(all: &Value) -> Value {
         ];
         secret.iter().any(|s| name.contains(s))
     };
-    let shown = headers(all).map(|(name, value)| header(name, if hidden(name) { "***" } else { value }));
+    let shown = headers(all).map(|(name, value)| header(name, if hidden(name) { HIDDEN } else { value }));
     Value::arr(shown.collect())
+}
+
+/// The address of a proxy as `print` shows it.
+pub fn without_password(proxy: &Value) -> Value {
+    let Value::Secret(proxy) = proxy else {
+        unreachable!("checked: this is a secret")
+    };
+    proxy.with_text(|s| {
+        // The password can hold anything, also a `@`.
+        let Some((before, host)) = s.rsplit_once('@') else {
+            return Value::str(s);
+        };
+        let (scheme, login) = match before.split_once("://") {
+            Some((scheme, login)) => (format!("{scheme}://"), login),
+            None => (String::new(), before),
+        };
+        Value::str(match login.split_once(':') {
+            Some((name, _)) => format!("{scheme}{name}:{HIDDEN}@{host}"),
+            // A name alone may be a key.
+            None => format!("{scheme}{HIDDEN}@{host}"),
+        })
+    })
 }
 
 /// Whether a `Content-Type` says that the body is JSON.
@@ -509,6 +532,12 @@ impl Vm<'_> {
         let [method, path, search, sent, body, binary, ..] = fields(request) else {
             unreachable!("a request has more fields")
         };
+        let Value::Tuple(proxies) = proxies else {
+            unreachable!("checked: this is a tuple")
+        };
+        let [Value::Secret(http), Value::Secret(https), no_proxy] = &proxies[..] else {
+            unreachable!("checked: these are two secrets and a text")
+        };
         let method = match method_name(method) {
             "CONNECT" => return panic(span, "only a proxy gets `connect`, which is an option of `http.Client`"),
             name => Method::from_bytes(name.as_bytes()).expect("all of them are known"),
@@ -538,8 +567,8 @@ impl Vm<'_> {
             max_redirects: number(redirects) as u32,
             way: Way {
                 extra_ca: text(extra_ca).into(),
-                proxies: [0, 1].map(|i| text(&items(proxies)[i]).into()),
-                no_proxy: text(&items(proxies)[2]).into(),
+                proxies: [http, https].map(|p| p.with_text(|p| p.into())),
+                no_proxy: text(no_proxy).into(),
             },
         }))
     }

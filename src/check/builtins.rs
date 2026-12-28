@@ -118,7 +118,7 @@ impl Checker<'_> {
                     Ty::Str,
                     headers,
                     Ty::Str,
-                    Ty::Arr(Ty::Str.into()),
+                    Ty::Tuple(vec![Ty::Secret, Ty::Secret, Ty::Str].into()),
                     self.http_struct("Kept"),
                 ]);
                 (B::HttpSend, inputs.map(Some).collect(), answer)
@@ -214,13 +214,18 @@ impl Checker<'_> {
         })
     }
 
-    /// A function of a built-in type, such as `uuid.v4`.
-    pub(super) fn type_fn(&self, type_: &ast::Ident, name: &ast::Ident) -> R<Option<(B, Ty)>> {
+    /// A function of a built-in type, such as `uuid.v4`, with what it takes and gives.
+    pub(super) fn type_fn(&self, type_: &ast::Ident, name: &ast::Ident) -> R<Option<(B, Vec<Ty>, Ty)>> {
         match (type_.name.as_str(), name.name.as_str()) {
-            ("uuid", "v4") => Ok(Some((B::UuidV4, Ty::Uuid))),
-            ("uuid", "v7") => Ok(Some((B::UuidV7, Ty::Uuid))),
+            ("uuid", "v4") => Ok(Some((B::UuidV4, vec![], Ty::Uuid))),
+            ("uuid", "v7") => Ok(Some((B::UuidV7, vec![], Ty::Uuid))),
             ("uuid", _) => Err(Diag::new(name.span, format!("`uuid` has no function `{}`", name.name))
                 .help("make one with `uuid.v4()` or `uuid.v7()`, or read one with `.parse<uuid>()`")),
+            ("secret", "new") => Ok(Some((B::SecretNew, vec![Ty::Str], Ty::Secret))),
+            ("secret", _) => Err(
+                Diag::new(name.span, format!("`secret` has no function `{}`", name.name))
+                    .help("make one with `secret.new($text)`"),
+            ),
             _ => Ok(None),
         }
     }
@@ -277,6 +282,8 @@ impl Checker<'_> {
                 let zero = self.zero(&t, span);
                 get(B::Parse(zero), vec![], result(t, Ty::Str))
             }
+
+            (Ty::Secret, "reveal") => get(B::Reveal, vec![], Ty::Str),
 
             (Ty::Char, "to_upper") => get(B::ToUpper, vec![], Ty::Char),
             (Ty::Char, "between?") => get(B::Between, vec![range(Ty::Char)], Ty::Bool),

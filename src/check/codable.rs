@@ -207,6 +207,7 @@ impl<'a> Checker<'a> {
             Ty::Char => Shape::Char,
             Ty::Str => Shape::Str,
             Ty::Uuid => Shape::Uuid,
+            Ty::Secret => Shape::Secret,
             Ty::Arr(e) => Shape::Arr(of(e)?),
             Ty::Map(k, v) => Shape::Map(of(k)?, of(v)?),
             Ty::Tuple(parts) => Shape::Tuple(parts.iter().map(of).collect::<R<_>>()?),

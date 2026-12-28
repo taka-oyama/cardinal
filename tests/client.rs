@@ -821,6 +821,7 @@ fn cookies() {
           print($api.get("/login").unwrap().body)
           print($same.get($"{$at}/shop/1").unwrap().body)
           print($session.cookies().map(|$c| $"{$c.name}={$c.value} {$c.domain} {$c.path}"))
+          print($session.cookies()[0])
           print($api.get("/wrong").err().unwrap().response.unwrap().status)
           print($api.send(Request.new(.get, "/").with_header("Cookie", "own=1")).unwrap().body)
           // Others do not get them.
@@ -832,7 +833,8 @@ fn cookies() {
           print(Client.new(base_url: $at).get("/login").unwrap().body)
         }"#,
     );
-    let want = "id=7\nshop=x; id=7\n[\"id=7 127.0.0.1 /\", \"shop=x 127.0.0.1 /shop\"]\n404\n\
+    let want = "id=7\nshop=x; id=7\n[\"id=7 127.0.0.1 /\", \"shop=x 127.0.0.1 /shop\"]\n\
+                Cookie { name: \"id\", value: \"***\", domain: \"127.0.0.1\", path: \"/\" }\n404\n\
                 own=1; id=8\nnothing\nnothing\nnothing []\nnothing\n";
     prints(c.args([at, other]), want);
 }

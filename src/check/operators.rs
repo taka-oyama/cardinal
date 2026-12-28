@@ -348,7 +348,7 @@ impl<'a> Checker<'a> {
                     AdtKind::Enum(variants) => variants.iter().flat_map(|(_, t)| t).for_each(look),
                 }
             }
-            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Unit | Ty::Never | Ty::Fn(..) => {}
+            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Secret | Ty::Unit | Ty::Never | Ty::Fn(..) => {}
         }
     }
 }

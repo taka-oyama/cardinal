@@ -217,6 +217,7 @@ The code is one expression of any type, and is shown as `print` shows it.
 | `char` | One Unicode scalar value |
 | `str` | Text |
 | `uuid` | A UUID |
+| `secret` | Text that `print` hides, such as a password. See [`secret`](#secret) |
 | `dur` | A length of time, as in `5s` |
 | `arr<T>` | A list of items of one type |
 | `map<K, V>` | Keys with values, in the order in which the keys were added |
@@ -240,7 +241,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 | --- | --- | --- | --- |
 | Integers, `bool`, `char`, `str`, `uuid`, `dur` | yes | yes | yes |
 | `f32`, `f64` | yes | yes | no |
-| `nothing` | yes | no | no |
+| `nothing`, `secret` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
 | `map` | if the values have it | no | no |
 | Structs, enums | if all they hold have it, or with [`Eq`](#operators) | with [`Sortable`](#sortable) | if all they hold have it, but not with `Eq` |
@@ -2052,6 +2053,7 @@ fn main() {
 | --- | --- |
 | Numbers, `bool`, `str` | The same |
 | `char`, `uuid` | A string |
+| `secret` | Read from a string, but written as `"***"`, see [`secret`](#secret) |
 | `none`, `nothing` | `null` |
 | `some(x)` | `x` |
 | `arr`, tuples | An array |
@@ -2184,6 +2186,7 @@ fn main() {
 | `checked(..)`, `unchecked(..)` | See [`checked`](#checked) and [`unchecked`](#unchecked) |
 | `uuid.v4(): uuid` | A random UUID. For other random values, see [`rand`](#rand) |
 | `uuid.v7(): uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
+| `secret.new($text: str): secret` | See [`secret`](#secret) |
 | `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#19-json) |
 | `Type.of($x)`, `Type.of<T>()` | See [reflection](#18-attributes-and-reflection) |
 
@@ -2243,6 +2246,42 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `slice($start, $end)` | Leaves out the `char` at `$end` |
 | `parse<T>(): result<T, str>` | Reads a number, `bool`, `char` or `uuid`. The whole text must fit |
 | `push!($c: char)` | |
+
+### `secret`
+
+A `secret` is a text that must not get into a log, such as a password or a key:
+
+```
+struct Login impl Codable {
+  name: str
+  password: secret
+}
+
+fn main() {
+  $login := Login { name: "Ana", password: secret.new("hunter2") }
+  print($login)                                    //> Login { name: "Ana", password: *** }
+  print($"Password: {$login.password}")            //> Password: ***
+  print($login.password.reveal())                  //> hunter2
+  print($login.password == secret.new("hunter"))   //> false
+  print(Json.encode($login))                       //> {"name":"Ana","password":"***"}
+}
+```
+
+| Function or method | |
+| --- | --- |
+| `secret.new($text: str): secret` | |
+| `reveal(): str` | The text. Nothing else gives it |
+
+- A `secret` is not a `str`, so passing one where a `str` is expected is an error before the program runs. To search a program for `reveal` shows every place where a text gets out.
+- `Json.decode` reads one from a string. `Json.encode` writes `"***"`, so a route can return a whole `Login`. This also goes for what a program sends to another server as JSON, so a login there needs `reveal()`.
+- `==` takes equally long wherever two secrets differ, so that nobody can guess one letter by letter. Only their lengths may show. A `secret` has no order and cannot be a key of a `map`, or a part of an address or a form.
+
+While it is in memory, the text is scrambled (AES-256), with a random key that is made anew each time the program runs. When the last copy of a secret is gone, its memory is overwritten. On Linux, the key is kept out of crash dumps and is not written to disk with other memory, as far as the system allows it. Other systems do less: macOS only the second, and Windows neither.
+
+This does not help against somebody who can read all memory of the running program, as the key is there too. And it only protects the `secret` itself:
+
+- What `reveal()` gives is a `str` like any other. So use it right where it is needed, as in `with_header("X-Api-Key", $key.reveal())`.
+- The text that a secret was made from, such as the body of a request or a variable of the environment, can stay in memory for a while.
 
 ### `arr<T>`
 
@@ -2750,6 +2789,7 @@ Those that set the body also set its `Content-Type`.
 
 - `header` finds a name in capitals or not. `with_header` replaces a header of the same name.
 - `print` shows `***` for a header of a request, a response or an error that may hold a secret, so that it does not get into a log. These are the ones with `authorization`, `cookie`, `token`, `secret`, `password`, `api-key` or `apikey` in their name. `header` and `headers` give what it really is. The address and the body are shown as they are.
+- It does the same for the headers of a `Client`, the password in the address of its proxy, and the `value` of a `Cookie`. For keys and passwords of your own, there is the type [`secret`](#secret).
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
 - The body of a request that arrives is UTF-8 text, and the server answers others with a 400. A response, and a request to another server, can [send other bytes](#bodies), and its `body` is `""` then.
 - The status of a response is from 200 to 599. The server sets `Content-Length`, `Transfer-Encoding` and `Connection` itself. A function that gives another status or one of these headers has an error, and the client gets a 500.

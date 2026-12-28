@@ -469,7 +469,7 @@ fn call_of(span: Span) -> ir::Call {
 }
 
 const BUILTIN_TYPES: &[&str] = &[
-    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "arr", "map", "self",
+    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "secret", "arr", "map", "self",
 ];
 
 fn is_builtin_type(n: &str) -> bool {
@@ -508,6 +508,7 @@ impl<'a> Checker<'a> {
                             "Request" | "Response" | "Error" if self.prefix() == "http." && self.in_built_in() => {
                                 ir::Look::Http
                             }
+                            "Client" | "Cookie" if self.prefix() == "http." && self.in_built_in() => ir::Look::Hiding,
                             _ => ir::Look::Fields,
                         },
                         shown,
@@ -900,6 +901,7 @@ impl<'a> Checker<'a> {
             "f64" => Some(Ty::F64),
             "str" => Some(Ty::Str),
             "uuid" => Some(Ty::Uuid),
+            "secret" => Some(Ty::Secret),
             _ => None,
         };
         if let Some(ty) = simple {

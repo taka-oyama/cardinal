@@ -2859,6 +2859,7 @@ impl<'a> Checker<'a> {
             ("f64", Head::F64),
             ("str", Head::Str),
             ("uuid", Head::Uuid),
+            ("secret", Head::Secret),
             ("arr", Head::Arr),
             ("map", Head::Map),
         ];
@@ -3308,10 +3309,17 @@ impl<'a> Checker<'a> {
             if t.name == "Type" {
                 return self.type_of(name, targs, args, span);
             }
-            if let Some((b, ty)) = self.type_fn(t, name)? {
+            if let Some((b, takes, ty)) = self.type_fn(t, name)? {
                 self.not_in_const(span)?;
-                self.arg_count(&name.name, 0, args, span)?;
-                return Ok((E::Builtin(b, vec![], span), ty));
+                self.arg_count(&name.name, takes.len(), args, span)?;
+                let mut given = Vec::new();
+                for (a, t) in args.iter().zip(takes) {
+                    if a.by_ref {
+                        return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
+                    }
+                    given.push(self.expr(&a.expr, &Want::Ty(t))?.0);
+                }
+                return Ok((E::Builtin(b, given, span), ty));
             }
             if let Some(tid) = self.find_trait(&t.name) {
                 return self.trait_fn(tid, name, targs, args, span);

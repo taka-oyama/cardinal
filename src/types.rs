@@ -137,6 +137,8 @@ pub enum Ty {
     Char,
     Str,
     Uuid,
+    /// A text that `print` hides.
+    Secret,
     #[default]
     Unit,
     /// The type of an expression that never finishes, such as `return`.
@@ -165,6 +167,7 @@ pub enum Head {
     Char,
     Str,
     Uuid,
+    Secret,
     Arr,
     Map,
     Adt(u32),
@@ -180,6 +183,7 @@ impl Ty {
             Ty::Char => Head::Char,
             Ty::Str => Head::Str,
             Ty::Uuid => Head::Uuid,
+            Ty::Secret => Head::Secret,
             Ty::Arr(_) => Head::Arr,
             Ty::Map(..) => Head::Map,
             Ty::Adt(id, _) => Head::Adt(*id),

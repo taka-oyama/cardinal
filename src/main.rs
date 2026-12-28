@@ -23,6 +23,7 @@ mod parser;
 mod rand;
 mod reflect;
 mod scopes;
+mod secret;
 mod server;
 mod signals;
 mod source;

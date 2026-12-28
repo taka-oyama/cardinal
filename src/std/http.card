@@ -610,9 +610,9 @@ pub struct Client {
   headers: arr<(str, str)>
   max_redirects: u32
   extra_ca: str
-  // For addresses with `http` and with `https`. An empty one means none.
-  http_proxy: str
-  https_proxy: str
+  // For addresses with `http` and with `https`. An empty one means none. They can hold a password.
+  http_proxy: secret
+  https_proxy: secret
   no_proxy: str
   session: Session
 
@@ -637,8 +637,8 @@ pub struct Client {
       headers: $headers,
       max_redirects: $max_redirects,
       extra_ca: $extra_ca,
-      http_proxy: $proxy,
-      https_proxy: $proxy,
+      http_proxy: secret.new($proxy),
+      https_proxy: secret.new($proxy),
       no_proxy: "",
       session: $session,
     }
@@ -650,8 +650,8 @@ pub struct Client {
     // A web server that starts a program for each request puts the header `Proxy` of the client there.
     $http := if __env("REQUEST_METHOD").some?() { ["http_proxy"] } else { ["http_proxy", "HTTP_PROXY"] }
     $all := ["all_proxy", "ALL_PROXY"]
-    if env_proxy([..$http, ..$all]) is some($proxy) { @new.http_proxy = $proxy }
-    if env_proxy(["https_proxy", "HTTPS_PROXY", ..$all]) is some($proxy) { @new.https_proxy = $proxy }
+    if env_proxy([..$http, ..$all]) is some($proxy) { @new.http_proxy = secret.new($proxy) }
+    if env_proxy(["https_proxy", "HTTPS_PROXY", ..$all]) is some($proxy) { @new.https_proxy = secret.new($proxy) }
     if first_env(["no_proxy", "NO_PROXY"]) is some($found) { @new.no_proxy = $found.1 }
     @new
   }
@@ -662,7 +662,7 @@ pub struct Client {
     $redirects := $request.max_redirects.unwrap_or($self.max_redirects)
     $response := try __send(
       $request, $timeout, $redirects, $self.base_url, $self.headers, $self.extra_ca,
-      [$self.http_proxy, $self.https_proxy, $self.no_proxy], $self.session.kept,
+      ($self.http_proxy, $self.https_proxy, $self.no_proxy), $self.session.kept,
     )
     if $request.any_status or $response.status.between?(200...299) { return ok($response) }
     err(Error {

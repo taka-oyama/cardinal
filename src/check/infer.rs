@@ -259,6 +259,10 @@ impl Checker<'_> {
             d = d.help("put it in a string, as in `$\"{$id}\"`");
         } else if (&want, &got) == (&Ty::Uuid, &Ty::Str) {
             d = d.help("read it with `.parse<uuid>()`, which gives a `result`");
+        } else if (&want, &got) == (&Ty::Str, &Ty::Secret) {
+            d = d.help("`reveal()` gives its text");
+        } else if (&want, &got) == (&Ty::Secret, &Ty::Str) {
+            d = d.help("make one with `secret.new(..)`");
         } else if let Ty::Adt(DURATION, _) = &want
             && (is_num(&got) || bound_of(&got).is_some())
         {
@@ -531,7 +535,9 @@ impl Checker<'_> {
                 true => d,
                 false => d.help("decimal numbers cannot be one; use `Int`"),
             },
+            (Need::Bound(Bound::Text), Ty::Secret) => d.help("`reveal()` gives its text"),
             (Need::Bound(Bound::Text), _) => d.help(TEXT_TYPES),
+            (Need::Parse, Ty::Secret) => d.help("make one with `secret.new(..)`"),
             (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or an `arr<u8>`"),
             (Need::Bound(Bound::Body), _) => match (self.codable_help(t), t) {
                 (Some(help), Ty::Adt(id, _)) if *id > DURATION && !self.supports(t, Bound::Trait(CODABLE)) => {
@@ -682,6 +688,7 @@ impl Checker<'_> {
         match t {
             Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Never => true,
             Ty::F32 | Ty::F64 => b != Bound::Hash,
+            Ty::Secret => b == EQUAL || codable,
             Ty::Unit => b == EQUAL || codable,
             Ty::Arr(e) => self.satisfies(e, b, seen),
             Ty::Map(k, v) => (b == EQUAL || codable && self.is_text_key(k)) && self.satisfies(v, b, seen),
@@ -718,6 +725,7 @@ impl Checker<'_> {
             Ty::Char => "char".into(),
             Ty::Str => "str".into(),
             Ty::Uuid => "uuid".into(),
+            Ty::Secret => "secret".into(),
             Ty::Unit => "nothing".into(),
             Ty::Never => "never".into(),
             Ty::Arr(e) => format!("arr<{}>", self.show(e)),

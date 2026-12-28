@@ -8,6 +8,7 @@ use crate::deep::{self, Holds, Shared, share};
 use crate::hash::Keyed;
 use crate::http;
 use crate::ir::{Look, Program};
+use crate::secret::{HIDDEN, Secret};
 use crate::time;
 use crate::types::{FIELD, Head, IntTy, RANGE, SEQ, TASK, TYPE};
 use crate::uri::{self, Uri};
@@ -40,6 +41,7 @@ pub enum Value {
     /// Any other `str`. A text is never both, so the two need not be compared.
     Str(Rc<String>),
     Uuid(Rc<u128>),
+    Secret(Rc<Secret>),
     /// Any `arr` but an `arr<u8>` with items.
     Arr(Shared<Vec<Value>>),
     /// An `arr<u8>`. An empty one can also be an `Arr`, as nothing in `[]` tells the type.
@@ -406,6 +408,7 @@ impl Value {
             Value::F64(_) => Head::F64,
             Value::Short(_) | Value::Str(_) => Head::Str,
             Value::Uuid(_) => Head::Uuid,
+            Value::Secret(_) => Head::Secret,
             Value::Arr(_) | Value::Bytes(_) => Head::Arr,
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
@@ -494,6 +497,7 @@ impl Value {
                 s => write!(out, "{s:?}").unwrap(),
             },
             Value::Uuid(u) => out.push_str(&uuid::show(**u)),
+            Value::Secret(_) => out.push_str(HIDDEN),
             Value::Arr(items) => {
                 out.push('[');
                 list(items, out);
@@ -555,14 +559,16 @@ impl Value {
                 let hidden = matches!(*id, TYPE | FIELD) as usize;
                 let shown = &fields[..fields.len() - hidden];
                 for (i, (name, v)) in info.names.iter().zip(shown).enumerate() {
-                    let of_http = info.look == Look::Http;
+                    let (of_http, hides) = (info.look == Look::Http, info.look == Look::Hiding);
                     if of_http && http::is_left_out(info, i, fields) {
                         continue;
                     }
                     // The first field is always shown.
                     write!(out, "{}{name}: ", if i > 0 { ", " } else { " " }).unwrap();
                     match name.as_str() {
-                        "headers" if of_http => http::without_secrets(v).show(prog, false, out),
+                        "headers" if of_http || hides => http::without_secrets(v).show(prog, false, out),
+                        "http_proxy" | "https_proxy" if hides => http::without_password(v).show(prog, false, out),
+                        "value" if hides => Value::str(HIDDEN).show(prog, false, out),
                         _ => v.show(prog, false, out),
                     }
                 }
@@ -705,6 +711,7 @@ impl Value {
                 (Value::Short(a), Value::Short(b)) => return a == b,
                 (Value::Str(a), Value::Str(b)) => return a == b,
                 (Value::Uuid(a), Value::Uuid(b)) => return a == b,
+                (Value::Secret(a), Value::Secret(b)) => return a == b,
                 (Value::Session(a), Value::Session(b)) => return Rc::ptr_eq(a, b),
                 (Value::Bytes(_), _) | (_, Value::Bytes(_)) => return this.as_bytes() == other.as_bytes(),
                 _ if deep::stop() => return false,
@@ -779,6 +786,7 @@ impl Hash for Value {
                 }
                 Value::F32(_)
                 | Value::F64(_)
+                | Value::Secret(_)
                 | Value::Map(_)
                 | Value::Seq(_)
                 | Value::Fn(_)
