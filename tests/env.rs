@@ -81,7 +81,6 @@ fn variables() {
         cardinal().arg(&path).env("CARDINAL_X", "a = ü"),
         "some(\"a = ü\")\na = ü\n",
     );
-    prints(cardinal().arg(&path).env("CARDINAL_X", ""), "some(\"\")\n\n");
 
     let (out, errors, ok) = run(cardinal().arg(&path).env_remove("CARDINAL_X"));
     assert!(!ok);
@@ -92,6 +91,32 @@ fn variables() {
     );
     // The error points to the call in the program.
     assert!(errors.contains("variable.card:5:9\n"), "{errors}");
+}
+
+#[test]
+fn empty_variables() {
+    let path = file("empty_variable.card", VARIABLE);
+    let (out, errors, ok) = run(cardinal().arg(&path).env("CARDINAL_X", ""));
+    assert!(!ok);
+    assert_eq!(out, "some(\"\")\n");
+    assert!(
+        errors.contains("runtime error: the environment variable `CARDINAL_X` is empty\n"),
+        "{errors}"
+    );
+    assert!(errors.contains("empty_variable.card:5:9\n"), "{errors}");
+    // Only an empty text counts as empty.
+    prints(cardinal().arg(&path).env("CARDINAL_X", " "), "some(\" \")\n \n");
+
+    let path = file(
+        "allow_empty.card",
+        "use env\nfn main() { print([env.require(\"CARDINAL_X\", allow_empty: true)]) }\n",
+    );
+    prints(cardinal().arg(&path).env("CARDINAL_X", ""), "[\"\"]\n");
+    prints(cardinal().arg(&path).env("CARDINAL_X", "a"), "[\"a\"]\n");
+    fails(
+        cardinal().arg(&path).env_remove("CARDINAL_X"),
+        "the environment variable `CARDINAL_X` is not set",
+    );
 }
 
 #[test]

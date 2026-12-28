@@ -2150,7 +2150,7 @@ fn main() {
 | Function | |
 | --- | --- |
 | `env.get($name: str) -> option<str>` | An environment variable, or `none` if it is not set. One that is set to an empty text is `some("")` |
-| `env.require($name: str) -> str` | The same for one that the program cannot do without. If it is not set, the program stops with an error that names it |
+| `env.require($name: str, $allow_empty: bool = false) -> str` | The same for one that the program cannot do without. If it is not set, or set to an empty text, the program stops with an error that names it. `env.require("PREFIX", allow_empty: true)` accepts an empty one |
 | `env.args() -> arr<str>` | The arguments for the program, without the name of its file |
 
 Values are always text, and [`parse`](#str-1) turns them into other types. With the default before `parse`, as above, a `PORT` that is not a number is still an error. A program cannot change environment variables, and `.env` files are not read.
