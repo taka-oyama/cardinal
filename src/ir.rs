@@ -412,6 +412,8 @@ pub enum Builtin {
     /// What is wrong with the options of a client, or with the address of a proxy.
     HttpCheckClient,
     HttpCheckProxy,
+    /// Another one at each call, to tell clients with a limit apart.
+    HttpClientNumber,
     /// Takes an address apart, and makes one of its parts fit in it.
     UriParse,
     UriPart,

@@ -4,7 +4,7 @@
 //! The rest of the module is in `std/http.card`, and `server.rs` talks to clients.
 
 use crate::builtins::{items, option, result, text};
-use crate::client::{self, Answered, Sent, Way};
+use crate::client::{self, Answered, Limit, Sent, Way};
 use crate::deep::share;
 use crate::ir::Builtin;
 use crate::server::{Answer, Received, Server, wrong_answer, wrong_header};
@@ -22,6 +22,10 @@ use tokio::sync::oneshot;
 pub const METHODS: [&str; 10] = [
     "GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT",
 ];
+
+fn number(v: &Value) -> i128 {
+    v.num().map_or(0, |(_, n)| n)
+}
 
 fn method_name(v: &Value) -> &'static str {
     match v {
@@ -331,7 +335,7 @@ impl Vm<'_> {
             Value::Enum(OPTION, _, None) => return Ok(result(Err(self.error(404, "not found", vec![])))),
             Value::Struct(id, parts) if *id == response || *id == error => {
                 let sent = if *id == response { &parts[1] } else { &parts[2] };
-                let code = parts[0].num().map_or(0, |(_, n)| n);
+                let code = number(&parts[0]);
                 if let Some(why) = wrong_answer(code, headers(sent)) {
                     return panic(span, why);
                 }
@@ -354,8 +358,8 @@ impl Vm<'_> {
     /// What `HttpSend` sends, or the `err` for a request without a valid address. What else is wrong with it
     /// is a mistake of the program.
     pub fn http_sent(&self, args: &[Value], span: Span) -> Result<Result<Sent, Value>, Fail> {
-        let [request, _, redirects, base, of_client, extra_ca, proxies] = args else {
-            unreachable!("checked: it has seven arguments")
+        let [request, _, redirects, base, of_client, extra_ca, proxies, limit] = args else {
+            unreachable!("checked: it has eight arguments")
         };
         let [method, path, search, sent, body, ..] = fields(request) else {
             unreachable!("a request has more fields")
@@ -385,11 +389,21 @@ impl Vm<'_> {
             address,
             headers: all,
             body: text(body).to_string().into(),
-            max_redirects: redirects.num().map_or(0, |(_, n)| n as u32),
+            max_redirects: number(redirects) as u32,
             way: Way {
                 extra_ca: text(extra_ca).into(),
                 proxies: [0, 1].map(|i| text(&items(proxies)[i]).into()),
                 no_proxy: text(&items(proxies)[2]).into(),
+                limit: match limit {
+                    Value::Enum(_, _, Some(both)) => match &both[0] {
+                        Value::Tuple(both) => Some(Limit {
+                            client: number(&both[0]) as u64,
+                            max: number(&both[1]) as u32,
+                        }),
+                        _ => unreachable!("checked: these are two numbers"),
+                    },
+                    _ => None,
+                },
             },
         }))
     }
@@ -421,7 +435,6 @@ impl Vm<'_> {
         }
         // One that has stopped would end the program at the next signal.
         self.server = None;
-        let number = |v: &Value| v.num().map_or(0, |(_, n)| n);
         let max_body = usize::try_from(number(max_body)).unwrap_or(usize::MAX);
         Ok(result(match Server::start(host, number(port) as u16, max_body) {
             Ok(server) => {

@@ -754,7 +754,7 @@ impl<'m> Vm<'m> {
                         None => self.http_timeout(nanos),
                     }));
                 }
-                let sent = match self.http_sent(&self.stack[args..args + 7], span)? {
+                let sent = match self.http_sent(&self.stack[args..args + 8], span)? {
                     Ok(sent) => sent,
                     Err(e) => return Ok(Some(e)),
                 };

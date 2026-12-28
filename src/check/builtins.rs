@@ -107,10 +107,12 @@ impl Checker<'_> {
             "__send" => {
                 let answer = result(self.http_struct("Response"), self.http_struct("Error"));
                 let headers = Ty::Arr(Ty::Tuple(vec![Ty::Str, Ty::Str].into()).into());
+                let limit = Ty::Tuple(vec![Ty::Int(IntTy::U64), Ty::Int(IntTy::U32)].into());
                 let request = [self.http_struct("Request"), wide, Ty::Int(IntTy::U32)];
-                let inputs = request
-                    .into_iter()
-                    .chain([Ty::Str, headers, Ty::Str, Ty::Arr(Ty::Str.into())]);
+                let inputs =
+                    request
+                        .into_iter()
+                        .chain([Ty::Str, headers, Ty::Str, Ty::Arr(Ty::Str.into()), option(limit)]);
                 (B::HttpSend, inputs.map(Some).collect(), answer)
             }
             "__check_client" => {
@@ -118,6 +120,7 @@ impl Checker<'_> {
                 let inputs = [Ty::Str, headers, Ty::Str];
                 (B::HttpCheckClient, inputs.map(Some).into(), option(Ty::Str))
             }
+            "__client_number" => (B::HttpClientNumber, vec![], Ty::Int(IntTy::U64)),
             "__check_proxy" => (B::HttpCheckProxy, vec![Some(Ty::Str)], option(Ty::Str)),
             "__done" => (B::HttpDone, vec![], Ty::Unit),
             "__unlock" => (B::HttpUnlock, vec![None], Ty::Unit),

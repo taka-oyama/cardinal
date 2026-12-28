@@ -2776,7 +2776,7 @@ They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Erro
 - [Other tasks](#when-tasks-take-turns) and requests run while one waits, so `spawn` sends several at the same time. A request ends early if its task is [cancelled](#cancelling-a-task).
 - Bodies are UTF-8 text, of up to 100 MB in an answer.
 - With `https`, the certificate of the server is always checked, with the certificates that the system trusts. On Linux they are in the package `ca-certificates`, which small Docker images can lack. The environment variable `SSL_CERT_FILE` can name another file with them.
-- Connections stay open for 30 seconds and are used again, also by other clients. If the server closes one just as a request uses it, the request is sent once more, but not a `POST` or `PATCH`.
+- [Connections](#connections) are opened, used again and closed on their own.
 - `User-Agent` is `cardinal/` and the version, unless the request or the client has one. `Content-Length`, `Transfer-Encoding` and `Connection` are set by the interpreter. A request with one of these, or with a header that cannot be sent, stops the program, and so does the method `connect`.
 - It speaks HTTP/1.1, which nearly all servers do.
 
@@ -2792,6 +2792,7 @@ They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Erro
 | `max_redirects: u32` | How many redirects it follows, by default 10. With 0, a redirect is an answer like any other |
 | `extra_ca: str` | Certificates to trust besides those of the system, as text (PEM), for servers with a certificate authority of your own |
 | `proxy: option<str>` | A [proxy](#proxies) |
+| `max_connections: u32` | How many [connections](#connections) it can have to one server at the same time. No limit by default |
 
 Options that make no sense, such as a `base_url` that is no URL, stop the program in `Client.new`, so this shows when it starts.
 
@@ -2800,6 +2801,22 @@ What a request says goes before the options of the client: `with_header`, `with_
 A key in the headers is only for the server it was meant for. If a redirect leads to another server, only headers that start with `Accept` or `Content-` and `User-Agent` are passed on. The same goes for the headers of a client with a `base_url`, if a request has the full URL of another server. Another scheme or port is another server too, except for the usual step from `http` to `https`.
 
 A redirect with the status 303 is followed with a `GET`, and so is a `POST` that gets a 301 or 302. All others are sent again as they were, also a `QUERY`.
+
+##### Connections
+
+Nobody has to close a connection. Once the answer has been read, the next request to the same server can use it. One that no request has used for 30 seconds is closed, and so is that of a request that is cancelled or takes too long. If the server closes one just as a request uses it, the request is sent once more, but not a `POST` or `PATCH`.
+
+All clients share their connections, also those made separately, and so do `http.get` and the like. Only clients with another `extra_ca` or another proxy never do. A user or password makes it another proxy.
+
+`max_connections` is for servers that allow only so many:
+
+```text
+$api := Client.new(base_url: "https://api.example", max_connections: 10)
+```
+
+- The client then has connections of its own, at most that many to each server, and each has one request at a time. Others wait their turn, in the order in which they were sent, and other tasks run meanwhile. The wait counts towards the `timeout`.
+- Copies of the client count together, also those in other tasks and those from `with_env_proxy()`.
+- Each `Client.new` has a limit of its own, also with the same options. So a client that a route makes for each request limits nothing. Make it once, and keep it in the state of the server.
 
 ##### Errors from other servers
 

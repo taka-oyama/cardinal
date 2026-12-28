@@ -591,6 +591,7 @@ impl Vm<'_> {
                 self.http_report(r);
                 Value::Unit
             }
+            (HttpClientNumber, _) => Value::int(IntTy::U64, crate::client::next_number().into()),
             (HttpCheckClient, [base, headers, ca]) => http::check_client(text(base), headers, text(ca)),
             (HttpCheckProxy, [proxy]) => http::check_proxy(text(proxy)),
             (HttpQuery, [all, name]) => http::query_values(text(all), text(name)),

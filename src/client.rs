@@ -22,6 +22,7 @@ use hyper_util::client::legacy::connect::{Connected, Connection, HttpConnector};
 use hyper_util::client::legacy::{self, Client as Pool};
 use hyper_util::client::proxy::matcher::Matcher;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use rustls::client::Resumption;
 use rustls::pki_types::{CertificateDer, pem::PemObject};
 use rustls::{ClientConfig, RootCertStore, crypto::aws_lc_rs};
 use std::borrow::Cow;
@@ -31,13 +32,15 @@ use std::fmt::{self, Display, Formatter};
 use std::io::{self, ErrorKind, IoSlice};
 use std::mem::take;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, mpsc};
-use std::task::{Context, Poll};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::task::{Context, Poll, Waker};
+use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 use tokio::runtime::Runtime;
-use tokio::sync::{OnceCell, oneshot};
+use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore, oneshot, watch};
 use tokio::task::AbortHandle;
+use tokio::task_local;
 use tower_service::Service;
 
 /// How large the body of an answer can be. Without a limit, another server could fill the memory.
@@ -56,8 +59,8 @@ pub struct Sent {
     pub way: Way,
 }
 
-/// How to reach a server, besides its address. Requests with the same one share their connections.
-#[derive(Clone, Default, PartialEq, Eq, Hash)]
+/// How to reach a server, besides its address.
+#[derive(Default)]
 pub struct Way {
     /// Certificates to trust besides those of the system, as text.
     pub extra_ca: String,
@@ -65,6 +68,15 @@ pub struct Way {
     pub proxies: [String; 2],
     /// Servers to reach without them, separated by commas.
     pub no_proxy: String,
+    pub limit: Option<Limit>,
+}
+
+/// How many requests a client can have under way to one server.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Limit {
+    /// The number of the client, which its copies have too.
+    pub client: u64,
+    pub max: u32,
 }
 
 pub struct Answered {
@@ -131,8 +143,15 @@ impl Client {
         let (sender, outcome) = oneshot::channel();
         let (pools, done) = (Arc::clone(&self.pools), self.done.clone());
         let runtime = self.runtime.as_ref().expect("only `drop` takes it");
+        // Done here, so that requests get their places in the order in which the program sends them.
+        let limit = request.way.limit.map(|l| pools.places(l));
+        let place = limit.as_ref().map(|l| l.take(&server_name(&request.address)));
         let work = runtime.spawn(async move {
-            let _ = sender.send(pools.follow(request).await);
+            let place = match place {
+                Some(p) => Some(p.await),
+                None => None,
+            };
+            let _ = sender.send(pools.follow(request, limit, place).await);
             if let Some(w) = waiter {
                 let _ = done.send(w);
             }
@@ -160,17 +179,91 @@ impl Drop for Client {
 
 // ---- connections ----
 
-/// Open connections, which are used again.
-#[derive(Default)]
-struct Pools {
-    plain: Mutex<HashMap<Way, (PlainPool, Arc<Proxies>)>>,
-    /// Those with HTTPS. Each is made for the first request that needs it, as reading the certificates takes
-    /// a while.
-    secure: Mutex<HashMap<Way, Arc<OnceCell<SecurePool>>>>,
+/// What limits how much there can be at the same time for each server.
+struct Places {
+    max: u32,
+    of: Mutex<HashMap<String, Arc<Semaphore>>>,
 }
 
-type PlainPool = Pool<Dial, Full<Bytes>>;
-type SecurePool = Pool<HttpsConnector<Dial>, Full<Bytes>>;
+impl Places {
+    fn new(limit: Limit) -> Arc<Places> {
+        Arc::new(Places {
+            max: limit.max,
+            of: Mutex::default(),
+        })
+    }
+
+    /// Gives a place for that server once there is one. The call itself already joins the queue, and dropping
+    /// what it gives leaves it.
+    fn take(&self, server: &str) -> impl Future<Output = OwnedSemaphorePermit> + use<> {
+        let places = {
+            let mut of = self.of.lock().expect("nothing here panics");
+            if !of.contains_key(server) {
+                // Whoever has a place or waits for one has a copy of the `Arc`.
+                of.retain(|_, places| Arc::strong_count(places) > 1);
+                of.insert(server.into(), Arc::new(Semaphore::new(self.max as usize)));
+            }
+            Arc::clone(&of[server])
+        };
+        let mut waiting = Box::pin(places.acquire_owned());
+        let first = waiting.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+        async move {
+            let place = match first {
+                Poll::Ready(p) => p,
+                Poll::Pending => waiting.await,
+            };
+            place.expect("nothing closes it")
+        }
+    }
+}
+
+/// Requests share their connections if all of this is the same.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Key {
+    extra_ca: String,
+    proxy: Option<Proxy>,
+    limit: Option<Limit>,
+}
+
+/// Open connections, which are used again.
+struct Set {
+    dial: Dial,
+    plain: Pool<Dial, Full<Bytes>>,
+    /// Those with HTTPS.
+    secure: OnceLock<Pool<HttpsConnector<Dial>, Full<Bytes>>>,
+    trusted: Trusted,
+}
+
+/// What a client trusts, once a request has needed it, as reading the certificates takes a while.
+type Trusted = Arc<OnceCell<ClientConfig>>;
+
+#[derive(Default)]
+struct Pools {
+    sets: Mutex<Sets>,
+    /// By the certificates to trust besides those of the system.
+    trusted: Mutex<HashMap<String, Trusted>>,
+    /// The requests under way of the clients that have a limit, by their numbers.
+    limits: Mutex<HashMap<u64, Arc<Places>>>,
+}
+
+#[derive(Default)]
+struct Sets {
+    /// With the time when each was used last.
+    all: HashMap<Key, (Arc<Set>, Instant)>,
+    cleared: Option<Instant>,
+}
+
+impl Sets {
+    /// Drops those whose connections have all been closed by now. A program can make new clients all the time.
+    fn clear(&mut self, now: Instant) {
+        if self.cleared.is_some_and(|t| now < t + Duration::from_secs(1)) {
+            return;
+        }
+        self.cleared = Some(now);
+        self.all
+            .retain(|_, (set, used)| Arc::strong_count(set) > 1 || now < *used + IDLE_TIME);
+    }
+}
 
 fn pool<C>(connector: C) -> Pool<C, Full<Bytes>>
 where
@@ -180,6 +273,12 @@ where
         .pool_timer(TokioTimer::new())
         .pool_idle_timeout(IDLE_TIME)
         .build(connector)
+}
+
+/// Tells the clients with a limit apart.
+pub fn next_number() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 /// Reads the certificates in a text.
@@ -202,8 +301,8 @@ pub fn check_ca(text: &str) -> Result<(), String> {
 }
 
 /// Trusts the certificates that the system does, and these.
-fn secure_pool(way: &Way) -> Result<SecurePool, String> {
-    let mut roots = read_ca(&way.extra_ca)?;
+fn trust(extra_ca: &str) -> Result<ClientConfig, String> {
+    let mut roots = read_ca(extra_ca)?;
     // Systems have some that cannot be read, which must not stop the others.
     roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
     if roots.is_empty() {
@@ -211,28 +310,91 @@ fn secure_pool(way: &Way) -> Result<SecurePool, String> {
                     install them, often as the package `ca-certificates`"
             .into());
     }
-    let config = ClientConfig::builder_with_provider(aws_lc_rs::default_provider().into())
-        .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    let connector = HttpsConnectorBuilder::new()
-        .with_tls_config(config)
-        .https_only()
-        .enable_http1()
-        .wrap_connector(Dial::new(way)?);
-    Ok(pool(connector))
+    Ok(
+        ClientConfig::builder_with_provider(aws_lc_rs::default_provider().into())
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())?
+            .with_root_certificates(roots)
+            .with_no_client_auth(),
+    )
+}
+
+impl Set {
+    async fn secure(&self, extra_ca: &str) -> Result<&Pool<HttpsConnector<Dial>, Full<Bytes>>, String> {
+        let load = async || {
+            let extra_ca = extra_ca.to_string();
+            let read = tokio::task::spawn_blocking(move || trust(&extra_ca)).await;
+            read.unwrap_or_else(|e| Err(e.to_string()))
+        };
+        let trusted = self.trusted.get_or_try_init(load).await;
+        let trusted = trusted.map_err(|e| format!("cannot connect: {e}"))?;
+        Ok(self.secure.get_or_init(|| {
+            let mut config = trusted.clone();
+            // Copies would share what they know of earlier connections.
+            config.resumption = Resumption::default();
+            pool(
+                HttpsConnectorBuilder::new()
+                    .with_tls_config(config)
+                    .https_only()
+                    .enable_http1()
+                    .wrap_connector(self.dial.clone()),
+            )
+        }))
+    }
 }
 
 impl Pools {
-    /// Sends a request and those that the answers redirect it to.
-    async fn follow(&self, mut r: Sent) -> Outcome {
+    fn places(&self, limit: Limit) -> Arc<Places> {
+        let mut limits = self.limits.lock().expect("nothing here panics");
+        if !limits.contains_key(&limit.client) {
+            // Each request under way has a copy of the `Arc`.
+            limits.retain(|_, places| Arc::strong_count(places) > 1);
+            limits.insert(limit.client, Places::new(limit));
+        }
+        Arc::clone(&limits[&limit.client])
+    }
+
+    fn set(&self, key: &Key) -> Arc<Set> {
+        let now = Instant::now();
+        let mut sets = self.sets.lock().expect("nothing here panics");
+        if let Some((set, used)) = sets.all.get_mut(key) {
+            *used = now;
+            return Arc::clone(set);
+        }
+        sets.clear(now);
+        let trusted = {
+            let mut all = self.trusted.lock().expect("nothing here panics");
+            if !all.contains_key(&key.extra_ca) {
+                all.retain(|extra_ca, t| extra_ca.is_empty() || Arc::strong_count(t) > 1);
+            }
+            Arc::clone(all.entry(key.extra_ca.clone()).or_default())
+        };
+        let dial = Dial::new(key);
+        let set = Arc::new(Set {
+            plain: pool(dial.clone()),
+            dial,
+            secure: OnceLock::new(),
+            trusted,
+        });
+        sets.all.insert(key.clone(), (Arc::clone(&set), now));
+        set
+    }
+
+    /// Sends a request and those that the answers redirect it to. With a limit, it comes with a place for the
+    /// first server.
+    async fn follow(
+        &self,
+        mut r: Sent,
+        limit: Option<Arc<Places>>,
+        mut place: Option<OwnedSemaphorePermit>,
+    ) -> Outcome {
+        let proxies = Proxies::new(&r.way)?;
         r.headers.entry(USER_AGENT).or_insert(HeaderValue::from_static(concat!(
             "cardinal/",
             env!("CARGO_PKG_VERSION")
         )));
         for n in 0..=r.max_redirects {
-            let answer = self.send(&r).await?;
+            let answer = self.send(&r, &proxies).await?;
             // Without redirects, their answers are like any other.
             let Some(to) = redirect(&answer).filter(|_| r.max_redirects > 0) else {
                 return read(answer).await;
@@ -241,66 +403,65 @@ impl Pools {
             if n == r.max_redirects {
                 break;
             }
+            let stays = server(&r.address) == server(&to);
             r.redirect(answer.status(), to);
             let body = answer.into_body();
             if body.size_hint().upper().is_some_and(|n| n <= SMALL_BODY) {
                 let _ = body.collect().await;
             }
+            if let Some(limit) = limit.as_ref().filter(|_| !stays) {
+                // Whoever waits for a place must not keep another one.
+                drop(place.take());
+                place = Some(limit.take(&server_name(&r.address)).await);
+            }
         }
         Err(format!("maximum of {} redirects exceeded", r.max_redirects))
     }
 
-    async fn send(&self, r: &Sent) -> Result<Response<Incoming>, String> {
-        let e = match self.send_once(r).await? {
+    async fn send(&self, r: &Sent, proxies: &Proxies) -> Result<Response<Incoming>, String> {
+        let e = match self.send_once(r, proxies).await? {
             Ok(answer) => return Ok(answer),
             Err(e) => e,
         };
         // Most likely the server closed a connection that was open from before, just as this one used it.
         // It is safe to ask again if it makes no difference how often the server gets the request.
         if !e.is_connect() && r.method.is_idempotent() && was_closed(&e) {
-            return self.send_once(r).await?.map_err(|e| why(&e));
+            return self.send_once(r, proxies).await?.map_err(|e| why(&e));
         }
         Err(why(&e))
     }
 
-    async fn send_once(&self, r: &Sent) -> Result<Result<Response<Incoming>, legacy::Error>, String> {
+    async fn send_once(
+        &self,
+        r: &Sent,
+        proxies: &Proxies,
+    ) -> Result<Result<Response<Incoming>, legacy::Error>, String> {
         let mut request = Request::new(Full::new(r.body.clone()));
         *request.method_mut() = r.method.clone();
         *request.uri_mut() = r.address.clone();
         *request.headers_mut() = r.headers.clone();
-        if r.address.scheme_str() == Some("http") {
-            let known = self.plain.lock().expect("nothing here panics").get(&r.way).cloned();
-            let (pool, proxies) = match known {
-                Some(known) => known,
-                None => {
-                    let dial = Dial::new(&r.way)?;
-                    let proxies = Arc::clone(&dial.proxies);
-                    let mut all = self.plain.lock().expect("nothing here panics");
-                    all.entry(r.way.clone()).or_insert((pool(dial), proxies)).clone()
-                }
-            };
-            if let Some(login) = proxies.find(&r.address).and_then(|p| p.login.clone()) {
+        let key = Key {
+            extra_ca: r.way.extra_ca.clone(),
+            proxy: proxies.find(&r.address).cloned(),
+            limit: r.way.limit,
+        };
+        let set = self.set(&key);
+        let (_under_way, over) = watch::channel(());
+        Ok(if r.address.scheme_str() == Some("http") {
+            if let Some(login) = key.proxy.and_then(|p| p.login) {
                 request.headers_mut().insert(PROXY_AUTHORIZATION, login);
             }
-            return Ok(pool.request(request).await);
-        }
-        let cell = {
-            let mut all = self.secure.lock().expect("nothing here panics");
-            Arc::clone(all.entry(r.way.clone()).or_default())
-        };
-        let load = async || {
-            let way = r.way.clone();
-            let made = tokio::task::spawn_blocking(move || secure_pool(&way)).await;
-            made.unwrap_or_else(|e| Err(e.to_string()))
-        };
-        let pool = cell.get_or_try_init(load).await;
-        Ok(pool.map_err(|e| format!("cannot connect: {e}"))?.request(request).await)
+            OVER.scope(over, set.plain.request(request)).await
+        } else {
+            let pool = set.secure(&key.extra_ca).await?;
+            OVER.scope(over, pool.request(request)).await
+        })
     }
 }
 
 // ---- proxies ----
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct Proxy {
     address: Uri,
     /// The value of `Proxy-Authorization`.
@@ -375,16 +536,50 @@ impl Proxies {
 #[derive(Clone)]
 struct Dial {
     tcp: HttpConnector,
-    proxies: Arc<Proxies>,
+    proxy: Option<Proxy>,
+    /// With a limit, the open connections, also those that no request uses.
+    places: Option<Arc<Places>>,
+}
+
+task_local! {
+    /// Changes once there is an answer, or nobody waits for one any more.
+    static OVER: watch::Receiver<()>;
 }
 
 impl Dial {
-    fn new(way: &Way) -> Result<Dial, String> {
+    fn new(key: &Key) -> Dial {
         let mut tcp = HttpConnector::new();
         tcp.set_nodelay(true);
         tcp.enforce_http(false);
-        let proxies = Arc::new(Proxies::new(way)?);
-        Ok(Dial { tcp, proxies })
+        Dial {
+            tcp,
+            proxy: key.proxy.clone(),
+            places: key.limit.map(Places::new),
+        }
+    }
+
+    async fn connect(self, to: Uri) -> Result<(TokioIo<TcpStream>, bool), Box<dyn Error + Send + Sync>> {
+        let mut tcp = self.tcp;
+        let Some(Proxy { address, login }) = self.proxy else {
+            return Ok((tcp.call(to).await?, false));
+        };
+        let cannot = |e: &(dyn Error + 'static)| format!("cannot connect to the proxy: {}", reason(e));
+        // Only a request with HTTPS needs a connection that the proxy does not look into.
+        let asks_proxy = to.scheme_str() == Some("http");
+        let stream = if asks_proxy {
+            tcp.call(address).await.map_err(|e| cannot(&e))
+        } else {
+            let mut tunnel = Tunnel::new(address, tcp);
+            if let Some(login) = login {
+                tunnel = tunnel.with_auth(login);
+            }
+            tunnel.call(to).await.map_err(|e| match e.to_string() {
+                s if s.ends_with("authorization required") => "the proxy asks for another name or password".into(),
+                _ if e.source().is_some() => cannot(&e),
+                _ => "the proxy does not connect to the server".into(),
+            })
+        };
+        Ok((stream.map_err(ProxyFailed)?, asks_proxy))
     }
 }
 
@@ -410,33 +605,27 @@ impl Service<Uri> for Dial {
     }
 
     fn call(&mut self, to: Uri) -> Self::Future {
-        let mut tcp = self.tcp.clone();
-        let Some(Proxy { address, login }) = self.proxies.find(&to).cloned() else {
-            let connecting = tcp.call(to);
-            return Box::pin(async {
-                let (stream, asks_proxy) = (connecting.await?, false);
-                Ok(Line { stream, asks_proxy })
-            });
-        };
-        // Only a request with HTTPS needs a connection that the proxy does not look into.
-        let asks_proxy = to.scheme_str() == Some("http");
+        let dial = self.clone();
+        // The pool keeps those for `http://a` and `http://a:80` apart, so there are places for each.
+        let place = self.places.as_ref().map(|p| p.take(&to.to_string().to_lowercase()));
+        // The first part of this runs in the task of the request.
+        let over = OVER.try_with(Clone::clone);
         Box::pin(async move {
-            let cannot = |e: &(dyn Error + 'static)| format!("cannot connect to the proxy: {}", reason(e));
-            let stream = if asks_proxy {
-                tcp.call(address).await.map_err(|e| cannot(&e))
-            } else {
-                let mut tunnel = Tunnel::new(address, tcp);
-                if let Some(login) = login {
-                    tunnel = tunnel.with_auth(login);
-                }
-                tunnel.call(to).await.map_err(|e| match e.to_string() {
-                    s if s.ends_with("authorization required") => "the proxy asks for another name or password".into(),
-                    _ if e.source().is_some() => cannot(&e),
-                    _ => "the proxy does not connect to the server".into(),
-                })
+            let place = match (place, over) {
+                (Some(place), Ok(mut over)) => tokio::select! {
+                    place = place => Some(place),
+                    // The request got a connection that another one had used. The pool still wants this one.
+                    _ = over.changed() => return Err("no longer needed".into()),
+                },
+                (Some(place), Err(_)) => Some(place.await),
+                (None, _) => None,
             };
-            let stream = stream.map_err(ProxyFailed)?;
-            Ok(Line { stream, asks_proxy })
+            let (stream, asks_proxy) = dial.connect(to).await?;
+            Ok(Line {
+                stream,
+                asks_proxy,
+                _place: place,
+            })
         })
     }
 }
@@ -446,6 +635,8 @@ struct Line {
     stream: TokioIo<TcpStream>,
     /// Whether the requests are for a proxy, which gets the whole address.
     asks_proxy: bool,
+    /// Kept until it is closed.
+    _place: Option<OwnedSemaphorePermit>,
 }
 
 impl Connection for Line {
@@ -509,6 +700,11 @@ fn redirect(answer: &Response<Incoming>) -> Option<String> {
     let to = matches!(answer.status().as_u16(), 301 | 302 | 303 | 307 | 308);
     let to = to.then(|| answer.headers().get(LOCATION)).flatten()?;
     Some(String::from_utf8_lossy(to.as_bytes()).into_owned())
+}
+
+fn server_name(address: &Uri) -> String {
+    let (scheme, host, port) = server(address);
+    format!("{scheme}://{host}:{port}")
 }
 
 /// Scheme, host and port.
@@ -796,6 +992,41 @@ mod tests {
     }
 
     #[test]
+    fn sets_are_dropped_when_nobody_uses_them() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let _inside = runtime.enter();
+        let pools = Pools::default();
+        let set = |max: u32| {
+            pools.set(&Key {
+                extra_ca: max.to_string(),
+                proxy: None,
+                limit: Some(Limit { client: 1, max }),
+            })
+        };
+        let under_way = set(1);
+        set(2);
+        let after = |time| {
+            let mut sets = pools.sets.lock().unwrap();
+            sets.clear(Instant::now() + time);
+            sets.all.len()
+        };
+        assert_eq!(after(IDLE_TIME / 2), 2);
+        assert_eq!(after(IDLE_TIME * 2), 1);
+        assert!(Arc::ptr_eq(&under_way, &set(1)));
+        drop(under_way);
+        assert_eq!(after(IDLE_TIME * 4), 0);
+        set(3);
+        assert_eq!(pools.trusted.lock().unwrap().len(), 1);
+
+        let limit = |client| drop(pools.places(Limit { client, max: 1 }).take("a"));
+        (1..5).for_each(limit);
+        assert_eq!(pools.limits.lock().unwrap().len(), 1);
+    }
+
+    #[test]
     fn servers_without_a_proxy() {
         let direct = |not_for: &str, to| {
             let proxies = ["a", "b:1"].map(String::from);
@@ -803,6 +1034,7 @@ mod tests {
                 extra_ca: String::new(),
                 proxies,
                 no_proxy: not_for.into(),
+                limit: None,
             };
             let to = address(to).unwrap();
             let found = Proxies::new(&way).unwrap().find(&to).map(|p| p.address.to_string());

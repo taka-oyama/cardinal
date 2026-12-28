@@ -350,8 +350,10 @@ fn env_proxy($names: arr<str>): option<str> {
   $found.map(|$f| $f.1)
 }
 
+const NO_LIMIT: u32 = 4_294_967_295
+
 // Sends requests to other servers. All clients share their open connections, unless they trust other
-// certificates.
+// certificates, use another proxy or have a limit.
 pub struct Client {
   base_url: str
   timeout: dur
@@ -362,6 +364,8 @@ pub struct Client {
   http_proxy: str
   https_proxy: str
   no_proxy: str
+  // The number of this client and its copies, and how many requests they can have under way to a server.
+  limit: option<(u64, u32)>
 
   // Stops the program if one of them makes no sense, so that this shows when it starts.
   pub fn new(
@@ -371,12 +375,14 @@ pub struct Client {
     $max_redirects: u32 = 10,
     $extra_ca: str = "",
     $proxy: option<str> = none,
+    $max_connections: u32 = NO_LIMIT,
   ): self {
     // A variable of the environment that is empty means that there is none.
     $proxy := $proxy.unwrap_or("")
     $base_url := $base_url.address()
     if __check_client($base_url, $headers, $extra_ca) is some($why) { panic($why) }
     if __check_proxy($proxy) is some($why) { panic($"`proxy`: {$why}") }
+    if $max_connections == 0 { panic("`max_connections` must be at least 1") }
     self {
       base_url: $base_url,
       timeout: $timeout,
@@ -386,6 +392,7 @@ pub struct Client {
       http_proxy: $proxy,
       https_proxy: $proxy,
       no_proxy: "",
+      limit: if $max_connections == NO_LIMIT { none } else { some((__client_number(), $max_connections)) },
     }
   }
 
@@ -407,7 +414,7 @@ pub struct Client {
     $redirects := $request.max_redirects.unwrap_or($self.max_redirects)
     $response := try __send(
       $request, $timeout, $redirects, $self.base_url, $self.headers, $self.extra_ca,
-      [$self.http_proxy, $self.https_proxy, $self.no_proxy],
+      [$self.http_proxy, $self.https_proxy, $self.no_proxy], $self.limit,
     )
     if $request.any_status or $response.status.between?(200...299) { return ok($response) }
     err(Error {
@@ -447,6 +454,7 @@ pub fn send($request: Request, $timeout: dur = 30s): result<Response, Error> {
     http_proxy: "",
     https_proxy: "",
     no_proxy: "",
+    limit: none,
   }.send($request)
 }
 pub fn get($url: Address, $timeout: dur = 30s): result<Response, Error> { send(Request.get($url), $timeout) }

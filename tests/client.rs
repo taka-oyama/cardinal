@@ -397,6 +397,174 @@ fn through_a_proxy() {
 }
 
 #[test]
+fn clients_with_the_same_proxy_share_its_connections() {
+    let (secure, ca) = serve_https("safe");
+    let (proxy, seen) = proxy();
+    let mut c = program(
+        "proxy_shared",
+        r#"
+        fn main() {
+          $url := $"https://{proc.args()[0]}/"
+          $ca := proc.args()[1]
+          $proxy := proc.args()[2]
+          $same := |$p: str| Client.new(extra_ca: $ca, proxy: some($p))
+          print($same($"http://me:p%40ss@{$proxy}").get($url).unwrap().body)
+          print($same($"me:p@ss@{$proxy}/").get($url).unwrap().body)
+          print(Client.new(extra_ca: $ca).with_env_proxy().get($url).unwrap().body)
+          print($same($"me:no@{$proxy}").get($url).err().unwrap().message)
+          print($same("").get($url).unwrap().body)
+        }"#,
+    );
+    prints(
+        c.args([&secure, &ca, &proxy])
+            .env("HTTPS_PROXY", format!("http://me:p%40ss@{proxy}"))
+            .env("NO_PROXY", "a.example"),
+        "safe\nsafe\nsafe\nthe proxy asks for another name or password\nsafe\n",
+    );
+    let seen: Vec<String> = seen.try_iter().collect();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+}
+
+/// Checks a client with `max_connections`. The server gives the number of the connection, after 20 ms.
+fn limited(name: &str, main: &str, want: &str) -> Vec<String> {
+    let (address, seen) = serve(|i, r| {
+        let long = if r.contains("/slow") { 400 } else { 20 };
+        std::thread::sleep(Duration::from_millis(long));
+        // The client has to open another one then.
+        let end = if r.contains("/last") {
+            "Connection: close\r\n"
+        } else {
+            ""
+        };
+        Some(format!("HTTP/1.1 200 OK\r\nContent-Length: 1\r\n{end}\r\n{i}"))
+    });
+    let main = format!("fn main() {{\n$at := $\"http://{{proc.args()[0]}}\"\n{main}\n}}");
+    prints(program(name, &main).arg(address), want);
+    seen.try_iter().filter(|r| r != "closed").collect()
+}
+
+#[test]
+fn a_client_with_a_limit() {
+    // Never more than 3, also with those that wait for the next request.
+    let seen = limited(
+        "limit",
+        r#"
+        $api := Client.new(base_url: $at, max_connections: 3)
+        $all := (1...60).to_arr().map(|$i| spawn $api.get($"/{$i}").unwrap())
+        @used: map<str, i64> = [:]
+        for $t in $all { @used[$t.wait().body] = 1 }
+        @keys := @used.keys()
+        @keys.sort!()
+        print(@keys)
+        "#,
+        "[\"0\", \"1\", \"2\"]\n",
+    );
+    assert_eq!(seen.len(), 60);
+
+    // One after the other, in their order. The wait counts for the timeout, and who gives up leaves the queue.
+    let seen = limited(
+        "limit_order",
+        r#"
+        $api := Client.new(base_url: $at, max_connections: 1)
+        $slow := spawn { $api.get("/slow").unwrap().body }
+        $late := spawn { $api.send(Request.get("/late").with_timeout(100ms)).err().unwrap().message }
+        $cancelled := spawn $api.get("/cancelled").unwrap()
+        $rest := (1...9).to_arr().map(|$i| spawn { $api.with_env_proxy().get($"/{$i}").unwrap().body })
+        print($cancelled.wait_for(50ms).none?())
+        print($late.wait())
+        print($slow.wait())
+        print($rest.map(|$t| $t.wait()).join(""))
+        "#,
+        "true\ntimeout of 100ms exceeded\n0\n000000000\n",
+    );
+    let paths: Vec<&str> = seen.iter().map(|r| r.split(' ').nth(1).unwrap()).collect();
+    assert_eq!(paths.join(""), "/slow/1/2/3/4/5/6/7/8/9");
+
+    // A request that is cancelled while the server works on it gives its place to the next one, and so does a
+    // connection that the server closes.
+    limited(
+        "limit_places",
+        r#"
+        $api := Client.new(base_url: $at, max_connections: 1)
+        print((spawn $api.get("/slow").unwrap()).wait_for(100ms).none?())
+        print($api.get("/last").unwrap().body)
+        print($api.get("/last").unwrap().body)
+        print($api.get("/").unwrap().body)
+        // Another client has a limit of its own.
+        $other := Client.new(base_url: $at, max_connections: 1)
+        $slow := spawn { $api.get("/slow").unwrap().body }
+        print($other.send(Request.get("/").with_timeout(300ms)).unwrap().body)
+        print($slow.wait())
+        "#,
+        "true\n1\n2\n3\n4\n3\n",
+    );
+}
+
+#[test]
+fn closed_connections_count_until_they_are_gone() {
+    let open = Arc::new(Mutex::new((0, 0)));
+    let seen = Arc::clone(&open);
+    let address = listen(move |_, s| {
+        let mut s = BufReader::new(s);
+        {
+            let mut open = open.lock().unwrap();
+            open.0 += 1;
+            open.1 = open.1.max(open.0);
+        }
+        while read_request(&mut s).is_some_and(|r| !r.contains("0 HTTP")) {
+            s.get_mut().write_all(ok("").as_bytes()).unwrap();
+        }
+        let end = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+        let _ = s.get_mut().write_all(end.as_bytes());
+        open.lock().unwrap().0 -= 1;
+    });
+    let mut c = program(
+        "limit_closed",
+        r#"
+        fn main() {
+          $api := Client.new(base_url: $"http://{proc.args()[0]}", max_connections: 5)
+          $all := (1...1000).to_arr().map(|$i| spawn $api.get($"/{$i}").unwrap())
+          print($all.map(|$t| $t.wait().status).to_seq().all?(|$s| $s == 200))
+        }"#,
+    );
+    prints(c.arg(address), "true\n");
+    assert_eq!(seen.lock().unwrap().1, 5);
+}
+
+#[test]
+fn redirects_between_servers_with_a_limit() {
+    // Each of them sends to the other one, so nobody can keep a place while waiting for the next.
+    let there = Arc::new(Mutex::new(String::new()));
+    let to = Arc::clone(&there);
+    let (a, _) = serve(move |_, r| {
+        let to = to.lock().unwrap();
+        Some(match r.contains("/end") {
+            true => ok("a"),
+            false => format!("HTTP/1.1 302 x\r\nLocation: http://{to}/end\r\nContent-Length: 0\r\n\r\n"),
+        })
+    });
+    let to = a.clone();
+    let (b, _) = serve(move |_, r| {
+        Some(match r.contains("/end") {
+            true => ok("b"),
+            false => format!("HTTP/1.1 302 x\r\nLocation: http://{to}/end\r\nContent-Length: 0\r\n\r\n"),
+        })
+    });
+    *there.lock().unwrap() = b.clone();
+    let mut c = program(
+        "limit_redirects",
+        r#"
+        fn main() {
+          $api := Client.new(timeout: 5s, max_connections: 1)
+          $at := proc.args().map(|$a| $"http://{$a}/")
+          $all := (0..<40).to_arr().map(|$i| spawn { $api.get($at[$i % 2]).unwrap().body })
+          print($all.map(|$t| $t.wait()).join(""))
+        }"#,
+    );
+    prints(c.args([a, b]), &format!("{}\n", "ba".repeat(20)));
+}
+
+#[test]
 fn proxies_from_the_environment() {
     let (address, _) = serve(|_, r| Some(ok(&format!("direct {}", r.split(' ').nth(1).unwrap()))));
     let (proxy, _seen) = proxy();
@@ -464,6 +632,7 @@ fn a_mistake_in_the_options_stops_the_program() {
             r#"Client.new(headers: [("a b", "")])"#,
             "\"a b\" cannot be the name of a header",
         ),
+        ("Client.new(max_connections: 0)", "`max_connections` must be at least 1"),
         (
             r#"Client.new(proxy: some("ftp://me:secret@a"))"#,
             "`proxy`: the address must start with `http://`",
