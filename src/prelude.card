@@ -155,6 +155,30 @@ trait Float {}
 // What all of these have in common.
 trait Number {}
 
+// The operators that a struct or an enum can have. The checker knows their functions too.
+//
+// Its own `==`: `pub fn eq($self, $other: self) -> bool`. Without it, all fields are compared.
+trait Eq {}
+
+// `+`, `-`, `*`, `/` and `%`. `struct Vec2 impl Add, Mul<f64>` needs `pub fn add($self, $other: self) -> self`
+// and `pub fn mul($self, $other: f64) -> self`.
+trait Add {}
+trait Sub {}
+trait Mul {}
+trait Div {}
+trait Rem {}
+
+// `-$x`: `pub fn neg($self) -> self`.
+trait Neg {}
+
+// What numbers do for a `T: Add` and the like, and `+` for a `str` too, as the run looks at the values.
+fn __add<T: Number>($a: T, $b: T) -> T { $a + $b }
+fn __sub<T: Number>($a: T, $b: T) -> T { $a - $b }
+fn __mul<T: Number>($a: T, $b: T) -> T { $a * $b }
+fn __div<T: Number>($a: T, $b: T) -> T { $a / $b }
+fn __rem<T: Number>($a: T, $b: T) -> T { $a % $b }
+fn __neg<T: Float>($a: T) -> T { -$a }
+
 // Only here can an `extend` stand without a trait, as nothing declares these two types.
 extend<T> arr<T> {
   fn enumerate($self) -> seq<(u64, T)> { $self.to_seq().enumerate() }

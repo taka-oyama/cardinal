@@ -201,21 +201,21 @@ There are no implicit conversions between types, also not between numbers. [`as`
 | `nothing` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
 | `map` | if the values have it | no | no |
-| Structs, enums, `option`, `result` | if all they hold have it | with [`Sortable`](#sortable) | if all they hold have it |
+| Structs, enums | if all they hold have it, or with [`Eq`](#operators) | with [`Sortable`](#sortable) | if all they hold have it, but not with `Eq` |
+| `option`, `result` | if what they hold has it | no | if what they hold has it |
 | Functions, `seq` | no | no | no |
 
 `arr`s and tuples are ordered part by part, and a shorter `arr` comes before a longer one that starts with it. `char` and `str` go by the numbers of their characters. `false` comes before `true`. Two `map`s are equal if they have the same keys and values, in any order.
 
-NaN is not equal to anything, itself included. `sort!` puts it last.
-
-There is one exception: an `arr`, tuple, struct or enum that holds NaN is equal to its own copy. The two share their storage until one of them changes, so they are equal without a look at what they hold.
+NaN is not equal to anything, itself included. So a value that holds a NaN somewhere is not equal to its own copy. `sort!` puts NaN last.
 
 ```
 $a := [0.0 / 0.0]
 $copy := $a
-print($a == $copy)          //> true
-print($a == [0.0 / 0.0])    //> false
+print($a == $copy)    //> false
 ```
+
+Copies share their storage until one of them changes. `==` on two of them takes no time if their type can hold neither a decimal nor a type with an [`==` of its own](#operators). Otherwise it goes through all they hold.
 
 ### `str`
 
@@ -373,7 +373,7 @@ Binary operators group to the left. As `as` and method calls bind tighter than `
 
 ### Arithmetic
 
-`+`, `-`, `*`, `/` and `%` take two numbers of the same type. `+` also joins two `str`s.
+`+`, `-`, `*`, `/` and `%` take two numbers of the same type. `+` also joins two `str`s. Structs and enums can have these [operators](#operators) too.
 
 Integer division drops the fraction, and `%` has the sign of the left side:
 
@@ -1043,7 +1043,7 @@ fn main() {
 }
 ```
 
-Without that `use`, the error says which one to add. No `use` is needed for a trait on the first line of the type, for one that a type parameter has as its bound, or for `Sortable` and `Codable`.
+Without that `use`, the error says which one to add. No `use` is needed for a trait on the first line of the type, for one that a type parameter has as its bound, or for `Sortable`, `Codable` and the traits for [operators](#operators).
 
 ### Several versions of a method
 
@@ -1123,11 +1123,12 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Hash` | Use as the key of a `map`, and `==` |
 | `Sortable` | `<` and the like, `sort!`, and `==` |
 | `Codable` | `Json.encode` and `Json.decode` |
+| `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
 | `Int` | Everything that all integer types can do, see [below](#int-float-and-number) |
 | `Float` | Everything that `f32` and `f64` can do |
 | `Number` | Everything that all number types can do |
 
-`Eq` and `Hash` are not implemented by hand. [The table above](#equality-order-and-keys) says which types have them.
+[The table above](#equality-order-and-keys) says which types have `Eq` and `Hash`. `Hash` is not implemented by hand, and `Eq` only to [replace](#operators) the `==` that a type has.
 
 An `extend` has type parameters of its own, right after the word. It covers every version of a generic type, so `extend arr<i64> impl Shape` is not possible, but `extend<T: Shape> arr<T> impl Shape` is. In the same way, this makes only those pages `Codable` whose `T` is:
 
@@ -1193,9 +1194,79 @@ fn main() {
 }
 ```
 
-`<`, `<=`, `>`, `>=`, `sort!` and `sort_by!` all go by it. `==` does not: it still compares all fields. The type must have `==` as well.
+`<`, `<=`, `>`, `>=`, `sort!` and `sort_by!` all go by it. `==` does not: it still compares all fields, or uses [`Eq`](#operators). The type must have `==` as well.
 
 A type has one order. For another one, use `sort_by!`. As a bound, `Sortable` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
+
+### Operators
+
+A struct or an enum gets an operator from a built-in trait on its first line, and the method that this trait asks for:
+
+| Trait | Operator | Method |
+| --- | --- | --- |
+| `Add` | `$a + $b` | `pub fn add($self, $other: self) -> self` |
+| `Sub` | `$a - $b` | `pub fn sub($self, $other: self) -> self` |
+| `Mul` | `$a * $b` | `pub fn mul($self, $other: self) -> self` |
+| `Div` | `$a / $b` | `pub fn div($self, $other: self) -> self` |
+| `Rem` | `$a % $b` | `pub fn rem($self, $other: self) -> self` |
+| `Neg` | `-$a` | `pub fn neg($self) -> self` |
+| `Eq` | `$a == $b` and `$a != $b` | `pub fn eq($self, $other: self) -> bool` |
+
+The right side has the type itself, unless the trait names another one:
+
+```
+struct Vec2 impl Add, Mul<f64> {
+  x: f64
+  y: f64
+
+  pub fn add($self, $other: self) -> self { self { x: $self.x + $other.x, y: $self.y + $other.y } }
+  pub fn mul($self, $by: f64) -> self { self { x: $self.x * $by, y: $self.y * $by } }
+}
+
+fn main() {
+  @pos := Vec2 { x: 1.0, y: 2.0 }
+  $speed := Vec2 { x: 4.0, y: 0.0 }
+  @pos += $speed * 0.5
+  print(@pos)    //> Vec2 { x: 3.0, y: 2.0 }
+}
+```
+
+The type on the left decides, so `0.5 * $speed` is an error. A type has one version of each operator, and all but `==` give the type itself. What gives something else, such as a dot product, is a method. `+=` and the like come with the operator. `<` and its kind come from [`Sortable`](#sortable). Other operators cannot be had this way.
+
+As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. All number types have those from `Add` to `Rem`, signed ones and decimals have `Neg`, and `str` has `Add`:
+
+```
+fn sum<T: Add>($start: T, $items: arr<T>) -> T {
+  @out := $start
+  for $x in $items { @out += $x }
+  @out
+}
+
+fn main() {
+  print((sum(0, [1, 2]), sum("", ["a", "b"])))    //> (3, "ab")
+}
+```
+
+Without `Eq`, `==` compares all fields. An `==` of its own counts wherever a value of the type is, as in `$a == $b` for two `arr`s of them, and in `contains?`:
+
+```
+struct Email impl Eq {
+  text: str
+  pub fn eq($self, $other: self) -> bool { $self.text.to_lower() == $other.text.to_lower() }
+}
+
+fn main() {
+  $ana := Email { text: "Ana@example.com" }
+  $also := Email { text: "ana@example.com" }
+  print($ana == $also)                    //> true
+  print([$ana, $ana] == [$ana, $also])    //> true
+  print([$ana].contains?($also))          //> true
+}
+```
+
+It is always asked, also for a value and its own copy. A type with `Eq` cannot be a key of a `map`, nor can what holds one, as a `map` tells its keys apart by all they hold. Built-in types keep the `==` they have.
+
+A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem` or `Neg`. It then hides the built-in trait in its module.
 
 ### `Int`, `Float` and `Number`
 

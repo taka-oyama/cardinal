@@ -207,7 +207,7 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
 | `src/load.rs` | Finds the files of the modules that a program uses |
 | `src/check/` | Checks types, generics and references, and resolves names |
-| `src/check/versions.rs` | Makes a version of a generic function for each type, where `Json.decode<T>` or a number that is a `T` needs it |
+| `src/check/versions.rs` | Makes a version of a generic function for each type, where `Json.decode<T>` or a number that is a `T` needs it, and a quicker one for `==` on types without decimals |
 | `src/check/routes.rs` | Works out what the functions that answer requests take and give |
 | `src/inline.rs` | Puts small functions in place of their calls |
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |

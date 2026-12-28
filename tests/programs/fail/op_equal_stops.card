@@ -1,0 +1,5 @@
+struct Tag impl Eq {
+  text: str
+  pub fn eq($self, $other: self) -> bool { panic("no answer") }     //! no answer
+}
+fn main() { print([1: [Tag { text: "a" }]] == [1: [Tag { text: "a" }]]) }

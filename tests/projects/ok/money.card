@@ -1,0 +1,9 @@
+mod money
+
+pub struct Money impl Add {
+  pub cents: i64
+  hidden: f64
+
+  pub fn new($cents: i64) -> self { self { cents: $cents, hidden: 0.0 / 0.0 } }
+  pub fn add($self, $other: self) -> self { self { cents: $self.cents + $other.cents, hidden: 0.0 } }
+}

@@ -21,7 +21,7 @@ use crate::server::{Answer, Server};
 use crate::source::{Diag, Sources, Span};
 use crate::types::*;
 use crate::uuid;
-use crate::value::{FnVal, Iter, OrdMap, Range, Seq, Value};
+use crate::value::{Equality, FnVal, InFull, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
 use std::io::Write;
 use std::mem::take;
@@ -752,12 +752,8 @@ impl<'m> Vm<'m> {
                     set!(dst, v);
                 }
                 Op::Compare { op, dst, a, b } => {
-                    let (x, y) = (get!(a).clone(), get!(b).clone());
-                    done!(a);
-                    done!(b);
-                    let holds = self.compare(op, &x, &y, span!())?;
+                    self.compare_at(op, base, code, [dst, a, b], span!())?;
                     refresh!();
-                    set!(dst, Value::Bool(holds));
                 }
                 Op::Neg { dst, a } => {
                     let v = fits!(builtins::negate(get!(a)).or_else(|m| panic(span!(), m)));
@@ -778,6 +774,11 @@ impl<'m> Vm<'m> {
                     _ => unreachable!("checked: this is a bool"),
                 },
                 Op::JumpGiven { reg, to } => jump_if!(!matches!(get!(reg), Value::Unit), to),
+                Op::JumpSame { when, a, b, to } => {
+                    let same = self.same_at(base, code, [a, b], span!())?;
+                    refresh!();
+                    jump_if!(same == when, to);
+                }
                 Op::JumpEq { when, a, b, to } => compare!(Eq, when, a, b, to, ==),
                 Op::JumpNe { when, a, b, to } => compare!(Ne, when, a, b, to, !=),
                 Op::JumpLt { when, a, b, to } => compare!(Lt, when, a, b, to, <),
@@ -1049,9 +1050,9 @@ impl<'m> Vm<'m> {
                             refresh!();
                             v
                         }
-                        b @ (Builtin::HttpRoute | Builtin::HttpReply) => {
-                            let v = get!(args).clone();
-                            let v = self.http_step(b, &v, span!())?;
+                        // They share one arm, as another one makes the loop slower.
+                        b @ (Builtin::HttpRoute | Builtin::HttpReply | Builtin::ArrContains(Some(_))) => {
+                            let v = self.http_or_contains(b, base + args as usize, span!())?;
                             refresh!();
                             v
                         }
@@ -1588,6 +1589,52 @@ impl<'m> Vm<'m> {
         })
     }
 
+    // ---- values with an `==` of their own ----
+
+    /// `==` for values that may hold a NaN, or a type that implements `Eq`.
+    fn equal(&mut self, a: &Value, b: &Value, span: Span) -> R<bool> {
+        let mut own = Own {
+            vm: self,
+            span,
+            error: None,
+        };
+        let same = a.equals(b, &mut own);
+        if let Some(e) = own.error {
+            return Err(e);
+        }
+        builtins::check_depth(span)?;
+        Ok(same)
+    }
+
+    /// Runs one of these, whose arguments are in the registers from `args` on.
+    #[inline(never)]
+    fn http_or_contains(&mut self, b: Builtin, args: usize, span: Span) -> R<Value> {
+        let v = self.stack[args].clone();
+        match (b, &v) {
+            (Builtin::ArrContains(Some(place)), Value::Arr(items)) => {
+                let item = self.stack[args + 1].clone();
+                Ok(Value::Bool(if self.prog.in_full[place as usize] {
+                    self.contains(items, &item, span)?
+                } else {
+                    let found = items.contains(&item);
+                    builtins::check_depth(span)?;
+                    found
+                }))
+            }
+            _ => self.http_step(b, &v, span),
+        }
+    }
+
+    /// `contains?` for values that take `equal`.
+    fn contains(&mut self, items: &[Value], v: &Value, span: Span) -> R<bool> {
+        for item in items.iter() {
+            if self.equal(item, v, span)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     // ---- the order of values that implement `Sortable` ----
 
     pub fn check_stack(&self, span: Span) -> R<()> {
@@ -1629,6 +1676,47 @@ impl<'m> Vm<'m> {
         vs.iter().map(|v| self.key(v, span)).collect()
     }
 
+    /// Whether two registers are equal, where that takes `equal`. This uses up temporaries.
+    #[inline(never)]
+    fn same_at(&mut self, base: usize, code: &Code, regs: [Reg; 2], span: Span) -> R<bool> {
+        let [a, b] = regs.map(|r| base + r as usize);
+        let same = if self.prog.own_equal {
+            let (x, y) = (self.stack[a].clone(), self.stack[b].clone());
+            self.equal(&x, &y, span)?
+        } else {
+            // Nothing runs, so the values can stay where they are.
+            let same = self.stack[a].equals(&self.stack[b], &mut InFull);
+            builtins::check_depth(span)?;
+            same
+        };
+        for r in [a, b] {
+            if r >= base + code.slots as usize {
+                self.stack[r] = Value::Unit;
+            }
+        }
+        Ok(same)
+    }
+
+    /// Compares two registers by their order, which may run functions of the program, or as `same_at`.
+    #[inline(never)]
+    fn compare_at(&mut self, op: BinOp, base: usize, code: &Code, regs: [Reg; 3], span: Span) -> R<()> {
+        if let BinOp::Eq | BinOp::Ne = op {
+            let same = self.same_at(base, code, [regs[1], regs[2]], span)?;
+            self.stack[base + regs[0] as usize] = Value::Bool(same == (op == BinOp::Eq));
+            return Ok(());
+        }
+        let [dst, a, b] = regs.map(|r| base + r as usize);
+        let (x, y) = (self.stack[a].clone(), self.stack[b].clone());
+        let holds = self.compare(op, &x, &y, span)?;
+        for r in [a, b] {
+            if r >= base + code.slots as usize {
+                self.stack[r] = Value::Unit;
+            }
+        }
+        self.stack[dst] = Value::Bool(holds);
+        Ok(())
+    }
+
     fn compare(&mut self, op: BinOp, a: &Value, b: &Value, span: Span) -> R<bool> {
         let (a, b) = (self.key(a, span)?, self.key(b, span)?);
         Ok(builtins::binary(op, &a, &b) == Ok(Value::Bool(true)))
@@ -1652,6 +1740,32 @@ impl<'m> Vm<'m> {
         drop(by);
         builtins::change(Builtin::SortByKeys, self.place(base, &c.path)?, &mut [keys], span)?;
         Ok(true)
+    }
+}
+
+/// Compares values with the functions of the program where their types implement `Eq`.
+struct Own<'v, 'm> {
+    vm: &'v mut Vm<'m>,
+    span: Span,
+    /// What stopped it. The rest is not compared then.
+    error: Option<Fail>,
+}
+
+impl Equality for Own<'_, '_> {
+    const SHARED: bool = false;
+
+    fn own(&mut self, adt: u32, a: &Value, b: &Value) -> Option<bool> {
+        let equal = self.vm.prog.adts[adt as usize].equal?;
+        if self.error.is_some() {
+            return Some(false);
+        }
+        match self.vm.call_with(equal, &[a.clone(), b.clone()], self.span) {
+            Ok(v) => Some(matches!(v, Value::Bool(true))),
+            Err(e) => {
+                self.error = Some(e);
+                Some(false)
+            }
+        }
     }
 }
 

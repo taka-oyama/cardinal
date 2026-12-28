@@ -94,7 +94,10 @@ fn describe(t: &Tok) -> String {
 
 /// Takes `Sortable<i64>` apart, which stands after `impl`.
 fn trait_name(mut t: TypeExpr) -> R<TraitName> {
-    let takes_form = matches!(t.name.as_str(), "Sortable" | "Codable");
+    let takes_form = matches!(
+        t.name.as_str(),
+        "Sortable" | "Codable" | "Add" | "Sub" | "Mul" | "Div" | "Rem"
+    );
     let form = if t.args.len() == 1 && takes_form {
         t.args.pop()
     } else {

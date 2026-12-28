@@ -1,0 +1,5 @@
+struct Cell<T: Number> impl Eq {
+  value: T
+  pub fn eq($self, $other: self) -> bool { $self.value + 1 == $other.value + 1 }     //! `eq` cannot make a `T`, as it only gets the value
+}
+fn main() { print(Cell { value: 1 } == Cell { value: 1 }) }

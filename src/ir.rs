@@ -23,6 +23,11 @@ pub struct Program {
     pub first_adt_type: u32,
     /// The types that `get` of a field is called with.
     pub asked: Vec<Ty>,
+    /// For each `==` on values that hold others: whether it goes through all of them, even if both
+    /// sides share their data. It has to if there can be a NaN or a type with an `==` of its own.
+    pub in_full: Vec<bool>,
+    /// Whether a type has an `==` of its own.
+    pub own_equal: bool,
     /// The routes, if the program uses the module `http`.
     pub http: Option<Http>,
     /// The function and a call of it.
@@ -83,6 +88,8 @@ pub enum Look {
 
 pub struct AdtInfo {
     pub look: Look,
+    /// Its own `==`, from `Eq`.
+    pub equal: Option<u32>,
     pub name: String,
     pub is_enum: bool,
     /// Field names of a struct, or variant names of an enum.
@@ -255,8 +262,9 @@ pub enum Expr {
     /// A built-in method that changes its receiver.
     BuiltinMut(Builtin, Place, Vec<Expr>, Span),
     Binary(BinOp, Box<Expr>, Box<Expr>, Span),
-    /// `<`, `<=`, `>` or `>=` on values that may have an order of their own, from `Sortable`.
-    Compare(BinOp, Box<Expr>, Box<Expr>, Span),
+    /// `<`, `<=`, `>` or `>=` on values that may have an order of their own, from `Sortable`. Or `==` or
+    /// `!=` on values that hold others, with the place in `Program::in_full`.
+    Compare(BinOp, Box<Expr>, Box<Expr>, Option<u32>, Span),
     Range(Box<Expr>, Option<Box<Expr>>, bool),
     And(Box<Expr>, Box<Expr>),
     Or(Box<Expr>, Box<Expr>),
@@ -395,7 +403,8 @@ pub enum Builtin {
     CharIs(CharKind),
     // arr
     ArrGet,
-    ArrContains,
+    /// The place in `Program::in_full`, if the items hold others.
+    ArrContains(Option<u32>),
     ArrSlice,
     ToSeq,
     /// The items of all its arguments.

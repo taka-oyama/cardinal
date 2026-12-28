@@ -1,0 +1,4 @@
+struct Tag impl Eq<str> {     //! traits do not take type arguments
+  text: str
+}
+fn main() {}

@@ -334,7 +334,7 @@ impl Checker<'_> {
             _ if *t == Ty::Never => return Ok(()),
             Need::Bound(b) => {
                 let name = match b {
-                    Bound::Eq => "be compared with `==`",
+                    EQUAL => "be compared with `==`",
                     Bound::Hash => "be a map key",
                     ORDERED => "be ordered",
                     Bound::Trait(CODABLE) => "be encoded or decoded",
@@ -346,6 +346,7 @@ impl Checker<'_> {
                         let d = Diag::new(span, format!("`{}` does not implement `{name}`", self.show(t)));
                         return Err(match t {
                             Ty::Param(p) => self.add_bound(d, *p, name),
+                            _ if operators::is_operator(id) => self.operator_help(d, id, t),
                             _ => d,
                         });
                     }
@@ -374,10 +375,21 @@ impl Checker<'_> {
         }
         let d = Diag::new(span, format!("`{}` cannot {what}", self.show(t)));
         Err(match (need, t) {
+            (Need::Arith(_) | Need::Negate, _) if self.has_operator(need, t) => {
+                Diag::new(span, "the type of this is only known later on").help("add a type annotation")
+            }
             (Need::Arith(op), Ty::Adt(id, _)) => match time_help(op, self.adts[*id as usize].look) {
                 Some(help) => d.help(help),
-                None => d,
+                None => match operators::of(op) {
+                    Some(tid) => self.operator_help(d, tid, t),
+                    None => d,
+                },
             },
+            (Need::Negate, Ty::Adt(..)) => self.operator_help(d, NEG, t),
+            (Need::Bound(EQUAL), Ty::Adt(..)) => self.operator_help(d, EQ, t),
+            (Need::Bound(Bound::Hash), t) if self.has_own_equal(t) => {
+                d.help("it has an `==` of its own, and a `map` needs one that compares all of a key")
+            }
             (Need::Code | Need::Number, Ty::Adt(id, _)) if self.adts[*id as usize].backing.is_some() => {
                 d.help("`.value()` gives the value of a variant")
             }
@@ -408,7 +420,8 @@ impl Checker<'_> {
                 true => d,
                 false => d.help("decimal numbers cannot be one; use `Int`"),
             },
-            (Need::Bound(b), Ty::Param(p)) => self.add_bound(d, *p, &format!("{b:?}")),
+            (Need::Bound(EQUAL), Ty::Param(p)) => self.add_bound(d, *p, "Eq"),
+            (Need::Bound(Bound::Hash), Ty::Param(p)) => self.add_bound(d, *p, "Hash"),
             _ => d,
         })
     }
@@ -427,7 +440,7 @@ impl Checker<'_> {
                         self.impl_for(*id, "Sortable<i64>", " { .. }")
                     ));
                 }
-                if !self.satisfies(t, Bound::Eq, &mut vec![]) {
+                if !self.satisfies(t, EQUAL, &mut vec![]) {
                     let t = self.show(t);
                     return Some(format!("`Sortable` needs `==` too, which `{t}` does not have"));
                 }
@@ -465,11 +478,12 @@ impl Checker<'_> {
         if let Ty::Param(p) = t {
             let bounds = &self.params[*p as usize].bounds;
             // What every number type has.
-            let of_num = matches!(b, Bound::Eq | ORDERED | Bound::Trait(CODABLE));
+            let of_num = matches!(b, EQUAL | ORDERED | Bound::Trait(CODABLE | ADD | SUB | MUL | DIV | REM));
             return bounds.contains(&b)
-                || b == Bound::Eq && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash))
+                || b == EQUAL && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash))
                 || (of_num || b == Bound::Hash) && self.is_int(t)
-                || (of_num || b == ANY_NUM) && self.is_num(t);
+                || (of_num || b == ANY_NUM) && self.is_num(t)
+                || b == Bound::Trait(NEG) && self.is_float(t);
         }
         match b {
             _ if *t == Ty::Never => {}
@@ -478,11 +492,24 @@ impl Checker<'_> {
             ANY_NUM => return self.is_num(t),
             _ => {}
         }
+        if let Bound::Trait(tid @ ADD..=NEG) = b
+            && !matches!(t, Ty::Adt(..))
+        {
+            return match t {
+                Ty::Int(i) => tid != NEG || i.signed(),
+                Ty::F32 | Ty::F64 => true,
+                _ => tid == ADD && *t == Ty::Str,
+            };
+        }
         let codable = b == Bound::Trait(CODABLE);
+        let own_equal = t.head().is_some_and(|h| self.impls.contains_key(&(EQ, h)));
+        if own_equal && b == Bound::Hash {
+            return false;
+        }
         let built_in = match t {
-            Ty::Adt(id, _) => codable && *id <= SEQ,
-            Ty::Map(..) => codable,
-            _ => codable || b == ORDERED,
+            Ty::Adt(id, _) => codable && *id <= SEQ || b == EQUAL && !own_equal,
+            Ty::Map(..) => codable || b == EQUAL,
+            _ => codable || matches!(b, ORDERED | EQUAL),
         };
         if let Bound::Trait(id) = b
             && !built_in
@@ -491,8 +518,11 @@ impl Checker<'_> {
                 return false;
             };
             // `T: Sortable` allows `==` as well.
-            let equal = b != ORDERED || self.satisfies(t, Bound::Eq, seen);
+            let equal = b != ORDERED || self.satisfies(t, EQUAL, seen);
+            // As a bound, an operator takes the same type on both sides.
+            let same = !matches!(id, ADD..=NEG) || self.form(id, t).is_none_or(|right| right == *t);
             return equal
+                && same
                 && imp.arg_params.iter().zip(type_args(t)).all(|(p, arg)| {
                     self.params[*p as usize]
                         .bounds
@@ -503,9 +533,9 @@ impl Checker<'_> {
         match t {
             Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Never => true,
             Ty::F32 | Ty::F64 => b != Bound::Hash,
-            Ty::Unit => b == Bound::Eq || codable,
+            Ty::Unit => b == EQUAL || codable,
             Ty::Arr(e) => self.satisfies(e, b, seen),
-            Ty::Map(k, v) => (b == Bound::Eq || codable && self.is_text_key(k)) && self.satisfies(v, b, seen),
+            Ty::Map(k, v) => (b == EQUAL || codable && self.is_text_key(k)) && self.satisfies(v, b, seen),
             Ty::Tuple(parts) => parts.iter().all(|t| self.satisfies(t, b, seen)),
             Ty::Adt(SEQ, _) | Ty::Fn(..) => false,
             Ty::Adt(RESULT, _) if codable => false,

@@ -1,0 +1,6 @@
+struct Vec2 impl Mul {
+  x: f64
+  pub fn mul($self, $other: self) -> f64 { $self.x * $other.x }     //! `mul` does not match `Mul`
+}
+//! help: it must be `pub fn mul($self, $other: Vec2) -> Vec2`
+fn main() {}

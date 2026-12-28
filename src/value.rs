@@ -463,9 +463,53 @@ fn show_int(v: i64, out: &mut String) {
     out.push_str(str::from_utf8(&digits[at..]).expect("digits are text"));
 }
 
+/// The ways to compare two values.
+pub trait Equality {
+    /// Whether values that share their data are equal without a look at it.
+    const SHARED: bool;
+
+    /// What the type's own `==` says, if it has one.
+    #[inline(always)]
+    fn own(&mut self, _adt: u32, _a: &Value, _b: &Value) -> Option<bool> {
+        None
+    }
+}
+
+/// For values that hold no decimal and no type with an `==` of its own. So they equal themselves.
+struct Quick;
+
+impl Equality for Quick {
+    const SHARED: bool = true;
+}
+
+/// For values that may hold a NaN, which equals nothing.
+pub struct InFull;
+
+impl Equality for InFull {
+    const SHARED: bool = false;
+}
+
 /// This may stop early, see `deep`.
 impl PartialEq for Value {
+    #[inline]
     fn eq(&self, other: &Value) -> bool {
+        self.equals(other, &mut Quick)
+    }
+}
+
+impl Value {
+    /// The same, but quicker for the usual numbers.
+    #[inline(always)]
+    fn same_item<E: Equality>(&self, other: &Value, how: &mut E) -> bool {
+        match (self, other) {
+            (Value::Int(_, a), Value::Int(_, b)) => a == b,
+            (Value::F64(a), Value::F64(b)) => a == b,
+            _ => self.equals(other, how),
+        }
+    }
+
+    /// This may stop early, see `deep`.
+    pub fn equals<E: Equality>(&self, other: &Value, how: &mut E) -> bool {
         let (mut this, mut other) = (self, other);
         // The last part is compared by going round again, so that a linked list takes no stack.
         loop {
@@ -482,15 +526,22 @@ impl PartialEq for Value {
                 (Value::Uuid(a), Value::Uuid(b)) => return a == b,
                 _ if deep::stop() => return false,
                 (Value::Map(a), Value::Map(b)) => {
-                    return a.len() == b.len() && a.iter().all(|(k, v)| b.get(k) == Some(v));
+                    if E::SHARED && Rc::ptr_eq(a, b) {
+                        return true;
+                    }
+                    return a.len() == b.len()
+                        && (a.iter()).all(|(k, v)| b.get(k).is_some_and(|other| v.equals(other, how)));
                 }
                 (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => (a, b),
+                (Value::Struct(id, _) | Value::Enum(id, ..), _) if let Some(same) = how.own(*id, this, other) => {
+                    return same;
+                }
                 (Value::Struct(_, a), Value::Struct(_, b)) => (a, b),
                 (Value::Enum(_, i, Some(a)), Value::Enum(_, j, Some(b))) if i == j => (a, b),
                 (Value::Enum(_, i, None), Value::Enum(_, j, None)) => return i == j,
                 _ => return false,
             };
-            if Rc::ptr_eq(a, b) {
+            if E::SHARED && Rc::ptr_eq(a, b) {
                 return true;
             }
             if a.len() != b.len() {
@@ -499,7 +550,7 @@ impl PartialEq for Value {
             let (Some((last_a, a)), Some((last_b, b))) = (a.split_last(), b.split_last()) else {
                 return true;
             };
-            if a != b {
+            if !a.iter().zip(b).all(|(a, b)| a.same_item(b, how)) {
                 return false;
             }
             (this, other) = (last_a, last_b);
@@ -507,7 +558,8 @@ impl PartialEq for Value {
     }
 }
 
-// The checker keeps floats out of map keys, so equality on keys is reflexive.
+// The checker keeps floats and types with an `==` of their own out of map keys, so equality on keys is
+// reflexive.
 impl Eq for Value {}
 
 /// This may stop early, see `deep`.

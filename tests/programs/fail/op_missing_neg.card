@@ -1,0 +1,3 @@
+enum Turn { left, right }
+fn main() { print(-Turn.left) }     //! `Turn` cannot be negated
+//! help: write `enum Turn impl Neg { .. }` with `pub fn neg($self) -> Turn`

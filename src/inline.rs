@@ -604,7 +604,7 @@ pub fn children(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
         | Expr::AssignOp(_, _, a, _) => f(a),
         Expr::Index(a, b, _)
         | Expr::Binary(_, a, b, _)
-        | Expr::Compare(_, a, b, _)
+        | Expr::Compare(_, a, b, ..)
         | Expr::And(a, b)
         | Expr::Or(a, b)
         | Expr::While(a, b) => {
@@ -662,7 +662,7 @@ fn spans(e: &mut Expr, to: Span) {
         | Expr::Builtin(_, _, span)
         | Expr::BuiltinMut(_, _, _, span)
         | Expr::Binary(_, _, _, span)
-        | Expr::Compare(_, _, _, span)
+        | Expr::Compare(_, _, _, _, span)
         | Expr::Assert(_, _, span)
         | Expr::Neg(_, span)
         | Expr::Cast(_, _, span)

@@ -1,0 +1,5 @@
+struct Vec2 impl Mul, Mul<f64> {     //! `Vec2` already implements `Mul`
+  x: f64
+  pub fn mul($self, $by: self) -> self { $self }
+}
+fn main() {}

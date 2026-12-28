@@ -1,0 +1,5 @@
+struct Tag impl Eq {
+  text: str
+  pub fn eq($self, $other: self) -> bool { [$self] == [$other] }     //! stack overflow
+}
+fn main() { print(Tag { text: "a" } == Tag { text: "a" }) }

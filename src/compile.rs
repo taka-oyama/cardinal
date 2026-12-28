@@ -278,7 +278,10 @@ impl<'p> Compiler<'p> {
                     self.place(skip);
                 }
             }
-            Expr::Binary(op @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge), l, r, span) => {
+            Expr::Binary(op @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge), l, r, span)
+            | Expr::Compare(op, l, r, _, span)
+                if !self.in_full(e) =>
+            {
                 let a = self.operand(l, &[r]);
                 if let Some(n) = self.small_int(r) {
                     self.emit(compare_int(*op, when, a, n, to.0 as u32), *span);
@@ -286,6 +289,12 @@ impl<'p> Compiler<'p> {
                     let b = self.operand(r, &[]);
                     self.emit(compare(*op, when, a, b, to.0 as u32), *span);
                 }
+            }
+            Expr::Compare(op @ (BinOp::Eq | BinOp::Ne), l, r, _, span) => {
+                let a = self.operand(l, &[r]);
+                let b = self.operand(r, &[]);
+                let (when, to) = (when == (*op == BinOp::Eq), to.0 as u32);
+                self.emit(Op::JumpSame { when, a, b, to }, *span);
             }
             Expr::Is(value, pat) => {
                 let v = self.operand(value, &[]);
@@ -324,6 +333,15 @@ impl<'p> Compiler<'p> {
             }
         }
         self.top = top;
+    }
+
+    /// Whether a comparison needs more than a look at the two values, see `Program::in_full`.
+    fn in_full(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Compare(_, _, _, Some(place), _) => self.prog.in_full[*place as usize],
+            Expr::Compare(..) => true,
+            _ => false,
+        }
     }
 
     /// The literal, if it is an integer that fits in an operation.
@@ -1136,7 +1154,7 @@ impl<'p> Compiler<'p> {
         // The values that a message shows are kept until it is made.
         let mut used = vec![];
         let (why, a, b) = match cond {
-            Expr::Binary(op @ (Eq | Ne | Lt | Le | Gt | Ge), l, r, at) | Expr::Compare(op, l, r, at) => {
+            Expr::Binary(op @ (Eq | Ne | Lt | Le | Gt | Ge), l, r, at) | Expr::Compare(op, l, r, _, at) => {
                 let later: Vec<&Expr> = [&**r].into_iter().chain(msg).collect();
                 let a = self.operand(l, &later);
                 let b = self.operand(r, &later[1..]);
@@ -1145,7 +1163,7 @@ impl<'p> Compiler<'p> {
                 self.op(Op::Copy { dst: x, src: a });
                 self.op(Op::Copy { dst: y, src: b });
                 let to = holds.0 as u32;
-                if let Expr::Compare(..) = cond {
+                if self.in_full(cond) {
                     let (op, dst, a, b) = (*op, x, x, y);
                     self.emit(Op::Compare { op, dst, a, b }, *at);
                     let (reg, when) = (x, true);
@@ -1312,7 +1330,11 @@ impl<'p> Compiler<'p> {
                 let a = self.operand(l, &[r]);
                 self.operator(*op, dst, a, r, *span);
             }
-            Expr::Compare(op, l, r, span) => {
+            Expr::Compare(op, l, r, _, span) if !self.in_full(e) => {
+                let a = self.operand(l, &[r]);
+                self.operator(*op, dst, a, r, *span);
+            }
+            Expr::Compare(op, l, r, _, span) => {
                 let a = self.operand(l, &[r]);
                 let b = self.operand(r, &[]);
                 self.emit(Op::Compare { op: *op, dst, a, b }, *span);
@@ -1739,7 +1761,7 @@ fn changes_nothing(e: &Expr, left: &mut u32) -> bool {
         Expr::Unit | Expr::Lit(_) | Expr::Const(_) => true,
         Expr::Load(p) => p.steps.iter().filter_map(index_of).all(|e| changes_nothing(e, left)),
         Expr::Binary(_, a, b, _)
-        | Expr::Compare(_, a, b, _)
+        | Expr::Compare(_, a, b, ..)
         | Expr::And(a, b)
         | Expr::Or(a, b)
         | Expr::Index(a, b, _) => changes_nothing(a, left) && changes_nothing(b, left),
@@ -1825,7 +1847,7 @@ impl Changed<'_> {
                 es.iter().for_each(|e| self.expr(e));
             }
             Expr::Binary(_, a, b, _)
-            | Expr::Compare(_, a, b, _)
+            | Expr::Compare(_, a, b, ..)
             | Expr::And(a, b)
             | Expr::Or(a, b)
             | Expr::Index(a, b, _)

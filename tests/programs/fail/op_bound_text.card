@@ -1,0 +1,2 @@
+fn square<T: Mul>($x: T) -> T { $x * $x }
+fn main() { print(square("a")) }     //! `str` does not implement `Mul`

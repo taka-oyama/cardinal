@@ -176,10 +176,11 @@ impl Checker<'_> {
                 match name {
                     "get" => get(B::ArrGet, vec![int(self)], option(elem)),
                     "contains?" => {
-                        let needs = Some((elem.clone(), Need::Bound(Bound::Eq)));
+                        let needs = Some((elem.clone(), Need::Bound(EQUAL)));
+                        let place = self.compared(&elem, span);
                         Method {
                             needs,
-                            ..get(B::ArrContains, vec![elem], Ty::Bool)
+                            ..get(B::ArrContains(place), vec![elem], Ty::Bool)
                         }
                     }
                     "to_seq" => get(B::ToSeq, vec![], seq(elem)),

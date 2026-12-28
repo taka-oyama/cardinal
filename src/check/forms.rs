@@ -13,11 +13,12 @@ pub(super) struct NewForm {
     span: Span,
 }
 
-/// A function that such a type must have. It takes `$self`, or a value of another type.
-struct Wanted {
-    name: &'static str,
-    takes: Option<Ty>,
-    gives: Ty,
+/// A function that such a type must have. It takes `$self`, a value of another type, or both.
+pub(super) struct Wanted {
+    pub name: &'static str,
+    pub has_self: bool,
+    pub takes: Option<Ty>,
+    pub gives: Ty,
 }
 
 impl<'a> Checker<'a> {
@@ -52,6 +53,7 @@ impl<'a> Checker<'a> {
         self.type_needs.push((form_ty.clone(), Bound::Trait(tid), form.span));
         let first = Wanted {
             name: if sorts { "order" } else { "encode" },
+            has_self: true,
             takes: None,
             gives: form_ty.clone(),
         };
@@ -59,6 +61,7 @@ impl<'a> Checker<'a> {
         if !sorts {
             wanted.push(Wanted {
                 name: "decode",
+                has_self: false,
                 takes: Some(form_ty.clone()),
                 gives: builtins::result(ty.clone(), Ty::Str),
             });
@@ -83,7 +86,7 @@ impl<'a> Checker<'a> {
 
     /// The functions of the trait, in the order in which they are wanted. They can be called like other
     /// methods.
-    fn form_fns(
+    pub(super) fn form_fns(
         &mut self,
         tid: u32,
         wanted: &[Wanted],
@@ -101,11 +104,8 @@ impl<'a> Checker<'a> {
             };
             let sig = &self.fns[fid as usize];
             let plain = sig.params.len() == sig.outer && sig.inputs.iter().all(|(m, _)| !m.by_ref);
-            let takes = match (&want.takes, &sig.inputs[..]) {
-                (None, [_]) => sig.has_self,
-                (Some(want), [(_, t)]) => !sig.has_self && t == want,
-                _ => false,
-            };
+            let after_self = &sig.inputs[usize::from(sig.has_self)..];
+            let takes = sig.has_self == want.has_self && after_self.iter().map(|(_, t)| t).eq(&want.takes);
             if !plain || !takes || sig.ret != want.gives {
                 let mut help = format!("it must be `{}`", self.show_wanted(want));
                 if self.serves[&fid].len() > 1 {
@@ -122,8 +122,9 @@ impl<'a> Checker<'a> {
         Ok(fids)
     }
 
-    fn show_wanted(&self, w: &Wanted) -> String {
+    pub(super) fn show_wanted(&self, w: &Wanted) -> String {
         let takes = match &w.takes {
+            Some(t) if w.has_self => format!("$self, $other: {}", self.show(t)),
             Some(t) => format!("$value: {}", self.show(t)),
             None => "$self".into(),
         };

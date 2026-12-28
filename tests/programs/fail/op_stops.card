@@ -1,0 +1,5 @@
+struct Money impl Add {
+  cents: i8
+  pub fn add($self, $other: self) -> self { self { cents: $self.cents + $other.cents } }     //! the result does not fit in `i8`
+}
+fn main() { @m := [Money { cents: 100 }]; @m[0] += Money { cents: 100 } }

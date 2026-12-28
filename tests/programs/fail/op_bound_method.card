@@ -1,0 +1,3 @@
+fn twice<T: Add>($x: T) -> T { $x.add($x) }     //! `T` may be a built-in type, which has no `add`
+//! help: write `$a + $b`
+fn main() {}

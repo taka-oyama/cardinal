@@ -549,7 +549,7 @@ impl Vm<'_> {
             (Parse(to), [s]) => parse(text(s), &self.prog.pool[to as usize]),
 
             (ArrGet, [Value::Arr(a), i]) => option(index(i, a.len(), span).ok().map(|i| a[i].clone())),
-            (ArrContains, [Value::Arr(a), v]) => Value::Bool(a.contains(v)),
+            (ArrContains(_), [Value::Arr(a), v]) => Value::Bool(a.contains(v)),
             (ArrSlice, [Value::Arr(v), a, b]) => {
                 let (a, b) = range(a, b, v.len(), span)?;
                 Value::arr(v[a..b].to_vec())

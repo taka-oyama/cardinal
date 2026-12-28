@@ -202,9 +202,17 @@ pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;
 pub const OK: u32 = 0;
 pub const ERR: u32 = 1;
-/// The traits `Sortable`, `Codable`, `Int`, `Float` and `Number`, which come first too.
+/// The traits `Sortable`, `Codable`, `Int`, `Float` and `Number`, which come first too, and then
+/// those for operators.
 pub const SORTABLE: u32 = 0;
 pub const CODABLE: u32 = 1;
 pub const INT: u32 = 2;
 pub const FLOAT: u32 = 3;
 pub const NUMBER: u32 = 4;
+pub const EQ: u32 = 5;
+pub const ADD: u32 = 6;
+pub const SUB: u32 = 7;
+pub const MUL: u32 = 8;
+pub const DIV: u32 = 9;
+pub const REM: u32 = 10;
+pub const NEG: u32 = 11;

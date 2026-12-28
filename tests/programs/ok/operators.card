@@ -1,0 +1,124 @@
+// Operators of structs and enums, from the traits `Add` to `Neg`.
+
+struct Vec2 impl Add, Sub, Mul<f64>, Div<f64>, Neg {
+  x: f64
+  y: f64
+
+  pub fn add($self, $other: self) -> self { self { x: $self.x + $other.x, y: $self.y + $other.y } }
+  pub fn sub($self, $other: self) -> self { self { x: $self.x - $other.x, y: $self.y - $other.y } }
+  pub fn mul($self, $by: f64) -> self { self { x: $self.x * $by, y: $self.y * $by } }
+  pub fn div($self, $by: f64) -> self { $self * (1.0 / $by) }
+  pub fn neg($self) -> self { self { x: -$self.x, y: -$self.y } }
+}
+
+struct Money impl Add, Sub, Mul<i64>, Rem<i64>, Sortable<i64> {
+  cents: i64
+
+  pub fn add($self, $other: self) -> self { self { cents: $self.cents + $other.cents } }
+  pub fn sub($self, $other: self) -> self { self { cents: $self.cents - $other.cents } }
+  pub fn mul($self, $times: i64) -> self { self { cents: $self.cents * $times } }
+  pub fn rem($self, $by: i64) -> self { self { cents: $self.cents % $by } }
+  pub fn order($self) -> i64 { $self.cents }
+}
+
+fn cents($n: i64) -> Money { Money { cents: $n } }
+
+enum Turn impl Add {
+  none_, left, right
+
+  pub fn add($self, $other: self) -> self {
+    match ($self, $other) {
+      (.none_, $t) => $t,
+      (.left, .right) | (.right, .left) => .none_,
+      ($t, _) => $t,
+    }
+  }
+}
+
+// Generic types, and the operators of what they hold.
+struct Pair<T> { a: T, b: T }
+
+extend<T: Add> Pair<T> impl Add {
+  pub fn add($self, $other: self) -> self { self { a: $self.a + $other.a, b: $self.b + $other.b } }
+}
+
+struct Board impl Add<(i64, str)> {
+  cells: map<i64, str>
+
+  pub fn add($self, $cell: (i64, str)) -> self {
+    @cells := $self.cells
+    @cells[$cell.0] = $cell.1
+    self { cells: @cells }
+  }
+}
+
+fn sum<T: Add>($start: T, $items: arr<T>) -> T {
+  @out := $start
+  for $x in $items { @out += $x }
+  @out
+}
+fn twice($x: Add) { print($x + $x) }
+fn math<T: Sub + Mul + Div + Rem>($a: T, $b: T) -> (T, T, T, T) { ($a - $b, $a * $b, $a / $b, $a % $b) }
+fn flip<T: Neg>($x: T) -> T { -$x }
+fn next<T: Number>($x: T) -> T { sum($x, [1, $x]) }
+
+fn say($s: str, $n: u64) -> u64 { print($s); $n }
+fn said($s: str, $v: Vec2) -> Vec2 { print($s); $v }
+
+fn main() {
+  $v := Vec2 { x: 1.0, y: 2.0 }
+  $w := Vec2 { x: 0.5, y: -1.0 }
+  print($v + $w)                //> Vec2 { x: 1.5, y: 1.0 }
+  print($v - $w * 2.0 / 4.0)    //> Vec2 { x: 0.75, y: 2.5 }
+  print(-$v + -(-$w))           //> Vec2 { x: -0.5, y: -3.0 }
+  @pos := $v
+  @pos += $w * 2.0
+  @pos -= Vec2 { x: 1.0, y: 0.0 }
+  @pos *= 3.0
+  @pos /= 2.0
+  print((@pos, $v))             //> (Vec2 { x: 1.5, y: 0.0 }, Vec2 { x: 1.0, y: 2.0 })
+
+  print(cents(250) + cents(50) * 3 - cents(1) % 2)                     //> Money { cents: 399 }
+  print((cents(1) + cents(1) < cents(3), cents(1) + cents(1) == cents(2)))    //> (true, true)
+  @m := cents(107)
+  @m %= 10
+  print(@m)                     //> Money { cents: 7 }
+
+  print((Turn.left + .right, Turn.none_ + .left))   //> (none_, left)
+  print(Pair { a: 1, b: 2 } + Pair { a: 10, b: 20 })          //> Pair { a: 11, b: 22 }
+  print(Pair { a: $v, b: $w } + Pair { a: $w, b: $w })        //> Pair { a: Vec2 { x: 1.5, y: 1.0 }, b: Vec2 { x: 1.0, y: -2.0 } }
+  print(Pair { a: "a", b: "b" } + Pair { a: "c", b: "d" })    //> Pair { a: "ac", b: "bd" }
+  print((Board { cells: [:] } + (2, "x") + (1, "o")).cells)   //> [2: "x", 1: "o"]
+
+  // In places, whose indices are worked out once and after the value.
+  @all := [$v, $w]
+  @all[say("index", 1)] += said("value", $v)
+  //> value
+  //> index
+  @all[0] *= 2.0
+  print(@all)                   //> [Vec2 { x: 2.0, y: 4.0 }, Vec2 { x: 1.5, y: 1.0 }]
+  @deep := ["a": [(1, cents(5))]]
+  @deep["a"][say("deep", 0)].1 += cents(1)     //> deep
+  print(@deep)                  //> ["a": [(1, Money { cents: 6 })]]
+  for &@x in &@all { @x -= $v }
+  print(@all[0])                //> Vec2 { x: 1.0, y: 2.0 }
+  @seen := cents(0)
+  [1, 2, 3].map(|$n| { @seen += cents($n); $n }).len()
+  print(@seen)                  //> Money { cents: 6 }
+
+  // Generic code works for numbers and text too.
+  print((sum(0, [1, 2, 3]), sum(0.5, [1.0]), sum("", ["a", "b"]), sum(1u8, [2])))   //> (6, 1.5, "ab", 3)
+  print(sum(cents(0), [cents(1), cents(2)]))    //> Money { cents: 3 }
+  print(sum(Pair { a: 0, b: 0 }, [Pair { a: 1, b: 2 }]))      //> Pair { a: 1, b: 2 }
+  twice("ab")                   //> abab
+  twice(4i128)                  //> 8
+  twice($v)                     //> Vec2 { x: 2.0, y: 4.0 }
+  print((math(7, 2), math(7.5, 2.0)))           //> ((5, 14, 3, 1), (5.5, 15.0, 3.75, 1.5))
+  print((flip(5), flip(-2.5f32), flip($v)))     //> (-5, 2.5, Vec2 { x: -1.0, y: -2.0 })
+  print((next(3u8), next(0.5)))                 //> (7, 2.0)
+  print([$v, $w].fold(-$v, |$a, $b| $a + $b))   //> Vec2 { x: 0.5, y: -1.0 }
+
+  // The methods can be called as well.
+  print($v.add($w).mul(2.0) == Mul.mul(Add.add($v, $w), 2.0))   //> true
+  print(Neg.neg($v))            //> Vec2 { x: -1.0, y: -2.0 }
+}

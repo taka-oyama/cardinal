@@ -5,6 +5,11 @@
 //! does a number in the code that is a `T`, such as the `1` in `$x + 1`, or an `as T`. That
 //! goes for the function it is in, for those that call it with a type parameter of their own, and
 //! so on, up to code that names the types.
+//!
+//! An `==` in generic code works in any case, but has to look at everything if there can be a NaN. So such a
+//! function gets another version for types without decimals, where values that share their data are equal
+//! without a look at it. The function itself stays, for all other types and for calls that only the run
+//! can tell more about.
 
 use super::infer::{a_param, subst, type_args};
 use super::*;
@@ -42,6 +47,8 @@ struct Found {
     reasons: Vec<Reason>,
     calls: Vec<(Callee, u32)>,
     closures: Vec<u32>,
+    /// The type parameters that decide how an `==` works.
+    compared: Vec<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -65,6 +72,14 @@ struct Known {
     from: Option<Span>,
     /// The functions whose versions led to this one.
     within: Vec<u32>,
+    /// Whether the types are those of the call. Otherwise they only say if they can hold a decimal, and one
+    /// of these stands for all that do.
+    exact: bool,
+}
+
+/// What stands for a type in such a version, by whether `==` looks at all of it.
+fn stand_in(in_full: bool) -> Ty {
+    if in_full { Ty::F64 } else { Ty::Bool }
 }
 
 struct Versions<'c, 'a> {
@@ -74,6 +89,8 @@ struct Versions<'c, 'a> {
     /// Why each function needs versions, if it does.
     needs: Vec<Option<Reason>>,
     made: HashMap<u32, Vec<(Vec<Ty>, u32)>>,
+    /// The type parameters of each function that decide how an `==` in it works, or in what it calls.
+    compared: Vec<Vec<u32>>,
     /// The last one goes first.
     waiting: Vec<New>,
     error: Option<Diag>,
@@ -101,12 +118,14 @@ impl<'a> Checker<'a> {
 
     /// Replaces the calls of functions that need versions, and adds these to `fns`.
     pub(super) fn make_versions(&mut self, fns: Vec<Func>) -> R<Vec<Func>> {
-        if self.open_decodes.is_empty() && self.open_lits.is_empty() {
+        let open_equal = |c: &Self| c.equals.iter().any(|t| !c.holds(t).open.is_empty());
+        if self.open_decodes.is_empty() && self.open_lits.is_empty() && !open_equal(self) {
             return Ok(fns);
         }
         let mut v = Versions {
             c: self,
             needs: vec![],
+            compared: vec![],
             fns,
             made: HashMap::new(),
             waiting: vec![],
@@ -163,6 +182,50 @@ impl Versions<'_, '_> {
                 self.needs[*c as usize] = self.needs[f].clone();
             }
         }
+        self.find_compared(&all);
+    }
+
+    fn find_compared(&mut self, all: &[Found]) {
+        self.compared = all.iter().map(|found| found.compared.clone()).collect();
+        loop {
+            let mut more = false;
+            for (f, found) in all.iter().enumerate() {
+                for (callee, place) in &found.calls {
+                    for t in self.compared_in(*callee, &self.c.uses[*place as usize].types) {
+                        for p in self.c.holds(&t).open {
+                            if !self.compared[f].contains(&p) {
+                                self.compared[f].push(p);
+                                more = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if !more {
+                break;
+            }
+        }
+    }
+
+    /// The types that decide how an `==` works in a function that is called with these.
+    fn compared_in(&self, callee: Callee, types: &Subst) -> Vec<Ty> {
+        let Some((f, types)) = self.callee(callee, types.clone()) else {
+            return vec![];
+        };
+        let params = self.compared.get(f as usize).into_iter().flatten();
+        params.filter_map(|p| types.get(p).cloned()).collect()
+    }
+
+    /// The function that a call means, and the types to call it with. There is none for a method of a trait
+    /// if only the run knows the type.
+    fn callee(&self, callee: Callee, types: Subst) -> Option<(u32, Subst)> {
+        match callee {
+            Callee::Fn(f) => Some((f, types)),
+            Callee::Trait(tid, m) => {
+                types[&self.c.traits[tid as usize].self_param].head()?;
+                Some(self.pick(tid, m, types))
+            }
+        }
     }
 
     /// Goes through the code of a function and of the closures in it.
@@ -193,6 +256,11 @@ impl Versions<'_, '_> {
             }));
         });
         match e {
+            E::Compare(_, _, _, Some(place), _) | E::Builtin(B::ArrContains(Some(place)), ..) => {
+                found
+                    .compared
+                    .extend(self.c.holds(&self.c.equals[*place as usize]).open);
+            }
             E::Builtin(B::JsonDecode(shape), ..) => {
                 let decode = self.c.open_decodes.get(shape);
                 found.reasons.extend(decode.map(|(ty, span)| Reason {
@@ -212,7 +280,8 @@ impl Versions<'_, '_> {
 
     fn reason(&self, callee: Callee) -> Option<&Reason> {
         match callee {
-            Callee::Fn(f) => self.needs[f as usize].as_ref(),
+            // The versions themselves need none.
+            Callee::Fn(f) => self.needs.get(f as usize)?.as_ref(),
             Callee::Trait(tid, m) => {
                 let mut impls = self.c.impl_fns.iter().filter(|((t, _), _)| *t == tid);
                 impls.find_map(|(_, fns)| self.needs[fns[m as usize] as usize].as_ref())
@@ -230,7 +299,7 @@ impl Versions<'_, '_> {
             .c
             .impl_fns
             .iter()
-            .filter(|((t, _), _)| matches!(*t, SORTABLE | CODABLE));
+            .filter(|((t, _), _)| matches!(*t, SORTABLE | CODABLE | EQ));
         let found = fns.filter_map(|(_, fns)| Some((fns[0], self.needs[fns[0] as usize].as_ref()?)));
         let Some((f, Reason { ty, span, verb })) = found.min_by_key(|(_, r)| r.span.start) else {
             return Ok(());
@@ -252,6 +321,7 @@ impl Versions<'_, '_> {
             types: Subst::new(),
             from: None,
             within: vec![],
+            exact: true,
         };
         for f in 0..self.fns.len() {
             if self.needs[f].is_none() {
@@ -336,10 +406,20 @@ impl Versions<'_, '_> {
     /// Changes an expression, but not those in it.
     fn one(&mut self, e: &mut E, known: &Known) -> R<()> {
         self.make_literals(e, known)?;
+        self.quick_version(e, known);
         match e {
+            E::Compare(_, _, _, Some(place), _) | E::Builtin(B::ArrContains(Some(place)), ..) => {
+                let t = &self.c.equals[*place as usize];
+                let new = subst(t, &known.types);
+                if self.c.in_full(t) && !self.c.in_full(&new) {
+                    self.c.equals.push(new);
+                    *place = self.c.equals.len() as u32 - 1;
+                }
+            }
             E::Call(f, call) if self.callee_needs(Callee::Fn(*f)) => {
                 let (types, from) = self.types(Callee::Fn(*f), call.types.expect("it is generic"), known)?;
                 *f = self.version(*f, &types, from, &known.within)?;
+                call.types = None;
             }
             E::TraitCall(tid, m, call) if self.callee_needs(Callee::Trait(*tid, *m)) => {
                 let place = call.types.expect("`self` is a type parameter");
@@ -349,7 +429,8 @@ impl Versions<'_, '_> {
                     Some(_) => self.version(f, &types, from, &known.within)?,
                     None => f,
                 };
-                if let E::TraitCall(_, _, call) = take(e) {
+                if let E::TraitCall(_, _, mut call) = take(e) {
+                    call.types = None;
                     *e = E::Call(f, call);
                 }
             }
@@ -379,6 +460,85 @@ impl Versions<'_, '_> {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Has an expression call the version of a function whose `==` need not look at everything, if there is
+    /// one for these types. What `needs` its types gets a version for them anyway.
+    fn quick_version(&mut self, e: &mut E, known: &Known) {
+        let (callee, place) = match e {
+            E::Call(f, call) => (Callee::Fn(*f), call.types),
+            E::TraitCall(t, m, call) => (Callee::Trait(*t, *m), call.types),
+            E::Lit(l) => match self.c.fn_values.get(l) {
+                Some((f, types)) => (Callee::Fn(*f), Some(*types)),
+                None => return,
+            },
+            _ => return,
+        };
+        let Some(place) = place.filter(|_| !self.callee_needs(callee)) else {
+            return;
+        };
+        let used = &self.c.uses[place as usize];
+        if let Callee::Trait(tid, _) = callee {
+            // What stands for a type has no methods.
+            let t = &used.types[&self.c.traits[tid as usize].self_param];
+            if !known.exact && t.head().is_none() {
+                return;
+            }
+        }
+        let types = used.types.iter().map(|(p, t)| (*p, subst(t, &known.types))).collect();
+        let Some((of, types)) = self.callee(callee, types) else {
+            return;
+        };
+        let Some(params) = self.compared.get(of as usize) else {
+            return;
+        };
+        let in_full: Vec<(u32, bool)> = params
+            .iter()
+            .map(|p| (*p, types.get(p).is_none_or(|t| self.c.in_full(t))))
+            .collect();
+        if in_full.iter().all(|(_, in_full)| *in_full) {
+            return;
+        }
+        let f = self.for_equal(of, &in_full, self.c.uses[place as usize].span);
+        match e {
+            E::Call(callee, call) => {
+                *callee = f;
+                call.types = None;
+            }
+            E::TraitCall(..) => {
+                if let E::TraitCall(_, _, mut call) = take(e) {
+                    call.types = None;
+                    *e = E::Call(f, call);
+                }
+            }
+            _ => *e = self.c.fn_value(f),
+        }
+    }
+
+    /// The version of a function for types that can hold a decimal or not.
+    fn for_equal(&mut self, of: u32, in_full: &[(u32, bool)], from: Span) -> u32 {
+        let types: Subst = in_full.iter().map(|(p, full)| (*p, stand_in(*full))).collect();
+        let list: Vec<Ty> = in_full.iter().map(|(p, _)| types[p].clone()).collect();
+        let made = self.made.entry(of).or_default();
+        if let Some((_, id)) = made.iter().find(|(types, _)| *types == list) {
+            return *id;
+        }
+        let known = Known {
+            types,
+            from: Some(from),
+            within: vec![],
+            exact: false,
+        };
+        self.add_version(of, list, known)
+    }
+
+    fn add_version(&mut self, of: u32, list: Vec<Ty>, known: Known) -> u32 {
+        let id = self.fns.len() as u32;
+        self.made.entry(of).or_default().push((list, id));
+        let f = &self.fns[of as usize];
+        self.fns.push(Func { body: E::Unit, ..*f });
+        self.waiting.push(New { id, of, known });
+        id
     }
 
     /// Gives the literals of an expression the types that they have in this version.
@@ -422,10 +582,21 @@ impl Versions<'_, '_> {
     /// The function that a type has for a method of a trait, and the types to call it with.
     fn pick(&self, tid: u32, m: u32, types: Subst) -> (u32, Subst) {
         let info = &self.c.traits[tid as usize];
-        let (sig, default) = &info.methods[m as usize];
         let t = &types[&info.self_param];
         let head = t.head().expect("only types with a head have traits");
         let f = self.c.impl_fns[&(tid, head)][m as usize];
+        // Those for operators have no methods of their own. What numbers have for these needs no types.
+        let Some((sig, default)) = info.methods.get(m as usize) else {
+            let known = self.c.impls.contains_key(&(tid, head));
+            return (
+                f,
+                if known {
+                    self.c.owner_types(tid, t)
+                } else {
+                    Subst::new()
+                },
+            );
+        };
         if *default == Some(f) {
             return (f, types);
         }
@@ -449,20 +620,13 @@ impl Versions<'_, '_> {
             let msg = format!("this makes `{}` call itself with ever larger types", sig.name);
             return Err(Diag::new(from, msg).help("each of them would need a version of its own"));
         }
-        let id = self.fns.len() as u32;
-        made.push((list, id));
-        let f = &self.fns[of as usize];
-        self.fns.push(Func { body: E::Unit, ..*f });
-        self.waiting.push(New {
-            id,
-            of,
-            known: Known {
-                types: types.clone(),
-                from: Some(from),
-                within: within.iter().copied().chain([of]).collect(),
-            },
-        });
-        Ok(id)
+        let known = Known {
+            types: types.clone(),
+            from: Some(from),
+            within: within.iter().copied().chain([of]).collect(),
+            exact: true,
+        };
+        Ok(self.add_version(of, list, known))
     }
 }
 

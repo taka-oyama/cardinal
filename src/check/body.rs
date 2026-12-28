@@ -22,6 +22,10 @@ pub(super) struct FnCx {
     /// The types of the math in each `checked` and `unchecked`.
     overflows: Vec<(Vec<Ty>, bool, Span)>,
     types: Scope,
+    /// Where a comparison is whose two sides an `assert` shows, so that it must stay one.
+    pub shown: Option<Span>,
+    /// What each `==` compares: the place in `Checker::equals`, and where it is.
+    pub equals: Vec<(u32, Span)>,
     in_test: bool,
     /// Variables of `is` patterns that can no longer be used.
     gone: Vec<String>,
@@ -651,6 +655,7 @@ impl<'a> Checker<'a> {
             self.pool[i as usize] = value;
         }
         self.finish_overflows()?;
+        self.finish_equals()?;
         self.finish_types()?;
         self.finish_uses();
         self.finish_decodes()
@@ -695,7 +700,7 @@ impl<'a> Checker<'a> {
 
     // ---- variables and places ----
 
-    fn declare_local(&mut self, name: &str, mutable: bool, ty: Ty, span: Span) -> R<u32> {
+    pub(super) fn declare_local(&mut self, name: &str, mutable: bool, ty: Ty, span: Span) -> R<u32> {
         let slot = self.cx.f.locals.len() as u32;
         let local = Local {
             mutable,
@@ -1704,6 +1709,9 @@ impl<'a> Checker<'a> {
             },
             ExprKind::Neg(inner) => {
                 let (i, t) = self.expr(inner, &Want::Any)?;
+                if self.operator(NEG, &t).is_some() {
+                    return self.call_operator(NEG, &t, vec![i], span);
+                }
                 self.need(&t, Need::Negate, span);
                 self.math(&t);
                 (E::Neg(Box::new(i), span), t)
@@ -1975,6 +1983,12 @@ impl<'a> Checker<'a> {
             Some((_, t)) => self.expr(l, &self.join_want(&Want::Any, t))?,
             None => self.expr(l, &Want::Any)?,
         };
+        if let Some(tid) = operators::of(op)
+            && let Some(rt) = self.operator(tid, &lt)
+        {
+            let ri = self.expr(r, &Want::Ty(rt))?.0;
+            return self.call_operator(tid, &lt, vec![li, ri], span);
+        }
         self.no_math_with_adt(op, &lt, span)?;
         if matches!(op, BinOp::Shl | BinOp::Shr) {
             let (ri, rt) = self.expr(r, &Want::Any)?;
@@ -1984,16 +1998,22 @@ impl<'a> Checker<'a> {
         }
         let (ri, rt) = match right {
             Some(right) => right,
-            None => self.expr(r, &self.join_want(&Want::Any, &lt))?,
+            None => match self.expr(r, &self.join_want(&Want::Any, &lt)) {
+                Ok(right) => right,
+                Err(d) => return Err(self.other_side(d, op, r)),
+            },
         };
         let t = if self.shallow(&lt) == Ty::Never { rt } else { lt };
         let (need, ty) = match op {
-            BinOp::Eq | BinOp::Ne => (Need::Bound(Bound::Eq), Ty::Bool),
+            BinOp::Eq | BinOp::Ne => {
+                self.need(&t, Need::Bound(EQUAL), span);
+                return Ok((self.equality(op == BinOp::Ne, &t, li, ri, span)?, Ty::Bool));
+            }
             BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
                 self.need(&t, Need::Bound(ORDERED), span);
                 if self.has_own_order(&t) {
                     self.not_in_const(span)?;
-                    return Ok((E::Compare(op, Box::new(li), Box::new(ri), span), Ty::Bool));
+                    return Ok((E::Compare(op, Box::new(li), Box::new(ri), None, span), Ty::Bool));
                 }
                 return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Bool));
             }
@@ -2042,6 +2062,12 @@ impl<'a> Checker<'a> {
         }
         let p = self.mutable_place(target, "change")?;
         if let Some(op) = op {
+            if let Some(tid) = operators::of(op)
+                && let Some(right) = self.operator(tid, &p.ty)
+            {
+                let v = self.expr(value, &Want::Ty(right))?.0;
+                return self.assign_operator(tid, p.ir, &p.ty, v, span);
+            }
             self.no_math_with_adt(op, &p.ty, span)?;
         }
         let (v, _) = self.expr(value, &Want::Ty(p.ty.clone()))?;
@@ -2881,6 +2907,7 @@ impl<'a> Checker<'a> {
         if let Some(a) = args.iter().find(|a| a.by_ref) {
             return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
         }
+        self.cx.shown = Some(first.expr.span);
         let first = Box::new(self.expr(&first.expr, want)?.0);
         let text = match text {
             Some(t) => Some(Box::new(self.expr(&t.expr, &Want::Ty(Ty::Str))?.0)),
@@ -3339,7 +3366,10 @@ impl<'a> Checker<'a> {
                 let help = match name.name.as_str() {
                     "order" if self.supports(&ty, Bound::Trait(SORTABLE)) => "compare the values themselves, with `<`",
                     "encode" if self.supports(&ty, Bound::Trait(CODABLE)) => "write `Json.encode(..)`",
-                    _ => "",
+                    m => match operators::named(m) {
+                        Some(tid) if self.supports(&ty, Bound::Trait(tid)) => operators::use_sign(tid),
+                        _ => "",
+                    },
                 };
                 if !help.is_empty() && matches!(ty, Ty::Param(_)) {
                     let d = format!("`{shown}` may be a built-in type, which has no `{}`", name.name);
@@ -3415,7 +3445,7 @@ impl<'a> Checker<'a> {
         let Some(m) = self.trait_methods(tid).iter().position(|n| *n == name.name) else {
             return Err(self.no_trait_method(tid, name));
         };
-        if matches!(tid, SORTABLE | CODABLE) {
+        if matches!(tid, SORTABLE | CODABLE) || operators::is_operator(tid) {
             return self.form_fn(tid, m, name, args, span);
         }
         let tr = &self.traits[tid as usize];
@@ -3431,15 +3461,15 @@ impl<'a> Checker<'a> {
         Ok((E::TraitCall(tid, m as u32, call), subst(&sig.ret, &s)))
     }
 
-    /// `Sortable.order($card)` or `Codable.encode($card)`, for types with a function of their own for it.
+    /// `Sortable.order($card)`, `Codable.encode($card)` or `Add.add($a, $b)`, for types with a function of their own for it.
     fn form_fn(&mut self, tid: u32, m: usize, name: &ast::Ident, args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
         if name.name == "decode" {
             return Err(Diag::new(name.span, "`decode` takes no value of the type")
                 .help("call it on the type, as in `Color.decode(..)`"));
         }
-        self.arg_count(&name.name, 1, args, span)?;
+        self.arg_count(&name.name, operators::sides(tid), args, span)?;
         let arg = &args[0];
-        if arg.by_ref {
+        if let Some(arg) = args.iter().find(|a| a.by_ref) {
             return err(arg.expr.span, format!("`{}` takes its argument by value", name.name));
         }
         let (value, t) = self.expr(&arg.expr, &Want::Any)?;
@@ -3449,14 +3479,19 @@ impl<'a> Checker<'a> {
             let msg = format!("`{}` has no `{}` of its own", self.show(&self.apply(&t)), name.name);
             return Err(Diag::new(arg.expr.span, msg).help(match tid {
                 SORTABLE => "compare the values themselves, with `<`",
-                _ => "write `Json.encode(..)`",
+                CODABLE => "write `Json.encode(..)`",
+                _ => operators::use_sign(tid),
             }));
         };
         let sig = self.fns[fid as usize].clone();
         let s = self.instantiate(&sig.params, name.span);
         self.unify(&subst(&sig.inputs[0].1, &s), &t);
+        let mut values = vec![ir::Arg::Value(value)];
+        for (arg, (_, t)) in args.iter().zip(&sig.inputs).skip(1) {
+            values.push(ir::Arg::Value(self.expr(&arg.expr, &Want::Ty(subst(t, &s)))?.0));
+        }
         let call = ir::Call {
-            args: vec![ir::Arg::Value(value)],
+            args: values,
             types: self.used(&s, span),
             ..call_of(span)
         };

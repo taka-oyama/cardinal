@@ -267,6 +267,13 @@ pub enum Op {
         reg: Reg,
         to: u32,
     },
+    /// The same as `JumpEq` for values that `==` has to go through in full, see `Program::in_full`.
+    JumpSame {
+        when: bool,
+        a: Reg,
+        b: Reg,
+        to: u32,
+    },
     JumpEq {
         when: bool,
         a: Reg,
@@ -624,6 +631,7 @@ impl Op {
             | OnOverflow { to }
             | JumpIf { to, .. }
             | JumpGiven { to, .. }
+            | JumpSame { to, .. }
             | JumpEq { to, .. }
             | JumpNe { to, .. }
             | JumpLt { to, .. }

@@ -12,6 +12,7 @@ mod exhaustive;
 mod forms;
 mod infer;
 mod names;
+mod operators;
 mod reflect;
 mod routes;
 mod values;
@@ -42,11 +43,12 @@ fn err<T>(span: Span, msg: impl Into<String>) -> R<T> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Bound {
-    Eq,
     Hash,
     Trait(u32),
 }
 
+/// Has `==`: most types, by what they hold, or one that implements `Eq`.
+const EQUAL: Bound = Bound::Trait(EQ);
 /// Has an order: a built-in type, or one that implements `Sortable`.
 const ORDERED: Bound = Bound::Trait(SORTABLE);
 /// Is one of the integer types. Programs cannot add others.
@@ -171,7 +173,8 @@ impl Trait {
 struct Impl {
     /// The parameter at each type argument of the target.
     arg_params: Vec<u32>,
-    /// The type between the `<` and the `>` of `Sortable<..>` or `Codable<..>`.
+    /// The type between the `<` and the `>` of `Sortable<..>` or `Codable<..>`, or the one on the right
+    /// side of an operator.
     form: Option<Ty>,
     /// Whether the type itself names the trait, and not an `extend`.
     inside: bool,
@@ -257,6 +260,8 @@ pub struct Checker<'a> {
     uses: Vec<versions::Used>,
     /// The literals that are generic functions, with the place in `uses`.
     fn_values: HashMap<u32, (u32, u32)>,
+    /// The types of what each `==` compares, where they hold others or may do so.
+    equals: Vec<Ty>,
     types: Vec<ir::TypeInfo>,
     /// The types that `get` of a field is called with.
     asked: Vec<Ty>,
@@ -310,6 +315,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         open_lits: HashMap::new(),
         uses: vec![],
         fn_values: HashMap::new(),
+        equals: vec![],
         types: vec![],
         asked: vec![],
         type_needs: vec![],
@@ -354,8 +360,13 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
     let fns = fns.chain(take(&mut c.closures)).collect();
     let fns = c.make_versions(fns).map_err(|d| vec![d])?;
     let first_adt_type = c.add_all_types();
+    let in_full = c.equals.iter().map(|t| c.in_full(t)).collect();
+    let equal = |id| Some(c.impl_fns.get(&(EQ, Head::Adt(id)))?[0]);
+    let adts: Vec<_> = (0..).zip(c.adts).map(|(id, a)| adt_info(id, a, equal(id))).collect();
     Ok(ir::Program {
-        adts: (0..).zip(c.adts).map(|(id, a)| adt_info(id, a)).collect(),
+        own_equal: adts.iter().any(|a| a.equal.is_some()),
+        adts,
+        in_full,
         fns,
         impls: c.impl_fns,
         consts: c.const_code,
@@ -376,7 +387,7 @@ fn default_method(name: &str, param: usize) -> String {
     format!("{name}.{param}")
 }
 
-fn adt_info(id: u32, a: Adt) -> ir::AdtInfo {
+fn adt_info(id: u32, a: Adt, equal: Option<u32>) -> ir::AdtInfo {
     let is_enum = matches!(a.kind, AdtKind::Enum(_));
     let names: Vec<String> = match a.kind {
         AdtKind::Struct(fields) => fields.into_iter().map(|(n, _)| n).collect(),
@@ -385,6 +396,7 @@ fn adt_info(id: u32, a: Adt) -> ir::AdtInfo {
     let ids = |attributes: Vec<Attribute>| attributes.into_iter().map(|a| (a.code, a.adt)).collect();
     ir::AdtInfo {
         look: a.look,
+        equal,
         name: a.name,
         is_enum,
         private: names.iter().map(|n| a.private.contains(n)).collect(),
@@ -636,15 +648,18 @@ impl<'a> Checker<'a> {
         for (ty, bound, span) in take(&mut self.type_needs) {
             self.require(&ty, Need::Bound(bound), span)?;
         }
+        self.declare_built_in_operators();
         Ok(())
     }
 
     fn new_type_name(&self, name: &ast::Ident) -> R<()> {
         let n = &name.name;
+        // `Add` and the like are words that programs may well need, so their own go first.
+        let hides = |tid: &u32| matches!(*tid, ADD..=NEG);
         let taken = self.look(&self.adt_names, n).is_some()
-            || self.look(&self.trait_names, n).is_some()
+            || self.look(&self.trait_names, n).is_some_and(|tid| !hides(&tid))
             || is_builtin_type(n)
-            || ["Eq", "Hash", "Self"].contains(&n.as_str());
+            || ["Hash", "Self"].contains(&n.as_str());
         if n.contains('.') && self.file != PRELUDE {
             Err(Diag::new(name.span, "the name of a new type has no `.`")
                 .help("the module goes on the first line of the file, as in `mod shop`"))
@@ -741,7 +756,6 @@ impl<'a> Checker<'a> {
 
     fn bound(&self, b: &ast::Ident) -> R<Bound> {
         Ok(match b.name.as_str() {
-            "Eq" => Bound::Eq,
             "Hash" => Bound::Hash,
             n => match self.look(&self.trait_names, n) {
                 Some(t) => Bound::Trait(t),
@@ -823,6 +837,11 @@ impl<'a> Checker<'a> {
                 return err(t.span, format!("`{}` is a trait, not a type", t.name))
                     .map_err(|d| d.help(format!("take a type parameter: `<T: {}>`", t.name)));
             };
+            if trait_ == EQ {
+                return Err(
+                    Diag::new(t.span, "`Eq` is only a bound, not a type").help("take a type parameter: `<T: Eq>`")
+                );
+            }
             count(0)?;
             let id = self.params.len() as u32;
             unnamed.push(id);
@@ -979,6 +998,12 @@ impl<'a> Checker<'a> {
         if matches!(tid, SORTABLE | CODABLE) {
             return self.declare_form(tid, owner, trait_, fns);
         }
+        if operators::is_operator(tid) {
+            return self.declare_operator(tid, owner, trait_, fns);
+        }
+        if let Some(form) = &trait_.form {
+            return err(form.span, "traits do not take type arguments");
+        }
         let (type_, head) = (owner.name, owner.head);
         let ast::Ident { name, span } = &trait_.name;
         if tid == INT {
@@ -1070,6 +1095,7 @@ impl<'a> Checker<'a> {
         match tid {
             SORTABLE => vec!["order"],
             CODABLE => vec!["encode", "decode"],
+            _ if operators::is_operator(tid) => vec![operators::method(tid)],
             _ => {
                 let names = self.traits[tid as usize].methods.iter().map(|(m, _)| m.name.as_str());
                 names.filter(|n| !n.contains('.')).collect()
@@ -1157,6 +1183,7 @@ impl<'a> Checker<'a> {
                 let e = Diag::new(d.span, format!("only the trait `{trait_}` can give this a default"));
                 return Err(e.help(match *tid {
                     SORTABLE | CODABLE => "it gives none, so leave it out",
+                    tid if operators::is_operator(tid) => "it gives none, so leave it out",
                     _ => "write it there, and leave it out here",
                 }));
             }

@@ -1,0 +1,135 @@
+// What `==` looks at: a NaN equals nothing, wherever it is, and a type can have an `==` of its own.
+
+struct Point { x: f64, name: str }
+struct Node { value: i64, next: arr<Node> }
+struct Phantom<T> { name: str, make: arr<T> }
+enum Shape { circle(f64), square(side: f32), dot }
+enum Tree { leaf(f64), node(arr<Tree>) }
+
+// Only the first letter counts.
+struct Tag impl Eq {
+  text: str
+  pub fn eq($self, $other: self) -> bool { $self.text.slice(0, 1) == $other.text.slice(0, 1) }
+}
+// Not even equal to itself.
+struct Never impl Eq {
+  id: i64
+  pub fn eq($self, $other: self) -> bool { false }
+}
+// Holds a function, so it has no `==` without this.
+struct Job impl Eq {
+  id: i64
+  run: deferred_fn
+  pub fn eq($self, $other: self) -> bool { $self.id == $other.id }
+}
+struct deferred_fn { f: fn(i64) -> i64 }
+struct Loud impl Eq {
+  id: i64
+  pub fn eq($self, $other: self) -> bool { print($"{$self.id} {$other.id}"); $self.id == $other.id }
+}
+struct Cell<T> impl Eq {
+  value: arr<T>
+  pub fn eq($self, $other: self) -> bool { $self.value.len() == $other.value.len() }
+}
+struct Boxed<T> { value: T }
+extend<T: Eq> Boxed<T> impl Eq {
+  pub fn eq($self, $other: self) -> bool { $self.value == $other.value }
+}
+
+trait Same { fn same?($self, $other: self) -> bool }
+extend<T: Eq> arr<T> impl Same { fn same?($self, $other: self) -> bool { $self == $other } }
+trait Twin { fn twin?($self) -> bool }
+struct Reading impl Twin {
+  value: f64
+  fn twin?($self) -> bool { $self == $self }
+}
+
+fn same<T: Eq>($a: T, $b: T) -> bool { $a == $b }
+fn differ<T: Eq>($a: arr<T>, $b: arr<T>) -> bool { $a != $b }
+fn through<T: Eq>($a: T) -> bool { same([$a], [$a]) and same($a, $a) }
+fn copied<T: Eq>($a: T) -> bool { $b := $a; $a == $b }
+fn copied_map<V: Eq>($a: map<str, V>) -> bool { copied($a) }
+fn first<A: Eq, B>($a: A, $b: B) -> bool { copied(($a, 1)) }
+fn within<T: Eq>($xs: arr<T>, $x: T) -> bool { $xs.contains?($x) }
+fn by_closure<T: Eq>($a: arr<T>) -> bool { [$a].all?(|$x| $x == $a) }
+fn by_trait<T: Same>($a: T) -> bool { $a.same?($a) }
+fn by_trait_of<T: Eq>($a: T) -> bool { [$a].same?([$a]) }
+fn with_literal<T: Number>($a: T) -> bool { $xs := [$a + 1]; copied($xs) and $xs == $xs }
+fn floats<T: Float>($a: T) -> bool { $xs := [$a]; $xs == $xs }
+fn ordered<T: Sortable>($a: arr<T>) -> bool { $a == $a }
+fn keys<K: Hash>($a: arr<K>) -> bool { $a == $a }
+fn nested<T: Eq>($a: T, $n: i64) -> bool { if $n == 0 { copied($a) } else { nested($a, $n - 1) and copied([$a]) } }
+
+fn main() {
+  $nan := 0.0 / 0.0
+  $xs := [1.0, $nan]
+  print(($xs == $xs, $xs != $xs, [1.0] == [1.0]))      //> (false, true, true)
+  print((($nan, 1) == ($nan, 1), [[$nan]] == [[$nan]]))    //> (false, false)
+  $p := Point { x: $nan, name: "p" }
+  $q := Point { x: 0.0, name: "q" }
+  print(($p == $p, $q == $q, $q == Point { x: -0.0, name: "q" }))   //> (false, true, true)
+  $c := Shape.circle($nan)
+  print(($c == $c, Shape.dot == .dot, Shape.square(1.0) == .square(1.0)))   //> (false, true, true)
+  $t := Tree.node([.leaf(1.0), .node([.leaf($nan)])])
+  print(($t == $t, Tree.node([.leaf(1.0)]) == .node([.leaf(1.0)])))   //> (false, true)
+  $m := ["a": $nan]
+  $ok := ["a": 1.0, "b": 2.0]
+  print(($m == $m, $ok == ["b": 2.0, "a": 1.0], ["a": 1] == ["a": 1]))   //> (false, true, true)
+  print((some($nan) == some($nan), some(1.0) == some(1.0), $m.get("b") == none))   //> (false, true, true)
+  $nested := ["a": [$p]]
+  print(($nested == $nested, ["a": [$q]] == ["a": [$q]]))   //> (false, true)
+  print(([$xs].contains?($xs), [[1.0]].contains?([1.0]), $xs.contains?($nan)))   //> (false, true, false)
+  assert(not ($xs == $xs))
+  assert([1.0] == [1.0])
+  if $xs == $xs { print("wrong") } else { print("right") }     //> right
+  while $xs == $xs { print("wrong") }
+
+  $list := Node { value: 1, next: [Node { value: 2, next: [] }] }
+  print(($list == $list, $list == Node { value: 1, next: [] }))   //> (true, false)
+
+  // In generic code.
+  $ints := [1, 2]
+  print((same($ints, $ints), same($xs, $xs), same($nan, $nan), same(1, 1)))      //> (true, false, false, true)
+  print((differ($ints, $ints), differ($xs, $xs)))                                //> (false, true)
+  print((through($ints), through($xs), through($p), through($q)))                //> (true, false, false, true)
+  print((copied_map(["a": 1]), copied_map($m), copied_map($ok)))                 //> (true, false, true)
+  print((first(1, $nan), first($nan, 1)))                                        //> (true, false)
+  print((within([$ints], $ints), within([$xs], $xs)))                            //> (true, false)
+  print((by_closure($ints), by_closure($xs)))                                    //> (true, false)
+  print((by_trait($ints), by_trait($xs), by_trait_of(1), by_trait_of($nan)))     //> (true, false, true, false)
+  print((with_literal(1), with_literal(1.5), with_literal($nan)))                //> (true, true, false)
+  print((floats(1.0), floats($nan), ordered([1]), ordered($xs), keys(["a"])))    //> (true, false, true, false, true)
+  print((nested(1, 3), nested($nan, 3), Reading { value: $nan }.twin?()))        //> (true, false, false)
+  $f: deferred_eq = deferred_eq { f: same }
+  $g: deferred_eq_int = deferred_eq_int { f: same }
+  print((($f.f)($xs, $xs), ($g.f)($ints, $ints)))                                //> (false, true)
+  $phantom: Phantom<f64> = Phantom { name: "a", make: [] }
+  print(($phantom == $phantom, same($phantom, $phantom)))                        //> (true, true)
+
+  // An `==` of its own.
+  $a := Tag { text: "apple" }
+  $b := Tag { text: "avocado" }
+  print(($a == $b, $a != $b, $a == Tag { text: "pear" }))    //> (true, false, false)
+  print(([$a] == [$b], ($a, 1) == ($b, 1), ["k": $a] == ["k": $b], some($a) != some($b)))   //> (true, true, true, false)
+  print(([$b].contains?($a), same($a, $b), same([$a], [$b]), within([$a], $b)))   //> (true, true, true, true)
+  $n := Never { id: 1 }
+  $ns := [$n]
+  print(($n == $n, $ns == $ns, same($ns, $ns), $ns.contains?($n)))   //> (false, false, false, false)
+  $id := fn($x: i64) -> i64 { $x }
+  $job := Job { id: 1, run: deferred_fn { f: $id } }
+  print(($job == $job, [$job] == [Job { id: 2, run: $job.run }]))   //> (true, false)
+  print([Loud { id: 1 }, Loud { id: 2 }, Loud { id: 3 }] == [Loud { id: 1 }, Loud { id: 9 }, Loud { id: 3 }])
+  //> 1 1
+  //> 2 9
+  //> false
+  print((Cell { value: [1] } == Cell { value: [2] }, [Cell { value: [$nan] }] == [Cell { value: [$nan] }]))   //> (true, true)
+  $bn := Boxed { value: [$nan] }
+  $bi := Boxed { value: [1] }
+  print(($bn == $bn, $bi == $bi, [$bn] == [$bn], [$bi] == [$bi], $bi == Boxed { value: [2] }))   //> (false, true, false, true, false)
+  assert($a == $b)
+  assert(not ($n == $n))
+  print($a.eq($b) and Eq.eq($a, $b))    //> true
+}
+
+struct deferred_eq { f: fn(arr<f64>, arr<f64>) -> bool }
+struct deferred_eq_int { f: fn(arr<i64>, arr<i64>) -> bool }
