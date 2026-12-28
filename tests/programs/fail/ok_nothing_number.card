@@ -1,0 +1,4 @@
+fn main() {
+  $all := [ok(1), err("a"), ok()]     //! `ok()` is missing its value
+  print($all)
+}

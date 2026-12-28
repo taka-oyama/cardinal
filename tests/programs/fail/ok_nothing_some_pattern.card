@@ -1,0 +1,4 @@
+fn main() {
+  $x: option<nothing> = some(nothing)
+  print($x is some())     //! `some` holds 1 value(s), found 0
+}

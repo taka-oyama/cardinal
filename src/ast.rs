@@ -366,8 +366,8 @@ pub enum PatKind {
         /// Whether it is written `.name`.
         dot: bool,
         name: Ident,
-        /// Each with the field it is for, in `name: pattern`.
-        args: Vec<(Option<Ident>, Pat)>,
+        /// Each with the field it is for, in `name: pattern`. None without parentheses.
+        args: Option<Vec<(Option<Ident>, Pat)>>,
     },
     Tuple(Vec<Pat>),
     Or(Vec<Pat>),
@@ -421,7 +421,7 @@ pub enum ExprKind {
     },
     Field(Box<Expr>, Ident),
     /// `.name` or `.name(..)`, a variant of the enum that is expected here.
-    Variant(Ident, Vec<Arg>),
+    Variant(Ident, Option<Vec<Arg>>),
     Index(Box<Expr>, Box<Expr>),
     Neg(Box<Expr>),
     Not(Box<Expr>),

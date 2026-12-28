@@ -9,13 +9,13 @@ fn parse_port($text: str) -> result<u16, str> {
 fn start($port: u16) -> result<nothing, str> {
   if $port == 8080 { return err("port 8080 is in use") }
   print($"listening on {$port}")
-  ok(nothing)
+  ok()
 }
 
 fn run($text: str) -> result<nothing, str> {
   $port := try parse_port($text)
   try start($port)
-  ok(nothing)
+  ok()
 }
 
 fn main() {

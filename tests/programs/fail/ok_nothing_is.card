@@ -1,0 +1,2 @@
+fn f() -> result<str, str> { ok("a") }
+fn main() { print(f() is ok()) }     //! write `ok(_)` to match any value

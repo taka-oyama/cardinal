@@ -1814,9 +1814,9 @@ impl Parser {
                 let name = self.ident("a variant name")?;
                 let args = if self.continues("(") {
                     self.bump();
-                    self.args()?
+                    Some(self.args()?)
                 } else {
-                    vec![]
+                    None
                 };
                 ExprKind::Variant(name, args)
             }
@@ -2165,11 +2165,11 @@ impl Parser {
                         .help("name this one as well, as in `name: $name`"),
                 );
             }
-            args
+            Some(args)
         } else if !self.in_head && self.continues("{") {
             return Err(self.no_braces(&name));
         } else {
-            vec![]
+            None
         };
         Ok(PatKind::Variant { enum_, dot, name, args })
     }

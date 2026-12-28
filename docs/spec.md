@@ -48,7 +48,7 @@ A program starts at `main`, which takes no parameters. It returns nothing, a `u8
 
 | What happens | Exit code |
 | --- | --- |
-| `main` returns nothing or `ok(nothing)` | 0 |
+| `main` returns nothing or `ok()` | 0 |
 | It returns a `u8`, or `ok(..)` with one | That number |
 | It returns `err(..)`, which is written to standard error | 1 |
 | [An error stops the program](#errors-that-stop-the-program), and is written to standard error | 101 |
@@ -1372,7 +1372,24 @@ Cardinal has two kinds.
 
 ### Errors as values
 
-A function that can fail returns a `result<T, E>`, or an `option<T>` if there is nothing to say about why. `E` can be any type. A function that only succeeds or fails returns `result<nothing, E>` and ends in `ok(nothing)`.
+A function that can fail returns a `result<T, E>`, or an `option<T>` if there is nothing to say about why. `E` can be any type. A function that only succeeds or fails returns `result<nothing, E>` and ends in `ok()`, which is short for `ok(nothing)`:
+
+```
+fn save($name: str) -> result<nothing, str> {
+  if $name.empty?() { return err("a name is missing") }
+  ok()
+}
+
+fn main() {
+  match save("Ana") {
+    ok() => print("saved"),   //> saved
+    err($e) => print($e),
+  }
+  print(save("") is ok())     //> false
+}
+```
+
+Where the `result` holds another type, `ok()` is an error. `some()` and `err()` always are.
 
 | Form | With a value | With `err($e)` or `none` |
 | --- | --- | --- |

@@ -1134,7 +1134,7 @@ impl<'a> Checker<'a> {
             ExprKind::Arr(items) => self.arr_lit(items, want, e.span)?,
             ExprKind::Tuple(parts) => self.tuple_lit(parts, want)?,
             ExprKind::Map(pairs) => self.map_lit(pairs, want, e.span)?,
-            ExprKind::Variant(name, args) => self.short_variant(name, args, want, e.span)?,
+            ExprKind::Variant(name, args) => self.short_variant(name, args.as_deref(), want, e.span)?,
             _ => self.infer(e, want)?,
         };
         match want {
@@ -1577,7 +1577,7 @@ impl<'a> Checker<'a> {
                 dot,
                 name,
                 args,
-            } if name.name == "nothing" && !dot && args.is_empty() => {
+            } if name.name == "nothing" && !dot && args.as_ref().is_none_or(Vec::is_empty) => {
                 self.coerce(&Ty::Unit, ty, p.span)?;
                 (ir::Pat::Wild, Cover::Any)
             }
@@ -1614,6 +1614,14 @@ impl<'a> Checker<'a> {
                 };
                 let s: Subst = adt.params.iter().copied().zip(targs.iter().cloned()).collect();
                 let payload: Vec<Ty> = variants[i].1.iter().map(|t| subst(t, &s)).collect();
+                if *id == RESULT && i as u32 == OK && args.as_ref().is_some_and(Vec::is_empty) {
+                    self.ok_nothing(&payload[0], "write `ok(_)` to match any value", p.span)?;
+                    return Ok((
+                        ir::Pat::Variant(OK, vec![ir::Pat::Wild]),
+                        Cover::Variant(OK, vec![Cover::Any]),
+                    ));
+                }
+                let args = args.as_deref().unwrap_or_default();
                 let fields = adt.fields[i].names.clone();
                 // By name, or without any, fields that have names can be left out.
                 let by_name = !fields.is_empty() && args.iter().all(|(field, _)| field.is_some());
@@ -1918,7 +1926,7 @@ impl<'a> Checker<'a> {
         }
         let id = self.adt_in_path(path)?;
         if let Some(v) = self.variant_named(id, &name.name) {
-            return self.variant(id, v, &[], want, span);
+            return self.variant(id, v, None, want, span);
         }
         if let Some(fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) {
             self.reach_fn(*fid, name.span)?;
@@ -1947,7 +1955,7 @@ impl<'a> Checker<'a> {
             return Ok((E::Unit, Ty::Unit));
         }
         if n == "none" {
-            return self.variant(OPTION, NONE, &[], want, span);
+            return self.variant(OPTION, NONE, None, want, span);
         }
         if let Some(fid) = self.look(&self.fn_names, n) {
             let sig = self.fns[fid as usize].clone();
@@ -2603,7 +2611,13 @@ impl<'a> Checker<'a> {
     }
 
     /// `.name` or `.name(..)`, which goes by the type that is expected.
-    fn short_variant(&mut self, name: &ast::Ident, args: &'a [ast::Arg], want: &Want, span: Span) -> R<(E, Ty)> {
+    fn short_variant(
+        &mut self,
+        name: &ast::Ident,
+        args: Option<&'a [ast::Arg]>,
+        want: &Want,
+        span: Span,
+    ) -> R<(E, Ty)> {
         let t = match want {
             Want::Ty(t) if !self.unknown(t) => self.shallow(t),
             _ => {
@@ -2624,7 +2638,7 @@ impl<'a> Checker<'a> {
             }
             return self.variant(id, v, args, want, span);
         }
-        let d = self.no_short_variant(&t, name, args);
+        let d = self.no_short_variant(&t, name, args.unwrap_or_default());
         Err(if d.help.is_none() && self.dot_lines.contains(&name.span.start) {
             d.help("a statement such as `match` ends with its `}`; to go on from its value, put it in parentheses")
         } else {
@@ -2688,7 +2702,19 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn variant(&mut self, id: u32, v: u32, args: &'a [ast::Arg], want: &Want, span: Span) -> R<(E, Ty)> {
+    /// Checks that `ok()`, which is short for `ok(nothing)`, stands where the value is of type `ty`.
+    fn ok_nothing(&mut self, ty: &Ty, help: &str, span: Span) -> R<()> {
+        if self.unify(&Ty::Unit, ty) {
+            return Ok(());
+        }
+        let ty = self.show(&self.apply(ty));
+        Err(Diag::new(span, format!("`ok()` is missing its value, which is of type `{ty}`")).help(help))
+    }
+
+    /// Makes a variant. `args` is none if it is written without parentheses.
+    fn variant(&mut self, id: u32, v: u32, args: Option<&'a [ast::Arg]>, want: &Want, span: Span) -> R<(E, Ty)> {
+        let is_ok = id == RESULT && v == OK && args.is_some_and(<[_]>::is_empty);
+        let args = args.unwrap_or_default();
         let AdtKind::Enum(variants) = &self.adts[id as usize].kind else {
             unreachable!("found by name")
         };
@@ -2724,6 +2750,14 @@ impl<'a> Checker<'a> {
                 out[i] = E::Const(self.fixed_default(make, i, &s, span)?);
             }
             return Ok((E::Variant(id, v, out), ty));
+        }
+        if is_ok {
+            self.ok_nothing(
+                &subst(&payload[0], &s),
+                "write `ok(..)` with the value, as `ok()` is short for `ok(nothing)`",
+                span,
+            )?;
+            return Ok((E::Variant(id, v, vec![E::Unit]), ty));
         }
         if args.len() != payload.len() {
             return err(
@@ -2803,7 +2837,7 @@ impl<'a> Checker<'a> {
             }
             let id = self.adt_in_path(t)?;
             if let Some(v) = self.variant_named(id, &name.name) {
-                return self.variant(id, v, args, want, span);
+                return self.variant(id, v, Some(args), want, span);
             }
             self.not_in_const(span)?;
             if let Some(c) = self.type_const(Head::Adt(id), &name.name) {
@@ -2833,7 +2867,7 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         if let Some((id, v)) = variant {
-            return self.variant(id, v, args, want, span);
+            return self.variant(id, v, Some(args), want, span);
         }
         self.not_in_const(span)?;
         if name.name == "assert" {

@@ -1,0 +1,2 @@
+fn f() -> result<i64, str> { ok() }     //! `ok()` is missing its value, which is of type `i64`
+fn main() { print(f()) }
