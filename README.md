@@ -185,7 +185,7 @@ fn main() {
 | Requests | `http.Client` for other servers, also with HTTPS, with a base URL, timeouts, headers and a proxy. An `http.Session` keeps connections, cookies and answers for several clients. Bodies are JSON, forms, files or a type of your own. `http.Uri` builds URLs and escapes what is put in |
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
 | Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar` and `Stopwatch`, with time zones and daylight saving time. `1h + 30m` is a `dur`, a built-in type, and `time.sleep(250ms)` waits |
-| Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
+| Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables, and `env.require_secret("API_KEY")` for one that `print` must not show |
 | Command line | `proc.args()` for the arguments, and exit codes from `fn main(): u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line. `while not proc.stop_requested?(wait: 1s) { .. }` ends on Ctrl+C or `SIGTERM`, with time to clean up, and `proc.next_signal([.usr1])` asks for other signals |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
 | Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)`. All of them, and your own types with `impl Iterable<Song>`, work in `for` and share `map`, `filter`, `take`, `fold` and more |

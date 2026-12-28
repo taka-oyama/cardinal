@@ -120,6 +120,51 @@ fn empty_variables() {
 }
 
 #[test]
+fn secret_variables() {
+    let path = file(
+        "secret_variable.card",
+        r#"
+use env
+fn main() {
+  $key := env.get_secret("CARDINAL_X")
+  print($key)
+  print($key.map(|$k| $k.reveal()))
+  print(env.require_secret("CARDINAL_X"))
+  print(env.require_secret("CARDINAL_X").reveal())
+}
+"#,
+    );
+    prints(
+        cardinal().arg(&path).env("CARDINAL_X", "a = ü"),
+        "some(***)\nsome(\"a = ü\")\n***\na = ü\n",
+    );
+
+    let missing = run(cardinal().arg(&path).env_remove("CARDINAL_X"));
+    let empty = run(cardinal().arg(&path).env("CARDINAL_X", ""));
+    for ((out, errors, ok), want_out, why) in [
+        (missing, "none\nnone\n", "not set"),
+        (empty, "some(***)\nsome(\"\")\n", "empty"),
+    ] {
+        assert!(!ok);
+        assert_eq!(out, want_out);
+        let want = format!("runtime error: the environment variable `CARDINAL_X` is {why}\n");
+        assert!(errors.contains(&want), "{errors}");
+        // The error points to the call in the program.
+        assert!(errors.contains("secret_variable.card:7:9\n"), "{errors}");
+    }
+
+    let path = file(
+        "allow_empty_secret.card",
+        "use env\nfn main() { print([env.require_secret(\"CARDINAL_X\", allow_empty: true).reveal()]) }\n",
+    );
+    prints(cardinal().arg(&path).env("CARDINAL_X", ""), "[\"\"]\n");
+    fails(
+        cardinal().arg(&path).env_remove("CARDINAL_X"),
+        "the environment variable `CARDINAL_X` is not set",
+    );
+}
+
+#[test]
 fn impossible_names() {
     let path = file(
         "names.card",
@@ -143,6 +188,15 @@ fn not_utf8() {
         "{errors}"
     );
     assert!(!errors.contains("secret"), "{errors}");
+
+    let path = file(
+        "bad_secret.card",
+        "use env\nfn main() { print(env.get_secret(\"CARDINAL_X\")) }\n",
+    );
+    fails(
+        cardinal().arg(path).env("CARDINAL_X", bad),
+        "the environment variable `CARDINAL_X` is not valid UTF-8",
+    );
 
     let path = file("bad_args.card", ARGS);
     fails(

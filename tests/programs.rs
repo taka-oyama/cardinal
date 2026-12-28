@@ -25,6 +25,8 @@ fn failure(path: &Path, text: &str) -> Option<String> {
         // The spec shows what happens without these.
         .env_remove("PORT")
         .env_remove("DATABASE_URL")
+        .env_remove("API_KEY")
+        .env_remove("OLD_API_KEY")
         .output()
         .unwrap();
     let (stdout, stderr) = (

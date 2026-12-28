@@ -2281,7 +2281,7 @@ fn main() {
 
 | Function or method | |
 | --- | --- |
-| `secret.new($text: str): secret` | |
+| `secret.new($text: str): secret` | For one from an environment variable, there is [`env.require_secret`](#env) |
 | `reveal(): str` | The text. Nothing else gives it |
 
 - A `secret` is not a `str`, so passing one where a `str` is expected is an error before the program runs. To search a program for `reveal` shows every place where a text gets out.
@@ -3252,8 +3252,23 @@ fn main() {
 | --- | --- |
 | `env.get($name: str): option<str>` | An environment variable, or `none` if it is not set. One that is set to an empty text is `some("")` |
 | `env.require($name: str, $allow_empty: bool = false): str` | The same for one that the program cannot do without. If it is not set, or set to an empty text, the program stops with an error that names it. `env.require("PREFIX", allow_empty: true)` accepts an empty one |
+| `env.get_secret($name: str): option<secret>` | As `env.get`, but gives a [`secret`](#secret) |
+| `env.require_secret($name: str, $allow_empty: bool = false): secret` | As `env.require`, but gives a [`secret`](#secret) |
 
 Values are always text, and [`parse`](#str-1) turns them into other types. With the default before `parse`, as above, a `PORT` that is not a number is still an error. A program cannot change environment variables, and `.env` files are not read.
+
+Keys and passwords are best read as a `secret`, so that `print` does not show them:
+
+```
+use env
+use http.{Client, Header}
+
+fn main() {
+  print(env.get_secret("OLD_API_KEY"))    //> none
+  $key := env.require_secret("API_KEY")   //! the environment variable `API_KEY` is not set
+  $api := Client.new(headers: [(Header.AUTHORIZATION, $"Bearer {$key.reveal()}")])
+}
+```
 
 A variable that is not valid UTF-8 stops the program once it asks for that variable. The error leaves out the value, which may be a secret.
 
