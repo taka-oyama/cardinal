@@ -7,9 +7,15 @@
 //!
 //! A task belongs to the code that started it, which waits for it before it ends. An error that a
 //! task does not handle goes on in the task it belongs to, at the operation that waits there. Tasks
-//! of code that an error has stopped are dropped.
+//! of code that an error has stopped are dropped, and so is one that is cancelled, with those that it has
+//! started. Whatever they wait for, such as a request, ends when it is dropped.
+//!
+//! What happens on other threads rings a bell, see `bell.rs`.
 
 use super::*;
+use crate::bell::{self, bell};
+use crate::client::Pending;
+use crate::input::input;
 use crate::server::Received;
 use crate::signals;
 use crate::time;
@@ -53,6 +59,8 @@ struct Own {
     until_signal: Option<(u64, Vec<usize>)>,
     /// The one of the others that has woken it, which nothing else gets.
     signal: Option<usize>,
+    /// The request to another server that it waits for.
+    request: Option<Pending>,
     /// Whether it has the state of the routes, and if so, whether it can change it.
     lock: Option<bool>,
     /// Where the answer to the request goes that it was started for.
@@ -97,8 +105,14 @@ pub(super) struct Tasks<'m> {
     /// Those that sleep, by the time when that ends. The turn, which comes next, keeps those that end
     /// together in order.
     sleeping: BinaryHeap<Reverse<(Instant, u64, usize)>>,
-    /// Changes at each signal. Set together with `Vm::signals`.
+    /// When to look for those in it that no longer sleep, by their number.
+    crowded: usize,
+    /// Those that wait for a line of input.
+    reading: Vec<Waiter>,
+    /// Changes each time the bell rings. Set by the first operation that listens to it.
     news: Option<watch::Receiver<()>>,
+    /// The task that started the server.
+    serving: Option<usize>,
     /// The one that waits for requests, and what it gets, which is nothing if there will be no more.
     listening: Option<Waiter>,
     received: Option<Option<Received>>,
@@ -151,6 +165,18 @@ impl Tasks<'_> {
 
     /// The same, until that time.
     fn sleep(&mut self, end: Instant) -> Waiter {
+        if self.sleeping.len() >= self.crowded.max(1024) {
+            // Those that waited for something else as well, such as a request, went on before their time.
+            let mut all = take(&mut self.sleeping);
+            all.retain(|Reverse((_, turn, task))| {
+                self.is_waiting(Waiter {
+                    task: *task,
+                    turn: *turn,
+                })
+            });
+            self.crowded = all.len() * 2;
+            self.sleeping = all;
+        }
         let w = self.wait();
         self.sleeping.push(Reverse((end, w.turn, w.task)));
         w
@@ -242,7 +268,7 @@ impl<'m> Vm<'m> {
             {
                 // First, so that one that arrives from now on is news again.
                 news.mark_unchanged();
-                self.wake_for_signals();
+                self.wake_for_news();
             }
             if self.tasks.listening.is_some()
                 && let Some(r) = self.server.as_mut().expect("it was started").try_next()
@@ -271,10 +297,25 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// Wakes those that wait for something that has happened on another thread.
+    fn wake_for_news(&mut self) {
+        if self.signals.is_some() {
+            self.wake_for_signals();
+        }
+        if let Some(c) = &self.client {
+            self.tasks.wake(c.done());
+        }
+        if !self.tasks.reading.is_empty() && input().arrived() {
+            // The first one gets the line, unless it is cancelled before its turn. The others wait again.
+            let reading = take(&mut self.tasks.reading);
+            self.tasks.wake(reading);
+        }
+    }
+
     /// Wakes those that wait for a signal that has arrived, in the order in which they started to wait.
     /// One to stop wakes all of them, and any other only the first that waits for it.
     fn wake_for_signals(&mut self) {
-        let signals = self.signals.expect("it is set together with `news`");
+        let signals = self.signals.expect("checked by the caller");
         let stop = signals.stop_requested();
         let t = &mut self.tasks;
         let others = t.others.iter_mut().enumerate();
@@ -312,7 +353,6 @@ impl<'m> Vm<'m> {
         // What was printed should not wait too. If that fails, the next one that prints or sleeps
         // finds out.
         let _ = self.out.flush();
-        // Those that a signal wakes are among the ones that sleep.
         let news = &self.tasks.news;
         if self.tasks.listening.is_some() {
             let server = self.server.as_mut().expect("it was started");
@@ -321,11 +361,13 @@ impl<'m> Vm<'m> {
             }
         } else {
             // A task only waits for others that it has started or that are older, so they never all
-            // wait for each other.
-            let end = end.expect("some task sleeps");
-            match news {
-                Some(news) => signals::wait(end, || news.has_changed().unwrap_or(false)),
-                None => std::thread::sleep(end.saturating_duration_since(Instant::now())),
+            // wait for each other. Some task sleeps, or waits for news.
+            match (news, end) {
+                (None, Some(end)) => std::thread::sleep(end.saturating_duration_since(Instant::now())),
+                (news, end) => {
+                    let news = news.as_ref().expect("some task waits");
+                    bell::wait(end, || news.has_changed().unwrap_or(false));
+                }
             }
         }
     }
@@ -363,7 +405,10 @@ impl<'m> Vm<'m> {
             t.stack[*r as usize] = v.clone();
         }
         t.frames.push(Frame::first(code, 0));
-        let shared = share(RefCell::new(Task::default()));
+        let shared = share(RefCell::new(Task {
+            place: task,
+            ..Task::default()
+        }));
         self.tasks.turn += 1;
         let turn = self.tasks.turn;
         t.own = Own {
@@ -390,16 +435,24 @@ impl<'m> Vm<'m> {
         };
         self.tasks.wake(waiting);
         let (owner, group) = own.owner.expect("only the main task has none");
-        let owner = self.tasks.others[owner].as_mut().expect("it waits for this one");
-        let group = &mut owner.groups[group];
+        self.leave(owner, group);
+        self.tasks.free.push(self.tasks.current);
+        if self.stack.len() > MAX_SPARE_SIZE {
+            self.stack = vec![];
+        }
+    }
+
+    /// A task of this group is no more.
+    fn leave(&mut self, owner: usize, group: usize) {
+        let groups = match &mut self.tasks.others[owner] {
+            Some(t) => &mut t.groups,
+            None => &mut self.tasks.groups,
+        };
+        let group = &mut groups[group];
         group.running -= 1;
         if group.running == 0 {
             let waiting = group.waiting.take();
             self.tasks.wake(waiting);
-        }
-        self.tasks.free.push(self.tasks.current);
-        if self.stack.len() > MAX_SPARE_SIZE {
-            self.stack = vec![];
         }
     }
 
@@ -421,6 +474,7 @@ impl<'m> Vm<'m> {
             self.go_on(owner);
             // It no longer waits for what it did.
             self.tasks.groups.iter_mut().for_each(|g| g.waiting = None);
+            self.tasks.own.request = None;
             self.tasks.groups[group].running -= 1;
         }
     }
@@ -433,20 +487,56 @@ impl<'m> Vm<'m> {
             return;
         }
         let current = self.tasks.current;
+        self.drop_owned(|task, group| task == current && group >= from);
+    }
+
+    /// Drops the tasks that belong to one of these, given by its number and its group, and those that they
+    /// have started.
+    fn drop_owned(&mut self, by: impl Fn(usize, usize) -> bool) {
         let mut dropped = vec![false; self.tasks.others.len()];
         loop {
             let mut more = false;
-            for (i, t) in self.tasks.others.iter_mut().enumerate() {
-                let owner = t.as_ref().and_then(|t| t.own.owner);
-                if owner.is_some_and(|(task, group)| task == current && group >= from || dropped[task]) {
-                    *t = None;
-                    self.tasks.free.push(i);
+            for i in 0..dropped.len() {
+                let owner = self.tasks.others[i].as_ref().and_then(|t| t.own.owner);
+                if owner.is_some_and(|(task, group)| by(task, group) || dropped[task]) {
+                    self.drop_task(i);
                     (dropped[i], more) = (true, true);
                 }
             }
             if !more {
                 return;
             }
+        }
+    }
+
+    /// Drops a task that does not run, and with it what it waits for.
+    fn drop_task(&mut self, task: usize) -> Box<Stopped<'m>> {
+        let t = self.tasks.others[task].take().expect("it has not ended");
+        self.tasks.free.push(task);
+        let shared = t.own.shared.as_ref().expect("only the main task has none");
+        let waiting = {
+            let mut s = shared.borrow_mut();
+            s.cancelled = true;
+            take(&mut s.waiting)
+        };
+        self.tasks.wake(waiting);
+        if self.tasks.serving == Some(task) {
+            // Its requests are tasks of this one, so they are dropped too.
+            self.server = None;
+            let t = &mut self.tasks;
+            (t.serving, t.listening, t.received) = (None, None, None);
+            t.state = State::default();
+        }
+        t
+    }
+
+    /// Ends a task where it waits, together with those that it has started.
+    fn cancel(&mut self, task: usize) {
+        let t = self.drop_task(task);
+        let (owner, group) = t.own.owner.expect("only the main task has none");
+        self.leave(owner, group);
+        if t.groups.iter().any(|g| g.running > 0) {
+            self.drop_owned(|owner, _| owner == task);
         }
     }
 
@@ -458,6 +548,31 @@ impl<'m> Vm<'m> {
     pub(super) fn wait(&mut self, b: Builtin, args: usize, span: Span) -> R<Option<Value>> {
         let woken = take(&mut self.tasks.own.woken);
         match b {
+            Builtin::ReadLine => {
+                // Show a prompt before waiting for the answer.
+                let _ = self.out.flush();
+                let alone = self.tasks.others.len() == self.tasks.free.len() + 1;
+                let mut line = if self.inside > 0 || alone {
+                    input().next_now()
+                } else {
+                    self.hear();
+                    input().next()
+                };
+                if line.is_none() && self.inside > 0 {
+                    bell::wait(None, || input().arrived());
+                    line = input().next_now();
+                }
+                let Some(line) = line else {
+                    let w = self.tasks.wait();
+                    self.tasks.reading.push(w);
+                    return Ok(None);
+                };
+                let line = line.or_else(|e| panic(span, format!("cannot read standard input: {e}")))?;
+                let end = line
+                    .strip_suffix('\n')
+                    .map_or(line.as_str(), |l| l.strip_suffix('\r').unwrap_or(l));
+                return Ok(Some(builtins::option((!line.is_empty()).then(|| Value::str(end)))));
+            }
             Builtin::Sleep => {
                 let Value::Wide(_, nanos) = &self.stack[args] else {
                     unreachable!("checked: this is a duration")
@@ -489,7 +604,7 @@ impl<'m> Vm<'m> {
                 let end = end_of(length);
                 if self.inside > 0 {
                     match self.signals {
-                        Some(s) => signals::wait(end, || s.stop_requested()),
+                        Some(s) => bell::wait(Some(end), || s.stop_requested()),
                         None => std::thread::sleep(length),
                     }
                     return Ok(Some(Value::Bool(self.stop_requested(span)?)));
@@ -526,7 +641,7 @@ impl<'m> Vm<'m> {
                 let end = end_of(length);
                 if self.inside > 0 {
                     let mut found = None;
-                    signals::wait(end, || {
+                    bell::wait(Some(end), || {
                         found = signals.and_then(|s| s.take(&places));
                         found.is_some() || stop()
                     });
@@ -535,16 +650,51 @@ impl<'m> Vm<'m> {
                 let w = self.tasks.sleep(end);
                 self.tasks.own.until_signal = Some((w.turn, places));
             }
-            Builtin::Wait => {
+            Builtin::Wait | Builtin::WaitFor | Builtin::WaitOrStop => {
                 let Value::Task(t) = &self.stack[args] else {
                     unreachable!("checked: this is a task")
                 };
-                let mut t = t.borrow_mut();
-                if let Some(v) = &t.result {
-                    return Ok(Some(v.clone()));
+                let t = Rc::clone(t);
+                if let Some(v) = &t.borrow().result {
+                    return Ok(Some(match b {
+                        Builtin::Wait => v.clone(),
+                        _ => builtins::option(Some(v.clone())),
+                    }));
+                }
+                if t.borrow().cancelled {
+                    return panic(span, "this task was cancelled, so it has no result");
                 }
                 self.can_wait(span)?;
-                t.waiting.push(self.tasks.wait());
+                let place = t.borrow().place;
+                let w = match b {
+                    Builtin::Wait => self.tasks.wait(),
+                    Builtin::WaitFor => {
+                        let nanos = match &self.stack[args + 1] {
+                            Value::Struct(DURATION, fields) => match &fields[0] {
+                                Value::Wide(_, nanos) => **nanos,
+                                _ => unreachable!("a duration is a number of nanoseconds"),
+                            },
+                            _ => unreachable!("checked: this is a duration"),
+                        };
+                        let Some(length) = time::to_wait(nanos).filter(|_| !woken) else {
+                            self.cancel(place);
+                            return Ok(Some(builtins::option(None)));
+                        };
+                        self.write_before_wait(span)?;
+                        self.tasks.sleep(end_of(length))
+                    }
+                    _ => {
+                        if self.stop_requested(span)? {
+                            self.cancel(place);
+                            return Ok(Some(builtins::option(None)));
+                        }
+                        self.write_before_wait(span)?;
+                        let w = self.tasks.wait();
+                        self.tasks.own.until_signal = Some((w.turn, vec![]));
+                        w
+                    }
+                };
+                t.borrow_mut().waiting.push(w);
             }
             Builtin::WaitAll => {
                 let Value::Int(_, group) = self.stack[args] else {
@@ -593,6 +743,47 @@ impl<'m> Vm<'m> {
                     false => s.value.clone(),
                 }));
             }
+            Builtin::HttpSend => {
+                let Value::Wide(_, nanos) = &self.stack[args + 1] else {
+                    unreachable!("checked: this is a number of nanoseconds")
+                };
+                let nanos = **nanos;
+                if let Some(mut p) = self.tasks.own.request.take() {
+                    return Ok(Some(match p.outcome() {
+                        Some(o) => self.http_outcome(o),
+                        None => self.http_timeout(nanos),
+                    }));
+                }
+                let sent = match self.http_sent(&self.stack[args..args + 7], span)? {
+                    Ok(sent) => sent,
+                    Err(e) => return Ok(Some(e)),
+                };
+                let Some(length) = time::to_wait(nanos) else {
+                    return Ok(Some(self.http_timeout(nanos)));
+                };
+                self.write_before_wait(span)?;
+                self.hear();
+                if self.client.is_none() {
+                    let started = Client::start();
+                    self.client = Some(started.or_else(|e| panic(span, format!("cannot send requests: {e}")))?);
+                }
+                let client = self.client.as_ref().expect("it was just started");
+                let end = end_of(length);
+                if self.inside > 0 {
+                    let mut pending = client.send(sent, None);
+                    let mut outcome = None;
+                    bell::wait(Some(end), || {
+                        outcome = pending.outcome();
+                        outcome.is_some()
+                    });
+                    return Ok(Some(match outcome {
+                        Some(o) => self.http_outcome(o),
+                        None => self.http_timeout(nanos),
+                    }));
+                }
+                let w = self.tasks.sleep(end);
+                self.tasks.own.request = Some(client.send(sent, Some(w)));
+            }
             _ => unreachable!("only these wait"),
         }
         Ok(None)
@@ -601,7 +792,8 @@ impl<'m> Vm<'m> {
     /// Has the current task wait until the others that are ready had a turn, if there may be some.
     fn let_others_go(&mut self) -> bool {
         let t = &mut self.tasks;
-        if self.inside > 0 || t.ready.is_empty() && t.sleeping.is_empty() && t.listening.is_none() {
+        let none = t.ready.is_empty() && t.sleeping.is_empty() && t.reading.is_empty() && t.listening.is_none();
+        if self.inside > 0 || none {
             return false;
         }
         let w = t.wait();
@@ -629,11 +821,16 @@ impl<'m> Vm<'m> {
     /// Notes that the program listens for signals, so that they wake its tasks.
     fn listens(&mut self, signals: std::io::Result<&'static Signals>, span: Span) -> R<&'static Signals> {
         let s = signals.or_else(|e| panic(span, format!("cannot listen for signals: {e}")))?;
-        if self.signals.is_none() {
-            self.signals = Some(s);
-            self.tasks.news = Some(s.news());
-        }
+        self.signals = Some(s);
+        self.hear();
         Ok(s)
+    }
+
+    /// From now on, the tasks go on when the bell rings.
+    fn hear(&mut self) {
+        if self.tasks.news.is_none() {
+            self.tasks.news = Some(bell().news());
+        }
     }
 
     /// Refuses to wait for a task in a function that the interpreter has called itself, as the others
@@ -649,6 +846,11 @@ impl<'m> Vm<'m> {
     }
 
     // ---- requests ----
+
+    /// The current task has started the server, which ends with it.
+    pub fn serve_here(&mut self) {
+        self.tasks.serving = Some(self.tasks.current);
+    }
 
     /// The struct for a request. The next task that starts gets to answer it.
     fn http_request(&mut self, r: Received) -> Value {

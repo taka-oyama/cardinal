@@ -104,6 +104,21 @@ impl Checker<'_> {
             "__next_request" => (B::HttpNext, vec![], option(self.http_struct("Request"))),
             "__respond" => (B::HttpRespond, vec![Some(self.http_struct("Response"))], Ty::Unit),
             "__report" => (B::HttpReport, vec![Some(self.http_struct("Request"))], Ty::Unit),
+            "__send" => {
+                let answer = result(self.http_struct("Response"), self.http_struct("Error"));
+                let headers = Ty::Arr(Ty::Tuple(vec![Ty::Str, Ty::Str].into()).into());
+                let request = [self.http_struct("Request"), wide, Ty::Int(IntTy::U32)];
+                let inputs = request
+                    .into_iter()
+                    .chain([Ty::Str, headers, Ty::Str, Ty::Arr(Ty::Str.into())]);
+                (B::HttpSend, inputs.map(Some).collect(), answer)
+            }
+            "__check_client" => {
+                let headers = Ty::Arr(Ty::Tuple(vec![Ty::Str, Ty::Str].into()).into());
+                let inputs = [Ty::Str, headers, Ty::Str];
+                (B::HttpCheckClient, inputs.map(Some).into(), option(Ty::Str))
+            }
+            "__check_proxy" => (B::HttpCheckProxy, vec![Some(Ty::Str)], option(Ty::Str)),
             "__done" => (B::HttpDone, vec![], Ty::Unit),
             "__unlock" => (B::HttpUnlock, vec![None], Ty::Unit),
             "__query" => (B::HttpQuery, vec![Some(Ty::Str); 2], Ty::Arr(Ty::Str.into())),
@@ -307,6 +322,11 @@ impl Checker<'_> {
             }
 
             (Ty::Adt(TASK, t), "wait") => get(B::Wait, vec![], t[0].clone()),
+            (Ty::Adt(TASK, t), "wait_for") => {
+                let length = Ty::Adt(DURATION, [].into());
+                get(B::WaitFor, vec![length], option(t[0].clone()))
+            }
+            (Ty::Adt(TASK, t), "wait_or_stop") => get(B::WaitOrStop, vec![], option(t[0].clone())),
 
             (t, "between?") if self.is_num(t) => get(B::Between, vec![range(recv.clone())], Ty::Bool),
             (t, "min") if self.is_num(t) => get(B::Min, vec![recv.clone()], recv.clone()),

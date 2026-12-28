@@ -39,7 +39,7 @@ enum Lends {
 }
 
 /// The variants of `http.Route`, in their order.
-const METHODS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+const METHODS: [&str; 6] = ["GET", "QUERY", "POST", "PUT", "PATCH", "DELETE"];
 
 fn load(slot: u32) -> E {
     E::Load(Place { slot, steps: vec![] })
@@ -217,9 +217,8 @@ impl<'a> Checker<'a> {
         }
         if method == "GET" {
             let msg = format!("`{name}` would be the body, but a `get` request has none");
-            return Err(
-                Diag::new(span, msg).help("use `Route.post`, or take the parts one by one, which can follow a `?`")
-            );
+            return Err(Diag::new(span, msg)
+                .help("use `Route.query` or `Route.post`, or take the parts one by one, which can follow a `?`"));
         }
         Ok(param(From::Body(self.shape(t, 0, p.ty.span)?)))
     }
@@ -307,6 +306,7 @@ impl<'a> Checker<'a> {
             bodies[fid as usize] = Some(self.dispatch(&found, Lends::Shared));
         }
         Some(Http {
+            method: self.http_type("Method")?,
             request,
             response,
             error,

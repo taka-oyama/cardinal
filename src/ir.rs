@@ -362,6 +362,10 @@ pub enum Builtin {
     Spawn,
     /// Waits for a task and gives its result.
     Wait,
+    /// The same, but at most for a duration, or until the program is told to stop. Then it cancels the
+    /// task and gives `none`.
+    WaitFor,
+    WaitOrStop,
     /// Waits for all tasks of an `Expr::Tasks`. Only the compiler uses it.
     WaitAll,
     ParseInstant,
@@ -400,6 +404,12 @@ pub enum Builtin {
     /// Shows the error that a `panics?` caught last.
     HttpReport,
     HttpQuery,
+    /// Sends a request to another server and waits for the answer, but at most for that many nanoseconds.
+    /// The other arguments are options of an `http.Client`.
+    HttpSend,
+    /// What is wrong with the options of a client, or with the address of a proxy.
+    HttpCheckClient,
+    HttpCheckProxy,
     UuidV4,
     UuidV7,
     /// Anything in a range, from the numbers of the system.
@@ -513,7 +523,17 @@ impl Builtin {
         use Builtin::*;
         matches!(
             self,
-            Sleep | StopRequested | NextSignal | Wait | WaitAll | HttpNext | HttpLock
+            ReadLine
+                | Sleep
+                | StopRequested
+                | NextSignal
+                | Wait
+                | WaitFor
+                | WaitOrStop
+                | WaitAll
+                | HttpNext
+                | HttpLock
+                | HttpSend
         )
     }
 }

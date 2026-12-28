@@ -2,7 +2,22 @@ mod http
 
 // Which requests a function answers, as in `#[Route.get("/users/{id}")]`. The checker looks at the
 // function and works out what its parameters are, see `check/routes.rs`.
-pub enum Route { get(str), post(str), put(str), patch(str), delete(str) }
+pub enum Route { get(str), query(str), post(str), put(str), patch(str), delete(str) }
+
+// What a request asks for. The interpreter has them in the same order in `src/http.rs`.
+pub enum Method: str {
+  get = "GET"
+  head = "HEAD"
+  // Reads something, as `get` does, but says what in its body.
+  query = "QUERY"
+  post = "POST"
+  put = "PUT"
+  patch = "PATCH"
+  delete = "DELETE"
+  options = "OPTIONS"
+  trace = "TRACE"
+  connect = "CONNECT"
+}
 
 const JSON: (str, str) = ("Content-Type", "application/json")
 
@@ -19,40 +34,65 @@ fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str
 // The interpreter makes the next three too, so it knows the order of their fields.
 
 pub struct Request {
-  pub method: str
+  pub method: Method
   // As it was sent, so letters such as `é` are written `%C3%A9`, and without what follows a `?`.
   pub path: str
   search: str
   pub headers: arr<(str, str)>
   pub body: str
+  // These go before the options of the client that sends it.
+  timeout: option<dur>
+  max_redirects: option<u32>
+  any_status: bool
 
-  pub fn new($method: str, $path: str, $body: str = "", $headers: arr<(str, str)> = []): self {
+  pub fn new($method: Method, $path: str, $body: str = "", $headers: arr<(str, str)> = []): self {
     $parts := $path.split("?")
     self {
-      method: $method.to_upper(),
+      method: $method,
       path: $parts[0],
       search: $parts.slice(1, $parts.len()).join("?"),
       headers: $headers,
       body: $body,
+      timeout: none,
+      max_redirects: none,
+      any_status: false,
     }
   }
-  pub fn get($path: str): self { self.new("GET", $path) }
-  pub fn delete($path: str): self { self.new("DELETE", $path) }
+  pub fn get($path: str): self { self.new(.get, $path) }
+  pub fn delete($path: str): self { self.new(.delete, $path) }
   // These send the value as JSON.
-  pub fn post<T: Codable>($path: str, $value: T): self { self.new("POST", $path, Json.encode($value), [JSON]) }
-  pub fn put<T: Codable>($path: str, $value: T): self { self.new("PUT", $path, Json.encode($value), [JSON]) }
-  pub fn patch<T: Codable>($path: str, $value: T): self { self.new("PATCH", $path, Json.encode($value), [JSON]) }
+  pub fn post<T: Codable>($path: str, $value: T): self { self.new(.post, $path, Json.encode($value), [JSON]) }
+  pub fn put<T: Codable>($path: str, $value: T): self { self.new(.put, $path, Json.encode($value), [JSON]) }
+  pub fn patch<T: Codable>($path: str, $value: T): self { self.new(.patch, $path, Json.encode($value), [JSON]) }
 
   // In capitals or not. If it was sent several times, this is the first one.
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
   pub fn with_header($self, $name: str, $value: str): self {
-    self {
-      method: $self.method,
-      path: $self.path,
-      search: $self.search,
-      headers: set_header($self.headers, $name, $value),
-      body: $self.body,
-    }
+    @new := $self
+    @new.headers = set_header($self.headers, $name, $value)
+    @new
+  }
+  // The value as JSON takes the place of the body.
+  pub fn with_json<T: Codable>($self, $value: T): self {
+    @new := $self.with_header(JSON.0, JSON.1)
+    @new.body = Json.encode($value)
+    @new
+  }
+  pub fn with_timeout($self, $timeout: dur): self {
+    @new := $self
+    @new.timeout = some($timeout)
+    @new
+  }
+  pub fn with_max_redirects($self, $max: u32): self {
+    @new := $self
+    @new.max_redirects = some($max)
+    @new
+  }
+  // Any answer is `ok` then, and not only one with a status from 200 to 299.
+  pub fn with_any_status($self): self {
+    @new := $self
+    @new.any_status = true
+    @new
   }
   // What follows the `?` in the address.
   pub fn query($self, $name: str): option<str> { __query($self.search, $name).get(0) }
@@ -85,20 +125,32 @@ pub struct Response {
   pub fn with_header($self, $name: str, $value: str): self {
     self { status: $self.status, headers: set_header($self.headers, $name, $value), body: $self.body }
   }
+  // Reads the body as JSON.
+  pub fn decode<T: Codable>($self): result<T, Error> {
+    Json.decode<T>($self.body).map_err(|$why| Error {
+      status: 502,
+      message: $"in the answer: {$why}",
+      headers: [],
+      response: some($self),
+    })
+  }
   // Goes beside others with the same name, as several `Set-Cookie` do.
   pub fn with_added_header($self, $name: str, $value: str): self {
     self { status: $self.status, headers: [..$self.headers, ($name, $value)], body: $self.body }
   }
 }
 
-// Why a request gets no answer. It is sent as `{"error": message}`.
+// Why a request gets no answer. A route sends it as `{"error": message}`. The client gives one too, whose
+// status is what a route should answer then, and not that of the other server.
 pub struct Error {
   pub status: u16
   pub message: str
   pub headers: arr<(str, str)>
+  // What another server has answered. A route never sends it.
+  pub response: option<Response>
 
   pub fn new($status: u16, $message: str, $headers: arr<(str, str)> = []): self {
-    self { status: $status, message: $message, headers: $headers }
+    self { status: $status, message: $message, headers: $headers, response: none }
   }
   pub fn bad_request($message: str = "bad request"): self { self.new(400, $message) }
   pub fn unauthorized($message: str = "unauthorized"): self { self.new(401, $message) }
@@ -107,7 +159,7 @@ pub struct Error {
   pub fn conflict($message: str = "conflict"): self { self.new(409, $message) }
   pub fn unprocessable($message: str = "unprocessable"): self { self.new(422, $message) }
 
-  pub fn response($self): Response {
+  pub fn to_response($self): Response {
     $body := Json.encode(ErrorBody { error: $self.message })
     Response { status: $self.status, headers: [JSON, ..$self.headers], body: $body }
   }
@@ -122,7 +174,7 @@ fn route_with<S>(&@state: S, $request: Request): result<Response, Error> { panic
 fn route_shared<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
 
 fn answer($result: result<Response, Error>): Response {
-  match $result { ok($response) => $response, err($e) => $e.response() }
+  match $result { ok($response) => $response, err($e) => $e.to_response() }
 }
 
 // An error in a function that answers must not stop the server. What the function had changed until
@@ -132,7 +184,7 @@ pub fn handle($request: Request): Response {
   @response: option<Response> = none
   if __caught({ @response = some(answer(route($request))) }) {
     __report($request)
-    return Error.new(500, "internal server error").response()
+    return Error.new(500, "internal server error").to_response()
   }
   @response.unwrap()
 }
@@ -141,7 +193,7 @@ pub fn handle_with<S>(&@state: S, $request: Request): Response {
   @response: option<Response> = none
   if __caught({ @response = some(answer(route_with(&@state, $request))) }) {
     __report($request)
-    return Error.new(500, "internal server error").response()
+    return Error.new(500, "internal server error").to_response()
   }
   @response.unwrap()
 }
@@ -156,7 +208,7 @@ fn handle_shared($request: Request): Response {
   @state = nothing
   if $failed {
     __report($request)
-    return Error.new(500, "internal server error").response()
+    return Error.new(500, "internal server error").to_response()
   }
   @response.unwrap()
 }
@@ -185,4 +237,133 @@ pub fn serve_with<S>(&@state: S, $port: u16 = 8080, $host: str = "127.0.0.1", $m
   answer_all_shared()
   __unshare(@state)
   __done()
+}
+
+// The first of these variables that is set, with its name.
+fn first_env($names: arr<str>): option<(str, str)> {
+  for $name in $names {
+    if __env($name) is some($value) and not $value.empty?() { return some(($name, $value)) }
+  }
+  none
+}
+
+fn env_proxy($names: arr<str>): option<str> {
+  $found := first_env($names)
+  if $found is some(($name, $proxy)) and __check_proxy($proxy) is some($why) {
+    panic($"the environment variable `{$name}`: {$why}")
+  }
+  $found.map(|$f| $f.1)
+}
+
+// Sends requests to other servers. All clients share their open connections, unless they trust other
+// certificates.
+pub struct Client {
+  base_url: str
+  timeout: dur
+  headers: arr<(str, str)>
+  max_redirects: u32
+  extra_ca: str
+  // For addresses with `http` and with `https`. An empty one means none.
+  http_proxy: str
+  https_proxy: str
+  no_proxy: str
+
+  // Stops the program if one of them makes no sense, so that this shows when it starts.
+  pub fn new(
+    $base_url: str = "",
+    $timeout: dur = 30s,
+    $headers: arr<(str, str)> = [],
+    $max_redirects: u32 = 10,
+    $extra_ca: str = "",
+    $proxy: option<str> = none,
+  ): self {
+    // A variable of the environment that is empty means that there is none.
+    $proxy := $proxy.unwrap_or("")
+    if __check_client($base_url, $headers, $extra_ca) is some($why) { panic($why) }
+    if __check_proxy($proxy) is some($why) { panic($"`proxy`: {$why}") }
+    self {
+      base_url: $base_url,
+      timeout: $timeout,
+      headers: $headers,
+      max_redirects: $max_redirects,
+      extra_ca: $extra_ca,
+      http_proxy: $proxy,
+      https_proxy: $proxy,
+      no_proxy: "",
+    }
+  }
+
+  // Takes the proxies from the environment, as many programs do. What is not set there stays as it is.
+  pub fn with_env_proxy($self): self {
+    @new := $self
+    // A web server that starts a program for each request puts the header `Proxy` of the client there.
+    $http := if __env("REQUEST_METHOD").some?() { ["http_proxy"] } else { ["http_proxy", "HTTP_PROXY"] }
+    $all := ["all_proxy", "ALL_PROXY"]
+    if env_proxy([..$http, ..$all]) is some($proxy) { @new.http_proxy = $proxy }
+    if env_proxy(["https_proxy", "HTTPS_PROXY", ..$all]) is some($proxy) { @new.https_proxy = $proxy }
+    if first_env(["no_proxy", "NO_PROXY"]) is some($found) { @new.no_proxy = $found.1 }
+    @new
+  }
+
+  // Gives an `err` without a usable answer, and also if its status is not from 200 to 299.
+  pub fn send($self, $request: Request): result<Response, Error> {
+    $timeout := $request.timeout.unwrap_or($self.timeout).order()
+    $redirects := $request.max_redirects.unwrap_or($self.max_redirects)
+    $response := try __send(
+      $request, $timeout, $redirects, $self.base_url, $self.headers, $self.extra_ca,
+      [$self.http_proxy, $self.https_proxy, $self.no_proxy],
+    )
+    if $request.any_status or $response.status.between?(200...299) { return ok($response) }
+    err(Error {
+      status: 502,
+      message: $"Request failed with status code {$response.status}",
+      headers: [],
+      response: some($response),
+    })
+  }
+
+  pub fn get($self, $url: str): result<Response, Error> { $self.send(Request.get($url)) }
+  pub fn delete($self, $url: str): result<Response, Error> { $self.send(Request.delete($url)) }
+  // These send the value as JSON.
+  pub fn query<T: Codable>($self, $url: str, $value: T): result<Response, Error> {
+    $self.send(Request.new(.query, $url).with_json($value))
+  }
+  pub fn post<T: Codable>($self, $url: str, $value: T): result<Response, Error> {
+    $self.send(Request.post($url, $value))
+  }
+  pub fn put<T: Codable>($self, $url: str, $value: T): result<Response, Error> {
+    $self.send(Request.put($url, $value))
+  }
+  pub fn patch<T: Codable>($self, $url: str, $value: T): result<Response, Error> {
+    $self.send(Request.patch($url, $value))
+  }
+}
+
+// The same with the options that a client has by default.
+
+pub fn send($request: Request, $timeout: dur = 30s): result<Response, Error> {
+  Client {
+    base_url: "",
+    timeout: $timeout,
+    headers: [],
+    max_redirects: 10,
+    extra_ca: "",
+    http_proxy: "",
+    https_proxy: "",
+    no_proxy: "",
+  }.send($request)
+}
+pub fn get($url: str, $timeout: dur = 30s): result<Response, Error> { send(Request.get($url), $timeout) }
+pub fn delete($url: str, $timeout: dur = 30s): result<Response, Error> { send(Request.delete($url), $timeout) }
+pub fn query<T: Codable>($url: str, $value: T, $timeout: dur = 30s): result<Response, Error> {
+  send(Request.new(.query, $url).with_json($value), $timeout)
+}
+pub fn post<T: Codable>($url: str, $value: T, $timeout: dur = 30s): result<Response, Error> {
+  send(Request.post($url, $value), $timeout)
+}
+pub fn put<T: Codable>($url: str, $value: T, $timeout: dur = 30s): result<Response, Error> {
+  send(Request.put($url, $value), $timeout)
+}
+pub fn patch<T: Codable>($url: str, $value: T, $timeout: dur = 30s): result<Response, Error> {
+  send(Request.patch($url, $value), $timeout)
 }

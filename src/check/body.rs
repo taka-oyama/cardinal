@@ -1249,7 +1249,8 @@ impl<'a> Checker<'a> {
                 Ok((self.range_seq(ir, e.span), t.clone()))
             }
             Want::Ty(t) => {
-                self.coerce(&ty, t, e.span)?;
+                self.coerce(&ty, t, e.span)
+                    .map_err(|d| self.name_variant(d, t, &e.kind))?;
                 let never = self.shallow(&ty) == Ty::Never;
                 Ok((ir, if never { Ty::Never } else { t.clone() }))
             }
@@ -1302,10 +1303,12 @@ impl<'a> Checker<'a> {
         let want = Want::Ty(Ty::Fn([].into(), result.clone().into()));
         let body = &code.body;
         let (code, _, _) = self.closure_as(code, &want, Runs::AsTask, span).map_err(|d| {
-            if waits_at(body, d.span) && d.help.is_none() {
-                return d.help("`spawn` starts all that follows it, so keep the task first: `$task := spawn ..`, then `$task.wait()`");
+            match waits_at(body, d.span) {
+                Some(wait) if d.help.is_none() => d.help(format!(
+                    "`spawn` starts all that follows it, so keep the task first: `$task := spawn ..`, then `$task.{wait}`"
+                )),
+                _ => d,
             }
-            d
         })?;
         Ok((
             E::Builtin(ir::Builtin::Spawn, vec![self.load_fn(tasks).0, code], span),
@@ -4115,14 +4118,20 @@ impl<'a> Checker<'a> {
     }
 }
 
-/// Whether a step of this chain is `wait()`, with its name at `span`.
-fn waits_at(e: &Expr, span: Span) -> bool {
+/// How to write the step of this chain that waits for a task, if its name is at `span`.
+fn waits_at(e: &Expr, span: Span) -> Option<&'static str> {
     match &e.kind {
         ExprKind::Method { recv, name, args, .. } => {
-            name.name == "wait" && args.is_empty() && name.span == span || waits_at(recv, span)
+            let wait = match (&*name.name, args.len()) {
+                ("wait", 0) => Some("wait()"),
+                ("wait_or_stop", 0) => Some("wait_or_stop()"),
+                ("wait_for", 1) => Some("wait_for(..)"),
+                _ => None,
+            };
+            wait.filter(|_| name.span == span).or_else(|| waits_at(recv, span))
         }
         ExprKind::Field(e, _) | ExprKind::Index(e, _) | ExprKind::CallValue(e, _) => waits_at(e, span),
-        _ => false,
+        _ => None,
     }
 }
 

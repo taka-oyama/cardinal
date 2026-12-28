@@ -140,7 +140,7 @@ pub struct Type.Variant {
   pub fields: arr<Type.Field>
 }
 
-// Only `spawn` makes one. Its one method is `wait`.
+// Only `spawn` makes one. Its methods are built in.
 enum task<T> {}
 
 // Attributes for a type that is written down by its fields or variants. The first goes on one of

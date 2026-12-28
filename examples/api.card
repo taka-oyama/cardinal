@@ -55,7 +55,7 @@ test("adds and finishes a task") {
   assert($made.status == 201)
   assert($made.body == `{"id":1,"title":"Sleep","done":false}`)
 
-  assert(http.handle_with(&@app, Request.new("PUT", "/tasks/1/done")).status == 200)
+  assert(http.handle_with(&@app, Request.new(.put, "/tasks/1/done")).status == 200)
   assert(http.handle_with(&@app, Request.get("/tasks?done=false")).body == "[]")
   assert(http.handle_with(&@app, Request.get("/tasks/2")).status == 404)
 }

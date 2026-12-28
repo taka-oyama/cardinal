@@ -16,6 +16,7 @@ mod tasks;
 use crate::ast::BinOp;
 use crate::builtins;
 use crate::bytecode::*;
+use crate::client::Client;
 use crate::deep::{self, Shared, share};
 use crate::ir::{Builtin, Pat, Program};
 use crate::reflect::KnownField;
@@ -126,6 +127,7 @@ fn start(module: &Module, code: &Code, args: Option<&[OsString]>, sources: &Sour
         sources,
         last_error: None,
         server: None,
+        client: None,
         signals: None,
         tasks: Tasks::new(),
         inside: 0,
@@ -232,6 +234,8 @@ pub struct Vm<'m> {
     pub last_error: Option<Fail>,
     /// What `http.serve` started.
     pub server: Option<Server>,
+    /// Sends requests, from the first one on.
+    client: Option<Client>,
     /// Set once the program has called `proc.stop_requested?` or `proc.next_signal`, but not in a test.
     signals: Option<&'static Signals>,
     tasks: Tasks<'m>,
@@ -1096,13 +1100,17 @@ impl<'m> Vm<'m> {
                             v
                         }
                         // They share one arm, as another one makes the loop slower.
-                        b @ (Builtin::Sleep
+                        b @ (Builtin::ReadLine
+                        | Builtin::Sleep
                         | Builtin::StopRequested
                         | Builtin::NextSignal
                         | Builtin::Wait
+                        | Builtin::WaitFor
+                        | Builtin::WaitOrStop
                         | Builtin::WaitAll
                         | Builtin::HttpNext
                         | Builtin::HttpLock
+                        | Builtin::HttpSend
                         | Builtin::HttpRoute
                         | Builtin::HttpReply
                         | Builtin::ArrContains(Some(_))) => {

@@ -71,6 +71,22 @@ impl<'a> Checker<'a> {
         E::Builtin(builtin, vec![E::Load(first)], job.func.name.span)
     }
 
+    /// Names the variant to write if the value of one stands where the enum is needed.
+    pub(super) fn name_variant(&self, d: Diag, enum_: &Ty, found: &ast::ExprKind) -> Diag {
+        let Ty::Adt(id, _) = self.shallow(enum_) else { return d };
+        let ast::ExprKind::Str(pieces) = found else { return d };
+        let [ast::Piece::Lit(found)] = pieces.as_slice() else {
+            return d;
+        };
+        let adt = &self.adts[id as usize];
+        let AdtKind::Enum(variants) = &adt.kind else { return d };
+        let same = |v: &Value| v.text().is_some_and(|t| t.eq_ignore_ascii_case(found));
+        match adt.values.iter().position(same) {
+            Some(i) => d.help(format!("write `.{}`", variants[i].0)),
+            None => d,
+        }
+    }
+
     /// What to write if one type is an enum with values and the other fits what these are.
     pub(super) fn value_help(&self, enum_: &Ty, other: &Ty) -> Option<String> {
         let Ty::Adt(id, _) = enum_ else { return None };

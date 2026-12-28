@@ -188,6 +188,12 @@ fn answers() {
         "413",
         r#"{"error":"the body is too large"}"#,
     );
+    // Functions only get methods that are in `http.Method`.
+    has(
+        &s.send("BREW /count HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"),
+        "501",
+        r#"{"error":"the method is not known"}"#,
+    );
     assert!(s.send("nonsense\r\n\r\n").starts_with("HTTP/1.1 400"));
 }
 

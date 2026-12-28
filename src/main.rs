@@ -1,14 +1,17 @@
 //! The `cardinal` command.
 
 mod ast;
+mod bell;
 mod builtins;
 mod bytecode;
 mod check;
+mod client;
 mod compile;
 mod deep;
 mod hash;
 mod http;
 mod inline;
+mod input;
 mod ir;
 mod json;
 mod lexer;

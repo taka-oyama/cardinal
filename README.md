@@ -161,7 +161,7 @@ fn main() {
 }
 ```
 
-**Tasks wait at the same time.** `spawn` in front of a call starts one, `wait()` gives its result, and a function never leaves one behind:
+**Tasks wait at the same time.** `spawn` in front of a call starts one, `wait()` gives its result, and a function never leaves one behind. `wait_for(5s)` cancels one that takes too long:
 
 ```
 use time
@@ -182,6 +182,7 @@ fn main() {
 | For | There is |
 | --- | --- |
 | HTTP | A server with typed routes, which answers other requests while one waits, and `http.handle` to test routes without a network |
+| Requests | `http.get`, `http.post` and others for other servers, also with HTTPS, and `http.Client` for a base URL, timeouts, headers and a proxy |
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
 | Time | `Instant`, `Date`, `DateTime`, `TimeZone`, `Calendar` and `Stopwatch`, with time zones and daylight saving time. `1h + 30m` is a `dur`, a built-in type, and `time.sleep(250ms)` waits |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables |
@@ -209,13 +210,13 @@ target/release/cardinal test examples                 # run the tests in a file 
 target/release/cardinal examples/api.card             # start a web API on port 8080
 ```
 
-The C compiler is for the memory allocator [mimalloc](https://github.com/microsoft/mimalloc), which makes programs with many small values faster and takes about 6 MB more memory. To use the system's allocator instead, build with `cargo build --release --no-default-features`.
+The C compiler is for the cryptography that HTTPS needs, and for the memory allocator [mimalloc](https://github.com/microsoft/mimalloc), which makes programs with many small values faster and takes about 6 MB more memory. To use the system's allocator instead, build with `cargo build --release --no-default-features`.
 
 ## Not there yet
 
 - Files
-- Tasks on several cores, channels between tasks, and a way to cancel one
-- An HTTP client, HTTPS and websockets
+- Tasks on several cores, and channels between tasks
+- HTTPS for the server, files and other binary bodies, and websockets
 - Dates in other forms than `2026-12-27`
 
 ## How it works
@@ -236,9 +237,10 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
 | `src/json.rs`, `src/reflect.rs`, `src/uuid.rs` | JSON, `Type.of` and UUIDs |
 | `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |
-| `src/std/http.card`, `src/http.rs`, `src/server.rs` | The module `http` |
+| `src/std/http.card`, `src/http.rs`, `src/server.rs`, `src/client.rs` | The module `http` |
 | `src/std/env.card`, `src/std/proc.card` | The modules `env` and `proc` |
 | `src/signals.rs` | Notices Ctrl+C and `SIGTERM` |
+| `src/input.rs`, `src/bell.rs` | Read standard input beside other tasks, and wake the program when something happens |
 | `src/std/rand.card`, `src/rand.rs` | The module `rand` |
 
 `cargo test` runs the programs in [`tests`](tests) and [`examples`](examples), and the code in this file and in the spec, and compares what they print.

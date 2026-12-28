@@ -961,7 +961,7 @@ fn main() {
 }
 ```
 
-Write `$status == .ok` or `$status.value() == 200` there.
+Write `$status == .ok` or `$status.value() == 200` there. Where the value of a variant is text, the error names the variant to write.
 
 ## 12. Traits and generics
 
@@ -1691,7 +1691,7 @@ fn main() {
 }
 ```
 
-So a `wait()` at the end of the chain would be a step in the task, not a wait for it. Keep the task in a variable first:
+So a `wait()` or `wait_for(5s)` at the end of the chain would be a step in the task, not a wait for it. Keep the task in a variable first:
 
 ```
 fn load($id: i64): i64 { $id * 10 }
@@ -1740,11 +1740,58 @@ fn main() {
 
 ### When tasks take turns
 
-All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in [`proc.stop_requested?`](#stopping-cleanly) and [`proc.next_signal`](#other-signals) with a `wait`, in `wait()`, at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
+All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in [`proc.stop_requested?`](#stopping-cleanly) and [`proc.next_signal`](#other-signals) with a `wait`, in `wait()` and [those that can cancel](#cancelling-a-task), in `read_line`, in a [request to another server](#requests-to-other-servers), at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
 
-So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks, and so does `read_line`. `time.sleep(0s)` in a long loop lets the others have a turn.
+So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks. `time.sleep(0s)` in a long loop lets the others have a turn.
 
-The functions that the interpreter calls itself, such as `order` of [`Sortable`](#sortable), `eq` of `Eq`, and `encode` and `decode` of [`Codable`](#codable), are not interrupted. A sleep in them holds up all tasks, and to wait for a task there stops the program.
+The functions that the interpreter calls itself, such as `order` of [`Sortable`](#sortable), `eq` of `Eq`, and `encode` and `decode` of [`Codable`](#codable), are not interrupted. A sleep, a request or `read_line` in them holds up all tasks, and to wait for a task there stops the program.
+
+### Cancelling a task
+
+Two methods wait like `wait()`, but not for as long as it takes. They give an `option`, and `none` means that the task has been cancelled:
+
+- `wait_for(5s)` waits for at most that long.
+- `wait_or_stop()` waits until Ctrl+C or a `SIGTERM` asks the program to [stop](#stopping-cleanly).
+
+```
+use time
+
+fn load($name: str, $time: dur): str {
+  time.sleep($time)     // stands for something slow
+  print($"loaded {$name}")
+  $name
+}
+
+fn main() {
+  $quick := spawn load("a", 5ms)
+  print($quick.wait_for(10s))       //> loaded a
+  //> some("a")
+  $slow := spawn load("b", 1h)
+  match $slow.wait_for(20ms) {
+    some($name) => print($name)
+    none => print("took too long")  //> took too long
+  }
+  $slow.wait()                      //! this task was cancelled, so it has no result
+}
+```
+
+A task that is cancelled ends at the point where it waits, together with all tasks that it has started. A request that it waits for is given up and its connection closed, and an HTTP server that it runs stops at once, without the last answers. The task needs no code for this.
+
+- It never ends in the middle of a calculation, since tasks only take turns where they wait. For the same reason, one that calculates for long is only cancelled after that.
+- What it has already done stays, such as a request that it has sent or a line that it has printed.
+- A task that has ended gives its result, however late it is asked for. `wait_for(0s)` does not wait, so it cancels a task that has not ended.
+- To wait again for a task that was cancelled stops the program, also with `wait_for` and in another task.
+- `wait_or_stop` counts as a call of `proc.stop_requested?`: from the first one on, only a second signal ends the program by itself. Once the program is asked to stop, it no longer waits, and cancels what has not ended. In a [test](#20-tests), it is the same as `wait`, but gives an `option`.
+
+```text
+fn main() {
+  $page := spawn http.get("https://example.com")
+  match $page.wait_or_stop() {
+    some($response) => save($response)
+    none => print("cancelled")      // Ctrl+C came first
+  }
+}
+```
 
 ### Errors in a task
 
@@ -2030,7 +2077,7 @@ fn main() {
 | --- | --- |
 | `print($x, $newline: bool = true)` | Writes a value of any type to standard output, and then a newline unless `$newline` is `false` |
 | `eprint($x, $newline: bool = true)` | The same for standard error, for what is not a result of the program, such as an error or its progress |
-| `read_line(): option<str>` | Reads a line from standard input, without its newline. `none` at the end |
+| `read_line(): option<str>` | Reads a line from standard input, without its newline. `none` at the end. [Other tasks](#when-tasks-take-turns) run while it waits. If its task is cancelled, the next line is for the next call |
 | `panic($message: str)` | Stops the program |
 | `assert(condition, message)` | See [tests](#20-tests) |
 | `panics?(code, message): bool` | Only in [tests](#20-tests) |
@@ -2050,7 +2097,7 @@ fn main() {
 }
 ```
 
-In a terminal, what `print` writes shows at once, also without a newline. If the output goes to a file or another program, it is collected and written in larger parts, which is faster. It is written at the latest when the program ends, calls `read_line` or `eprint`, [sleeps](#time), [waits for a signal](#stopping-cleanly), or [waits for a request](#http). `eprint` always writes at once.
+In a terminal, what `print` writes shows at once, also without a newline. If the output goes to a file or another program, it is collected and written in larger parts, which is faster. It is written at the latest when the program ends, calls `read_line` or `eprint`, [sleeps](#time), [waits for a signal](#stopping-cleanly), [sends a request](#requests-to-other-servers), or [waits for one](#http). `eprint` always writes at once.
 
 In the tables below, methods that end in `!` change the value they are called on.
 
@@ -2161,6 +2208,8 @@ fn main() {
 | Method | |
 | --- | --- |
 | `wait(): T` | Waits until the [task](#15-tasks) has ended, and gives its result |
+| `wait_for($longest: dur): option<T>` | The same, but [cancels](#cancelling-a-task) it and gives `none` if it takes longer |
+| `wait_or_stop(): option<T>` | The same, but cancels it and gives `none` if the program is asked to [stop](#stopping-cleanly) |
 
 ### `option<T>`
 
@@ -2437,7 +2486,7 @@ fn main() {
 
 ### `http`
 
-This module comes with the interpreter and lets a program answer HTTP requests. A function answers those that its `Route` names, and `http.serve` starts to listen:
+This module comes with the interpreter. It lets a program answer HTTP requests, and [send them to other servers](#requests-to-other-servers). A function answers those that its `Route` names, and `http.serve` starts to listen:
 
 ```
 use http
@@ -2480,7 +2529,7 @@ fn main() {
 
 #### Routes
 
-`Route` has `get`, `post`, `put`, `patch` and `delete`, each with a path. `{id}` in a path stands for one whole part of it, which cannot be empty. A path without names goes before one with names, so `/users/me` before `/users/{id}`, wherever the functions stand. Two functions cannot have the same route, but one function can have several. The functions can be in any module that the program uses, and need no `pub`.
+`Route` has `get`, `query`, `post`, `put`, `patch` and `delete`, each with a path. `{id}` in a path stands for one whole part of it, which cannot be empty. A path without names goes before one with names, so `/users/me` before `/users/{id}`, wherever the functions stand. Two functions cannot have the same route, but one function can have several. The functions can be in any module that the program uses, and need no `pub`.
 
 What a parameter gets depends on its type and its name. All of this is checked before the program runs.
 
@@ -2491,6 +2540,23 @@ What a parameter gets depends on its type and its name. All of this is checked b
 | A name from the path | That part of the path |
 | Another name, of a type that is text | What follows the `?`, as in `?limit=5`. An `option` can be missing, an `arr` takes all values of a name that is given several times, and any other needs a default or is required |
 | Another name, of any other `Codable` type | The body, read as JSON. There can only be one, and none for `get`. With a default, the body can be empty |
+
+`query` is for the method `QUERY` of HTTP ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008)). Like `get`, it reads something and changes nothing, but it can have a body, for searches that are too long or too private for a URL:
+
+```cardinal
+use http
+use http.{Request, Route}
+
+struct Search impl Codable { words: arr<str>, limit: i64 }
+
+#[Route.query("/books")]
+fn search($search: Search): str { $"{$search.limit} books about {$search.words.join(" and ")}" }
+
+fn main() {
+  $search := Search { words: ["sea", "ships"], limit: 5 }
+  print(http.handle(Request.new(.query, "/books").with_json($search)).body)   //> "5 books about sea and ships"
+}
+```
 
 Types that are text are `str`, `char`, `bool`, `uuid`, numbers, enums whose variants hold nothing and types that are written as one of these, such as `time.Date`.
 
@@ -2509,7 +2575,9 @@ These requests never reach a function:
 | No route has this path | 404 |
 | A route has this path, but for other methods | 405 |
 | A parameter is missing or cannot be read | 400 |
+| A `QUERY` has no `Content-Type` | 400 |
 | The body is expected, but its `Content-Type` is not JSON | 415 |
+| The method is not in `Method` | 501 |
 | The body is larger than `max_body` | 413 |
 | The body is not UTF-8 | 400 |
 | The body takes longer than 30 seconds to arrive | 408 |
@@ -2527,9 +2595,11 @@ An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `g
 
 | Type | Fields | Made with | Methods |
 | --- | --- | --- | --- |
-| `Request` | `method: str`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, `get($path)`, `delete($path)`, and `post`, `put` and `patch` with `($path, $value)`, which send the value as JSON | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)` |
-| `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str` | `new($status, $body = "", $headers = [])`, `json($value, $status = 200)`, `text($body, $status = 200)`, `html($body, $status = 200)`, `redirect($to, $status = 302)` | `header($name): option<str>`, `with_header($name, $value)`, `with_added_header($name, $value)` |
-| `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>` | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `response(): Response` |
+| `Method` | An enum backed by `str`, with `get`, `head`, `query`, `post`, `put`, `patch`, `delete`, `options`, `trace` and `connect` | A variant, as in `Request.new(.put, $path)` or `$request.method == .post` | `value(): str`, which is `"GET"` and so on, and what else [such enums](#enums-backed-by-values) have |
+| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, `get($path)`, `delete($path)`, and `post`, `put` and `patch` with `($path, $value)`, which send the value as JSON | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_json($value)`, which sets the body and its `Content-Type`, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
+| `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str` | `new($status, $body = "", $headers = [])`, `json($value, $status = 200)`, `text($body, $status = 200)`, `html($body, $status = 200)`, `redirect($to, $status = 302)` | `header($name): option<str>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `decode<T>(): result<T, Error>`, which reads the body as JSON |
+| `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>`, which [another server](#errors-from-other-servers) gave | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response(): Response`, which is what a route sends |
+| `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, and `with_env_proxy(): Client` |
 
 - `header` finds a name in capitals or not. `with_header` replaces a header of the same name, and `with_added_header` leaves it.
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
@@ -2590,6 +2660,112 @@ An error that stops a function, such as a bad index, does not stop the server. T
 `serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or after 10 seconds. A function that sleeps then is not woken, and counts as one that is still busy. A second signal ends the program at once, also if `serve` has returned and the program does something else.
 
 If a function is still busy when `serve` should return, the program ends about a second later, with exit code 1. One that calls [`proc.stop_requested?`](#stopping-cleanly) has all the time it needs instead, until a second signal. In such a program, `serve` returns at once if the first signal has come before it is called.
+
+#### Requests to other servers
+
+`http.get` and the others send a request and wait for the answer. The other server can be any, and here it is a task of the same program:
+
+```
+use http
+use http.{Client, Error, Request, Route}
+use time
+
+struct Weather impl Codable { city: str, degrees: i64 }
+
+#[Route.get("/weather/{city}")]
+fn weather($city: str): option<Weather> {
+  if $city == "Oslo" { some(Weather { city: $city, degrees: -3 }) } else { none }
+}
+
+fn degrees($city: str): result<i64, Error> {
+  $weather := try http.get($"http://localhost:28372/weather/{$city}", timeout: 5s).decode<Weather>()
+  ok($weather.degrees)
+}
+
+fn main() {
+  $server := spawn http.serve(port: 28372)
+  time.sleep(0s)                              // lets the server start
+  print(degrees("Oslo"))                      //> ok(-3)
+  $error := degrees("Rome").err().unwrap()
+  print($error.message)                       //> Request failed with status code 404
+  print($error.response.unwrap().body)        //> {"error":"not found"}
+
+  // Keeps the options for many requests to the same server.
+  $api := Client.new(base_url: "http://localhost:28372", timeout: 5s, headers: [("X-Key", "secret")])
+  print((try! $api.get("/weather/Oslo")).status)                          //> 200
+  $request := Request.get("/weather/Rome").with_timeout(1s).with_any_status()
+  print((try! $api.send($request)).status)                                //> 404
+  $server.wait_for(0s)                        // stops it
+}
+```
+
+| Function | Sends |
+| --- | --- |
+| `http.get($url)`, `http.delete($url)` | A request without a body |
+| `http.query($url, $value)`, `http.post($url, $value)`, `http.put($url, $value)`, `http.patch($url, $value)` | The value as JSON |
+| `http.send($request: Request)` | Any request, as in `http.send(Request.get($url).with_header("Accept", "text/html"))`. For a `query`, start with `Request.new(.query, $url).with_json($value)` |
+
+They all take a `$timeout: dur = 30s` as well, and give a `result<Response, Error>`. `$response.decode<T>()` reads the body as JSON, and with [one `try` for the chain](#one-try-for-a-chain) the usual request is a single line, as above.
+
+- A URL starts with `http://` or `https://`. Characters that cannot stand in one, such as a space or `é`, are sent as `%20` and the like. A `/`, `?`, `&`, `#` or `%` in a value would mean something else, so it is up to the program to keep these out.
+- [Other tasks](#when-tasks-take-turns) and requests run while one waits, so `spawn` sends several at the same time. A request ends early if its task is [cancelled](#cancelling-a-task).
+- Bodies are UTF-8 text, of up to 100 MB in an answer.
+- With `https`, the certificate of the server is always checked, with the certificates that the system trusts. On Linux they are in the package `ca-certificates`, which small Docker images can lack. The environment variable `SSL_CERT_FILE` can name another file with them.
+- Connections stay open for 30 seconds and are used again, also by other clients. If the server closes one just as a request uses it, the request is sent once more, but not a `POST` or `PATCH`.
+- `User-Agent` is `cardinal/` and the version, unless the request or the client has one. `Content-Length`, `Transfer-Encoding` and `Connection` are set by the interpreter. A request with one of these, or with a header that cannot be sent, stops the program, and so does the method `connect`.
+- It speaks HTTP/1.1, which nearly all servers do.
+
+##### Options
+
+`Client.new` makes a client with options for all its requests. All of them can be left out:
+
+| Option | |
+| --- | --- |
+| `base_url: str` | Goes in front of a URL that starts with `/`. With `https://a.example/v1`, `/users` means `https://a.example/v1/users` |
+| `timeout: dur` | How long a request can take, from the start to the end of the answer, with all redirects. 30 seconds by default |
+| `headers: arr<(str, str)>` | Sent with each request |
+| `max_redirects: u32` | How many redirects it follows, by default 10. With 0, a redirect is an answer like any other |
+| `extra_ca: str` | Certificates to trust besides those of the system, as text (PEM), for servers with a certificate authority of your own |
+| `proxy: option<str>` | A [proxy](#proxies) |
+
+Options that make no sense, such as a `base_url` that is no URL, stop the program in `Client.new`, so this shows when it starts.
+
+What a request says goes before the options of the client: `with_header`, `with_timeout`, `with_max_redirects`, and `with_any_status`, which only a request has. Each of them gives a new request, so one can be the start of several others. A client is a value like any other, and can be in the state of a server or a copy in a task.
+
+A key in the headers is only for the server it was meant for. If a redirect leads to another server, only headers that start with `Accept` or `Content-` and `User-Agent` are passed on. The same goes for the headers of a client with a `base_url`, if a request has the full URL of another server. Another scheme or port is another server too, except for the usual step from `http` to `https`.
+
+A redirect with the status 303 is followed with a `GET`, and so is a `POST` that gets a 301 or 302. All others are sent again as they were, also a `QUERY`.
+
+##### Errors from other servers
+
+| What happened | `status` | `message` | `response` |
+| --- | --- | --- | --- |
+| The answer has a status that is not from 200 to 299 | 502 | `Request failed with status code 404` | The answer |
+| It took too long | 504 | `timeout of 5s exceeded` | `none` |
+| There is no connection, or no answer that can be used | 502 | Such as `cannot connect: connection refused` | `none` |
+| `decode` cannot read the body | 502 | Such as ``in the answer: the field `id` is missing (line 1, column 1)`` | The answer |
+
+`status` is what a route should answer in turn, so a `try` in one is enough: its client learns that another server has failed, and does not get a 404 or 401 that is not about its own request. The status of the other server is in `$error.response`, which a route never sends. The messages do not name the other server.
+
+With `with_any_status()`, every answer is an `ok`, whatever its status.
+
+##### Proxies
+
+`Client.new(proxy: some("http://name:password@proxy.example:3128"))` sends all requests of the client through that proxy, which has to be one for HTTP. Those with `https` go through it unread. In the name and password, characters such as `@` are written `%40`.
+
+Environment variables are only read if the program says so:
+
+```text
+$api := Client.new(timeout: 5s).with_env_proxy()
+```
+
+| Variable | |
+| --- | --- |
+| `HTTP_PROXY`, `HTTPS_PROXY` | The proxy for URLs with `http` and with `https` |
+| `ALL_PROXY` | The proxy where that one is not set |
+| `NO_PROXY` | Servers to reach without a proxy, separated by commas: `example.com`, which includes `api.example.com`, `10.0.0.1`, `10.0.0.0/8`, or `*` for all |
+
+The names can also be in lowercase, which goes first. Where none is set, the client stays as it was. An address that is not one of a proxy for HTTP stops the program. `HTTP_PROXY` in capitals is left out if `REQUEST_METHOD` is set too, since a web server that starts a program for each request lets clients choose its value.
 
 ### `env`
 
@@ -2672,7 +2848,7 @@ fn main() {
 
 - It is `true` from the first signal on, and stays so.
 - With `wait`, it waits for a signal, but no longer than that. Meanwhile [other tasks](#when-tasks-take-turns) run, and as before a [sleep](#waiting), what `print` has collected is written. Without it, or with a duration of zero or a negative one, it answers at once, and no other task gets a turn.
-- From the first call on, a signal does not end the program by itself. The program goes on until `main` returns, which gives the exit code as usual. Nothing else is cut short, such as `time.sleep` or `read_line`.
+- From the first call on, a signal does not end the program by itself. The program goes on until `main` returns, which gives the exit code as usual. Nothing else is cut short, such as `time.sleep` or `read_line`, but [`wait_or_stop`](#cancelling-a-task) can end a task that waits.
 - A second signal always ends the program at once, with exit code 1. So one that is stuck can still be stopped.
 - A program that never calls it ends at the first signal. If it is an [HTTP server](#many-requests-at-once), it answers the requests it has first.
 - In a [test](#20-tests) it is always `false`, and a signal ends the tests.

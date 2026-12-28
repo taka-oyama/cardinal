@@ -26,7 +26,7 @@ fn search($tag: arr<str>, $day: option<Date>, $color: Color = .red, $limit: i64 
 #[Route.get("/must")]
 fn must($q: f64): f64 { $q }
 
-#[Route.post("/points"), Route.put("/points")]
+#[Route.query("/points"), Route.post("/points"), Route.put("/points")]
 fn point($p: Point = Point { x: 0, y: 0 }): i64 { $p.x + $p.y }
 
 #[Route.get("/found/{n}")]
@@ -81,10 +81,16 @@ fn main() {
   $show(http.handle_with(&@app, Request.get("/must")))          //> 400 {"error":"`q` is missing after the `?`"}
   $show(http.handle_with(&@app, Request.get("/must?q=1.5")))    //> 200 1.5
   $show(http.handle_with(&@app, Request.post("/points", Point { x: 1, y: 2 })))   //> 200 3
-  $show(http.handle_with(&@app, Request.new("PUT", "/points")))                   //> 200 0
+  $query := Request.new(.query, "/points").with_json(Point { x: 3, y: 2 })
+  $show(http.handle_with(&@app, $query))                        //> 200 5
+  $show(http.handle_with(&@app, Request.new(.query, "/points")))
+  //> 400 {"error":"a `QUERY` request needs a `Content-Type`"}
+  $show(http.handle_with(&@app, Request.new(.query, "/points", "x", [("content-type", "text/plain")])))
+  //> 415 {"error":"send the body as JSON, with `Content-Type: application/json`"}
+  $show(http.handle_with(&@app, Request.new(.put, "/points")))                   //> 200 0
   $show(http.handle_with(&@app, Request.post("/points", [1])))
   //> 400 {"error":"in the body: expected an object, found an array (line 1, column 1)"}
-  $show(http.handle_with(&@app, Request.new("POST", "/points", "{}")))
+  $show(http.handle_with(&@app, Request.new(.post, "/points", "{}")))
   //> 415 {"error":"send the body as JSON, with `Content-Type: application/json`"}
   $show(http.handle_with(&@app, Request.get("/found/1")))       //> 200 "yes"
   $show(http.handle_with(&@app, Request.get("/found/0")))       //> 404 {"error":"not found"}
@@ -94,10 +100,10 @@ fn main() {
   //> Response { status: 200, headers: [("content-type", "text/csv"), ("Set-Cookie", "a=1"), ("Set-Cookie", "b=2")], body: "n1" }
   $show(http.handle_with(&@app, Request.get("/quiet")))         //> 204 
   $wrong := http.handle_with(&@app, Request.delete("/points"))
-  print(($wrong.status, $wrong.header("Allow")))                //> (405, some("POST, PUT"))
+  print(($wrong.status, $wrong.header("Allow")))                //> (405, some("QUERY, POST, PUT"))
 
-  $show(http.handle_with(&@app, Request.new("POST", "/fill")))  //> 500 {"error":"internal server error"}
+  $show(http.handle_with(&@app, Request.new(.post, "/fill")))  //> 500 {"error":"internal server error"}
   print(@app)   //> App { count: 2, rows: [Row { cells: [101, 102, 3] }] }
   $show(http.handle_with(&@app, Request.get("/bad_header")))    //> 500 {"error":"internal server error"}
-  $show(http.handle_with(&@app, Request.new("head", "/count"))) //> 200 2
+  $show(http.handle_with(&@app, Request.new(.head, "/count"))) //> 200 2
 }

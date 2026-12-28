@@ -1,0 +1,137 @@
+// `http.Client` and `Request`, with a server in the same program. See `tests/client.rs` for the rest.
+use http
+use http.{Client, Error, Request, Response, Route}
+use time
+
+struct User impl Codable { id: i64, name: str }
+
+#[Route.get("/users/{id}")]
+fn show($id: i64): result<User, Error> {
+  if $id == 0 { return err(Error.not_found("no such user")) }
+  ok(User { id: $id, name: "Ana" })
+}
+
+#[Route.post("/users")]
+fn add($user: User): Response { Response.json($user, status: 201) }
+
+#[Route.query("/users")]
+fn find($user: User): str { $"query {$user.name}" }
+
+#[Route.query("/old")]
+fn moved(): Response { Response.redirect("/users") }
+
+#[Route.query("/see")]
+fn see(): Response { Response.redirect("/users/4", status: 303) }
+
+#[Route.put("/users/{id}")]
+fn change($id: i64, $user: User): str { $"put {$id} {$user.name}" }
+
+#[Route.patch("/users/{id}")]
+fn patch($id: i64, $user: User): str { $"patch {$id} {$user.name}" }
+
+#[Route.delete("/users/{id}")]
+fn remove($id: i64) { print($"delete {$id}") }
+
+#[Route.get("/slow")]
+fn slow(): str { time.sleep(1h); "late" }
+
+// What another server answers is not what the client of this one gets.
+#[Route.get("/through")]
+fn through($id: i64): result<User, Error> { ok(try http.get($"{AT}/users/{$id}").decode<User>()) }
+
+#[Route.get("/old")]
+fn old(): Response { Response.redirect("users/3") }
+
+#[Route.get("/loop")]
+fn around(): Response { Response.redirect("/loop") }
+
+#[Route.get("/headers")]
+fn headers($r: Request): arr<option<str>> { ["a", "b", "User-Agent"].map(|$n| $r.header($n)) }
+
+#[Route.get("/search")]
+fn search($q: str): str { $q }
+
+const AT: str = "http://localhost:28371"
+
+fn user($api: Client, $id: i64): result<User, Error> { ok(try $api.get($"/users/{$id}").decode<User>()) }
+
+fn main() {
+  $server := spawn http.serve(port: 28371)
+  time.sleep(0s)
+  $ana := User { id: 7, name: "Ana" }
+  $api := Client.new(base_url: $"{AT}/", timeout: 10s, headers: [("A", "1"), ("b", "2")])
+
+  print(user($api, 1))                                   //> ok(User { id: 1, name: "Ana" })
+  $made := try! $api.post("/users", $ana)
+  print(($made.status, $made.body))                      //> (201, "{\"id\":7,\"name\":\"Ana\"}")
+  print((try! $api.query("/users", $ana)).body)          //> "query Ana"
+  print((try! http.query($"{AT}/users", $ana)).body)     //> "query Ana"
+  $query := Request.new(.query, "/users").with_json($ana).with_timeout(1s)
+  print((try! $api.send($query)).body)                   //> "query Ana"
+  print((try! $api.put("/users/1", $ana)).body)          //> "put 1 Ana"
+  print((try! http.patch($"{AT}/users/2", $ana)).body)   //> "patch 2 Ana"
+  print((try! $api.delete("/users/3")).status)           //> delete 3
+  //> 204
+
+  // Any status but 200 to 299 is an `err`, which holds the answer.
+  $e1 := user($api, 0).err().unwrap()
+  print(($e1.status, $e1.message))                         //> (502, "Request failed with status code 404")
+  $response := $e1.response.unwrap()
+  print(($response.status, $response.body))              //> (404, "{\"error\":\"no such user\"}")
+  $any := Request.get("/users/0").with_any_status()
+  print((try! $api.send($any)).status)                   //> 404
+  print((try! http.get($"{AT}/through?id=5")).body)      //> {"id":5,"name":"Ana"}
+  $through := try! $api.send(Request.get("/through?id=0").with_any_status())
+  print(($through.status, $through.body))
+  //> (502, "{\"error\":\"Request failed with status code 404\"}")
+
+  // The JSON does not fit.
+  $e2 := (try! $api.get("/headers")).decode<User>().err().unwrap()
+  print(($e2.status, $e2.message))
+  //> (502, "in the answer: expected an object, found an array (line 1, column 1)")
+  print($e2.response.unwrap().status)                     //> 200
+
+  // What the request says goes first.
+  print((try! $api.get("/headers")).body)                //> ["1","2","cardinal/0.1.0"]
+  $request := Request.get("/headers").with_header("B", "3").with_header("user-agent", "x")
+  print((try! $api.send($request)).body)                 //> ["1","3","x"]
+  $e3 := $api.send(Request.get("/slow").with_timeout(20ms)).err().unwrap()
+  print(($e3.status, $e3.message, $e3.response.some?()))    //> (504, "timeout of 20ms exceeded", false)
+  $e4 := http.get($"{AT}/slow", timeout: 20ms).err().unwrap()
+  print($e4.status)                                       //> 504
+  print(http.get(AT, timeout: 0s).err().unwrap().status)   //> 504
+
+  // Redirects.
+  print((try! $api.get("/old")).body)                    //> {"id":3,"name":"Ana"}
+  print($api.get("/loop").err().unwrap().message)        //> maximum of 10 redirects exceeded
+  print((try! $api.query("/old", $ana)).body)            //> "query Ana"
+  print((try! $api.query("/see", $ana)).body)            //> {"id":4,"name":"Ana"}
+  $none := Request.get("/old").with_max_redirects(0)
+  print($api.send($none).err().unwrap().message)         //> Request failed with status code 302
+  $one := Request.get("/loop").with_max_redirects(1)
+  print($api.send($one).err().unwrap().message)          //> maximum of 1 redirects exceeded
+
+  // What cannot stand in an address is written with a `%`.
+  print((try! $api.get("/search?q=New York é")).body)    //> "New York é"
+
+  // Many at once.
+  $tasks := (1...50).to_arr().map(|$i| spawn { user($api, $i).unwrap().id })
+  print($tasks.map(|$t| $t.wait()).to_seq().fold(0, |$a, $b| $a + $b))   //> 1275
+
+  // A task that waits for an answer can be cancelled, and so can the server.
+  $slow := spawn $api.get("/slow")
+  print($slow.wait_for(20ms))                            //> none
+  print($server.wait_for(0s))                            //> none
+  $e5 := http.get(AT).err().unwrap()
+  print(($e5.status, $e5.message))                         //> (502, "cannot connect: connection refused")
+  print(http.get("localhost").err().unwrap().message)
+  //> the address must start with `http://` or `https://`
+  print($api.get("users").err().unwrap().message)
+  //> the address must start with `/`, `http://` or `https://`
+
+  // The port is free again.
+  $again := spawn http.serve(port: 28371)
+  time.sleep(0s)
+  print(user($api, 9))                                   //> ok(User { id: 9, name: "Ana" })
+  $again.wait_for(0s)
+}

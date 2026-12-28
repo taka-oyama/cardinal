@@ -118,6 +118,9 @@ pub enum Seq {
 /// What others can know of a task.
 #[derive(Debug, Default)]
 pub struct Task {
+    /// Its number, as long as it has not ended.
+    pub place: usize,
+    pub cancelled: bool,
     /// Set once it has ended.
     pub result: Option<Value>,
     /// Those that wait for it.

@@ -4,6 +4,7 @@
 //! program runs on the thread it always had, and takes the requests from a queue, so slow clients do
 //! not hold it up.
 
+use crate::http::METHODS;
 use crate::signals;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Incoming};
@@ -13,13 +14,14 @@ use hyper::service::service_fn;
 use hyper::{Request, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use std::convert::Infallible;
+use std::future::pending;
 use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
-use tokio::time::{sleep, timeout, timeout_at};
+use tokio::time::{sleep, sleep_until, timeout};
 
 /// How many requests can wait for the program. More of them wait with their clients.
 const QUEUE: usize = 1024;
@@ -32,7 +34,8 @@ type Response = hyper::Response<Full<Bytes>>;
 
 /// A request, and where its answer goes.
 pub struct Received {
-    pub method: String,
+    /// The place in `http::METHODS`.
+    pub method: usize,
     pub path: String,
     /// What follows the `?`.
     pub query: String,
@@ -68,6 +71,7 @@ impl Server {
         let listener = runtime.block_on(TcpListener::bind((host, port))).map_err(cannot)?;
         let address = listener.local_addr().map_err(cannot)?;
         // Before anyone knows the address, so that a signal is never missed.
+        signals::set_serves(true);
         let signals = signals::listen().map_err(|e| format!("cannot start a server: {e}"))?;
         let (queue, requests) = mpsc::channel(QUEUE);
         let (noticed, program_noticed) = oneshot::channel();
@@ -84,18 +88,27 @@ impl Server {
     /// once the program is told to stop and the last answers are sent. A change of `news` ends the wait
     /// too.
     pub fn next(&mut self, end: Option<Instant>, news: Option<watch::Receiver<()>>) -> Option<Option<Received>> {
-        let Some(end) = end else {
+        if end.is_none() && news.is_none() {
             return Some(self.requests.blocking_recv());
-        };
+        }
         let runtime = self.runtime.as_ref().expect("only `drop` takes it");
         runtime.block_on(async {
-            let request = timeout_at(end.into(), self.requests.recv());
-            let Some(mut news) = news else {
-                return request.await.ok();
+            let too_late = async {
+                match end {
+                    Some(end) => sleep_until(end.into()).await,
+                    None => pending().await,
+                }
+            };
+            let changed = async {
+                match news {
+                    Some(mut news) => drop(news.changed().await),
+                    None => pending().await,
+                }
             };
             tokio::select! {
-                r = request => r.ok(),
-                _ = news.changed() => None,
+                r = self.requests.recv() => Some(r),
+                _ = too_late => None,
+                _ = changed => None,
             }
         })
     }
@@ -127,6 +140,7 @@ impl Drop for Server {
         if let Some(r) = self.runtime.take() {
             r.shutdown_background();
         }
+        signals::set_serves(false);
     }
 }
 
@@ -207,6 +221,8 @@ async fn pass_on(
     max_body: usize,
 ) -> Result<Answer, (StatusCode, &'static str)> {
     let (head, body) = request.into_parts();
+    let known = METHODS.iter().position(|m| *m == head.method.as_str());
+    let method = known.ok_or((StatusCode::NOT_IMPLEMENTED, "the method is not known"))?;
     let too_large = (StatusCode::PAYLOAD_TOO_LARGE, "the body is too large");
     // Most clients say how much they will send.
     if body.size_hint().lower() > max_body as u64 {
@@ -222,7 +238,7 @@ async fn pass_on(
     let text = |v: &HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
     let (sender, answer) = oneshot::channel();
     let received = Received {
-        method: head.method.as_str().into(),
+        method,
         path: head.uri.path().into(),
         query: head.uri.query().unwrap_or_default().into(),
         headers: head.headers.iter().map(|(n, v)| (n.as_str().into(), text(v))).collect(),
@@ -256,23 +272,26 @@ fn refusal(status: StatusCode, why: &str) -> Response {
 }
 
 /// Says what is wrong with a response that cannot be sent.
-pub fn wrong_answer<'a>(status: i128, headers: impl Iterator<Item = (&'a str, &'a str)>) -> Option<String> {
+pub fn wrong_answer<'a>(status: i128, mut headers: impl Iterator<Item = (&'a str, &'a str)>) -> Option<String> {
     if !(200..=599).contains(&status) {
         return Some(format!(
             "{status} is not the status of a response, which is from 200 to 599"
         ));
     }
-    for (name, value) in headers {
-        if HeaderName::try_from(name).is_err() {
-            return Some(format!("{name:?} cannot be the name of a header"));
-        }
-        if HeaderValue::try_from(value).is_err() {
-            return Some(format!("the header `{name}` cannot hold {value:?}"));
-        }
-        // These say how the body is sent, which is not up to the program.
-        if ["content-length", "transfer-encoding", "connection"].contains(&&*name.to_ascii_lowercase()) {
-            return Some(format!("the server sets the header `{name}` itself"));
-        }
+    headers.find_map(|(name, value)| wrong_header(name, value, "server"))
+}
+
+/// Says what is wrong with a header that cannot be sent. `who` sends it.
+pub fn wrong_header(name: &str, value: &str, who: &str) -> Option<String> {
+    if HeaderName::try_from(name).is_err() {
+        return Some(format!("{name:?} cannot be the name of a header"));
+    }
+    if HeaderValue::try_from(value).is_err() {
+        return Some(format!("the header `{name}` cannot hold {value:?}"));
+    }
+    // These say how the body is sent, which is not up to the program.
+    if ["content-length", "transfer-encoding", "connection"].contains(&&*name.to_ascii_lowercase()) {
+        return Some(format!("the {who} sets the header `{name}` itself"));
     }
     None
 }

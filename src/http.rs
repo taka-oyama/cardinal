@@ -4,18 +4,35 @@
 //! The rest of the module is in `std/http.card`, and `server.rs` talks to clients.
 
 use crate::builtins::{items, option, result, text};
+use crate::client::{self, Answered, Sent, Way};
 use crate::deep::share;
 use crate::ir::Builtin;
-use crate::server::{Answer, Received, Server, wrong_answer};
+use crate::server::{Answer, Received, Server, wrong_answer, wrong_header};
 use crate::source::Span;
+use crate::time::show_duration;
 use crate::types::*;
 use crate::value::Value;
 use crate::vm::{Fail, Vm, panic};
+use hyper::Method;
+use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 use std::borrow::Cow;
 use tokio::sync::oneshot;
 
+/// The variants of `http.Method`, in their order.
+pub const METHODS: [&str; 10] = [
+    "GET", "HEAD", "QUERY", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT",
+];
+
+fn method_name(v: &Value) -> &'static str {
+    match v {
+        Value::Enum(_, variant, _) => METHODS[*variant as usize],
+        _ => unreachable!("checked: this is a method"),
+    }
+}
+
 /// The routes of a program, and the structs of the module that the interpreter makes.
 pub struct Http {
+    pub method: u32,
     pub request: u32,
     pub response: u32,
     pub error: u32,
@@ -90,7 +107,7 @@ fn fields(v: &Value) -> &[Value] {
 }
 
 /// Reads `%C3%A9` and the like. What is not UTF-8 then becomes `�`.
-fn decode(s: &str) -> Cow<'_, str> {
+pub fn decode(s: &str) -> Cow<'_, str> {
     if !s.contains('%') {
         return s.into();
     }
@@ -149,13 +166,40 @@ fn is_json(kind: &str) -> bool {
     kind == "application/json" || kind.starts_with("application/") && kind.ends_with("+json")
 }
 
+/// The headers in an `arr<(str, str)>`, or what is wrong with one.
+fn header_map(all: &Value) -> Result<HeaderMap, String> {
+    let mut map = HeaderMap::new();
+    for (name, value) in headers(all) {
+        if let Some(why) = wrong_header(name, value, "client") {
+            return Err(why);
+        }
+        if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value)) {
+            map.append(name, value);
+        }
+    }
+    Ok(map)
+}
+
+/// An `option` with what is wrong with the address of a proxy.
+pub fn check_proxy(proxy: &str) -> Value {
+    option(client::check_proxy(proxy).err().map(Value::str))
+}
+
+/// An `option` with what is wrong with the options of an `http.Client`.
+pub fn check_client(base: &str, headers: &Value, extra_ca: &str) -> Value {
+    let all = client::check_base(base)
+        .and_then(|()| header_map(headers))
+        .and_then(|_| client::check_ca(extra_ca));
+    option(all.err().map(Value::str))
+}
+
 impl Vm<'_> {
     fn http(&self) -> &'_ Http {
         self.prog.http.as_ref().expect("checked: the program uses `http`")
     }
 
     fn error(&self, code: u16, message: &str, headers: Vec<Value>) -> Value {
-        let parts = vec![status(code), Value::str(message), Value::arr(headers)];
+        let parts = vec![status(code), Value::str(message), Value::arr(headers), option(None)];
         Value::Struct(self.http().error, share(parts))
     }
 
@@ -177,11 +221,11 @@ impl Vm<'_> {
     fn http_route(&mut self, request: &Value, span: Span) -> Result<Value, Fail> {
         let prog = self.prog;
         let routes = &prog.http.as_ref().expect("checked: the program uses `http`").routes;
-        let [method, path, ..] = fields(request) else {
+        let [method, path, _, sent, ..] = fields(request) else {
             unreachable!("a request has more fields")
         };
         // The same without the body, which the server leaves out.
-        let method = match text(method) {
+        let method = match method_name(method) {
             "HEAD" => "GET",
             m => m,
         };
@@ -189,6 +233,14 @@ impl Vm<'_> {
         let parts: Vec<_> = path.strip_prefix('/').unwrap_or(path).split('/').map(decode).collect();
         for (i, r) in routes.iter().enumerate().filter(|(_, r)| r.method == method) {
             let Some(found) = fits(r, &parts) else { continue };
+            // RFC 10008 asks for this, also where the function does not read the body.
+            if method == "QUERY" && !headers(sent).any(|(name, _)| name.eq_ignore_ascii_case("content-type")) {
+                return Ok(result(Err(self.error(
+                    400,
+                    "a `QUERY` request needs a `Content-Type`",
+                    vec![],
+                ))));
+            }
             return Ok(match self.arguments(r, request, &found, span) {
                 Ok(args) => {
                     let parts = vec![Value::int(IntTy::I64, i as i128), Value::Tuple(share(args))];
@@ -216,8 +268,8 @@ impl Vm<'_> {
 
     /// The argument for each parameter. One that is `nothing` is left out, and gets its default.
     fn arguments(&mut self, r: &Route, request: &Value, path: &[Cow<str>], span: Span) -> Result<Vec<Value>, Stop> {
-        let [_, _, search, sent, body] = fields(request) else {
-            unreachable!("a request has five fields")
+        let [_, _, search, sent, body, ..] = fields(request) else {
+            unreachable!("a request has more fields")
         };
         let mut out = Vec::with_capacity(r.params.len());
         for p in &r.params {
@@ -297,6 +349,70 @@ impl Vm<'_> {
         Ok(result(Ok(Value::Struct(response, share(parts)))))
     }
 
+    // ---- the client ----
+
+    /// What `HttpSend` sends, or the `err` for a request without a valid address. What else is wrong with it
+    /// is a mistake of the program.
+    pub fn http_sent(&self, args: &[Value], span: Span) -> Result<Result<Sent, Value>, Fail> {
+        let [request, _, redirects, base, of_client, extra_ca, proxies] = args else {
+            unreachable!("checked: it has seven arguments")
+        };
+        let [method, path, search, sent, body, ..] = fields(request) else {
+            unreachable!("a request has more fields")
+        };
+        let method = match method_name(method) {
+            "CONNECT" => return panic(span, "only a proxy gets `connect`, which is an option of `http.Client`"),
+            name => Method::from_bytes(name.as_bytes()).expect("all of them are known"),
+        };
+        let mut address = text(path).to_string();
+        if !text(search).is_empty() {
+            address = format!("{address}?{}", text(search));
+        }
+        let (address, own) = match client::full_address(text(base), &address) {
+            Ok(a) => a,
+            Err(why) => return Ok(Err(self.http_outcome(Err(why)))),
+        };
+        let mut all = header_map(sent).or_else(|why| panic(span, why))?;
+        // Those of the request go before those of the client.
+        let from_request: Vec<HeaderName> = all.keys().cloned().collect();
+        for (name, value) in header_map(of_client).or_else(|why| panic(span, why))?.iter() {
+            if !from_request.contains(name) && (own || client::is_harmless(name)) {
+                all.append(name, value.clone());
+            }
+        }
+        Ok(Ok(Sent {
+            method,
+            address,
+            headers: all,
+            body: text(body).to_string().into(),
+            max_redirects: redirects.num().map_or(0, |(_, n)| n as u32),
+            way: Way {
+                extra_ca: text(extra_ca).into(),
+                proxies: [0, 1].map(|i| text(&items(proxies)[i]).into()),
+                no_proxy: text(&items(proxies)[2]).into(),
+            },
+        }))
+    }
+
+    /// The `result<Response, Error>` for what became of a request.
+    pub fn http_outcome(&self, outcome: Result<Answered, String>) -> Value {
+        result(match outcome {
+            Ok(a) => {
+                let headers = a.headers.iter().map(|(name, value)| header(name, value)).collect();
+                let parts = vec![status(a.status), Value::arr(headers), Value::str(a.body)];
+                Ok(Value::Struct(self.http().response, share(parts)))
+            }
+            Err(why) => Err(self.error(502, &why, vec![])),
+        })
+    }
+
+    /// The same if it took too long.
+    pub fn http_timeout(&self, nanos: i128) -> Value {
+        let mut time = String::new();
+        show_duration(nanos, &mut time);
+        result(Err(self.error(504, &format!("timeout of {time} exceeded"), vec![])))
+    }
+
     // ---- the server ----
 
     pub fn http_listen(&mut self, host: &str, port: &Value, max_body: &Value, span: Span) -> Result<Value, Fail> {
@@ -310,6 +426,7 @@ impl Vm<'_> {
         Ok(result(match Server::start(host, number(port) as u16, max_body) {
             Ok(server) => {
                 self.server = Some(server);
+                self.serve_here();
                 Ok(Value::Unit)
             }
             Err(why) => Err(Value::str(why)),
@@ -327,12 +444,17 @@ impl Vm<'_> {
             answer,
         } = r;
         let headers = headers.iter().map(|(name, value)| header(name, value)).collect();
+        let method = Value::Enum(self.http().method, method as u16, None);
         let parts = vec![
-            Value::str(method),
+            method,
             Value::str(path),
             Value::str(query),
             Value::arr(headers),
             Value::str(body),
+            // What only matters for those that the program sends.
+            option(None),
+            option(None),
+            Value::Bool(false),
         ];
         (Value::Struct(self.http().request, share(parts)), answer)
     }
@@ -366,7 +488,7 @@ impl Vm<'_> {
             unreachable!("a request has more fields")
         };
         p.notes
-            .push(format!("while answering {:?} {:?}", text(method), text(path)).replace('"', ""));
+            .push(format!("while answering {} {:?}", method_name(method), text(path)).replace('"', ""));
         let _ = self.out.flush();
         eprintln!("{}", self.sources.render("runtime error", &p.diag()));
     }

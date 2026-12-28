@@ -14,7 +14,7 @@ use crate::value::{OrdMap, Range, Seq, Value};
 use crate::vm::{Fail, Vm, index, panic, shown};
 use crate::zone;
 use std::ffi::OsString;
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::mem::take;
 use std::rc::Rc;
 
@@ -525,22 +525,6 @@ impl Vm<'_> {
                 Value::Unit
             }
             (Panic, [m]) => return panic(span, text(m)),
-            (ReadLine, _) => {
-                // Show a prompt before waiting for the answer.
-                let _ = self.out.flush();
-                let mut line = String::new();
-                match std::io::stdin().lock().read_line(&mut line) {
-                    Ok(0) => option(None),
-                    Ok(_) => {
-                        let end = line
-                            .strip_suffix('\n')
-                            .map_or(line.as_str(), |l| l.strip_suffix('\r').unwrap_or(l));
-                        some(Value::str(end))
-                    }
-                    Err(e) => return panic(span, format!("cannot read standard input: {e}")),
-                }
-            }
-
             (EnvVar, [name]) => env_var(text(name)).or_else(|m| panic(span, m))?,
             (Args, _) => arguments(self.args).or_else(|m| panic(span, m))?,
 
@@ -590,6 +574,8 @@ impl Vm<'_> {
                 self.http_report(r);
                 Value::Unit
             }
+            (HttpCheckClient, [base, headers, ca]) => http::check_client(text(base), headers, text(ca)),
+            (HttpCheckProxy, [proxy]) => http::check_proxy(text(proxy)),
             (HttpQuery, [all, name]) => http::query_values(text(all), text(name)),
 
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),

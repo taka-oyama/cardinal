@@ -1,0 +1,511 @@
+//! `http.Client` against servers that note what they get: which connections stay open, what a redirect
+//! passes on, HTTPS and proxies.
+
+use rustls::crypto::aws_lc_rs;
+use rustls::pki_types::PrivatePkcs8KeyDer;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const LONG: Duration = Duration::from_secs(20);
+
+/// Writes a program and gives the command that runs it. The program gets the arguments that are added.
+fn program(name: &str, text: &str) -> Command {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("client_{name}.card"));
+    std::fs::write(
+        &path,
+        format!("use env\nuse http\nuse http.{{Client, Request}}\nuse proc\n{text}"),
+    )
+    .unwrap();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_cardinal"));
+    c.arg(path);
+    // Cargo sets this one.
+    c.env_remove("SSL_CERT_DIR");
+    for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "REQUEST_METHOD"] {
+        c.env_remove(name).env_remove(name.to_lowercase());
+    }
+    c
+}
+
+/// Runs it to its end and checks what it prints.
+#[track_caller]
+fn prints(c: &mut Command, want: &str) {
+    let out = c.output().unwrap();
+    let errors = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), want, "{errors}");
+    assert!(out.status.success(), "{errors}");
+}
+
+/// Reads a request up to the end of its body. Gives nothing if the connection closes.
+fn read_request(s: &mut impl BufRead) -> Option<String> {
+    let mut text = String::new();
+    while !text.ends_with("\r\n\r\n") {
+        if s.read_line(&mut text).ok()? == 0 {
+            return None;
+        }
+    }
+    let length = text.lines().find_map(|l| l.strip_prefix("content-length: "));
+    let mut body = vec![0; length.map_or(0, |n| n.parse().unwrap())];
+    s.read_exact(&mut body).ok()?;
+    Some(text + &String::from_utf8(body).unwrap())
+}
+
+fn ok(body: &str) -> String {
+    format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len())
+}
+
+/// Something that listens and handles each connection on a thread of its own. Gives its address.
+fn listen(handle: impl Fn(usize, TcpStream) + Send + Sync + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let handle = Arc::new(handle);
+    std::thread::spawn(move || {
+        for (i, s) in listener.incoming().enumerate() {
+            let (s, handle) = (s.unwrap(), Arc::clone(&handle));
+            s.set_read_timeout(Some(LONG)).unwrap();
+            std::thread::spawn(move || handle(i, s));
+        }
+    });
+    address
+}
+
+/// A server that gives the number of the connection and the request to `answer`. It closes the
+/// connection when there is no answer, and passes on each request and `closed` when the client does.
+fn serve(answer: impl Fn(usize, &str) -> Option<String> + Send + Sync + 'static) -> (String, Receiver<String>) {
+    let (sender, seen) = channel();
+    let sender = Mutex::new(sender);
+    let tell = move |what: String| drop(sender.lock().unwrap().send(what));
+    let address = listen(move |i, s| {
+        let mut s = BufReader::new(s);
+        while let Some(r) = read_request(&mut s) {
+            let a = answer(i, &r);
+            tell(r);
+            match a {
+                Some(a) => s.get_mut().write_all(a.as_bytes()).unwrap(),
+                None => return,
+            }
+        }
+        tell("closed".into());
+    });
+    (address, seen)
+}
+
+#[test]
+fn connections_are_used_again() {
+    let (address, _) = serve(|i, r| {
+        if r.contains("/slow") {
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        Some(ok(&i.to_string()))
+    });
+    let mut c = program(
+        "again",
+        r#"
+        fn main() {
+          $at := $"http://{proc.args()[0]}/"
+          $a := Client.new()
+          $b := Client.new(base_url: $at)
+          print([$a.get($at), $b.get("/"), http.get($at)].map(|$r| $r.unwrap().body))
+          // Two at once take two of them.
+          $both := [spawn { $b.get("/slow") }, spawn { $b.get("/slow") }]
+          print($both.map(|$t| $t.wait().unwrap().body).contains?("1"))
+        }"#,
+    );
+    prints(c.arg(address), "[\"0\", \"0\", \"0\"]\ntrue\n");
+}
+
+#[test]
+fn a_cancelled_request_closes_its_connection() {
+    // It never ends its answer.
+    let (address, seen) = serve(|_, _| Some("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhalf".into()));
+    let mut c = program(
+        "cancelled",
+        r#"
+        fn main() {
+          $at := $"http://{proc.args()[0]}/"
+          print(http.get($at, timeout: 300ms).err().unwrap().status)
+          print(spawn { http.get($at) }.wait_for(300ms))
+          print(read_line())
+        }"#,
+    );
+    let mut p = c
+        .arg(address)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The program still runs when they are closed.
+    let what = [(); 4].map(|()| seen.recv_timeout(LONG).unwrap());
+    assert_eq!(what.iter().filter(|w| *w == "closed").count(), 2, "{what:?}");
+    assert_eq!(p.try_wait().unwrap(), None);
+    p.stdin.take().unwrap().write_all(b"x\n").unwrap();
+    let mut out = String::new();
+    p.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert_eq!(out, "504\nnone\nsome(\"x\")\n");
+    p.wait().unwrap();
+}
+
+#[test]
+fn servers_that_give_no_answer() {
+    // The first request on a connection gets an answer, and the next one finds it closed.
+    let used = Mutex::new(Vec::new());
+    let (closes, seen) = serve(move |i, r| {
+        let mut used = used.lock().unwrap();
+        if used.contains(&i) || r.contains("/never") {
+            return None;
+        }
+        used.push(i);
+        Some(ok("yes"))
+    });
+    let (nonsense, _) = serve(|_, _| Some("220 smtp ready\r\n\r\n".into()));
+    let (bytes, _) = serve(|_, _| Some("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n".into()));
+    let mut c = program(
+        "no_answer",
+        r#"
+        fn main() {
+          $at := proc.args().map(|$a| $"http://{$a}")
+          print(http.get($at[0]).unwrap().body)
+          print(http.get($at[0]).unwrap().body)               // asks again
+          print(http.query($at[0], 1).unwrap().body)          // asks again too
+          print(http.post($at[0], 1).err().unwrap().message)  // does not
+          print(http.get($"{$at[0]}/never").err().unwrap().message)
+          print(http.get($at[1]).err().unwrap().message.starts_with?("the server did not answer with valid HTTP"))
+          print(http.get($at[2], timeout: 100ms).err().unwrap().status)
+        }"#,
+    );
+    let closed = "the server closed the connection without an answer";
+    prints(
+        c.args([closes, nonsense, bytes]),
+        &format!("yes\nyes\nyes\n{closed}\n{closed}\ntrue\n504\n"),
+    );
+    assert_eq!(seen.try_iter().filter(|r| r.starts_with("POST")).count(), 1);
+}
+
+#[test]
+fn what_redirects_pass_on() {
+    let (other, seen_by_other) = serve(|_, _| Some(ok("other")));
+    let to = other.clone();
+    let (first, seen_by_first) = serve(move |_, r| {
+        let found = |status, to: &str| format!("HTTP/1.1 {status} x\r\nLocation: {to}\r\nContent-Length: 3\r\n\r\nxxx");
+        Some(match r.split(' ').nth(1).unwrap() {
+            "/keep" => found(307, "here"),
+            "/get" => found(303, "/here"),
+            "/other" => found(308, &format!("//{to}/there")),
+            "/file" => found(302, "file:///etc/passwd"),
+            _ => ok("first"),
+        })
+    });
+    let mut c = program(
+        "redirects",
+        r#"
+        fn main() {
+          $api := Client.new(base_url: $"http://{proc.args()[0]}", headers: [("X-Key", "k"), ("Accept", "a")])
+          $other := proc.args()[1]
+          for $path in ["/keep", "/get", "/other"] {
+            $request := Request.post($path, [1]).with_header("Authorization", "secret")
+            print($api.send($request).unwrap().body)
+          }
+          print($api.get($"http://{$other}/full").unwrap().body)
+          print($api.get("/file").err().unwrap().message)
+        }"#,
+    );
+    let cannot = "cannot follow a redirect: the address must start with `http://` or `https://`";
+    prints(
+        c.args([first, other]),
+        &format!("first\nfirst\nother\nother\n{cannot}\n"),
+    );
+    let of = |seen: Receiver<String>, path: &str| {
+        let r = seen
+            .try_iter()
+            .filter(|r| r.contains(&format!(" {path} ")))
+            .collect::<Vec<_>>();
+        r.into_iter().map(|r| r.to_lowercase()).collect::<Vec<_>>()
+    };
+    let here = of(seen_by_first, "/here");
+    assert!(
+        here[0].starts_with("post") && here[0].ends_with("\r\n\r\n[1]"),
+        "{here:?}"
+    );
+    assert!(here[1].starts_with("get") && here[1].ends_with("\r\n\r\n"), "{here:?}");
+    assert!(!here[1].contains("content-"), "{here:?}");
+    assert!(
+        here.iter().all(|r| r.contains("secret") && r.contains("x-key: k")),
+        "{here:?}"
+    );
+    let there: Vec<_> = seen_by_other
+        .try_iter()
+        .map(|r| r.to_lowercase())
+        .filter(|r| r != "closed")
+        .collect();
+    assert_eq!(there.len(), 2);
+    assert!(
+        there[0].starts_with("post /there") && there[0].ends_with("[1]"),
+        "{there:?}"
+    );
+    assert!(there[0].contains("content-type: application/json"), "{there:?}");
+    for r in there {
+        assert!(
+            !r.contains("secret") && !r.contains("x-key") && r.contains("accept: a"),
+            "{r}"
+        );
+    }
+}
+
+// ---- HTTPS and proxies ----
+
+/// A certificate authority and a server for `localhost` that it trusts. Gives the address of the server
+/// and the certificate of the authority.
+fn serve_https(body: &'static str) -> (String, String) {
+    let (ca_key, key) = (rcgen::KeyPair::generate().unwrap(), rcgen::KeyPair::generate().unwrap());
+    let mut ca = rcgen::CertificateParams::new(vec![]).unwrap();
+    ca.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    let ca_cert = ca.self_signed(&ca_key).unwrap();
+    let issuer = rcgen::Issuer::new(ca, ca_key);
+    let own = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap();
+    let cert = own.signed_by(&key, &issuer).unwrap();
+    let config = rustls::ServerConfig::builder_with_provider(aws_lc_rs::default_provider().into())
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![cert.der().clone()],
+            PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
+        )
+        .unwrap();
+    let config = Arc::new(config);
+    let address = listen(move |_, s| {
+        let tls = rustls::ServerConnection::new(Arc::clone(&config)).unwrap();
+        let mut s = BufReader::new(rustls::StreamOwned::new(tls, s));
+        while read_request(&mut s).is_some() {
+            s.get_mut().write_all(ok(body).as_bytes()).unwrap();
+        }
+    });
+    (address.replace("127.0.0.1", "localhost"), ca_cert.pem())
+}
+
+#[test]
+fn https() {
+    let (address, ca) = serve_https("safe");
+    let mut c = program(
+        "https",
+        r#"
+        fn main() {
+          $url := $"https://{proc.args()[0]}/"
+          $own := Client.new(extra_ca: proc.args()[1])
+          print(($own.get($url).unwrap().body, $own.get($url).unwrap().body))
+          print(http.get($url).err().unwrap().message.starts_with?("cannot connect: invalid peer certificate"))
+          // The certificate is for another name.
+          print($own.get($url.replace("localhost", "127.0.0.1")).err().unwrap().message.contains?("not valid for name"))
+          print($own.get($url.replace("https", "http")).err().some?())
+        }"#,
+    );
+    prints(
+        c.args([&address, &ca]).env_remove("SSL_CERT_FILE"),
+        "(\"safe\", \"safe\")\ntrue\ntrue\ntrue\n",
+    );
+
+    // The certificates of the system can be somewhere else.
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("client_ca.pem");
+    std::fs::write(&file, ca).unwrap();
+    let mut c = program(
+        "https_system",
+        r#"fn main() { print(http.get($"https://{proc.args()[0]}").map(|$r| $r.body).map_err(|$e| $e.message)) }"#,
+    );
+    prints(c.arg(&address).env("SSL_CERT_FILE", file), "ok(\"safe\")\n");
+    let mut c = program(
+        "https_none",
+        r#"fn main() { print(http.get($"https://{proc.args()[0]}").err().unwrap().message.contains?("ca-certificates")) }"#,
+    );
+    let none = Path::new(env!("CARGO_TARGET_TMPDIR")).join("client_no_ca.pem");
+    std::fs::write(&none, "").unwrap();
+    prints(c.arg(&address).env("SSL_CERT_FILE", none), "true\n");
+}
+
+/// A proxy that asks for `me` and `p@ss`, and answers requests without HTTPS itself. It connects to
+/// `localhost` only.
+fn proxy() -> (String, Receiver<String>) {
+    let (sender, seen) = channel();
+    let sender = Mutex::new(sender);
+    let address = listen(move |_, s| {
+        let mut s = BufReader::new(s);
+        while let Some(r) = read_request(&mut s) {
+            sender.lock().unwrap().send(r.clone()).unwrap();
+            let to = r.split(' ').nth(1).unwrap();
+            // It stands for `me:p@ss`.
+            let known = r.to_lowercase().contains("proxy-authorization: basic bwu6cebzcw==");
+            if !known {
+                let no = "HTTP/1.1 407 x\r\nContent-Length: 0\r\n\r\n";
+                s.get_mut().write_all(no.as_bytes()).unwrap();
+            } else if !r.starts_with("CONNECT") {
+                s.get_mut().write_all(ok(&format!("proxy {to}")).as_bytes()).unwrap();
+            } else if !to.starts_with("localhost:") {
+                s.get_mut().write_all(b"HTTP/1.1 502 x\r\n\r\n").unwrap();
+                return;
+            } else {
+                s.get_mut().write_all(b"HTTP/1.1 200 x\r\n\r\n").unwrap();
+                let (mut a, mut b) = (s.into_inner(), TcpStream::connect(to).unwrap());
+                let (mut a2, mut b2) = (a.try_clone().unwrap(), b.try_clone().unwrap());
+                std::thread::spawn(move || std::io::copy(&mut a2, &mut b2));
+                let _ = std::io::copy(&mut b, &mut a);
+                return;
+            }
+        }
+    });
+    (address, seen)
+}
+
+#[test]
+fn through_a_proxy() {
+    let (secure, ca) = serve_https("safe");
+    let (proxy, seen) = proxy();
+    let mut c = program(
+        "proxy",
+        r#"
+        fn main() {
+          $secure := proc.args()[0]
+          $ca := proc.args()[1]
+          $proxy := proc.args()[2]
+          $api := Client.new(extra_ca: $ca, proxy: some($"http://me:p%40ss@{$proxy}"))
+          print($api.get("http://a.example/x?y").unwrap().body)
+          print($api.get($"https://{$secure}/").unwrap().body)
+          print($api.get("https://b.example/").err().unwrap().message)
+          $wrong := Client.new(proxy: some($"http://me:no@{$proxy}"))
+          print($wrong.get("http://a.example/").err().unwrap().message)
+          print($wrong.get("https://a.example/").err().unwrap().message)
+          print(Client.new(proxy: some("localhost:1")).get("http://a.example/").err().unwrap().message)
+          print(Client.new(proxy: some("localhost:1")).get("https://a.example/").err().unwrap().message)
+          print(Client.new(extra_ca: $ca, proxy: some("")).get($"https://{$secure}/").unwrap().body)
+        }"#,
+    );
+    prints(
+        c.args([&secure, &ca, &proxy]),
+        "proxy http://a.example/x?y\n\
+         safe\n\
+         the proxy does not connect to the server\n\
+         Request failed with status code 407\n\
+         the proxy asks for another name or password\n\
+         cannot connect to the proxy: connection refused\n\
+         cannot connect to the proxy: connection refused\n\
+         safe\n",
+    );
+    let seen: Vec<String> = seen.try_iter().collect();
+    assert!(seen[1].starts_with(&format!("CONNECT {secure} HTTP/1.1")), "{seen:?}");
+}
+
+#[test]
+fn proxies_from_the_environment() {
+    let (address, _) = serve(|_, r| Some(ok(&format!("direct {}", r.split(' ').nth(1).unwrap()))));
+    let (proxy, _seen) = proxy();
+    let proxy = format!("me:p%40ss@{proxy}");
+    let start = |name: &str| {
+        let mut c = program(
+            name,
+            r#"
+            fn get($api: Client, $url: str): str { match $api.get($url) { ok($r) => $r.body, err($e) => $e.message } }
+            fn main() {
+              $url := $"http://{proc.args()[0]}/"
+              $api := Client.new(timeout: 5s)
+              print(get($api, $url))
+              print(get($api.with_env_proxy(), $url))
+              print(get($api.with_env_proxy(), "https://a.example"))
+            }"#,
+        );
+        c.arg(&address);
+        c
+    };
+    let through = format!("proxy http://{address}/");
+    let unknown = "cannot connect: the host was not found";
+    let refused = "the proxy does not connect to the server";
+    let gives = |c: &mut Command, http: &str, https: &str| prints(c, &format!("direct /\n{http}\n{https}\n"));
+    gives(&mut start("env_none"), "direct /", unknown);
+    gives(start("env_http").env("HTTP_PROXY", &proxy), &through, unknown);
+    gives(start("env_lower").env("http_proxy", &proxy), &through, unknown);
+    gives(start("env_https").env("HTTPS_PROXY", &proxy), "direct /", refused);
+    gives(start("env_all").env("ALL_PROXY", &proxy), &through, refused);
+    gives(
+        start("env_not")
+            .env("ALL_PROXY", &proxy)
+            .env("NO_PROXY", "x.example, 127.0.0.0/8"),
+        "direct /",
+        refused,
+    );
+    // A web server puts a header of the client in this variable, for programs that it starts.
+    gives(
+        start("env_cgi").env("HTTP_PROXY", &proxy).env("REQUEST_METHOD", "GET"),
+        "direct /",
+        unknown,
+    );
+
+    let out = start("env_wrong")
+        .env("ALL_PROXY", "socks5://me:secret@a")
+        .output()
+        .unwrap();
+    let errors = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        errors.contains("the environment variable `ALL_PROXY`: the address must start with"),
+        "{errors}"
+    );
+    assert!(!errors.contains("secret"), "{errors}");
+}
+
+#[test]
+fn a_mistake_in_the_options_stops_the_program() {
+    for (code, want) in [
+        (
+            r#"Client.new(base_url: "a.example")"#,
+            "`base_url`: the address must start with",
+        ),
+        (r#"Client.new(extra_ca: "x")"#, "`extra_ca` holds no certificate"),
+        (
+            r#"Client.new(headers: [("a b", "")])"#,
+            "\"a b\" cannot be the name of a header",
+        ),
+        (
+            r#"Client.new(proxy: some("ftp://me:secret@a"))"#,
+            "`proxy`: the address must start with `http://`",
+        ),
+        (
+            r#"http.send(Request.get("http://a").with_header("a", "\n"))"#,
+            "the header `a` cannot hold",
+        ),
+        (
+            r#"http.send(Request.get("http://a").with_header("Connection", "close"))"#,
+            "the client sets the header `Connection` itself",
+        ),
+        (
+            r#"http.send(Request.new(.connect, "http://a"))"#,
+            "only a proxy gets `connect`",
+        ),
+    ] {
+        let out = program("mistake", &format!("fn main() {{ print({code}) }}"))
+            .output()
+            .unwrap();
+        let errors = String::from_utf8(out.stderr).unwrap();
+        assert!(errors.contains(want) && !errors.contains("secret,"), "{errors}");
+        assert_eq!(out.status.code(), Some(101), "{errors}");
+    }
+}
+
+#[test]
+fn many_wait_at_the_same_time() {
+    let (address, _) = serve(|_, _| {
+        std::thread::sleep(Duration::from_millis(300));
+        Some(ok("1"))
+    });
+    let mut c = program(
+        "many",
+        r#"
+        fn main() {
+          $url := $"http://{proc.args()[0]}/"
+          $tasks := (1...100).to_arr().map(|$_| spawn { http.get($url).unwrap().body.parse<i64>().unwrap() })
+          print($tasks.map(|$t| $t.wait()).to_seq().fold(0, |$a, $b| $a + $b))
+        }"#,
+    );
+    let start = Instant::now();
+    prints(c.arg(address), "100\n");
+    assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
+}

@@ -4,31 +4,28 @@
 //! on, a thread takes note of it, and `http.serve`, `proc.stop_requested?` and `proc.next_signal` look
 //! at that.
 
+use crate::bell::bell;
 use std::io::Result;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::Thread;
-use std::time::Instant;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 static SIGNALS: OnceLock<Signals> = OnceLock::new();
 /// Whether the program asks itself if it should stop. Then only the second signal to stop ends it.
 static PROGRAM_ASKS: AtomicBool = AtomicBool::new(false);
+/// Whether there is a server, which decides what a signal to stop does.
+static SERVES: AtomicBool = AtomicBool::new(false);
 
 pub struct Signals {
     /// Runs on the thread that takes note of the signals.
     runtime: Handle,
-    /// The thread that runs the program, which each signal wakes.
-    program: Thread,
     /// Whether it listens for those to stop.
     counts: AtomicBool,
     counter: watch::Sender<u32>,
     /// How many there were to stop. Nothing has looked at this one, so all of them are new to its copies.
     count: watch::Receiver<u32>,
     others: [Other; 3],
-    /// Changes at each signal, after what else changes.
-    news: watch::Sender<()>,
 }
 
 /// A signal that does not ask to stop. Its place is that of its variant in the enum `Signal` of
@@ -46,16 +43,16 @@ fn start() -> Result<&'static Signals> {
     if let Some(s) = SIGNALS.get() {
         return Ok(s);
     }
+    // For the thread of the program, before another one rings.
+    bell();
     let runtime = tokio::runtime::Builder::new_current_thread().enable_io().build()?;
     let (counter, count) = watch::channel(0);
     let signals = Signals {
         runtime: runtime.handle().clone(),
-        program: std::thread::current(),
         counts: AtomicBool::new(false),
         counter,
         count,
         others: Default::default(),
-        news: watch::Sender::new(()),
     };
     std::thread::Builder::new()
         .name("signals".into())
@@ -104,6 +101,10 @@ pub fn program_asks() -> bool {
     PROGRAM_ASKS.load(Ordering::SeqCst)
 }
 
+pub fn set_serves(serves: bool) {
+    SERVES.store(serves, Ordering::SeqCst);
+}
+
 impl Signals {
     pub fn stop_requested(&self) -> bool {
         *self.count.borrow() > 0
@@ -119,11 +120,6 @@ impl Signals {
         count
     }
 
-    /// Changes at each signal of any kind from now on.
-    pub fn news(&self) -> watch::Receiver<()> {
-        self.news.subscribe()
-    }
-
     /// The first of these others that has arrived. It has to arrive again before this gives it again.
     pub fn take(&self, others: &[usize]) -> Option<usize> {
         let mut others = others.iter().copied();
@@ -135,10 +131,16 @@ impl Signals {
             sources.next().await;
             self.counter.send_modify(|n| *n = n.saturating_add(1));
             // Asked twice, so somebody is in a hurry, or the program is stuck.
-            if program_asks() && *self.count.borrow() > 1 {
+            let again = *self.count.borrow() > 1;
+            // Without a server that is cancelled, the system would have ended the program.
+            if if program_asks() {
+                again
+            } else {
+                !SERVES.load(Ordering::SeqCst)
+            } {
                 std::process::exit(1);
             }
-            self.tell();
+            bell().ring();
         }
     }
 
@@ -157,7 +159,7 @@ impl Signals {
         self.runtime.spawn(async move {
             while source.recv().await.is_some() {
                 self.others[other].arrived.store(true, Ordering::SeqCst);
-                self.tell();
+                bell().ring();
             }
         });
         Ok(())
@@ -167,24 +169,6 @@ impl Signals {
     #[cfg(not(unix))]
     fn note(&'static self, _: usize) -> Result<()> {
         Ok(())
-    }
-
-    /// Wakes the program.
-    fn tell(&self) {
-        self.news.send_replace(());
-        self.program.unpark();
-    }
-}
-
-/// Blocks the thread that runs the program until `done`, which it asks after each signal, or until `end`.
-pub fn wait(end: Instant, mut done: impl FnMut() -> bool) {
-    while !done() {
-        let left = end.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return;
-        }
-        // It can also return for no reason.
-        std::thread::park_timeout(left);
     }
 }
 

@@ -20,6 +20,7 @@ impl Program {
         std::fs::write(&path, format!("use proc\nuse time\n{text}")).unwrap();
         let mut process = Command::new(env!("CARGO_BIN_EXE_cardinal"))
             .arg(path)
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -491,4 +492,50 @@ fn other_signals_in_a_test() {
     // SAFETY: as above.
     unsafe { libc::kill(child.id() as i32, libc::SIGUSR1) };
     assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGUSR1));
+}
+
+/// With `wait_or_stop`, the tasks end at once, whatever they wait for.
+#[test]
+fn a_signal_cancels_tasks() {
+    let mut p = Program::start(
+        "cancels",
+        r#"
+        use http
+        #[http.Route.get("/")]
+        fn root() {}
+        fn slow(): str { spawn { time.sleep(1h) }; time.sleep(1h); "late" }
+        fn main() {
+          $tasks := [spawn { slow() }, spawn { read_line().unwrap_or("") }, spawn { http.serve(port: 0); "served" }]
+          $done := spawn { "done" }
+          print($done.wait_or_stop())
+          print($tasks.map(|$t| $t.wait_or_stop()))
+          print(proc.stop_requested?())
+        }"#,
+    );
+    p.prints("some(\"done\")");
+    p.address();
+    std::thread::sleep(Duration::from_millis(100));
+    let start = Instant::now();
+    p.signal(libc::SIGTERM);
+    assert_eq!(p.end(), (Some(0), "[none, none, none]\ntrue\n".into()));
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+}
+
+/// The server had taken over what a signal does.
+#[test]
+fn a_signal_ends_the_program_after_its_server_was_cancelled() {
+    let mut p = Program::start(
+        "cancelled_server",
+        r#"
+        use http
+        #[http.Route.get("/")]
+        fn root() {}
+        fn main() {
+          print(spawn { http.serve(port: 0) }.wait_for(50ms))
+          time.sleep(1h)
+        }"#,
+    );
+    p.prints("none");
+    p.signal(libc::SIGTERM);
+    assert_eq!(p.end(), (Some(1), String::new()));
 }

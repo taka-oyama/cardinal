@@ -1,0 +1,42 @@
+// Asks several servers at the same time, and goes on without those that take too long. To have
+// something to ask, the program is also the server.
+
+use http
+use http.{Client, Error, Route}
+use time
+
+struct Price impl Codable { shop: str, cents: i64 }
+
+#[Route.get("/{shop}/price")]
+fn price($shop: str): result<Price, Error> {
+  match $shop {
+    "slow" => time.sleep(1h)
+    "closed" => { return err(Error.not_found()) }
+    _ => {}
+  }
+  ok(Price { shop: $shop, cents: $shop.len() as i64 * 100 })
+}
+
+fn ask($api: Client, $shop: str): result<Price, Error> {
+  ok(try $api.get($"/{$shop}/price").decode<Price>())
+}
+
+fn main() {
+  $server := spawn http.serve(port: 28373)
+  time.sleep(0s)   // lets the server start
+
+  $api := Client.new(base_url: "http://localhost:28373", timeout: 300ms)
+  $asked := ["corner", "slow", "mall", "closed"].map(|$shop| ($shop, spawn ask($api, $shop)))
+  for ($shop, $task) in $asked {
+    match $task.wait() {
+      ok($price) => print($"{$price.shop}: {$price.cents} cents")
+      err($e) => print($"{$shop}: {$e.message}")
+    }
+  }
+  //> corner: 600 cents
+  //> slow: timeout of 300ms exceeded
+  //> mall: 400 cents
+  //> closed: Request failed with status code 404
+
+  $server.wait_for(0s)   // cancels it
+}
