@@ -1,0 +1,2 @@
+fn main() { print(duration.from_secs(5)) } //! `duration`
+//! write `dur`

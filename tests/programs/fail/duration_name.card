@@ -1,2 +1,2 @@
 fn wait($for: Duration) {} //! unknown type `Duration`
-fn main() { wait(5s) }     //! write `duration`
+fn main() { wait(5s) }     //! write `dur`

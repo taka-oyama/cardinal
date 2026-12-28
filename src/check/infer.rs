@@ -255,7 +255,7 @@ impl Checker<'_> {
         } else if let Ty::Adt(DURATION, _) = &want
             && (is_num(&got) || bound_of(&got).is_some())
         {
-            d = d.help("say which unit it is in, as in `5s`, `250ms` or `duration.from_secs($n)`");
+            d = d.help("say which unit it is in, as in `5s`, `250ms` or `dur.from_secs($n)`");
         } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
             && self.adts[*id as usize].look == Look::TimeZone
         {

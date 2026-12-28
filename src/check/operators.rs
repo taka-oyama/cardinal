@@ -154,7 +154,7 @@ impl<'a> Checker<'a> {
         if let (Ty::Adt(DURATION, _), ADD | SUB | MUL) = (&t, tid)
             && self.not_in_const(span).is_err()
         {
-            // Constants cannot call functions, so this does what those of `duration` do.
+            // Constants cannot call functions, so this does what those of `dur` do.
             let nanos = |v| Box::new(E::Field(Box::new(v), 0));
             let [a, b] = values.try_into().expect("two sides");
             let (op, b) = match tid {

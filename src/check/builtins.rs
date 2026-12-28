@@ -24,7 +24,7 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
             d.help(format!("write `{}`", name.to_lowercase()))
         }
         "JSON" | "json" => d.help("write `Json`"),
-        "Duration" => d.help("write `duration`"),
+        "Duration" | "duration" => d.help("write `dur`"),
         "Integer" => d.help("write `Int`"),
         "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
         _ => d,

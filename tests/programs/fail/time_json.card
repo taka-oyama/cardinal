@@ -1,3 +1,3 @@
-struct Job { took: duration }
-extend Job impl Codable //! say what to write, as in `extend duration impl Codable<i64> { .. }`
+struct Job { took: dur }
+extend Job impl Codable //! say what to write, as in `extend dur impl Codable<i64> { .. }`
 fn main() {}

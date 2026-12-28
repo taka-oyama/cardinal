@@ -463,7 +463,7 @@ impl<'a> Checker<'a> {
                         name: name.name.clone(),
                         look: match name.name.as_str() {
                             "Instant" if self.in_built_in() => ir::Look::Instant,
-                            "duration" if self.in_built_in() => ir::Look::Duration,
+                            "dur" if self.in_built_in() => ir::Look::Duration,
                             "Date" if self.in_built_in() => ir::Look::Date,
                             "DateTime" if self.in_built_in() => ir::Look::DateTime,
                             "TimeZone" if self.in_built_in() => ir::Look::TimeZone,

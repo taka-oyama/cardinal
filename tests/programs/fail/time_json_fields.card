@@ -1,2 +1,2 @@
-extend duration impl Codable //! `duration` has private fields, which this would show
-fn main() {} //! say what to write, as in `extend duration impl Codable<i64> { .. }`
+extend dur impl Codable //! `dur` has private fields, which this would show
+fn main() {} //! say what to write, as in `extend dur impl Codable<i64> { .. }`

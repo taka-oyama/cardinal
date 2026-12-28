@@ -1,2 +1,2 @@
-fn main() { print(-5s.add(1s)) } //! `duration` cannot be negated
+fn main() { print(-5s.add(1s)) } //! `dur` cannot be negated
 //! or put the `-` inside, as in `(-5s).add(1s)`

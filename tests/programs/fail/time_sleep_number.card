@@ -1,4 +1,4 @@
 use time
 fn main() {
-  time.sleep(5) //! say which unit it is in, as in `5s`, `250ms` or `duration.from_secs($n)`
+  time.sleep(5) //! say which unit it is in, as in `5s`, `250ms` or `dur.from_secs($n)`
 }

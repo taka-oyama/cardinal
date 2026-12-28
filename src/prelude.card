@@ -149,7 +149,7 @@ pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake
 
 // A length of time, which can be negative. A day is always 24 hours. The interpreter shows it as
 // `1h 30m`. Literals such as `5s` make one, and only the interpreter can read its field.
-struct duration impl Sortable<i128>, Add, Sub, Mul<i64> {
+struct dur impl Sortable<i128>, Add, Sub, Mul<i64> {
   nanos: i128
 
   pub const ZERO: self = self { nanos: 0 }

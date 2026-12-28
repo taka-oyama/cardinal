@@ -1,2 +1,2 @@
-extend duration impl Eq { pub fn eq($self, $other: self): bool { true } }     //! only your own structs and enums can implement `Eq`
+extend dur impl Eq { pub fn eq($self, $other: self): bool { true } }          //! only your own structs and enums can implement `Eq`
 fn main() {}

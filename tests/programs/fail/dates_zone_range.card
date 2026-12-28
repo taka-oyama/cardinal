@@ -1,4 +1,4 @@
 use time.DateTime
 fn main() {
-  print(DateTime.max().add(duration.from_nanos(1))) //! the time is out of range
+  print(DateTime.max().add(dur.from_nanos(1))) //! the time is out of range
 }

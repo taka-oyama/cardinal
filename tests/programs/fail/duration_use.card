@@ -1,2 +1,2 @@
 use time.{Duration, Instant} //! the module `time` has no `Duration`
-fn main() {}                 //! write `duration`, which needs no `use`
+fn main() {}                 //! write `dur`, which needs no `use`

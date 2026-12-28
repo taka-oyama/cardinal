@@ -7,7 +7,7 @@ fn main() {
   @total := 0
   for $round in 0..<5 {
     @tasks := []
-    for $i in 0..<2000 { @tasks.push!(spawn { time.sleep(duration.from_micros($i % 7)); $i }) }
+    for $i in 0..<2000 { @tasks.push!(spawn { time.sleep(dur.from_micros($i % 7)); $i }) }
     for $t in @tasks { @total += $t.wait() }
   }
   print(@total)     //> 9995000

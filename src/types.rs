@@ -193,7 +193,7 @@ pub const OPTION: u32 = 0;
 pub const RESULT: u32 = 1;
 pub const SEQ: u32 = 2;
 pub const RANGE: u32 = 3;
-/// What `Type.of` gives, `task`, the attributes for JSON, and `duration`.
+/// What `Type.of` gives, `task`, the attributes for JSON, and `dur`.
 pub const TYPE: u32 = 4;
 pub const FIELD: u32 = 5;
 pub const VARIANT: u32 = 6;

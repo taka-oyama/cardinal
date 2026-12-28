@@ -1,4 +1,4 @@
 use time.Instant
 fn main() {
-  print(Instant.now().add(duration.from_days(9_223_372_036_854_775_807))) //! the time is out of range
+  print(Instant.now().add(dur.from_days(9_223_372_036_854_775_807))) //! the time is out of range
 }

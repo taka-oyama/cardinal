@@ -213,7 +213,9 @@ impl Checker<'_> {
             ("env", "args") if self.is_built_in("env.") => {
                 d.help("write `proc.args`, with `use proc` at the top of the file")
             }
-            ("time", "Duration") if self.is_built_in("time.") => d.help("write `duration`, which needs no `use`"),
+            ("time", "Duration" | "duration") if self.is_built_in("time.") => {
+                d.help("write `dur`, which needs no `use`")
+            }
             _ => d,
         }
     }

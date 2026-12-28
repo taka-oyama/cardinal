@@ -67,7 +67,7 @@ fn eprint_keeps_the_order() {
 #[test]
 fn print_shows_before_a_sleep() {
     let (from, to) = std::io::pipe().unwrap();
-    let body = "print(\"one\")\ntime.sleep(duration.from_days(1))";
+    let body = "print(\"one\")\ntime.sleep(dur.from_days(1))";
     writes(cardinal("sleep.card", body).stdout(to), from, "one\n");
 }
 
@@ -75,7 +75,7 @@ fn print_shows_before_a_sleep() {
 fn sleep_notices_that_nobody_reads() {
     let (from, to) = std::io::pipe().unwrap();
     drop(from);
-    let body = "print(\"one\")\ntime.sleep(duration.from_days(1))";
+    let body = "print(\"one\")\ntime.sleep(dur.from_days(1))";
     let out = cardinal("nobody.card", body).stdout(to).output().unwrap();
     assert_eq!(out.status.code(), Some(101));
     let errors = String::from_utf8(out.stderr).unwrap();
@@ -85,7 +85,7 @@ fn sleep_notices_that_nobody_reads() {
 #[test]
 fn a_signal_ends_a_sleep() {
     let (from, to) = std::io::pipe().unwrap();
-    let body = "print(\"one\")\ntime.sleep(duration.from_days(1))\nprint(\"two\")";
+    let body = "print(\"one\")\ntime.sleep(dur.from_days(1))\nprint(\"two\")";
     let mut child = cardinal("signal.card", body).stdout(to).spawn().unwrap();
     let mut from = std::io::BufReader::new(from);
     let mut line = String::new();
