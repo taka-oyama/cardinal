@@ -73,8 +73,8 @@ pub trait Generator {
 pub struct Secure impl Generator {
   pub fn new() -> self { self {} }
   pub fn next(&@self) -> u64 { pick(ANY) }
-  pub fn pick<T>(&@self, $range: range<T>) -> T { pick($range) }
-  pub fn shuffle!<T>(&@self, &@items: arr<T>) { shuffle!(&@items) }
+  pub over fn pick<T>(&@self, $range: range<T>) -> T { pick($range) }
+  pub over fn shuffle!<T>(&@self, &@items: arr<T>) { shuffle!(&@items) }
   pub fn token($self, $bytes: u64) -> str { token($bytes) }
 }
 
@@ -85,6 +85,6 @@ pub struct Xoshiro impl Generator {
 
   pub fn new($seed: u64) -> self { self { state: __seeded($seed) } }
   pub fn next(&@self) -> u64 { @self.state.__pick!(ANY) }
-  pub fn pick<T>(&@self, $range: range<T>) -> T { @self.state.__pick!($range) }
-  pub fn shuffle!<T>(&@self, &@items: arr<T>) { @self.state = @items.__shuffle_by!(@self.state) }
+  pub over fn pick<T>(&@self, $range: range<T>) -> T { @self.state.__pick!($range) }
+  pub over fn shuffle!<T>(&@self, &@items: arr<T>) { @self.state = @items.__shuffle_by!(@self.state) }
 }

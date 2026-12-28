@@ -1,0 +1,7 @@
+trait Prints { fn show($self) -> str }
+trait Draws { fn show($self) -> str { "drawn" } }
+
+struct Card impl Prints, Draws {
+  fn show($self) -> str { "card" }  //! `show` replaces the default of `Draws`, so it needs an `over`
+}
+fn main() {}

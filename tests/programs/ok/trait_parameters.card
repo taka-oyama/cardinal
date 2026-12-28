@@ -13,7 +13,7 @@ struct Card impl Prints, Grows {
 }
 struct Dot impl Prints {
   fn show($self) -> str { "." }
-  fn both($self, $other: Prints, $end: str) -> str { $"dot, {$other.show()}{$end}" }
+  over fn both($self, $other: Prints, $end: str) -> str { $"dot, {$other.show()}{$end}" }
 }
 extend i64 impl Prints { fn show($self) -> str { $"number {$self}" } }
 struct Box<T> {

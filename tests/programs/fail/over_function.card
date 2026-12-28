@@ -1,0 +1,2 @@
+pub over fn area() -> f64 { 3.14 }  //! a function outside of types replaces nothing
+fn main() {}

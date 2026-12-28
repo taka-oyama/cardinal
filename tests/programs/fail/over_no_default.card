@@ -1,0 +1,9 @@
+trait Shape {
+  fn area($self) -> f64
+  fn describe($self) -> str { "a shape" }
+}
+
+struct Circle impl Shape {
+  over fn area($self) -> f64 { 3.14 }  //! `area` has no default in `Shape`, so it replaces nothing
+}
+fn main() {}

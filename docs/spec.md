@@ -118,7 +118,7 @@ and as break const continue else enum false fn for if impl in is loop
 match not or return struct trait true try while yield
 ```
 
-`mod`, `use`, `pub`, `test`, `extend`, `deferred` and `spawn` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
+`mod`, `use`, `pub`, `over`, `test`, `extend`, `deferred` and `spawn` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
 
 Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
 
@@ -961,7 +961,7 @@ Write `$status == .ok` or `$status.value() == 200` there.
 
 ## 12. Traits and generics
 
-A trait lists methods. It can give them a body, which a type can replace. A struct or enum names its traits on its first line, after `impl` and with a `,` between them. Their methods stand among its others:
+A trait lists methods. It can give them a body as a default, which a type can [replace](#over). A struct or enum names its traits on its first line, after `impl` and with a `,` between them. Their methods stand among its others:
 
 ```
 trait Shape {
@@ -1009,6 +1009,44 @@ fn main() {
 ```
 
 Every method of a trait takes `self`. A trait is not a type, so there are no values of "any `Shape`", but it can stand for one [in a parameter](#traits-as-the-type-of-a-parameter). A type can implement a trait once.
+
+### `over`
+
+A method that replaces the default of a trait is marked `over`, after its `pub` if it has one:
+
+```
+trait Shape {
+  fn area($self) -> f64
+  fn describe($self) -> str { "a shape" }
+}
+
+struct Circle impl Shape {
+  radius: f64
+
+  fn area($self) -> f64 { 3.14 * $self.radius * $self.radius }
+  over fn describe($self) -> str { "a circle" }
+}
+
+fn main() {
+  print(Circle { radius: 1.0 }.describe())    //> a circle
+}
+```
+
+Leaving it out is an error, and so is an `over` on a method that replaces nothing. So a wrong name does not go unnoticed:
+
+```
+trait Shape {
+  fn describe($self) -> str { "a shape" }
+}
+
+struct Circle impl Shape {
+  over fn descrbe($self) -> str { "a circle" }    //! no trait of `Circle` has a method `descrbe` to replace
+}
+
+fn main() {}
+```
+
+A method without a default in the trait, such as `area`, has no `over`. A method for several traits has one if any of them has a default for it. The same holds in an [`extend`](#extend) and for the traits of built-in modules, such as [`Generator`](#rand).
 
 ### `extend`
 
@@ -2611,7 +2649,7 @@ fn main() {
 | Method of `Generator` | |
 | --- | --- |
 | `next() -> u64` | Any `u64`. The only one that a type has to write itself |
-| `pick`, `sample`, `sample!`, `shuffle`, `shuffle!` | The same as the functions above |
+| `pick`, `sample`, `sample!`, `shuffle`, `shuffle!` | The same as the functions above. A type can replace them with [`over`](#over) |
 
 They change the generator, so it has to be in an `@` variable. A copy of a `Xoshiro` gives the same numbers from there on as the original.
 
@@ -2654,10 +2692,11 @@ struct      = "struct" NAME [ generics ] [ traits ] "{" { field ( "," | NL ) } {
 field       = attributes [ "pub" ] NAME ":" type ;
 enum        = "enum" NAME [ generics ] [ ":" type ] [ traits ] "{" { variant ( "," | NL ) } { member } "}" ;
 variant     = attributes NAME [ "(" ( type % "," | ( NAME ":" type [ "=" expr ] ) % "," ) ")" | "=" expr ] ;
-member      = [ "pub" ] ( function | const ) ;
+member      = [ "pub" ] ( method | const ) ;
+method      = [ "over" ] function ;
 traits      = "impl" trait_name { "," trait_name } ;
 trait       = "trait" NAME "{" { signature [ block ] } "}" ;
-extend      = "extend" [ generics ] type traits ( "{" { function | const } "}" | NL ) ;
+extend      = "extend" [ generics ] type traits ( "{" { [ "pub" ] method | const } "}" | NL ) ;
 trait_name  = path [ "<" type ">" ] ;
 const       = "const" NAME ":" type "=" expr NL ;
 test        = "test" "(" STRING ")" block ;

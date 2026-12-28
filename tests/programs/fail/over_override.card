@@ -1,0 +1,10 @@
+trait Shape {
+  fn area($self) -> f64
+  fn describe($self) -> str { "a shape" }
+}
+
+struct Circle impl Shape {
+  r: f64
+  override fn describe($self) -> str { "a circle" }  //! there is no `override`
+}
+fn main() {}

@@ -81,7 +81,7 @@ trait Scales {
   fn factor<T: Int>($self, $x: T) -> T { $x * 3 }
 }
 struct Plain impl Scales {}
-struct Own impl Scales { fn factor<U: Int>($self, $x: U) -> U { $x * 4 } }
+struct Own impl Scales { over fn factor<U: Int>($self, $x: U) -> U { $x * 4 } }
 fn scale<S: Scales>($s: S, $x: Int) -> str { $"{$s.factor($x)}" }
 
 fn main() {

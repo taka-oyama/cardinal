@@ -1,0 +1,4 @@
+trait Shape {
+  over fn describe($self) -> str { "a shape" }  //! a trait replaces no defaults
+}
+fn main() {}

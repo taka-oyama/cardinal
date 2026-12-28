@@ -1,0 +1,68 @@
+trait Shape {
+  fn area($self) -> f64
+  fn describe($self) -> str { "a shape" }
+  fn grow!(&@self) {}
+}
+
+struct Circle impl Shape {
+  r: f64
+  pub over fn describe($self) -> str { "a circle" }
+  fn area($self) -> f64 { 3.0 * $self.r * $self.r }
+  over fn grow!(&@self) { @self.r += 1.0 }
+}
+
+// One method for two traits, of which only the second has a default.
+trait Names { fn name($self) -> str }
+trait Labels { fn name($self) -> str { "nameless" } }
+
+enum Pet impl Names, Labels {
+  cat
+  dog
+
+  over fn name($self) -> str { $"the {$self}" }
+}
+
+extend i64 impl Shape {
+  fn area($self) -> f64 { 0.0 }
+  over fn describe($self) -> str { $"the number {$self}" }
+}
+extend str impl Labels
+
+fn describe<T: Shape>($x: T) -> str { $x.describe() }
+
+// `value` comes from the enum itself, so nothing can mark it.
+trait Valued { fn value($self) -> i64 { 0 } }
+enum Level: i64 impl Valued { low = 1, high = 9 }
+
+// `over` only means something in front of `fn`.
+struct Score { over: i64, pub override: i64 }
+enum Phase {
+  open
+  over
+  fn over?($self) -> bool { $self == .over }
+}
+enum Game {
+  won
+  override
+
+  pub fn over($self) -> i64 { 5 }
+}
+
+fn over($n: i64) -> i64 { $n + 1 }
+
+fn main() {
+  @circle := Circle { r: 1.0 }
+  @circle.grow!()
+  print(@circle.area())                 //> 12.0
+  print(describe(@circle))              //> a circle
+  print(describe(7))                    //> the number 7
+  print(Names.name(Pet.cat))            //> the cat
+  print(Labels.name(Pet.dog))           //> the dog
+  print("x".name())                     //> nameless
+  print(Level.high.value())             //> 9
+  $score := Score { over: 1, override: 2 }
+  print($score.over + $score.override)  //> 3
+  print(Phase.over.over?())             //> true
+  print(Game.override.over())           //> 5
+  print(over(1))                        //> 2
+}

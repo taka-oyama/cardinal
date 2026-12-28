@@ -1126,6 +1126,55 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Whether a trait has a body for its method with this name.
+    fn has_default(&self, tid: u32, method: &str) -> bool {
+        let methods = &self.traits[tid as usize].methods;
+        methods.iter().any(|(m, default)| m.name == method && default.is_some())
+    }
+
+    /// The error for a method that lacks its `over`, or has one and replaces nothing. `of` are the traits
+    /// that it is for, `replaces` is the first that has a default for it, and `traits` are all that stand
+    /// here.
+    fn wrong_over(
+        &self,
+        owner: &Owner,
+        f: &ast::Fn,
+        of: &[u32],
+        replaces: Option<u32>,
+        traits: &[(u32, &ast::TraitName)],
+    ) -> Diag {
+        let name = &f.name.name;
+        let named = |tid: u32| &self.traits[tid as usize].name;
+        if let Some(tid) = replaces {
+            let open = f.public || of.iter().any(|t| self.traits[*t as usize].public);
+            let public = if open { "pub " } else { "" };
+            let msg = format!(
+                "`{name}` replaces the default of `{}`, so it needs an `over`",
+                named(tid)
+            );
+            return Diag::new(f.name.span, msg).help(format!("write `{public}over fn {name}`"));
+        }
+        let span = f.over.unwrap_or(f.name.span);
+        if let Some(tid) = of.first() {
+            let msg = format!("`{name}` has no default in `{}`, so it replaces nothing", named(*tid));
+            return Diag::new(span, msg).help("remove this");
+        }
+        let d = Diag::new(
+            span,
+            format!("no trait of `{}` has a method `{name}` to replace", owner.name),
+        );
+        let defaults: Vec<String> = traits
+            .iter()
+            .flat_map(|(tid, _)| self.trait_methods(*tid).into_iter().map(move |m| (*tid, m)))
+            .filter(|(tid, m)| self.has_default(*tid, m))
+            .map(|(_, m)| format!("`{m}`"))
+            .collect();
+        match defaults.is_empty() {
+            true => d.help("remove this"),
+            false => d.help(format!("there are defaults for {}", defaults.join(" and "))),
+        }
+    }
+
     /// The error for a trait that lacks a method.
     fn no_trait_method(&self, tid: u32, method: &ast::Ident) -> Diag {
         let msg = format!(
@@ -1213,6 +1262,12 @@ impl<'a> Checker<'a> {
             if fns.contains_key(n.name.as_str()) && !owner.inside {
                 return err(n.span, format!("method `{}` is written twice", n.name));
             }
+            let replaces = of.iter().copied().find(|t| self.has_default(*t, &n.name));
+            // An enum backed by values gets methods without a body, which nobody can mark.
+            if f.over.is_some() != replaces.is_some() && f.body.is_some() {
+                let d = self.wrong_over(owner, f, &of, replaces, &traits);
+                self.diags.push(d);
+            }
             let (sig, scope) = self.sig(f, &owner.params, owner.scope)?;
             let key = (head, n.name.clone());
             // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
@@ -1233,8 +1288,9 @@ impl<'a> Checker<'a> {
                     n.name, trait_.name
                 );
                 // The rest still counts, so that all of these show at once.
+                let over = if replaces.is_some() { "over " } else { "" };
                 self.diags
-                    .push(Diag::new(n.span, msg).help(format!("write `pub fn {}`", n.name)));
+                    .push(Diag::new(n.span, msg).help(format!("write `pub {over}fn {}`", n.name)));
             }
             if !owner.inside && f.public && open.is_none() {
                 let msg = format!("`{}` cannot have a `pub`, as its trait has none", n.name);

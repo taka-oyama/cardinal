@@ -54,7 +54,7 @@ struct File impl Source { body: str, fn text($self) -> str { $self.body } }
 struct Twice impl Source {
   body: str
   fn text($self) -> str { $self.body }
-  fn read<U: Codable>($self) -> result<U, str> { Json.decode<U>($"[{$self.body},{$self.body}]") }
+  over fn read<U: Codable>($self) -> result<U, str> { Json.decode<U>($"[{$self.body},{$self.body}]") }
 }
 extend str impl Source { fn text($self) -> str { $self } }
 fn read_from<S: Source, T: Codable>($s: S) -> result<T, str> { $s.read<T>() }

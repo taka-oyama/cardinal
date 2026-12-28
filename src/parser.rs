@@ -414,6 +414,10 @@ impl Parser {
         }
         let attributes = self.attributes()?;
         let public = self.public()?;
+        if self.marks_over(0) && self.peek_at(1) == &Tok::Kw("fn") {
+            return Err(Diag::new(self.span(), "a function outside of types replaces nothing")
+                .help("remove this, as only a method can replace the default of a trait"));
+        }
         if public {
             self.after_pub()?;
         }
@@ -706,6 +710,7 @@ impl Parser {
         Ok(Fn {
             attributes: vec![],
             public: false,
+            over: None,
             name,
             generics: vec![],
             self_mode: None,
@@ -810,6 +815,7 @@ impl Parser {
         let make = Fn {
             attributes: vec![],
             public: false,
+            over: None,
             name: variant.clone(),
             generics: vec![],
             self_mode: None,
@@ -856,8 +862,42 @@ impl Parser {
 
     /// Whether a method or a constant is next, or an `impl`, which has an error of its own.
     fn at_member(&self) -> bool {
-        let word = self.peek_at(usize::from(self.is_word("pub")));
-        matches!(word, Tok::Kw("fn" | "const" | "impl"))
+        let mut n = 0;
+        while let Tok::Ident(word) = self.peek_at(n)
+            && (word == "pub" || self.marks_over(n))
+        {
+            n += 1;
+        }
+        matches!(self.peek_at(n), Tok::Kw("fn" | "const" | "impl"))
+    }
+
+    /// Whether the word `n` tokens from here is `over`, or `override` in its place, and not the name of a
+    /// field or variant that ends its line.
+    fn marks_over(&self, n: usize) -> bool {
+        let same_line = self.toks.get(self.pos + n + 1).is_some_and(|t| !t.nl);
+        same_line && matches!(self.peek_at(n), Tok::Ident(w) if w == "over" || w == "override")
+    }
+
+    /// Takes the `over` of a method, if it is next. It goes after the `pub`.
+    fn over(&mut self, of: &Owner) -> R<Option<Span>> {
+        if !self.at_member() || !self.marks_over(0) {
+            return Ok(None);
+        }
+        if self.is_word("override") {
+            return Err(Diag::new(self.span(), "there is no `override`").help("write `over`, as in `over fn show`"));
+        }
+        let span = self.bump().span;
+        if matches!(of, Owner::Trait) {
+            return Err(Diag::new(span, "a trait replaces no defaults")
+                .help("remove this, and write `over` in the types that replace this method"));
+        }
+        if self.is_word("pub") {
+            return Err(Diag::new(self.span(), "`pub` goes in front of `over`").help("write `pub over fn`"));
+        }
+        if !self.is("fn") {
+            return Err(Diag::new(span, "only a method can be marked `over`").help("remove this"));
+        }
+        Ok(Some(span))
     }
 
     fn members(&mut self, of: &Owner) -> R<Members> {
@@ -887,6 +927,7 @@ impl Parser {
                 return Err(no_attributes(first.span));
             }
             let public = self.public()?;
+            let over = self.over(of)?;
             if self.is("impl") {
                 return Err(match of {
                     Owner::Type { head, has_traits, .. } => self.impl_inside(head, *has_traits)?,
@@ -920,7 +961,8 @@ impl Parser {
                     _ => "`fn`, `const` or `}`",
                 }));
             }
-            out.fns.push(self.func(public, matches!(of, Owner::Trait))?);
+            let func = self.func(public, matches!(of, Owner::Trait))?;
+            out.fns.push(Fn { over, ..func });
             self.no_comma("a method")?;
         }
         Ok(out)
@@ -1074,6 +1116,7 @@ impl Parser {
         Ok(Fn {
             attributes: vec![],
             public,
+            over: None,
             name,
             generics,
             self_mode,
@@ -2324,6 +2367,7 @@ fn add_value_fns(enum_: &Ident, ty: &TypeExpr, variants: &[Variant], members: &m
     let add = |name, self_mode, params, ret| Fn {
         attributes: vec![],
         public: true,
+        over: None,
         name: named(name),
         generics: vec![],
         self_mode,

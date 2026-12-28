@@ -16,7 +16,7 @@ struct Rect impl Shape {
   h: f64
 
   fn area($self) -> f64 { $self.w * $self.h }
-  fn describe($self) -> str { $"a {$self.w} by {$self.h} rectangle" }
+  over fn describe($self) -> str { $"a {$self.w} by {$self.h} rectangle" }
 }
 
 fn total_area<T: Shape>(&$shapes: arr<T>) -> f64 {

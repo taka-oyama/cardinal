@@ -1,0 +1,5 @@
+struct P impl Sortable<i64> {
+  n: i64
+  pub over fn order($self) -> i64 { $self.n }  //! `order` has no default in `Sortable`, so it replaces nothing
+}
+fn main() {}

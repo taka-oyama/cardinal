@@ -1,0 +1,4 @@
+struct Circle {
+  over const SIDES: i64 = 0  //! only a method can be marked `over`
+}
+fn main() {}

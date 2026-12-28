@@ -119,6 +119,8 @@ pub struct Fn {
     pub attributes: Vec<Expr>,
     /// Marked `pub`, as in the other items that have this.
     pub public: bool,
+    /// Where it is marked `over`, as it replaces the default of a trait.
+    pub over: Option<Span>,
     pub name: Ident,
     pub generics: Vec<Generic>,
     pub self_mode: Option<(Mode, Span)>,
