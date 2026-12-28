@@ -1,0 +1,108 @@
+// Random numbers, from the built-in module `rand`.
+use rand
+use rand.{Generator, SecureGenerator, XoshiroGenerator}
+
+// Uses what the trait has for `pick` and the others, where `XoshiroGenerator` has its own.
+struct Same impl Generator {
+  inner: XoshiroGenerator
+
+  pub fn next(&@self) -> u64 { @self.inner.next() }
+}
+
+// Gives the same numbers over and over.
+struct Fixed impl Generator {
+  numbers: arr<u64>
+  at: u64
+
+  pub fn next(&@self) -> u64 {
+    $n := @self.numbers[@self.at % @self.numbers.len()]
+    @self.at += 1
+    $n
+  }
+}
+
+fn picks(&@from: Generator) -> str {
+  @dice: arr<i64> = []
+  for _ in 0..<8 { @dice.push!(@from.pick(1...6)) }
+  $byte: u8 = @from.pick(0...255)
+  $wide: i128 = @from.pick(-1_000_000_000_000_000_000_000_000...1_000_000_000_000_000_000_000_000)
+  $decimals := (@from.pick(0.0..<1.0), @from.pick(-5.0f32...5.0))
+  $other := (@from.pick('a'...'z'), @from.pick('\u{d700}'...'\u{e100}'), @from.sample(["Ann", "Bo", "Cy"]))
+  $"{@dice} {$byte} {$wide} {$decimals} {$other}"
+}
+
+fn mixed(&@from: Generator, $items: arr<i64>) -> arr<i64> {
+  @items := $items
+  @from.shuffle!(&@items)
+  @from.shuffle(@items)
+}
+
+fn sorted(@items: arr<i64>) -> arr<i64> {
+  @items.sort!()
+  @items
+}
+
+fn main() {
+  // What a seed gives stays the same in every version. Do not change these to make the test pass.
+  @seeded := XoshiroGenerator.new(seed: 42)
+  print([@seeded.next(), @seeded.next(), @seeded.next()])   //> [1546998764402558742, 6990951692964543102, 12544586762248559009]
+  @seeded = XoshiroGenerator.new(seed: 42)
+  @same := Same { inner: @seeded }
+  print(picks(&@seeded))
+  //> [2, 2, 5, 1, 3, 6, 2, 6] 182 -358693013279345356822718 (0.6672862645243633, 1.1303073) ('u', 'ퟙ', some("Bo"))
+  print(mixed(&@seeded, (1...10).to_arr()))        //> [4, 5, 10, 7, 9, 6, 3, 8, 2, 1]
+
+  // The methods of the trait do the same.
+  @seeded = XoshiroGenerator.new(seed: 7)
+  @same = Same { inner: @seeded }
+  @equal := true
+  for $n in 0..<200 {
+    $items := (0..<$n).to_arr()
+    @equal = @equal and picks(&@seeded) == picks(&@same) and mixed(&@seeded, $items) == mixed(&@same, $items)
+  }
+  print(@equal and @seeded == @same.inner)         //> true
+
+  // A copy goes its own way from there.
+  @copy := @seeded
+  print(@copy.next() == @seeded.next())            //> true
+  _ = @copy.next()
+  print(@copy.next() == @seeded.next())            //> false
+
+  // The lowest bits of what `next` gives are the place in the range, if that is in it.
+  @fixed := Fixed { numbers: [0, 7, 5, 8], at: 0 }
+  print([@fixed.pick(1...6), @fixed.pick(1...6), @fixed.pick(1...6)])   //> [1, 6, 1]
+
+  // Without a seed.
+  @secure := SecureGenerator.new()
+  $list := (1...50).to_arr()
+  @all: map<i64, bool> = [:]
+  @inside := true
+  for _ in 0..<2000 {
+    $a := rand.pick(1...6)
+    $b := @secure.pick(1..<7)
+    $c := rand.pick(0.0..<1.0)
+    @all[$a] = true
+    @inside = @inside and $a.between?(1...6) and $b.between?(1...6) and $c.between?(0.0..<1.0)
+  }
+  print((@inside, @all.len()))                     //> (true, 6)
+  $mixed := rand.shuffle($list)
+  print($mixed != $list and sorted($mixed) == $list)   //> true
+  @cards := $list
+  rand.shuffle!(&@cards)
+  print(@cards != $list and sorted(@cards) == $list)   //> true
+  print(sorted(mixed(&@secure, $list)) == $list)   //> true
+  print(picks(&@secure) == picks(&@secure))        //> false
+  print(@secure.next() == @secure.next())          //> false
+
+  // The smallest and the largest.
+  print((rand.pick(5...5), rand.pick(2.5...2.5), rand.pick(3..<4), rand.pick('x'...'x')))   //> (5, 2.5, 3, 'x')
+  $none: arr<str> = []
+  print((rand.sample($none), rand.sample(["Bo"]), @secure.sample($none)))   //> (none, some("Bo"), none)
+  print((rand.shuffle($none), rand.shuffle(["Bo"])))   //> ([], ["Bo"])
+  $any: u128 = rand.pick(0...340282366920938463463374607431768211455)
+  print($any == rand.pick(0...340282366920938463463374607431768211455))   //> false
+
+  // Text for keys.
+  $token := rand.token(16)
+  print(($token.len(), $token != rand.token(16), @secure.token(1).len()))   //> (32, true, 2)
+}

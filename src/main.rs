@@ -14,6 +14,7 @@ mod json;
 mod lexer;
 mod load;
 mod parser;
+mod rand;
 mod reflect;
 mod server;
 mod source;

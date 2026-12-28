@@ -1,0 +1,4 @@
+use rand
+fn main() {
+  print(rand.pick(1.0...0.5)) //! cannot pick from 1.0...0.5, as nothing is in it
+}

@@ -3,14 +3,13 @@
 //! A UUID is kept as one number. From the top it has 48 bits, 4 for the version,
 //! 12 more, 2 for the variant and the last 62.
 
+use crate::rand;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn random() -> Result<u128, String> {
     let mut bytes = [0; 16];
-    match getrandom::fill(&mut bytes) {
-        Ok(()) => Ok(u128::from_be_bytes(bytes)),
-        Err(e) => Err(format!("cannot get random numbers from the system: {e}")),
-    }
+    rand::fill(&mut bytes)?;
+    Ok(u128::from_be_bytes(bytes))
 }
 
 fn mark(bits: u128, version: u128) -> u128 {

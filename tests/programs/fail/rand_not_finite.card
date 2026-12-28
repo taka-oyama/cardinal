@@ -1,0 +1,4 @@
+use rand
+fn main() {
+  print(rand.pick(0.0..<1.0 / 0.0)) //! cannot pick from 0.0..<inf, as both ends must be finite
+}

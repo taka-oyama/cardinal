@@ -1558,7 +1558,7 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
-The modules [`time`](#time), [`http`](#http), [`env`](#env) and [`proc`](#proc) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
+The modules [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc) and [`rand`](#rand) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
 
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
@@ -1771,7 +1771,7 @@ fn main() {
 | `assert(condition, message)` | See [tests](#19-tests) |
 | `panics?(code, message) -> bool` | Only in [tests](#19-tests) |
 | `checked(..)`, `unchecked(..)` | See [`checked`](#checked) and [`unchecked`](#unchecked) |
-| `uuid.v4() -> uuid` | A random UUID |
+| `uuid.v4() -> uuid` | A random UUID. For other random values, see [`rand`](#rand) |
 | `uuid.v7() -> uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
 | `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#18-json) |
 | `Type.of($x)`, `Type.of<T>()` | See [reflection](#17-attributes-and-reflection) |
@@ -2278,6 +2278,101 @@ Everything after the file on the command line is for the program, also what star
 | `proc.EXIT_PANIC` | 101 | What the interpreter gives if [an error stops the program](#errors-that-stop-the-program), such as a `panic` or an overflow |
 
 They are of the type `u8`, and [`main`](#1-programs) can return any other number of it as well.
+
+### `rand`
+
+This module comes with the interpreter and makes random numbers.
+
+```
+use rand
+
+fn main() {
+  $die := rand.pick(1...6)
+  print($die.between?(1...6))            //> true
+  print(rand.pick(0.0..<1.0) < 1.0)      //> true
+  print(rand.sample(["Ann"]))            //> some("Ann")
+  @cards := [1, 2, 3]
+  print(rand.shuffle(@cards).len())      //> 3
+  rand.shuffle!(&@cards)
+  print(rand.token(32).len())            //> 64
+}
+```
+
+| Function | |
+| --- | --- |
+| `rand.pick($range: range<T>) -> T` | Any number or `char` in a [range](#ranges) |
+| `rand.sample($items: arr<T>) -> option<T>` | Any item, or `none` if the list is empty |
+| `rand.shuffle($items: arr<T>) -> arr<T>` | The same items in a random order, as a new list |
+| `rand.shuffle!(&@items: arr<T>)` | Mixes the list itself |
+| `rand.token($bytes: u64) -> str` | This many random bytes as hex text, for keys and sessions. 16 or more cannot be guessed by trying. From 1 to 65,536 |
+
+These use the random numbers of the operating system, which nobody can guess, so they are safe for passwords and keys.
+
+All integers and `char`s in a range are equally likely, and so are all items and all orders. A decimal is one of evenly spaced steps from the start to the end: 2^53 of them for `f64` and 2^24 for `f32`.
+
+`pick` stops the program if nothing is in the range, as in `5..<5`, if it has no end, as in `5...`, or if an end is infinite or NaN:
+
+```
+use rand
+
+fn main() {
+  $names: arr<str> = []
+  print(rand.pick(0..<$names.len()))    //! cannot pick from 0..<0, as nothing is in it
+}
+```
+
+#### Generators
+
+A generator is a value that makes random numbers. Two come with the module:
+
+| Type | |
+| --- | --- |
+| `SecureGenerator.new()` | Does the same as the functions above, and has `token` too |
+| `XoshiroGenerator.new($seed: u64)` | Gives the same numbers for the same seed, for tests, games and simulations |
+
+`Generator` is their [trait](#12-traits-and-generics), so a function can take either:
+
+```
+use rand.{Generator, SecureGenerator, XoshiroGenerator}
+
+fn roll(&@rng: Generator) -> i64 { @rng.pick(1...6) + @rng.pick(1...6) }
+
+fn main() {
+  @rng := XoshiroGenerator.new(seed: 42)
+  print(roll(&@rng))                        //> 4
+  print(@rng.shuffle(["a", "b", "c"]))      //> ["b", "c", "a"]
+  @secure := SecureGenerator.new()
+  print(roll(&@secure).between?(2...12))    //> true
+}
+```
+
+| Method of `Generator` | |
+| --- | --- |
+| `next() -> u64` | Any `u64`. The only one that a type has to write itself |
+| `pick`, `sample`, `shuffle`, `shuffle!` | The same as the functions above |
+
+They change the generator, so it has to be in an `@` variable. A copy of an `XoshiroGenerator` gives the same numbers from there on as the original.
+
+`XoshiroGenerator` is xoshiro256\*\*, with a state that SplitMix64 fills from the seed. What it gives for a seed, also through `pick` and the others, stays the same in all versions of Cardinal and on all systems. It is not for passwords or keys, as anyone who knows the seed or sees enough of its numbers can work out the rest. So it has no `token`.
+
+A program can write its own generator, such as one with fixed numbers for a test:
+
+```
+use rand.Generator
+
+struct Fixed impl Generator {
+  number: u64
+  pub fn next(&@self) -> u64 { @self.number }
+}
+
+fn main() {
+  @rng := Fixed { number: 2 }
+  print(@rng.pick(1...6))               //> 3
+  print(@rng.sample(["a", "b", "c"]))   //> some("c")
+}
+```
+
+`pick` counts from the start of the range with the lowest bits of what `next` gives, as many as the last place in the range needs, and asks for another number if that is past the end. After 256 numbers in a row that do not fit, it stops the program with an error. A range with more than 2^64 numbers takes two at a time.
 
 ## 21. Grammar
 

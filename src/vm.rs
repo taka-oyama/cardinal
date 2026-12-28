@@ -211,7 +211,7 @@ pub struct Vm<'m> {
 }
 
 /// The value as an error shows it.
-fn shown(prog: &Program, v: &Value) -> String {
+pub fn shown(prog: &Program, v: &Value) -> String {
     let mut s = String::new();
     v.show(prog, false, &mut s);
     if deep::stopped() {
@@ -1096,8 +1096,9 @@ impl<'m> Vm<'m> {
                         }
                     }
                     let args = window!(c.args, c.count);
+                    let prog = self.prog;
                     let recv = self.place(base, &c.path)?;
-                    let v = builtins::change(c.builtin, recv, args, span!())?;
+                    let v = builtins::change(prog, c.builtin, recv, args, span!())?;
                     for r in c.args..c.args + c.count {
                         set!(r, Value::Unit);
                     }
@@ -1758,7 +1759,8 @@ impl<'m> Vm<'m> {
         }
         let keys = Value::arr(self.keys(&by, span)?);
         drop(by);
-        builtins::change(Builtin::SortByKeys, self.place(base, &c.path)?, &mut [keys], span)?;
+        let prog = self.prog;
+        builtins::change(prog, Builtin::SortByKeys, self.place(base, &c.path)?, &mut [keys], span)?;
         Ok(true)
     }
 }

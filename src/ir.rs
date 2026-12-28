@@ -373,6 +373,18 @@ pub enum Builtin {
     HttpQuery,
     UuidV4,
     UuidV7,
+    /// Anything in a range, from the numbers of the system.
+    Pick,
+    /// The same from the state of a `rand.XoshiroGenerator`, which it changes. The state comes first.
+    PickBy,
+    /// The same from an arr of numbers, or `none` if it needs more of them.
+    PickFrom,
+    /// Mixes an arr, in the same two ways. The second gives the new state.
+    Shuffle,
+    ShuffleBy,
+    /// The state for a seed.
+    Seeded,
+    Token,
     JsonEncode,
     /// The shape of what it makes.
     JsonDecode(u32),

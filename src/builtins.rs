@@ -4,13 +4,14 @@ use crate::ast::BinOp;
 use crate::bytecode::Size;
 use crate::deep::{self, Shared, share};
 use crate::http;
-use crate::ir::{Builtin, CharKind};
+use crate::ir::{Builtin, CharKind, Program};
+use crate::rand;
 use crate::source::Span;
 use crate::time;
 use crate::types::*;
 use crate::uuid;
 use crate::value::{OrdMap, Range, Seq, Value};
-use crate::vm::{Fail, Vm, index, panic};
+use crate::vm::{Fail, Vm, index, panic, shown};
 use crate::zone;
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
@@ -580,6 +581,19 @@ impl Vm<'_> {
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),
             (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),
 
+            (Pick, [r]) => picked(self.prog, rand::pick(&mut rand::System, r), r, span)?,
+            (PickFrom, [r, numbers]) => {
+                let mut bits = rand::Given::new(items(numbers));
+                let v = rand::pick(&mut bits, r);
+                if bits.needs_more {
+                    option(None)
+                } else {
+                    some(picked(self.prog, v, r, span)?)
+                }
+            }
+            (Seeded, [Value::Int(_, seed)]) => Value::arr(rand::Seeded::new(*seed as u64).store().into()),
+            (Token, [Value::Int(_, n)]) => Value::str(rand::token(*n as u64).or_else(|m| panic(span, m))?),
+
             (StrContains, [s, t]) => Value::Bool(text(s).contains(text(t))),
             (StartsWith, [s, t]) => Value::Bool(text(s).starts_with(text(t))),
             (EndsWith, [s, t]) => Value::Bool(text(s).ends_with(text(t))),
@@ -714,8 +728,13 @@ fn sort(a: &mut [Value]) {
     }
 }
 
+/// What was picked from a range, or an error that shows the range.
+fn picked(prog: &Program, r: Result<Value, String>, range: &Value, span: Span) -> Result<Value, Fail> {
+    r.or_else(|why| panic(span, format!("cannot pick from {}, as {why}", shown(prog, range))))
+}
+
 /// Runs a built-in method that changes its receiver. It may move the arguments out.
-pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> Result<Value, Fail> {
+pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> Result<Value, Fail> {
     use Builtin::*;
     match recv {
         Value::Short(_) | Value::Str(_) => match args.first() {
@@ -742,6 +761,18 @@ pub fn change(b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> R
                     a.extend(pairs.into_iter().map(|(_, v)| v));
                 }
                 Reverse => a.reverse(),
+                PickBy => {
+                    let mut bits = rand::Seeded::load(a);
+                    let v = rand::pick(&mut bits, &args[0]);
+                    a.clone_from_slice(&bits.store());
+                    return picked(prog, v, &args[0], span);
+                }
+                Shuffle => rand::shuffle(&mut rand::System, a).or_else(|m| panic(span, m))?,
+                ShuffleBy => {
+                    let mut bits = rand::Seeded::load(items(&args[0]));
+                    rand::shuffle(&mut bits, a).or_else(|m| panic(span, m))?;
+                    return Ok(Value::arr(bits.store().into()));
+                }
                 Clear => a.clear(),
                 _ => unreachable!("checked: {b:?} belongs to arr"),
             }

@@ -99,6 +99,11 @@ impl Checker<'_> {
             "__respond" => (B::HttpRespond, vec![Some(self.http_struct("Response"))], Ty::Unit),
             "__report" => (B::HttpReport, vec![Some(self.http_struct("Request"))], Ty::Unit),
             "__query" => (B::HttpQuery, vec![Some(Ty::Str); 2], Ty::Arr(Ty::Str.into())),
+            "__seeded" => {
+                let state = Ty::Arr(Ty::Int(IntTy::U64).into());
+                (B::Seeded, vec![Some(Ty::Int(IntTy::U64))], state)
+            }
+            "__token" => (B::Token, vec![Some(Ty::Int(IntTy::U64))], Ty::Str),
             "__now" => (B::Now, vec![], Ty::Int(IntTy::I128)),
             "__clock" => (B::Clock, vec![], Ty::Int(IntTy::I64)),
             "__parse_instant" => (B::ParseInstant, vec![Some(Ty::Str)], result(wide, Ty::Str)),
@@ -239,6 +244,16 @@ impl Checker<'_> {
                             ..change(B::SortByKeys, vec![Ty::Arr(k.into())], Ty::Unit)
                         }
                     }
+                    // Only for the module `rand`. The first is for the state of a generator.
+                    "__pick!" if self.in_built_in() => {
+                        let t = self.fresh(VarKind::Any, span);
+                        change(B::PickBy, vec![range(t.clone())], t)
+                    }
+                    "__shuffle!" if self.in_built_in() => change(B::Shuffle, vec![], Ty::Unit),
+                    "__shuffle_by!" if self.in_built_in() => {
+                        let state = Ty::Arr(u64_.into());
+                        change(B::ShuffleBy, vec![state.clone()], state)
+                    }
                     "sort!" => {
                         let needs = Some((elem, Need::Bound(ORDERED)));
                         Method {
@@ -264,6 +279,10 @@ impl Checker<'_> {
             }
 
             (Ty::Adt(RANGE, t), "contains?") => get(B::InRange, t.to_vec(), Ty::Bool),
+            (Ty::Adt(RANGE, t), "__pick") if self.in_built_in() => get(B::Pick, vec![], t[0].clone()),
+            (Ty::Adt(RANGE, t), "__pick_from") if self.in_built_in() => {
+                get(B::PickFrom, vec![Ty::Arr(u64_.into())], option(t[0].clone()))
+            }
             (Ty::Adt(RANGE, t), "to_seq") => {
                 let needs = Some((t[0].clone(), Need::Count));
                 Method {

@@ -1,0 +1,4 @@
+use rand
+fn main() {
+  print(rand.token(0)) //! a token has from 1 to 65536 bytes, not 0
+}

@@ -1,0 +1,5 @@
+use rand
+fn main() {
+  $n := 0
+  print(rand.pick(0..<$n)) //! cannot pick from 0..<0, as nothing is in it
+}
