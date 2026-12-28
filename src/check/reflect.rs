@@ -172,12 +172,25 @@ impl<'a> Checker<'a> {
                 ret: builtins::option(t),
             }));
         }
-        let Ty::Adt(adt, _) = t else {
+        let Ty::Adt(adt, args) = &t else {
             return err(
                 at,
                 format!("an attribute is a struct or an enum, not `{}`", self.show(&t)),
             );
         };
+        let adt = *adt;
+        if adt <= RANGE {
+            return err(
+                at,
+                format!("an attribute is a struct or an enum, not `{}`", self.show(&t)),
+            );
+        }
+        if !args.is_empty() {
+            return err(
+                at,
+                format!("`{}` has type arguments, so it cannot be an attribute", self.show(&t)),
+            );
+        }
         let (builtin, ret) = match name.name.as_str() {
             "attribute" => (B::Attribute(adt), builtins::option(t)),
             _ => (B::Attributes(adt), Ty::Arr(t.into())),

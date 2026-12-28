@@ -332,6 +332,12 @@ pub struct Request {
     @new.headers = set_header($self.headers, $name, $value)
     @new
   }
+  // Goes beside others with the same name.
+  pub fn with_added_header($self, $name: str, $value: str): self {
+    @new := $self
+    @new.headers.push!(($name, $value))
+    @new
+  }
   // The value takes the place of the body. If it has the trait `Body`, that says how it is sent, and
   // else it is sent as JSON.
   pub fn with_body<T: __Body>($self, $value: T): self {

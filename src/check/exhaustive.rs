@@ -144,7 +144,7 @@ impl Checker<'_> {
                         let mut head = if *id <= RESULT {
                             name.clone()
                         } else {
-                            format!("{}.{name}", adt.name)
+                            format!("{}.{name}", adt.shown)
                         };
                         // Fields with names can be left out.
                         let names = &adt.fields[i].names;

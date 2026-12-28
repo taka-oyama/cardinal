@@ -943,7 +943,8 @@ impl Parser {
             if self.is("impl") {
                 return Err(match of {
                     Owner::Type { head, has_traits, .. } => self.impl_inside(head, *has_traits)?,
-                    _ => self.unexpected("`fn` or `}`"),
+                    Owner::Trait => self.unexpected("`fn` or `}`"),
+                    Owner::Extend => self.unexpected("`fn`, `const` or `}`"),
                 });
             }
             if public && self.is("const") && matches!(of, Owner::Extend) {
@@ -992,7 +993,8 @@ impl Parser {
         if !self.eat("<") {
             return Ok(vec![]);
         }
-        self.list(">", |p| {
+        let start = self.prev_span();
+        let params = self.list(">", |p| {
             let name = p.ident("a type parameter")?;
             let mut bounds = Vec::new();
             if p.eat(":") {
@@ -1006,7 +1008,11 @@ impl Parser {
                 }
             }
             Ok(Generic { name, bounds })
-        })
+        })?;
+        if params.is_empty() {
+            return Err(Diag::new(start.to(self.prev_span()), "`<>` has no type parameters"));
+        }
+        Ok(params)
     }
 
     /// A trait that a type parameter must have. Only `Iterable<T>` names a type here.
@@ -1250,7 +1256,12 @@ impl Parser {
     fn ty_after(&mut self, name: Ident) -> R<TypeExpr> {
         let name = self.rest_of_path(name)?;
         let args = if self.eat("<") {
-            self.list(">", Self::ty)?
+            let start = self.prev_span();
+            let args = self.list(">", Self::ty)?;
+            if args.is_empty() {
+                return Err(Diag::new(start.to(self.prev_span()), "`<>` has no type arguments"));
+            }
+            args
         } else {
             vec![]
         };
@@ -1737,6 +1748,7 @@ impl Parser {
         let (pos, depth) = (self.pos, self.depth);
         self.bump();
         if let Ok(tys) = self.list(">", Self::ty)
+            && !tys.is_empty()
             && self.continues("(")
         {
             return tys;

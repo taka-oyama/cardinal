@@ -1,0 +1,2 @@
+struct S<> {} //! `<>` has no type parameters
+fn main() {}

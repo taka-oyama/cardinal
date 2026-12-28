@@ -118,8 +118,6 @@ and as break const continue else enum false fn for if impl in is loop
 match not or return struct trait true try while yield
 ```
 
-The `postfix` after `spawn` begins with a name, a variable or a literal, and ends in `arguments`.
-
 `mod`, `use`, `pub`, `over`, `test`, `extend`, `deferred` and `spawn` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
 
 Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
@@ -736,7 +734,7 @@ An argument is named after its parameter, without the `$` or `@`. Any parameter 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the modules [`time`](#time) and [`http`](#http). So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one, and [`join`](#arrt) has names for all of its own. Other built-in functions and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and `dur`. So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one, and [`join`](#arrt) has names for all of its own. Other built-in functions and functions in a variable do not.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -3587,4 +3585,4 @@ end         = number ;
 number      = [ "-" ] NUMBER | CHAR ;
 ```
 
-The grammar leaves out some rules that the text gives, such as which patterns can stand where, that a `;` ends no field, variant or arm of a `match`, that the last of them needs nothing after it, and that a struct value needs parentheses in the head of an `if`.
+The grammar leaves out some rules that the text gives, such as which patterns can stand where, that the `postfix` after `spawn` begins with a name, a variable or a literal and ends in `arguments`, that a `;` ends no field, variant or arm of a `match`, that the last of them needs nothing after it, and that a struct value needs parentheses in the head of an `if`.

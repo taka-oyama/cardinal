@@ -1816,8 +1816,7 @@ impl<'m> Vm<'m> {
         Ok(())
     }
 
-    /// Calls a function with one value, above the registers of the running one.
-    /// Calls a function that takes its arguments by value.
+    /// Calls a function that takes its arguments by value, above the registers of the running one.
     pub fn call_with(&mut self, func: u32, args: &[Value], span: Span) -> R<Value> {
         self.check_stack(span)?;
         let f = self.frames.last().expect("a function runs");

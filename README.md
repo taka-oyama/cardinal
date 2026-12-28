@@ -217,7 +217,7 @@ The C compiler is for the cryptography that HTTPS needs, for zstd, and for the m
 
 - Files
 - Tasks on several cores, and channels between tasks
-- HTTPS for the server, uploads to it, binary answers, and websockets
+- HTTPS for the server, uploads to it, binary answers in the client, and websockets
 - Dates in other forms than `2026-12-27`
 
 ## How it works
@@ -231,16 +231,16 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/check/` | Checks types, generics and references, and resolves names |
 | `src/check/versions.rs` | Makes a version of a generic function for each type, where `Json.decode<T>` or a number that is a `T` needs it, and a quicker one for `==` on types without decimals |
 | `src/check/routes.rs` | Works out what the functions that answer requests take and give |
-| `src/inline.rs` | Puts small functions in place of their calls |
+| `src/scopes.rs`, `src/inline.rs` | Closes session scopes early, and puts small functions in place of their calls |
 | `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
-| `src/vm.rs`, `src/builtins.rs` | Run the bytecode |
+| `src/vm.rs`, `src/builtins.rs`, `src/deep.rs` | Run the bytecode and guard against deeply nested values |
 | `src/vm/tasks.rs` | Lets tasks take turns |
 | `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
 | `src/json.rs`, `src/reflect.rs`, `src/uuid.rs` | JSON, `Type.of` and UUIDs |
 | `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |
-| `src/std/http.card`, `src/http.rs`, `src/server.rs`, `src/client.rs`, `src/packed.rs`, `src/uri.rs` | The module `http` |
+| `src/std/http.card`, `src/http.rs`, `src/server.rs`, `src/client.rs`, `src/cookies.rs`, `src/cache.rs`, `src/packed.rs`, `src/uri.rs` | The module `http` |
 | `src/std/env.card`, `src/std/proc.card` | The modules `env` and `proc` |
-| `src/signals.rs` | Notices Ctrl+C and `SIGTERM` |
+| `src/signals.rs` | Notices Ctrl+C, `SIGTERM`, `SIGHUP`, `SIGUSR1` and `SIGUSR2` |
 | `src/input.rs`, `src/bell.rs` | Read standard input beside other tasks, and wake the program when something happens |
 | `src/std/rand.card`, `src/rand.rs` | The module `rand` |
 

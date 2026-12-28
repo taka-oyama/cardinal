@@ -498,7 +498,15 @@ impl<'a> Checker<'a> {
                     self.new_type_name(name)?;
                     self.adt_names.insert(self.own(&name.name), self.adts.len() as u32);
                     let kind = AdtKind::Struct(vec![]);
-                    let same = self.adts.iter().any(|a| a.name == name.name);
+                    let mut same = false;
+                    for a in &mut self.adts {
+                        if a.name == name.name {
+                            same = true;
+                            if !a.module.is_empty() && a.module != "." {
+                                a.shown = format!("{}{}", a.module, a.name);
+                            }
+                        }
+                    }
                     let shown = if same { self.own(&name.name) } else { name.name.clone() };
                     self.adts.push(Adt {
                         name: name.name.clone(),
@@ -1393,7 +1401,11 @@ impl<'a> Checker<'a> {
             let key = (head, n.name.clone());
             // A method may share a variant's name: `$r.ok()` cannot be mistaken for `ok(..)`.
             let is_variant = matches!(head, Head::Adt(id) if self.variant_named(id, &key.1).is_some());
-            let taken = owner.inside && (self.methods.contains_key(&key) || self.type_consts.contains_key(&key));
+            let has_const = self
+                .type_consts
+                .get(&key)
+                .is_some_and(|all| all.iter().any(|c| self.sees_const(*c)));
+            let taken = owner.inside && self.methods.contains_key(&key) || has_const;
             if taken || is_variant && !sig.has_self {
                 return err(n.span, format!("`{}` already exists on `{name}`", key.1));
             }

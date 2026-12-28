@@ -1132,10 +1132,14 @@ pub fn address(text: &str) -> Result<Uri, String> {
     if host.contains('@') {
         return Err("a name and a password cannot stand in the address, send the header `Authorization`".into());
     }
+    if host.contains('%') {
+        return Err("the address has no valid host".into());
+    }
+    let host = host.to_ascii_lowercase();
     let slash = if path.starts_with('/') { "" } else { "/" };
     let found = format!("{scheme}://{host}{slash}{}", encode(path)).parse::<Uri>();
     match found {
-        Ok(uri) if uri.host().is_some_and(|h| !h.is_empty()) && (!host.contains(':') || valid_port(&uri, host)) => {
+        Ok(uri) if uri.host().is_some_and(|h| !h.is_empty()) && (!host.contains(':') || valid_port(&uri, &host)) => {
             Ok(uri)
         }
         _ => Err("the address has no valid host".into()),
@@ -1148,15 +1152,24 @@ fn valid_port(address: &Uri, host: &str) -> bool {
 }
 
 fn encode(path: &str) -> Cow<'_, str> {
-    let fits = |b: u8| b.is_ascii_graphic() && !b"\"<>\\^`{|}".contains(&b);
-    if path.bytes().all(fits) {
+    let fits = |b: u8| b.is_ascii_graphic() && !b"\"<>\\^`{|[]}".contains(&b);
+    let bytes = path.as_bytes();
+    let hex = |i: usize| {
+        bytes.get(i).is_some_and(u8::is_ascii_hexdigit) && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+    };
+    let ok = bytes
+        .iter()
+        .enumerate()
+        .all(|(i, &b)| fits(b) && (b != b'%' || hex(i + 1)));
+    if ok {
         return path.into();
     }
     let mut out = String::with_capacity(path.len() + 16);
-    for b in path.bytes() {
-        match fits(b) {
-            true => out.push(b as char),
-            false => out += &format!("%{b:02X}"),
+    for (i, &b) in bytes.iter().enumerate() {
+        if fits(b) && (b != b'%' || hex(i + 1)) {
+            out.push(b as char);
+        } else {
+            out += &format!("%{b:02X}");
         }
     }
     out.into()
@@ -1271,6 +1284,7 @@ mod tests {
         ok("https://a.b", "https://a.b/");
         ok("HTTP://a.b:81?x=1#y", "http://a.b:81/?x=1");
         ok("http://a/New York/é?q=\"%20", "http://a/New%20York/%C3%A9?q=%22%20");
+        ok("HTTPS://Example.COM/100%/[x]", "https://example.com/100%25/%5Bx%5D");
         ok("http://[::1]:80/", "http://[::1]:80/");
         ok("http://[::1]", "http://[::1]/");
         for s in [
@@ -1286,7 +1300,13 @@ mod tests {
         ] {
             assert!(read(s).is_err(), "{s}");
         }
-        for s in ["http://a:b@c/", "http://a:x/", "http://a:99999/", "http://a\nb/"] {
+        for s in [
+            "http://a:b@c/",
+            "http://a:x/",
+            "http://a:99999/",
+            "http://a\nb/",
+            "https://a%2Fb/",
+        ] {
             assert!(read(s).is_err(), "{s}");
         }
     }

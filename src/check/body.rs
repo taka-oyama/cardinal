@@ -2161,7 +2161,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks an expression whose type does not depend on how it is used.
+    /// Checks an expression, using `want` as a hint where its type is otherwise ambiguous.
     fn infer(&mut self, e: &'a Expr, want: &Want) -> R<(E, Ty)> {
         let span = e.span;
         Ok(match &e.kind {
@@ -3571,7 +3571,7 @@ impl<'a> Checker<'a> {
     fn finish_overflows(&mut self) -> R<()> {
         for (math, wraps, span) in std::mem::take(&mut self.cx.overflows) {
             let types: Vec<Ty> = math.iter().map(|t| self.apply(t)).collect();
-            if !(types.iter()).any(|t| self.is_num(t) && !self.is_float(t) || *t == Ty::Char) {
+            if !(types.iter()).any(|t| self.is_num(t) && !self.is_float(t) || !wraps && *t == Ty::Char) {
                 let float = types.iter().find(|t| self.is_float(t));
                 return Err(Diag::new(span, "nothing here can overflow").help(match float {
                     Some(t) => format!("math on `{}` gives `inf` instead", self.show(t)),
@@ -4267,7 +4267,6 @@ impl<'a> Checker<'a> {
         ))
     }
 
-    /// `Prints.show($card)`, which says whose `show` is meant. The value is passed like any argument.
     /// Whether a method with this name is declared for a type, by itself or by a trait.
     fn has_method(&self, head: Head, name: &str) -> bool {
         let key = (head, name.to_string());
@@ -4385,6 +4384,7 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// `Prints.show($card)`, which says whose `show` is meant. The value is passed like any argument.
     fn trait_fn(
         &mut self,
         tid: u32,

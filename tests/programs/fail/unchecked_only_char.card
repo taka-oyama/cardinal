@@ -1,0 +1,4 @@
+fn main() {
+  $n := 65
+  print(unchecked($n as char)) //! nothing here can overflow
+}

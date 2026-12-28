@@ -136,6 +136,9 @@ pub enum Weekday impl Codable {
 pub struct Date impl Sortable<i64>, Codable<str> {
   days: i64
 
+  pub const MIN: self = self { days: -106_751_991_167_302 }
+  pub const MAX: self = self { days: 106_751_991_167_301 }
+
   pub fn new($year: i64, $month: i64, $day: i64): result<self, str> {
     __day($year, $month, $day).map(|$n| self { days: $n })
   }
@@ -172,10 +175,29 @@ pub struct Date impl Sortable<i64>, Codable<str> {
   pub fn checked_add_months($self, $n: i64): option<self> { self.checked(__add_months($self.days, $n)) }
   pub fn checked_add_years($self, $n: i64): option<self> { $self.checked_add_months($n.max(-600_000_000_000).min(600_000_000_000) * 12) }
 
+  // `MIN` or `MAX` then.
+  pub fn saturating_add_days($self, $n: i64): self {
+    $d := ($self.days + $n.max(-300_000_000_000_000).min(300_000_000_000_000)).max(self.MIN.days).min(self.MAX.days)
+    self { days: $d }
+  }
+  pub fn saturating_add_months($self, $n: i64): self {
+    self { days: __add_months($self.days, $n).max(self.MIN.days).min(self.MAX.days) }
+  }
+  pub fn saturating_add_years($self, $n: i64): self {
+    $self.saturating_add_months($n.max(-600_000_000_000).min(600_000_000_000) * 12)
+  }
+
   // These stop the program then.
   pub fn add_days($self, $n: i64): self { $self.checked_add_days($n).unwrap_or_else(|| panic(FAR_DAY)) }
   pub fn add_months($self, $n: i64): self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR_DAY)) }
   pub fn add_years($self, $n: i64): self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR_DAY)) }
+
+  // The nearer end if it is outside the two. Without one of them, there is no limit on that side.
+  pub fn clamp($self, $earliest: self = self.MIN, $latest: self = self.MAX): self {
+    if $earliest > $latest { panic($"cannot clamp from {$earliest} to {$latest}, which is earlier") }
+    if $self < $earliest { return $earliest }
+    if $self > $latest { $latest } else { $self }
+  }
 
   // These count what is complete. They are negative if `$other` is the later one.
   pub fn days_since($self, $other: self): i64 { $self.days - $other.days }

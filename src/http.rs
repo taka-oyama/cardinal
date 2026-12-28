@@ -1,7 +1,7 @@
 //! What the module `http` does while the program runs: finds the function for a request, takes the
 //! request apart for it, and makes a response of what it gives.
 //!
-//! The rest of the module is in `std/http.card`, and `server.rs` talks to clients.
+//! The rest of the module is in `src/std/http.card`, and `server.rs` talks to clients.
 
 use crate::builtins::{items, option, result, text};
 use crate::client::{self, Answered, Last, Sent, Session, Way};

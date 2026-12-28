@@ -99,4 +99,14 @@ fn main() {
   $err := Error.new(400, "bad", [("Content-Type", "application/problem+json")])
   $resp := $err.to_response(Request.new(.get, "/"))
   print($resp.headers.len())                    //> 1
+
+  // Request.with_added_header
+  $req := Request.new(.get, "/").with_added_header("X-Tag", "a").with_added_header("X-Tag", "b")
+  print($req.headers.len())                     //> 2
+
+  // Date.MIN / MAX / clamp / saturating_add_*
+  $d := time.Date.new(2026, 12, 28).unwrap()
+  print(time.Date.MAX.saturating_add_days(10) == time.Date.MAX)     //> true
+  print(time.Date.MIN.saturating_add_years(-10) == time.Date.MIN)   //> true
+  print($d.clamp(earliest: time.Date.new(2027, 1, 1).unwrap()))     //> 2027-01-01
 }

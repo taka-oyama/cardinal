@@ -114,7 +114,7 @@ struct range<T> {
   pub inclusive: bool
 }
 
-// The next five must follow, in this order. `Type.of` makes the first three, and only the
+// The next six must follow, in this order. `Type.of` makes the first three, and only the
 // interpreter can read the fields without `pub`. `attributes` holds values of any type.
 pub struct Type {
   pub name: str
