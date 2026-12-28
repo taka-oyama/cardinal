@@ -15,11 +15,14 @@ use hyper::header::{
     ACCEPT_ENCODING, CONNECTION, CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_LOCATION, CONTENT_TYPE,
     HeaderMap, HeaderName, HeaderValue, LOCATION, PROXY_AUTHORIZATION, RANGE, USER_AGENT,
 };
+use hyper::http::Extensions;
 use hyper::rt::{Read, ReadBufCursor, Write};
 use hyper::{Method, Request, Response, StatusCode, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::connect::proxy::Tunnel;
-use hyper_util::client::legacy::connect::{Connected, Connection, HttpConnector};
+use hyper_util::client::legacy::connect::{
+    CaptureConnection, Connected, Connection, HttpConnector, capture_connection,
+};
 use hyper_util::client::legacy::{self, Client as Pool};
 use hyper_util::client::proxy::matcher::Matcher;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
@@ -30,8 +33,9 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
+use std::future::poll_fn;
 use std::io::{self, ErrorKind, IoSlice};
-use std::mem::take;
+use std::mem::{replace, take};
 use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -130,10 +134,9 @@ impl Client {
             .enable_all()
             .build()?;
         let (done, waiting) = mpsc::channel();
-        let pools = Arc::default();
         Ok(Client {
             runtime: Some(runtime),
-            pools,
+            pools: Arc::new(Pools::new(Arc::default())),
             done,
             waiting,
         })
@@ -145,7 +148,7 @@ impl Client {
         let (pools, done) = (Arc::clone(&self.pools), self.done.clone());
         let runtime = self.runtime.as_ref().expect("only `drop` takes it");
         // Done here, so that requests get their places in the order in which the program sends them.
-        let limit = request.way.limit.map(|l| pools.places(l));
+        let limit = request.way.limit.map(|l| pools.lasting.requests(l));
         let place = limit.as_ref().map(|l| l.take(&server_name(&request.address)));
         let work = runtime.spawn(async move {
             let place = match place {
@@ -162,6 +165,14 @@ impl Client {
             outcome,
             work: work.abort_handle(),
         }
+    }
+
+    /// Closes the connections that no request uses, and the others once their requests are over. Only requests
+    /// from before can still use one of them, as later ones get pools of their own.
+    pub fn close_connections(&mut self) {
+        let new = Pools::new(Arc::clone(&self.pools.lasting));
+        let old = replace(&mut self.pools, Arc::new(new));
+        old.close.send_replace(true);
     }
 
     /// Those whose requests have an outcome since the last call.
@@ -239,13 +250,22 @@ struct Set {
 /// What a client trusts, once a request has needed it, as reading the certificates takes a while.
 type Trusted = Arc<OnceCell<ClientConfig>>;
 
-#[derive(Default)]
 struct Pools {
     sets: Mutex<Sets>,
+    /// Whether their connections should close.
+    close: watch::Sender<bool>,
+    lasting: Arc<Lasting>,
+}
+
+/// What stays when the program closes its connections.
+#[derive(Default)]
+struct Lasting {
     /// By the certificates to trust besides those of the system.
     trusted: Mutex<HashMap<String, Trusted>>,
     /// The requests under way of the clients that have a limit, by their numbers.
-    limits: Mutex<HashMap<u64, Arc<Places>>>,
+    requests: Mutex<HashMap<u64, Arc<Places>>>,
+    /// The open connections of these clients.
+    open: Mutex<HashMap<Key, Arc<Places>>>,
 }
 
 #[derive(Default)]
@@ -347,15 +367,44 @@ impl Set {
     }
 }
 
-impl Pools {
-    fn places(&self, limit: Limit) -> Arc<Places> {
-        let mut limits = self.limits.lock().expect("nothing here panics");
-        if !limits.contains_key(&limit.client) {
+impl Lasting {
+    fn requests(&self, limit: Limit) -> Arc<Places> {
+        let mut requests = self.requests.lock().expect("nothing here panics");
+        if !requests.contains_key(&limit.client) {
             // Each request under way has a copy of the `Arc`.
-            limits.retain(|_, places| Arc::strong_count(places) > 1);
-            limits.insert(limit.client, Places::new(limit));
+            requests.retain(|_, places| Arc::strong_count(places) > 1);
+            requests.insert(limit.client, Places::new(limit));
         }
-        Arc::clone(&limits[&limit.client])
+        Arc::clone(&requests[&limit.client])
+    }
+
+    fn open(&self, key: &Key) -> Option<Arc<Places>> {
+        let limit = key.limit?;
+        let mut open = self.open.lock().expect("nothing here panics");
+        if !open.contains_key(key) {
+            // Each `Dial` has a copy of the `Arc`, and so does each connection, which can last longer.
+            open.retain(|_, places| Arc::strong_count(places) > 1);
+            open.insert(key.clone(), Places::new(limit));
+        }
+        Some(Arc::clone(&open[key]))
+    }
+
+    fn trusted(&self, extra_ca: &str) -> Trusted {
+        let mut all = self.trusted.lock().expect("nothing here panics");
+        if !all.contains_key(extra_ca) {
+            all.retain(|extra_ca, t| extra_ca.is_empty() || Arc::strong_count(t) > 1);
+        }
+        Arc::clone(all.entry(extra_ca.into()).or_default())
+    }
+}
+
+impl Pools {
+    fn new(lasting: Arc<Lasting>) -> Pools {
+        Pools {
+            sets: Mutex::default(),
+            close: watch::Sender::new(false),
+            lasting,
+        }
     }
 
     fn set(&self, key: &Key) -> Arc<Set> {
@@ -366,19 +415,12 @@ impl Pools {
             return Arc::clone(set);
         }
         sets.clear(now);
-        let trusted = {
-            let mut all = self.trusted.lock().expect("nothing here panics");
-            if !all.contains_key(&key.extra_ca) {
-                all.retain(|extra_ca, t| extra_ca.is_empty() || Arc::strong_count(t) > 1);
-            }
-            Arc::clone(all.entry(key.extra_ca.clone()).or_default())
-        };
-        let dial = Dial::new(key);
+        let dial = Dial::new(key, self.lasting.open(key), self.close.subscribe());
         let set = Arc::new(Set {
             plain: pool(dial.clone(), key.keep_alive),
             dial,
             secure: OnceLock::new(),
-            trusted,
+            trusted: self.lasting.trusted(&key.extra_ca),
         });
         sets.all.insert(key.clone(), (Arc::clone(&set), now));
         set
@@ -415,7 +457,8 @@ impl Pools {
             }
             let stays = server(&r.address) == server(&to);
             r.redirect(answer.status(), to);
-            let body = answer.into_body();
+            // The head holds the connection, so it has to last as long as the body.
+            let (_head, body) = answer.into_parts();
             if body.size_hint().upper().is_some_and(|n| n <= SMALL_BODY) {
                 let _ = body.collect().await;
             }
@@ -463,15 +506,28 @@ impl Pools {
         };
         let set = self.set(&key);
         let (_under_way, over) = watch::channel(());
-        Ok(if r.address.scheme_str() == Some("http") {
+        let connection = capture_connection(&mut request);
+        let answer = if r.address.scheme_str() == Some("http") {
             if let Some(login) = key.proxy.as_ref().and_then(|p| p.login.clone()) {
                 request.headers_mut().insert(PROXY_AUTHORIZATION, login);
             }
-            OVER.scope(over, set.plain.request(request)).await
+            set.plain.request(request)
         } else {
-            let pool = set.secure(&key).await?;
-            OVER.scope(over, pool.request(request)).await
-        })
+            set.secure(&key).await?.request(request)
+        };
+        let mut answer = pin!(OVER.scope(over, answer));
+        let mut hold = None;
+        // Done with each step, so that there is no moment in which the connection has a request but no `Hold`.
+        let answer = poll_fn(|cx| {
+            let step = answer.as_mut().poll(cx);
+            hold = Hold::on(&connection);
+            step
+        });
+        let mut answer = answer.await;
+        if let (Ok(a), Some(hold)) = (&mut answer, hold) {
+            a.extensions_mut().insert(hold);
+        }
+        Ok(answer)
     }
 }
 
@@ -555,6 +611,8 @@ struct Dial {
     proxy: Option<Proxy>,
     /// With a limit, the open connections, also those that no request uses.
     places: Option<Arc<Places>>,
+    /// Whether the connections should close.
+    close: watch::Receiver<bool>,
 }
 
 task_local! {
@@ -563,14 +621,15 @@ task_local! {
 }
 
 impl Dial {
-    fn new(key: &Key) -> Dial {
+    fn new(key: &Key, places: Option<Arc<Places>>, close: watch::Receiver<bool>) -> Dial {
         let mut tcp = HttpConnector::new();
         tcp.set_nodelay(true);
         tcp.enforce_http(false);
         Dial {
             tcp,
             proxy: key.proxy.clone(),
-            places: key.limit.map(Places::new),
+            places,
+            close,
         }
     }
 
@@ -626,6 +685,8 @@ impl Service<Uri> for Dial {
         let place = self.places.as_ref().map(|p| p.take(&to.to_string().to_lowercase()));
         // The first part of this runs in the task of the request.
         let over = OVER.try_with(Clone::clone);
+        let end = End::new(self.close.clone(), over.clone().ok());
+        let places = self.places.clone();
         Box::pin(async move {
             let place = match (place, over) {
                 (Some(place), Ok(mut over)) => tokio::select! {
@@ -640,9 +701,70 @@ impl Service<Uri> for Dial {
             Ok(Line {
                 stream,
                 asks_proxy,
+                end,
                 _place: place,
+                _places: places,
             })
         })
+    }
+}
+
+/// Lets a connection know how many requests use it.
+#[derive(Clone)]
+struct Holds(Arc<watch::Sender<()>>);
+
+/// Kept by a request as long as it uses a connection.
+#[derive(Clone)]
+struct Hold {
+    _held: watch::Receiver<()>,
+}
+
+impl Hold {
+    /// Gives nothing if the request has no connection yet.
+    fn on(connection: &CaptureConnection) -> Option<Hold> {
+        let mut extras = Extensions::new();
+        connection.connection_metadata().as_ref()?.get_extras(&mut extras);
+        let Holds(holds) = extras.get()?;
+        Some(Hold {
+            _held: holds.subscribe(),
+        })
+    }
+}
+
+/// Tells when a connection has to close.
+struct End {
+    holds: Holds,
+    /// Nothing once it has come.
+    waiting: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
+}
+
+impl End {
+    /// `over` is that of the request for which the connection is opened.
+    fn new(mut close: watch::Receiver<bool>, over: Option<watch::Receiver<()>>) -> End {
+        let holds = Holds(Arc::new(watch::Sender::new(())));
+        let held = Arc::clone(&holds.0);
+        let waiting = Box::pin(async move {
+            if close.wait_for(|close| *close).await.is_err() {
+                // The pools are gone, and close what they have on their own.
+                std::future::pending::<()>().await;
+            }
+            // It may not have started to use it. In the end, it can also use another one.
+            if let Some(mut over) = over {
+                let _ = over.changed().await;
+            }
+            held.closed().await;
+        });
+        End {
+            holds,
+            waiting: Some(waiting),
+        }
+    }
+
+    fn has_come(&mut self, cx: &mut Context) -> bool {
+        if self.waiting.as_mut().is_some_and(|w| w.as_mut().poll(cx).is_ready()) {
+            self.waiting = None;
+        }
+        self.waiting.is_none()
     }
 }
 
@@ -651,18 +773,25 @@ struct Line {
     stream: TokioIo<TcpStream>,
     /// Whether the requests are for a proxy, which gets the whole address.
     asks_proxy: bool,
+    end: End,
     /// Kept until it is closed.
     _place: Option<OwnedSemaphorePermit>,
+    _places: Option<Arc<Places>>,
 }
 
 impl Connection for Line {
     fn connected(&self) -> Connected {
-        self.stream.connected().proxy(self.asks_proxy)
+        let connected = self.stream.connected().proxy(self.asks_proxy);
+        connected.extra(self.end.holds.clone())
     }
 }
 
 impl Read for Line {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context, buf: ReadBufCursor) -> Poll<io::Result<()>> {
+        if self.end.has_come(cx) {
+            // As if the server had closed it, which can happen at any time.
+            return Poll::Ready(Ok(()));
+        }
         Pin::new(&mut self.stream).poll_read(cx, buf)
     }
 }
@@ -1036,7 +1165,7 @@ mod tests {
             .build()
             .unwrap();
         let _inside = runtime.enter();
-        let pools = Pools::default();
+        let pools = Pools::new(Arc::default());
         let set = |max: u32| {
             pools.set(&Key {
                 extra_ca: max.to_string(),
@@ -1058,11 +1187,13 @@ mod tests {
         drop(under_way);
         assert_eq!(after(IDLE_TIME * 4), 0);
         set(3);
-        assert_eq!(pools.trusted.lock().unwrap().len(), 1);
+        let lasting = &pools.lasting;
+        assert_eq!(lasting.trusted.lock().unwrap().len(), 1);
+        assert_eq!(lasting.open.lock().unwrap().len(), 1);
 
-        let limit = |client| drop(pools.places(Limit { client, max: 1 }).take("a"));
+        let limit = |client| drop(lasting.requests(Limit { client, max: 1 }).take("a"));
         (1..5).for_each(limit);
-        assert_eq!(pools.limits.lock().unwrap().len(), 1);
+        assert_eq!(lasting.requests.lock().unwrap().len(), 1);
     }
 
     #[test]

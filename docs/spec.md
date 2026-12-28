@@ -2945,6 +2945,20 @@ $api := Client.new(base_url: "https://api.example", max_connections: 10)
 - Copies of the client count together, also those in other tasks and those from `with_env_proxy()`.
 - Each `Client.new` has a limit of its own, also with the same options. So a client that a route makes for each request limits nothing. Make it once, and keep it in the state of the server.
 
+Tests can need new connections, so that one does not use what another has left open. `http.close_connections()` closes those of the whole program:
+
+```text
+test "connects again" {
+  try! http.get($url)
+  http.close_connections()
+  try! http.get($url)         // opens a new connection
+}
+```
+
+- It closes the connections that no request uses, of all clients, also of those that have connections of their own.
+- Requests under way go on as usual. Their connections are closed afterwards, and no later request uses them.
+- Clients can be used as before, and connect again with the next request. With `max_connections`, a connection counts until it is closed.
+
 ##### Errors from other servers
 
 | What happened | `status` | `message` | `response` |

@@ -587,6 +587,144 @@ fn clients_with_the_same_proxy_share_its_connections() {
     assert_eq!(seen.len(), 2, "{seen:?}");
 }
 
+#[test]
+fn connections_that_the_program_closes() {
+    // Unused ones, also those of clients that have their own.
+    let (address, seen) = serve(|i, _| Some(ok(&i.to_string())));
+    let (secure, ca) = serve_https("safe");
+    let mut c = program(
+        "close",
+        r#"
+        fn main() {
+          http.close_connections()    // there are none yet
+          $at := $"http://{proc.args()[0]}/"
+          $limited := Client.new(max_connections: 1)
+          $other := Client.new(keep_alive_timeout: 60s)
+          $safe := Client.new(extra_ca: proc.args()[2])
+          $all := || {
+            print($safe.get($"https://{proc.args()[1]}/").unwrap().body)
+            [$limited.get($at), http.get($at), Client.new().get($at), $other.get($at)].map(|$r| $r.unwrap().body)
+          }
+          print($all())
+          print($all())
+          http.close_connections()
+          http.close_connections()
+          print($all())
+          print($all())
+          http.close_connections()
+          print(read_line())
+        }"#,
+    );
+    let mut p = c
+        .args([address, secure, ca])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The program still runs when they are closed.
+    let mut closed = 0;
+    while closed < 6 {
+        closed += usize::from(seen.recv_timeout(LONG).unwrap() == "closed");
+    }
+    assert_eq!(p.try_wait().unwrap(), None);
+    p.stdin.take().unwrap().write_all(b"x\n").unwrap();
+    let mut out = String::new();
+    p.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    let (a, b) = ("[\"0\", \"1\", \"1\", \"2\"]", "[\"3\", \"4\", \"4\", \"5\"]");
+    assert_eq!(
+        out,
+        format!("safe\n{a}\nsafe\n{a}\nsafe\n{b}\nsafe\n{b}\nsome(\"x\")\n")
+    );
+    p.wait().unwrap();
+}
+
+#[test]
+fn closing_connections_beside_requests() {
+    let (sender, slow) = channel::<()>();
+    let slow = Mutex::new(slow);
+    let (address, seen) = serve(move |i, r| {
+        if r.contains("/slow") {
+            slow.lock().unwrap().recv_timeout(LONG).unwrap();
+        }
+        Some(ok(&i.to_string()))
+    });
+    let main = |options: &str| {
+        format!(
+            r#"
+            fn main() {{
+              $at := $"http://{{proc.args()[0]}}/"
+              $api := Client.new({options})
+              $slow := spawn {{ $api.post($"{{$at}}slow", 1).unwrap().body }}
+              print($api.get($at).unwrap().body)
+              http.close_connections()
+              read_line()
+              print($api.get($at).unwrap().body)
+              read_line()
+              print($slow.wait())
+              print($api.get($at).unwrap().body)
+              read_line()
+            }}"#
+        )
+    };
+    // With a limit, the third connection only opens because the one without a request is closed.
+    for (name, options, first) in [("close_beside", "", 0), ("close_limit", "max_connections: 2", 3)] {
+        let mut p = program(name, &main(options))
+            .arg(&address)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = p.stdin.take().unwrap();
+        let next = || seen.recv_timeout(LONG).unwrap();
+        // The slow request is noted once it has its answer.
+        assert!(next().starts_with("GET"));
+        assert_eq!(next(), "closed");
+        input.write_all(b"\n").unwrap();
+        assert!(next().starts_with("GET"));
+        sender.send(()).unwrap();
+        input.write_all(b"\n").unwrap();
+        let mut rest = [next(), next(), next()].map(|r| r.split(' ').next().unwrap().to_string());
+        rest.sort();
+        assert_eq!(rest, ["GET", "POST", "closed"]);
+        assert_eq!(p.try_wait().unwrap(), None);
+        drop(input);
+        let mut out = String::new();
+        p.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+        let mut got: Vec<usize> = out.lines().map(|l| l.parse().unwrap()).collect();
+        // Which of the first two connections is the slow one is open.
+        assert_eq!(got[1], first + 2, "{out}");
+        assert_eq!(got[3], first + 2, "{out}");
+        got.sort();
+        assert_eq!(got, [first, first + 1, first + 2, first + 2], "{out}");
+        assert!(p.wait().unwrap().success());
+        assert_eq!(next(), "closed");
+    }
+}
+
+#[test]
+fn nothing_is_lost_when_connections_close() {
+    let (address, _) = serve(|_, _| Some(ok("yes")));
+    let mut c = program(
+        "close_often",
+        r#"
+        fn main() {
+          $at := $"http://{proc.args()[0]}/"
+          for $api in [Client.new(), Client.new(max_connections: 3)] {
+            $all := (1...40).to_arr().map(|$i| spawn {
+              for $n in 1...25 {
+                // It would not be sent twice.
+                $api.post($at, $n).unwrap()
+                if $n % 5 == 0 { http.close_connections() }
+              }
+            })
+            for $t in $all { $t.wait() }
+          }
+          print("done")
+        }"#,
+    );
+    prints(c.arg(address), "done\n");
+}
+
 /// Checks a client with `max_connections`. The server gives the number of the connection, after 20 ms.
 fn limited(name: &str, main: &str, want: &str) -> Vec<String> {
     let (address, seen) = serve(|i, r| {

@@ -146,6 +146,7 @@ impl Checker<'_> {
                 (B::HttpCheckClient, inputs.map(Some).into(), option(Ty::Str))
             }
             "__client_number" => (B::HttpClientNumber, vec![], Ty::Int(IntTy::U64)),
+            "__close_connections" => (B::HttpCloseConnections, vec![], Ty::Unit),
             "__check_proxy" => (B::HttpCheckProxy, vec![Some(Ty::Str)], option(Ty::Str)),
             "__done" => (B::HttpDone, vec![], Ty::Unit),
             "__unlock" => (B::HttpUnlock, vec![None], Ty::Unit),

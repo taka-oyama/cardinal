@@ -422,6 +422,7 @@ pub enum Builtin {
     HttpCheckProxy,
     /// Another one at each call, to tell clients with a limit apart.
     HttpClientNumber,
+    HttpCloseConnections,
     /// Takes an address apart, and makes one of its parts fit in it.
     UriParse,
     UriPart,

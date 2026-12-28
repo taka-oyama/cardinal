@@ -674,3 +674,6 @@ pub fn put<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Res
 pub fn patch<T: __Body>($url: Address, $value: T, $timeout: dur = 30s): result<Response, Error> {
   send(Request.patch($url, $value), $timeout)
 }
+
+// Closes the connections of all clients, mainly for tests. Those of requests under way close afterwards.
+pub fn close_connections() { __close_connections() }

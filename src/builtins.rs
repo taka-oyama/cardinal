@@ -592,6 +592,13 @@ impl Vm<'_> {
                 Value::Unit
             }
             (HttpClientNumber, _) => Value::int(IntTy::U64, crate::client::next_number().into()),
+            (HttpCloseConnections, _) => {
+                // Without a client there are none.
+                if let Some(c) = &mut self.client {
+                    c.close_connections();
+                }
+                Value::Unit
+            }
             (HttpCheckClient, [base, headers, ca]) => http::check_client(text(base), headers, text(ca)),
             (HttpContent, [v]) => Value::Tuple(share(http::content(v).into())),
             (HttpJoined, [parts]) => http::joined(parts),

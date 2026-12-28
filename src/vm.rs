@@ -235,7 +235,7 @@ pub struct Vm<'m> {
     /// What `http.serve` started.
     pub server: Option<Server>,
     /// Sends requests, from the first one on.
-    client: Option<Client>,
+    pub client: Option<Client>,
     /// Set once the program has called `proc.stop_requested?` or `proc.next_signal`, but not in a test.
     signals: Option<&'static Signals>,
     tasks: Tasks<'m>,
