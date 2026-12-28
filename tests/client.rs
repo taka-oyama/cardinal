@@ -3,12 +3,13 @@
 
 use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::PrivatePkcs8KeyDer;
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::{Duration, Instant};
 
 const LONG: Duration = Duration::from_secs(20);
@@ -183,6 +184,35 @@ fn servers_that_give_no_answer() {
         &format!("yes\nyes\nyes\n{closed}\n{closed}\ntrue\n504\n"),
     );
     assert_eq!(seen.try_iter().filter(|r| r.starts_with("POST")).count(), 1);
+}
+
+#[test]
+fn servers_that_start_again() {
+    // It forgets its 5 connections and closes each of them when the next request comes, but takes new ones.
+    let all = Barrier::new(5);
+    let used = Mutex::new(HashSet::new());
+    let (address, seen) = serve(move |i, _| {
+        if !used.lock().unwrap().insert(i) {
+            return None;
+        }
+        if i < 5 {
+            all.wait();
+        }
+        Some(ok(&i.to_string()))
+    });
+    let mut c = program(
+        "start_again",
+        r#"
+        fn main() {
+          $at := $"http://{proc.args()[0]}"
+          $tasks := (1...5).to_arr().map(|$_| spawn { http.get($at).unwrap().status })
+          print($tasks.map(|$t| $t.wait()))
+          print(http.get($at).map(|$r| $r.body).map_err(|$e| $e.message))
+        }"#,
+    );
+    prints(c.arg(address), "[200, 200, 200, 200, 200]\nok(\"5\")\n");
+    // The last one was sent on all of them.
+    assert_eq!(seen.try_iter().filter(|r| r != "closed").count(), 5 + 5 + 1);
 }
 
 #[test]

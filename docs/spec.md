@@ -2931,7 +2931,7 @@ A redirect with the status 303 is followed with a `GET`, and so is a `POST` that
 
 ##### Connections
 
-Nobody has to close a connection. Once the answer has been read, the next request to the same server can use it. One that no request has used for 30 seconds is not used again, and closed within as long again. With `keep_alive_timeout`, a client chooses another time. It should be shorter than that of the server, which might otherwise close a connection just as a request uses it. The connection of a request that is cancelled or takes too long is closed at once. If the server does close one in that moment, the request is sent once more, but not a `POST` or `PATCH`.
+Nobody has to close a connection. Once the answer has been read, the next request to the same server can use it. One that no request has used for 30 seconds is not used again, and closed within as long again. With `keep_alive_timeout`, a client chooses another time. It should be shorter than that of the server, which might otherwise close a connection just as a request uses it. The connection of a request that is cancelled or takes too long is closed at once. If the server does close one in that moment, or has just started again, the request is sent again on another one, but not a `POST` or `PATCH`.
 
 All clients share their connections, also those made separately, and so do `http.get` and the like. Only clients with another `extra_ca`, `keep_alive_timeout` or proxy never do. A user or password makes it another proxy.
 

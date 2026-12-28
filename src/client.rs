@@ -37,7 +37,7 @@ use std::future::poll_fn;
 use std::io::{self, ErrorKind, IoSlice};
 use std::mem::{replace, take};
 use std::pin::{Pin, pin};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
@@ -472,23 +472,26 @@ impl Pools {
     }
 
     async fn send(&self, r: &Sent, proxies: &Proxies) -> Result<Response<Incoming>, String> {
-        let e = match self.send_once(r, proxies).await? {
-            Ok(answer) => return Ok(answer),
-            Err(e) => e,
-        };
-        // Most likely the server closed a connection that was open from before, just as this one used it.
-        // It is safe to ask again if it makes no difference how often the server gets the request.
-        if !e.is_connect() && r.method.is_idempotent() && was_closed(&e) {
-            return self.send_once(r, proxies).await?.map_err(|e| why(&e));
+        let mut again = true;
+        loop {
+            let Failed { error, used_before } = match self.send_once(r, proxies).await? {
+                Ok(answer) => return Ok(answer),
+                Err(e) => e,
+            };
+            // It is safe to ask again if it makes no difference how often the server gets the request.
+            if error.is_connect() || !r.method.is_idempotent() || !was_closed(&error) {
+                return Err(why(&error));
+            }
+            // A server that stops or starts again closes all its connections, and any number of them can still
+            // be in the pool. So those from before say nothing about whether the server answers now. Each is
+            // tried only once, as it is gone then. A new one gets a second chance.
+            if !used_before && !take(&mut again) {
+                return Err(why(&error));
+            }
         }
-        Err(why(&e))
     }
 
-    async fn send_once(
-        &self,
-        r: &Sent,
-        proxies: &Proxies,
-    ) -> Result<Result<Response<Incoming>, legacy::Error>, String> {
+    async fn send_once(&self, r: &Sent, proxies: &Proxies) -> Result<Result<Response<Incoming>, Failed>, String> {
         let mut request = Request::new(Full::new(r.body.clone()));
         *request.method_mut() = r.method.clone();
         *request.uri_mut() = r.address.clone();
@@ -523,12 +526,27 @@ impl Pools {
             hold = Hold::on(&connection);
             step
         });
-        let mut answer = answer.await;
-        if let (Ok(a), Some(hold)) = (&mut answer, hold) {
-            a.extensions_mut().insert(hold);
-        }
-        Ok(answer)
+        Ok(match answer.await {
+            Ok(mut answer) => {
+                if let Some(hold) = hold {
+                    hold.answered.store(true, Ordering::Relaxed);
+                    answer.extensions_mut().insert(hold);
+                }
+                Ok(answer)
+            }
+            Err(error) => Err(Failed {
+                error,
+                used_before: hold.is_some_and(|h| h.answered.load(Ordering::Relaxed)),
+            }),
+        })
     }
+}
+
+/// Why a request got no answer.
+struct Failed {
+    error: legacy::Error,
+    /// Whether its connection had given an answer to an earlier one.
+    used_before: bool,
 }
 
 // ---- proxies ----
@@ -709,14 +727,20 @@ impl Service<Uri> for Dial {
     }
 }
 
-/// Lets a connection know how many requests use it.
+/// What a connection and its requests know of each other.
 #[derive(Clone)]
-struct Holds(Arc<watch::Sender<()>>);
+struct Holds {
+    /// Lets the connection know how many requests use it.
+    held: Arc<watch::Sender<()>>,
+    /// Whether it has given an answer.
+    answered: Arc<AtomicBool>,
+}
 
 /// Kept by a request as long as it uses a connection.
 #[derive(Clone)]
 struct Hold {
     _held: watch::Receiver<()>,
+    answered: Arc<AtomicBool>,
 }
 
 impl Hold {
@@ -724,9 +748,10 @@ impl Hold {
     fn on(connection: &CaptureConnection) -> Option<Hold> {
         let mut extras = Extensions::new();
         connection.connection_metadata().as_ref()?.get_extras(&mut extras);
-        let Holds(holds) = extras.get()?;
+        let holds: &Holds = extras.get()?;
         Some(Hold {
-            _held: holds.subscribe(),
+            _held: holds.held.subscribe(),
+            answered: Arc::clone(&holds.answered),
         })
     }
 }
@@ -741,8 +766,11 @@ struct End {
 impl End {
     /// `over` is that of the request for which the connection is opened.
     fn new(mut close: watch::Receiver<bool>, over: Option<watch::Receiver<()>>) -> End {
-        let holds = Holds(Arc::new(watch::Sender::new(())));
-        let held = Arc::clone(&holds.0);
+        let holds = Holds {
+            held: Arc::new(watch::Sender::new(())),
+            answered: Arc::default(),
+        };
+        let held = Arc::clone(&holds.held);
         let waiting = Box::pin(async move {
             if close.wait_for(|close| *close).await.is_err() {
                 // The pools are gone, and close what they have on their own.
