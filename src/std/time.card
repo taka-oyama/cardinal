@@ -1,90 +1,8 @@
 mod time
 
 const DAY: i128 = 86_400_000_000_000
-
-// The first and the last instant, in nanoseconds since 1970. Their seconds are those that fit in
-// an `i64`.
-const FIRST: i128 = -9_223_372_036_854_775_808_000_000_000
-const LAST: i128 = 9_223_372_036_854_775_807_999_999_999
 const FAR: str = "the time is out of range"
 const FAR_DAY: str = "the date is out of range"
-
-// The same length, or one that is too long to add to any instant. Math with it cannot overflow.
-fn limited($duration: dur): i128 { $duration.nanos.max(FIRST - LAST - 1).min(LAST - FIRST + 1) }
-
-// A point in time, in nanoseconds since 1970 in UTC. The interpreter shows it as RFC 3339 has it,
-// `2026-12-27T12:00:00Z`.
-pub struct Instant impl Sortable<i128>, Codable<str> {
-  nanos: i128
-
-  pub const EPOCH: self = self { nanos: 0 }
-  pub const MIN: self = self { nanos: FIRST }
-  pub const MAX: self = self { nanos: LAST }
-  // For what never ends or has always been. Databases and other languages can hold these, unlike
-  // `MIN` and `MAX`: `1000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z`. The first is the
-  // start of what MySQL supports.
-  pub const FAR_PAST: self = self { nanos: -30_610_224_000_000_000_000 }
-  pub const FAR_FUTURE: self = self { nanos: 253_402_300_799_999_999_000 }
-
-  pub fn now(): self { self { nanos: __now() } }
-  pub fn parse($text: str): result<self, str> { __parse_instant($text).map(|$n| self { nanos: $n }) }
-  pub fn from_epoch_secs($n: i64): self { self.at($n as i128 * 1_000_000_000) }
-  pub fn from_epoch_millis($n: i64): self { self.at($n as i128 * 1_000_000) }
-  pub fn from_epoch_micros($n: i64): self { self.at($n as i128 * 1_000) }
-  pub fn from_epoch_nanos($n: i128): self { self.at($n) }
-
-  fn at($nanos: i128): self {
-    if $nanos < FIRST or $nanos > LAST { panic(FAR) }
-    self { nanos: $nanos }
-  }
-
-  // All round down, also before 1970.
-  pub fn to_epoch_secs($self): i64 { floor_div($self.nanos, 1_000_000_000) }
-  pub fn to_epoch_millis($self): i64 { floor_div($self.nanos, 1_000_000) }
-  pub fn to_epoch_micros($self): i64 { floor_div($self.nanos, 1_000) }
-  pub fn to_epoch_nanos($self): i128 { $self.nanos }
-
-  // `none` if it would be before `MIN` or after `MAX`, for which `add` stops the program.
-  pub fn checked_add($self, $duration: dur): option<self> {
-    self.checked($self.nanos + limited($duration))
-  }
-  pub fn checked_sub($self, $duration: dur): option<self> {
-    self.checked($self.nanos - limited($duration))
-  }
-  fn checked($nanos: i128): option<self> {
-    if $nanos < FIRST or $nanos > LAST { none } else { some(self { nanos: $nanos }) }
-  }
-  // `MIN` or `MAX` then.
-  pub fn saturating_add($self, $duration: dur): self {
-    self { nanos: ($self.nanos + limited($duration)).max(FIRST).min(LAST) }
-  }
-  pub fn saturating_sub($self, $duration: dur): self {
-    self { nanos: ($self.nanos - limited($duration)).max(FIRST).min(LAST) }
-  }
-  pub fn add($self, $duration: dur): self { self.at($self.nanos + limited($duration)) }
-  pub fn sub($self, $duration: dur): self { self.at($self.nanos - limited($duration)) }
-  // Negative if `$other` is the later one.
-  pub fn since($self, $other: self): dur { dur { nanos: $self.nanos - $other.nanos } }
-
-  // The nearer end if it is outside the two. Without one of them, there is no limit on that side.
-  pub fn clamp($self, $earliest: self = self.MIN, $latest: self = self.MAX): self {
-    if $earliest > $latest { panic($"cannot clamp from {$earliest} to {$latest}, which is earlier") }
-    if $self < $earliest { return $earliest }
-    if $self > $latest { $latest } else { $self }
-  }
-
-  pub fn to_zone($self, $zone: TimeZone): DateTime {
-    match __zoned($zone.name, $self.nanos) {
-      ok($t) => DateTime.from($t),
-      err($why) => panic($why),
-    }
-  }
-
-  pub fn order($self): i128 { $self.nanos }
-
-  pub fn encode($self): str { $"{$self}" }
-  pub fn decode($text: str): result<self, str> { self.parse($text) }
-}
 
 fn floor_div($a: i128, $b: i128): i64 {
   $down := if $a % $b < 0 { 1 } else { 0 }
@@ -93,7 +11,7 @@ fn floor_div($a: i128, $b: i128): i64 {
 
 // Waits for at least that long, by a clock that is never set. If it is zero or negative, as for a
 // time that has passed, there is nothing to wait for.
-pub fn sleep($duration: dur) { __sleep($duration.nanos) }
+pub fn sleep($duration: dur) { __sleep(__dur_nanos($duration)) }
 
 // Measures how long something takes, in nanoseconds of a clock that never goes back. While it runs,
 // `base` is what that clock showed when the watch was at zero, and otherwise what it has measured.
@@ -241,8 +159,10 @@ pub struct TimeZone impl Codable<str> {
   pub fn local(): self { self { name: __local_zone() } }
 
   pub fn name($self): str { $self.name }
+  // The point in time as the clocks of this zone show it.
+  pub fn at($self, $instant: instant): DateTime { DateTime.from_instant($instant, $self) }
   // How far its clocks are ahead of UTC at that time.
-  pub fn offset($self, $instant: Instant): dur { $instant.to_zone($self).offset() }
+  pub fn offset($self, $instant: instant): dur { $self.at($instant).offset() }
 
   pub fn encode($self): str { $self.name }
   pub fn decode($text: str): result<self, str> { self.new($text) }
@@ -274,16 +194,22 @@ pub struct DateTime impl Sortable<i128>, Codable<str> {
     $date := try Date.new($year, $month, $day)
     $date.at($hour, $minute, $second, $nanosecond, $zone)
   }
-  pub fn now($zone: TimeZone = TimeZone.local()): self { Instant.now().to_zone($zone) }
+  pub fn from_instant($instant: instant, $zone: TimeZone = TimeZone.UTC): self {
+    match __zoned($zone.name, __instant_nanos($instant)) {
+      ok($t) => self.from($t),
+      err($why) => panic($why),
+    }
+  }
+  pub fn now($zone: TimeZone = TimeZone.local()): self { self.from_instant(instant.now(), $zone) }
   // The first and the last one, which are the same points in time in every zone.
-  pub fn min($zone: TimeZone = TimeZone.UTC): self { Instant.MIN.to_zone($zone) }
-  pub fn max($zone: TimeZone = TimeZone.UTC): self { Instant.MAX.to_zone($zone) }
+  pub fn min($zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.MIN, $zone) }
+  pub fn max($zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.MAX, $zone) }
   pub fn parse($text: str): result<self, str> { __parse_zoned($text).map(|$t| self.from($t)) }
 
-  pub fn from_epoch_secs($n: i64, $zone: TimeZone = TimeZone.UTC): self { Instant.from_epoch_secs($n).to_zone($zone) }
-  pub fn from_epoch_millis($n: i64, $zone: TimeZone = TimeZone.UTC): self { Instant.from_epoch_millis($n).to_zone($zone) }
-  pub fn from_epoch_micros($n: i64, $zone: TimeZone = TimeZone.UTC): self { Instant.from_epoch_micros($n).to_zone($zone) }
-  pub fn from_epoch_nanos($n: i128, $zone: TimeZone = TimeZone.UTC): self { Instant.from_epoch_nanos($n).to_zone($zone) }
+  pub fn from_epoch_secs($n: i64, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_secs($n), $zone) }
+  pub fn from_epoch_millis($n: i64, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_millis($n), $zone) }
+  pub fn from_epoch_micros($n: i64, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_micros($n), $zone) }
+  pub fn from_epoch_nanos($n: i128, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_nanos($n), $zone) }
   pub fn to_epoch_secs($self): i64 { $self.instant().to_epoch_secs() }
   pub fn to_epoch_millis($self): i64 { $self.instant().to_epoch_millis() }
   pub fn to_epoch_micros($self): i64 { $self.instant().to_epoch_micros() }
@@ -307,23 +233,23 @@ pub struct DateTime impl Sortable<i128>, Codable<str> {
 
   pub fn zone($self): TimeZone { $self.zone }
   pub fn offset($self): dur { dur.from_secs($self.offset) }
-  pub fn to_zone($self, $zone: TimeZone): self { $self.instant().to_zone($zone) }
-  pub fn instant($self): Instant { Instant { nanos: $self.nanos } }
+  pub fn to_zone($self, $zone: TimeZone): self { self.from_instant($self.instant(), $zone) }
+  pub fn instant($self): instant { __instant_from_nanos($self.nanos) }
 
-  // These go by the time that passes, and have the limits of `Instant`.
-  pub fn add($self, $duration: dur): self { $self.instant().add($duration).to_zone($self.zone) }
-  pub fn sub($self, $duration: dur): self { $self.instant().sub($duration).to_zone($self.zone) }
+  // These go by the time that passes, and have the limits of `instant`.
+  pub fn add($self, $duration: dur): self { self.from_instant($self.instant().add($duration), $self.zone) }
+  pub fn sub($self, $duration: dur): self { self.from_instant($self.instant().sub($duration), $self.zone) }
   pub fn checked_add($self, $duration: dur): option<self> {
-    $self.instant().checked_add($duration).map(|$t| $t.to_zone($self.zone))
+    $self.instant().checked_add($duration).map(|$t| self.from_instant($t, $self.zone))
   }
   pub fn checked_sub($self, $duration: dur): option<self> {
-    $self.instant().checked_sub($duration).map(|$t| $t.to_zone($self.zone))
+    $self.instant().checked_sub($duration).map(|$t| self.from_instant($t, $self.zone))
   }
   pub fn saturating_add($self, $duration: dur): self {
-    $self.instant().saturating_add($duration).to_zone($self.zone)
+    self.from_instant($self.instant().saturating_add($duration), $self.zone)
   }
   pub fn saturating_sub($self, $duration: dur): self {
-    $self.instant().saturating_sub($duration).to_zone($self.zone)
+    self.from_instant($self.instant().saturating_sub($duration), $self.zone)
   }
   // Negative if `$other` is the later one.
   pub fn since($self, $other: self): dur { $self.instant().since($other.instant()) }
@@ -378,8 +304,8 @@ pub struct Calendar {
   pub fn now($self): DateTime { DateTime.now($self.zone) }
   pub fn today($self): Date { $self.now().date() }
 
-  pub fn date_time($self, $instant: Instant): DateTime { $instant.to_zone($self.zone) }
-  pub fn date($self, $instant: Instant): Date { $self.date_time($instant).date() }
+  pub fn date_time($self, $instant: instant): DateTime { DateTime.from_instant($instant, $self.zone) }
+  pub fn date($self, $instant: instant): Date { $self.date_time($instant).date() }
   // Reads a date and a time that does not tell its zone, as in `2026-12-27T21:00`.
   pub fn parse($self, $text: str): result<DateTime, str> {
     __shown($self.zone.name, try __parse_local($text)).map(|$t| DateTime.from($t))

@@ -137,6 +137,8 @@ pub enum Ty {
     Char,
     Str,
     Uuid,
+    Dur,
+    Instant,
     /// A text that `print` hides.
     Secret,
     #[default]
@@ -167,6 +169,8 @@ pub enum Head {
     Char,
     Str,
     Uuid,
+    Dur,
+    Instant,
     Secret,
     Arr,
     Map,
@@ -183,6 +187,8 @@ impl Ty {
             Ty::Char => Head::Char,
             Ty::Str => Head::Str,
             Ty::Uuid => Head::Uuid,
+            Ty::Dur => Head::Dur,
+            Ty::Instant => Head::Instant,
             Ty::Secret => Head::Secret,
             Ty::Arr(_) => Head::Arr,
             Ty::Map(..) => Head::Map,
@@ -197,13 +203,12 @@ pub const OPTION: u32 = 0;
 pub const RESULT: u32 = 1;
 pub const SEQ: u32 = 2;
 pub const RANGE: u32 = 3;
-/// What `Type.of` gives, `task`, the attributes for JSON, and `dur`.
+/// What `Type.of` gives, `task`, and the attributes for JSON.
 pub const TYPE: u32 = 4;
 pub const FIELD: u32 = 5;
 pub const VARIANT: u32 = 6;
 pub const TASK: u32 = 7;
 pub const JSON: u32 = 8;
-pub const DURATION: u32 = 9;
 /// Variants of `option` and `result`.
 pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;

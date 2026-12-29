@@ -163,6 +163,22 @@ There is no unit for days, as a day on the calendar can have 23 or 25 hours. `24
 
 A decimal is worked out exactly. What is no whole number of nanoseconds, such as `0.5ns`, is an error. A duration has one unit, so `1h30m` is written as `1h + 30m`. It has no exponent, and cannot be a pattern. For a number that is not written out, there are functions such as `dur.from_secs($n)`.
 
+### Instants
+
+An [`instant`](#instant) can be written between `#` signs, in RFC 3339 / ISO 8601 form with UTC `Z` or an offset. Seconds may be left out, and a single space may stand in place of `T`:
+
+```
+const LAUNCH: instant = #2026-12-27 12:00Z#
+
+fn main() {
+  print(LAUNCH)                                  //> 2026-12-27T12:00:00Z
+  print(#2026-12-27T21:00:00.25+09:00# == LAUNCH + 250ms)   //> true
+  print((LAUNCH + 90m) - LAUNCH)                 //> 1h 30m
+}
+```
+
+It is checked before the program runs, works in constants and patterns, and is shown with `T`, `Z`, and 0, 3, 6 or 9 decimals for subseconds.
+
 ### Characters
 
 A `char` is written in single quotes: `'a'`, `'\n'`, `'字'`. It holds exactly one Unicode scalar value.
@@ -214,9 +230,10 @@ The code is one expression of any type, and is shown as `print` shows it.
 | `f32` `f64` | IEEE 754 decimal numbers |
 | `char` | One Unicode scalar value |
 | `str` | Text |
-| `uuid` | A UUID |
+| `uuid` | A UUID. See [`uuid`](#uuid) |
 | `secret` | Text that `print` hides, such as a password. See [`secret`](#secret) |
 | `dur` | A length of time, as in `5s` |
+| `instant` | A point in time, as in `#2026-12-27T12:00:00Z#`. See [`instant`](#instant) |
 | `arr<T>` | A list of items of one type |
 | `map<K, V>` | Keys with values, in the order in which the keys were added |
 | `(A, B)`, `(A, B, C)`, .. | A tuple of two or more parts |
@@ -237,7 +254,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 
 | Type | `==` | `<` and `sort!` | Key of a `map` |
 | --- | --- | --- | --- |
-| Integers, `bool`, `char`, `str`, `uuid`, `dur` | yes | yes | yes |
+| Integers, `bool`, `char`, `str`, `uuid`, `dur`, `instant` | yes | yes | yes |
 | `f32`, `f64` | yes | yes | no |
 | `nothing`, `secret` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
@@ -2062,7 +2079,7 @@ fn main() {
 | Cardinal | JSON |
 | --- | --- |
 | Numbers, `bool`, `str` | The same |
-| `char`, `uuid` | A string |
+| `char`, `uuid`, `dur`, `instant` | A string (`dur` as ISO 8601 `"PT30S"`, `instant` as RFC 3339 `"2026-12-27T12:00:00Z"` with subseconds when present) |
 | `secret` | Read from a string, but written as `"***"`, see [`secret`](#secret) |
 | `none`, `nothing` | `null` |
 | `some(x)` | `x` |
@@ -2075,7 +2092,7 @@ fn main() {
 | Variant with named fields | `{"card": {"title": "Intro", "page": 3}}` |
 
 - NaN and infinite numbers are written as `null`.
-- The keys of a `map` can be text, `char`s, integers, `bool`s, `uuid`s, or types that are written as one of these.
+- The keys of a `map` can be text, `char`s, integers, `bool`s, `uuid`s, `dur`s, `instant`s, or types that are written as one of these.
 - When reading, a missing field is an error unless it is an `option`, which is `none` then. A field of a variant that has a default gets that. Unknown fields are skipped. If a key comes twice, the last one counts.
 - A `range` is an object with its three [fields](#ranges): `1..<4` is `{"start":1,"end":4,"inclusive":false}`.
 - `result`, `seq` and functions cannot be written.
@@ -2194,7 +2211,7 @@ fn main() {
 | `assert(condition, message)` | See [tests](#20-tests) |
 | `panics?(code, message): bool` | Only in [tests](#20-tests) |
 | `checked(..)`, `unchecked(..)` | See [`checked`](#checked) and [`unchecked`](#unchecked) |
-| `uuid.v4(): uuid` | A random UUID. For other random values, see [`rand`](#rand) |
+| `uuid.v4(): uuid` | A random UUID. See [`uuid`](#uuid), and [`rand`](#rand) for other random values |
 | `uuid.v7(): uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
 | `secret.new($text: str): secret` | See [`secret`](#secret) |
 | `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#19-json) |
@@ -2254,8 +2271,37 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `split($by: str): arr<str>` | With `""`, one `str` for each `char` |
 | `replace($old, $new)` | Replaces all of them |
 | `slice($start, $end)` | Leaves out the `char` at `$end` |
-| `parse<T>(): result<T, str>` | Reads a number, `bool`, `char` or `uuid`. The whole text must fit |
+| `parse<T>(): result<T, str>` | Reads a number, `bool`, `char`, `uuid`, `dur` or `instant`. The whole text must fit |
 | `push!($c: char)` | |
+
+### `uuid`
+
+A `uuid` is a 128-bit identifier as RFC 9562 defines it. It can be compared, sorted, used as a key of a `map`, written to JSON, and taken in a route, query or form.
+
+```
+fn main() {
+  $id := try! uuid.parse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6")
+  print($id.version())                          //> some(1)
+  print($id.to_bytes().len())                   //> 16
+  print(uuid.from_bytes($id.to_bytes()) == ok($id))   //> true
+  print(uuid.NIL.nil?())                        //> true
+  print(uuid.v7().version())                    //> some(7)
+}
+```
+
+| Constant, function or method | |
+| --- | --- |
+| `uuid.NIL`, `uuid.MAX` | The all-zero (`00000000-0000-0000-0000-000000000000`) and all-ones (`ffffffff-ffff-ffff-ffff-ffffffffffff`) UUIDs |
+| `uuid.v4(): uuid` | A random UUID |
+| `uuid.v7(): uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
+| `uuid.parse($text: str): result<uuid, str>` | Reads the hyphenated form in either case, as `$text.parse<uuid>()` does |
+| `uuid.from_bytes($bytes: arr<u8>): result<uuid, str>` | Reads 16 bytes in big-endian order |
+| `uuid.from_u128($n: u128): uuid` | Makes one from its 128 bits |
+| `nil?(): bool` | Whether it is `uuid.NIL` |
+| `to_bytes(): arr<u8>` | Its 16 bytes in big-endian order |
+| `to_u128(): u128` | Its 128 bits |
+| `version(): option<u8>` | The RFC 9562 version, or `none` for `uuid.NIL`, `uuid.MAX` and non-RFC variants |
+| `timestamp(): option<instant>` | The timestamp of a version 7 UUID, `none` for any other |
 
 ### `secret`
 
@@ -2293,7 +2339,7 @@ fn main() {
 
 In memory, a `secret` is a text like any other. So it does not help against somebody who gets to see the memory of the program, as in a crash dump.
 
-What `reveal()` gives is a normal `str`. Use it right where it is needed, as in `with_header("X-Api-Key", $key.reveal())`, so that it does not end up in something that is printed. For headers that hold a secret, `http.Request` and `http.Client` have `with_secret_header($name, $value: secret)` (which also keeps custom header names redacted when printed or in errors) and `with_bearer($token: secret)`.
+What `reveal()` gives is a normal `str`. Use it right where it is needed, as in `with_header("X-Api-Key", $key.reveal())`, so that it does not end up in something that is printed. For headers and proxies that hold a secret, `http.Request` and `http.Client` have `with_secret_header($name, $value: secret)`, `with_added_secret_header($name, $value: secret)` (which keep custom header names redacted when printed or in errors), `with_bearer($token: secret)`, and `Client.with_proxy($proxy: secret)`.
 
 ### `arr<T>`
 
@@ -2389,6 +2435,7 @@ A length of time, which can be negative. A day in it is always 24 hours. It can 
 | Function | |
 | --- | --- |
 | `dur.from_days($n)`, `from_hours`, `from_mins`, `from_secs`, `from_millis`, `from_micros`, `from_nanos` | `$n` is an `i64` |
+| `dur.parse($text: str): result<dur, str>` | Reads an ISO 8601 duration such as `"PT30S"`, `"P1DT2H"` or `"-PT0.25S"` |
 | `dur.ZERO` | |
 
 | Method | |
@@ -2413,11 +2460,31 @@ fn main() {
 
 The duration is always on the left of `*` and `/`, so `2 * 5s` and `2 / 5s` are errors.
 
-It is shown as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`. It is not `Codable`, as there is no usual form for it in JSON, but `extend dur impl Codable<i64> { .. }` can choose one.
+It is shown as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`. In JSON, routes and queries, it is an ISO 8601 duration string such as `"PT30S"`, `"PT1H30M"` or `"-PT0.25S"` (years, months and weeks are rejected when reading, as their length varies).
+
+### `instant`
+
+A point in time, the same everywhere, in nanoseconds since 1970 UTC. It can be [written out](#instants) as `#2026-12-27T12:00:00Z#` or `#2026-12-27 12:00Z#`, compared, sorted, used as a key of a `map`, written to JSON (with subseconds when present), and taken in a route, query or form.
+
+| Constant, function or method | |
+| --- | --- |
+| `instant.now()` | The time by the clock of the system, which can be set back |
+| `instant.parse($text): result<instant, str>` | Reads RFC 3339 / ISO 8601, as in `2026-12-27T12:00:00Z`, `2026-12-27 12:00Z` or `2026-12-27T21:00:00.5+09:00`, with up to 9 decimals |
+| `instant.from_epoch_secs($n)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | The time that long after 1970 began in UTC, or before it if `$n` is negative. `$n` is an `i64`, and an `i128` for nanoseconds |
+| `instant.EPOCH` | `1970-01-01T00:00:00Z` |
+| `instant.MIN`, `instant.MAX` | `-292277022657-01-27T08:29:52Z` and `+292277026596-12-04T15:30:07.999999999Z` |
+| `instant.FAR_PAST`, `instant.FAR_FUTURE` | `1000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` |
+| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. Milliseconds and microseconds that do not fit in an `i64` stop the program, and nanoseconds are an `i128` |
+| `$t + $duration: instant`, `$a - $b: dur` | The same as `$t.add($duration)` and `$a.since($b)`. `@t += $duration` works too |
+| `add($duration)`, `sub($duration): instant` | |
+| `checked_add($duration)`, `checked_sub($duration): option<instant>` | |
+| `saturating_add($duration)`, `saturating_sub($duration): instant` | `instant.MIN` or `instant.MAX` if it would go beyond |
+| `clamp($earliest = instant.MIN, $latest = instant.MAX): instant` | The nearer end if it is outside the two. One end can be left out, as in `$t.clamp(latest: $end)`. If `$earliest` is after `$latest`, it stops the program |
+| `since($other): dur` | Negative if `$other` is later |
 
 ### `time`
 
-This module comes with the interpreter. `use time` brings it in, or `use time.Instant` one of its types. The lengths of time in it are of the built-in type [`dur`](#dur).
+This module comes with the interpreter. `use time` brings it in, or `use time.Date` one of its types. Lengths of time (`dur`) and points in time (`instant`) are built-in types and need no `use`.
 
 | Function | |
 | --- | --- |
@@ -2425,7 +2492,6 @@ This module comes with the interpreter. `use time` brings it in, or `use time.In
 
 | Type | Is | Shown as |
 | --- | --- | --- |
-| `Instant` | A point in time, the same everywhere | `2026-12-27T12:00:00Z` |
 | `Date` | A day, without a time zone | `2026-12-27` |
 | `DateTime` | A point in time as the clocks of a time zone show it | `2026-12-27T21:00:00+09:00[Asia/Tokyo]` |
 | `TimeZone` | The rules for the clocks in one place | `Asia/Tokyo` |
@@ -2434,14 +2500,14 @@ This module comes with the interpreter. `use time` brings it in, or `use time.In
 | `Weekday` | An enum, from `monday` to `sunday` | `sunday` |
 
 ```
-use time.{Calendar, Date, DateTime, Instant, Stopwatch, TimeZone}
+use time.{Calendar, Date, DateTime, Stopwatch, TimeZone}
 
-struct Order impl Codable { id: i64, created_at: Instant }
+struct Order impl Codable { id: i64, created_at: instant }
 
 fn main() {
-  $t := try! Instant.parse("2026-12-27T21:00:00+09:00")
+  $t := #2026-12-27T21:00:00+09:00#
   print($t)                                      //> 2026-12-27T12:00:00Z
-  print($t.add(90m))                             //> 2026-12-27T13:30:00Z
+  print($t + 90m)                                //> 2026-12-27T13:30:00Z
   print(Json.encode(Order { id: 1, created_at: $t }))
   //> {"id":1,"created_at":"2026-12-27T12:00:00Z"}
 
@@ -2471,26 +2537,26 @@ All times are in nanoseconds. The seconds since 1970 fit in an `i64`, which is a
 Math that would go beyond stops the program, as math with integers does. The methods with `checked_` in front give `none` instead, and those with `saturating_` the first or the last time there is:
 
 ```
-use time.{DateTime, Instant, TimeZone}
+use time.{DateTime, TimeZone}
 
 fn main() {
   $long := dur.from_days(200_000_000_000_000)
-  $t := try! Instant.parse("2026-12-27T12:00:00Z")
+  $t := #2026-12-27T12:00:00Z#
   print($t.checked_add($long))                   //> none
   print($t.saturating_add($long))                //> +292277026596-12-04T15:30:07.999999999Z
-  print($t.saturating_add($long) == Instant.MAX)   //> true
+  print($t.saturating_add($long) == instant.MAX)   //> true
 
   $tokyo := try! TimeZone.new("Asia/Tokyo")
-  print(DateTime.max($tokyo).instant() == Instant.MAX)   //> true
+  print(DateTime.max($tokyo).instant() == instant.MAX)   //> true
 
-  $end := try! Instant.parse("2026-12-31T00:00:00Z")
+  $end := #2026-12-31T00:00:00Z#
   print($t.add(dur.from_days(30)).clamp(latest: $end))   //> 2026-12-31T00:00:00Z
 }
 ```
 
-The first and the last `DateTime` are the same points in time in every zone, so an `Instant` always has a `DateTime`, and a `DateTime` always has a `Date`.
+The first and the last `DateTime` are the same points in time in every zone, so an `instant` always has a `DateTime`, and a `DateTime` always has a `Date`.
 
-Few databases and languages can hold the ends of that range. `FAR_PAST` and `FAR_FUTURE` are for them, as in `expires_at: Instant.FAR_FUTURE` for what never expires. They are plain points in time, and not limits. `FAR_PAST` is in the year 1000 because of MySQL, whose `DATETIME` [supports no earlier years](https://dev.mysql.com/doc/refman/8.4/en/date-and-time-type-syntax.html). In MySQL, the type of the column matters:
+Few databases and languages can hold the ends of that range. `FAR_PAST` and `FAR_FUTURE` are for them, as in `expires_at: instant.FAR_FUTURE` for what never expires. They are plain points in time, and not limits. `FAR_PAST` is in the year 1000 because of MySQL, whose `DATETIME` [supports no earlier years](https://dev.mysql.com/doc/refman/8.4/en/date-and-time-type-syntax.html). In MySQL, the type of the column matters:
 
 | Column | `FAR_PAST` | `FAR_FUTURE` |
 | --- | --- | --- |
@@ -2502,48 +2568,36 @@ Years from 0 to 9999 are written with four digits. Others have a sign and at lea
 
 What can be wrong gives a `result`: numbers that are no day or no time, names of time zones, and text.
 
-| `Instant` | |
-| --- | --- |
-| `Instant.now()` | The time by the clock of the system, which can be set back |
-| `Instant.parse($text): result<Instant, str>` | Reads RFC 3339, as in `2026-12-27T12:00:00Z` or `2026-12-27T21:00:00.5+09:00`, with up to 9 decimals |
-| `Instant.from_epoch_secs($n)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | The time that long after 1970 began in UTC, or before it if `$n` is negative. `$n` is an `i64`, and an `i128` for nanoseconds |
-| `Instant.EPOCH` | `1970-01-01T00:00:00Z` |
-| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. Milliseconds and microseconds that do not fit in an `i64` stop the program, and nanoseconds are an `i128` |
-| `Instant.MIN`, `Instant.MAX` | `-292277022657-01-27T08:29:52Z` and `+292277026596-12-04T15:30:07.999999999Z` |
-| `Instant.FAR_PAST`, `Instant.FAR_FUTURE` | `1000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` |
-| `add($duration)`, `sub($duration): Instant` | |
-| `checked_add($duration)`, `checked_sub($duration): option<Instant>` | |
-| `saturating_add($duration)`, `saturating_sub($duration): Instant` | `Instant.MIN` or `Instant.MAX` if it would go beyond |
-| `clamp($earliest = Instant.MIN, $latest = Instant.MAX): Instant` | The nearer end if it is outside the two. One end can be left out, as in `$t.clamp(latest: $end)`. If `$earliest` is after `$latest`, it stops the program |
-| `since($other): dur` | Negative if `$other` is later |
-| `to_zone($zone): DateTime` | |
-
 | `Date` | |
 | --- | --- |
 | `Date.new($year, $month, $day): result<Date, str>` | |
 | `Date.parse($text): result<Date, str>` | Reads `2026-12-27` |
+| `Date.MIN`, `Date.MAX` | The earliest and latest representable dates |
 | `year()`, `month()`, `day(): i64`, `weekday(): Weekday` | |
 | `days_in_month(): i64` | |
 | `add_days($n)`, `add_months($n)`, `add_years($n): Date` | `$n` can be negative. A month that is too short gives its last day: one month after January 31 is February 28 or 29, and one year after February 29 is February 28 |
 | `checked_add_days($n)`, `checked_add_months($n)`, `checked_add_years($n): option<Date>` | |
+| `saturating_add_days($n)`, `saturating_add_months($n)`, `saturating_add_years($n): Date` | `Date.MIN` or `Date.MAX` if it would go beyond |
+| `clamp($earliest = Date.MIN, $latest = Date.MAX): Date` | As for an `instant` |
 | `days_since($other)`, `months_since($other)`, `years_since($other): i64` | How many are complete. Negative if `$other` is later |
 | `at($hour = 0, $minute = 0, $second = 0, $nanosecond = 0, $zone = TimeZone.UTC): result<DateTime, str>` | That day at a time |
 
 | `DateTime` | |
 | --- | --- |
 | `DateTime.new($year, $month, $day, $hour = 0, $minute = 0, $second = 0, $nanosecond = 0, $zone = TimeZone.UTC): result<DateTime, str>` | |
+| `DateTime.from_instant($instant, $zone = TimeZone.UTC): DateTime` | That `instant` as the clocks of `$zone` show it |
 | `DateTime.now($zone = TimeZone.local())` | |
-| `DateTime.min($zone = TimeZone.UTC)`, `DateTime.max($zone = TimeZone.UTC)` | `Instant.MIN` and `Instant.MAX` in that zone |
-| `DateTime.EPOCH`, `DateTime.FAR_PAST`, `DateTime.FAR_FUTURE` | Those of `Instant`, in UTC |
-| `DateTime.from_epoch_secs($n, $zone = TimeZone.UTC)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | As for an `Instant`, in that zone |
-| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | As for an `Instant`. The zone makes no difference |
-| `DateTime.parse($text): result<DateTime, str>` | Reads what an `Instant` does, and keeps the offset as its zone. The name of a zone can follow in brackets |
+| `DateTime.min($zone = TimeZone.UTC)`, `DateTime.max($zone = TimeZone.UTC)` | `instant.MIN` and `instant.MAX` in that zone |
+| `DateTime.EPOCH`, `DateTime.FAR_PAST`, `DateTime.FAR_FUTURE` | Those of `instant`, in UTC |
+| `DateTime.from_epoch_secs($n, $zone = TimeZone.UTC)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | As for an `instant`, in that zone |
+| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | As for an `instant`. The zone makes no difference |
+| `DateTime.parse($text): result<DateTime, str>` | Reads what an `instant` does, and keeps the offset as its zone. The name of a zone can follow in brackets |
 | `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond(): i64`, `weekday()`, `date()` | What the clocks and calendars there show |
 | `zone(): TimeZone`, `offset(): dur` | The offset is how far the clocks are ahead of UTC at that time |
-| `instant(): Instant` | |
+| `instant(): instant` | |
 | `to_zone($zone): DateTime` | The same point in time |
-| `add($duration)`, `sub($duration)`, `since($other)`, `checked_add($duration)` and the like | As for an `Instant`, by the time that passes |
-| `clamp($earliest = DateTime.min(), $latest = DateTime.max()): DateTime` | As for an `Instant`. The time zone stays the same |
+| `add($duration)`, `sub($duration)`, `since($other)`, `checked_add($duration)` and the like | As for an `instant`, by the time that passes |
+| `clamp($earliest = DateTime.min(), $latest = DateTime.max()): DateTime` | As for an `instant`. The time zone stays the same |
 | `add_days($n)`, `add_months($n)`, `add_years($n): DateTime` | As for a `Date`, at the same time by the clocks there |
 | `checked_add_days($n)`, `checked_add_months($n)`, `checked_add_years($n): option<DateTime>` | |
 | `saturating_add_days($n)`, `saturating_add_months($n)`, `saturating_add_years($n): DateTime` | The `DateTime.min` or `DateTime.max` of its zone if it would go beyond |
@@ -2553,7 +2607,7 @@ When clocks go forward they skip some times, and when they go back they show som
 Months differ in length, so adding one month twice can give another day than adding two. Count dates that repeat, such as those of a monthly bill, from the first one, or the 31st becomes the 28th for good:
 
 ```
-use time.{Date, Instant, TimeZone}
+use time.{Date, TimeZone}
 
 fn main() {
   $first := try! Date.new(2026, 1, 31)
@@ -2564,13 +2618,13 @@ fn main() {
   $leap := try! Date.new(2028, 2, 29)
   print($leap.add_years(1))                      //> 2029-02-28
 
-  $t := try! Instant.parse("2026-01-31T20:00:00Z")
+  $t := #2026-01-31T20:00:00Z#
   $tokyo := try! TimeZone.new("Asia/Tokyo")
-  print($t.to_zone($tokyo).add_months(1))        //> 2026-03-01T05:00:00+09:00[Asia/Tokyo]
+  print($tokyo.at($t).add_months(1))             //> 2026-03-01T05:00:00+09:00[Asia/Tokyo]
 }
 ```
 
-An `Instant` has no days, months or years to add, because these depend on the time zone. `to_zone` gives the `DateTime` that has them, and its `instant()` leads back. In the last line it is already February 1 in Tokyo.
+An `instant` has no days, months or years to add, because these depend on the time zone. `$zone.at($t)` or `DateTime.from_instant($t, $zone)` gives the `DateTime` that has them, and its `instant()` leads back. In the last line it is already February 1 in Tokyo.
 
 A `DateTime` is ordered by its point in time, but `==` compares the zone too. Compare `$a.instant() == $b.instant()` to leave it out.
 
@@ -2580,6 +2634,7 @@ A `DateTime` is ordered by its point in time, but `==` compares the zone too. Co
 | `TimeZone.UTC` | |
 | `TimeZone.local()` | That of the system, or UTC if it has none |
 | `name(): str` | |
+| `at($instant): DateTime` | That `instant` in this time zone |
 | `offset($instant): dur` | How far its clocks are ahead of UTC then |
 
 The rules come from the time zone data of the system. If it has none, they come from a copy in the interpreter.
@@ -2604,9 +2659,9 @@ A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in
 | `resume!()` | Goes on after a `stop!` |
 | `restart!(): dur` | Starts from zero again, and gives what it had measured. No time is lost in between, so laps add up |
 
-`Instant`, `Date` and `DateTime` have an order, and can be keys of a `map`. They have no `+` or `-`, but methods for it, as in `$now.add(2h)`. Times are shown with 0, 3, 6 or 9 decimals.
+`Date` and `DateTime` have an order, and can be keys of a `map`. They have no `+` or `-`, but methods for it, as in `$now.add(2h)`. Times are shown with 0, 3, 6 or 9 decimals.
 
-In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name.
+In JSON, `Date`, `DateTime` and `TimeZone` are the text that `print` shows, and `Weekday` is its name.
 
 #### Waiting
 
@@ -2614,7 +2669,7 @@ In JSON, `Instant`, `Date`, `DateTime` and `TimeZone` are the text that `print` 
 
 ```
 use time
-use time.{Instant, Stopwatch}
+use time.Stopwatch
 
 fn main() {
   $watch := Stopwatch.start()
@@ -2622,8 +2677,8 @@ fn main() {
   print($watch.elapsed() >= 20ms)                //> true
 
   // Until a point in time. This one has passed, so there is no wait.
-  $start := try! Instant.parse("2026-12-27T12:00:00Z")
-  time.sleep($start.since(Instant.now()))
+  $start := #2026-12-27T12:00:00Z#
+  time.sleep($start - instant.now())
   print("started")                               //> started
 }
 ```
@@ -2708,7 +2763,7 @@ fn main() {
 }
 ```
 
-Types that are text are `str`, `char`, `bool`, `uuid`, numbers, enums whose variants hold nothing and types that are written as one of these, such as `time.Date`.
+Types that are text are `str`, `char`, `bool`, `uuid`, `dur`, `instant`, numbers, enums whose variants hold nothing and types that are written as one of these, such as `time.Date`.
 
 | Function gives | Client gets |
 | --- | --- |
@@ -2791,16 +2846,16 @@ Those that set the body also set its `Content-Type`.
 
 | Type | Fields | Made with | Methods |
 | --- | --- | --- | --- |
-| `Method` | An enum backed by `str`, with `get`, `head`, `query`, `post`, `put`, `patch`, `delete`, `options`, `trace` and `connect` | A variant, as in `Request.new(.put, $path)` or `$request.method == .post` | `value(): str`, which is `"GET"` and so on, and what else [such enums](#enums-backed-by-values) have |
-| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, as in `Request.new(.get, "/users")`. `with_body` and `with_json` set the body with its `Content-Type` | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `with_secret_header($name, $value: secret)`, `with_bearer($token: secret)`, `with_body($value)`, which sets the [body](#bodies) and its `Content-Type`, `with_json($value)`, which always takes JSON, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
+| `Method` | An enum backed by `str`, with `get`, `head`, `query`, `post`, `put`, `patch`, `delete`, `options`, `trace` and `connect` | A variant, as in `Request.new(.put, $url)` or `$request.method == .post` | `value(): str`, which is `"GET"` and so on, and what else [such enums](#enums-backed-by-values) have |
+| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $url, $body = "", $headers = [])`, as in `Request.new(.get, "/users")`. `with_body` and `with_json` set the body with its `Content-Type` | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `with_secret_header($name, $value: secret)`, `with_added_secret_header($name, $value: secret)`, `with_bearer($token: secret)`, `with_body($value)`, which sets the [body](#bodies) and its `Content-Type`, `with_json($value)`, which always takes JSON, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
 | `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str`, `request: Request`, which it answers | `new($request)` | `header($name): option<str>`, those that [build it](#responses), and `decode<T>(): result<T, Error>`, which reads the body as JSON |
 | `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>` and `request: option<Request>`, both for [other servers](#errors-from-other-servers) | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response($request): Response`, which is what a route sends |
-| `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, `with_secret_header($name, $value: secret): Client`, `with_bearer($token: secret): Client`, and `with_env_proxy(): Client` |
+| `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `with_secret_header($name, $value: secret)`, `with_added_secret_header($name, $value: secret)`, `with_bearer($token: secret)`, `with_proxy($proxy: secret)`, and `with_env_proxy()`, each returning a `Client` |
 | `Session` | none | `new(..)`, see [sessions](#sessions) | `cookies(): arr<Cookie>`, `clear_cookies()`, `close_connections()` |
 | `Cookie` | `name: str`, `value: str`, `domain: str`, `path: str` | None, a [session](#cookies) gives them | |
 
 - `header` finds a name in capitals or not. `with_header` replaces a header of the same name.
-- `print` shows `***` for a header of a request, a response or an error that may hold a secret, so that it does not get into a log. These are any header set with `with_secret_header` or `with_bearer`, as well as ones with `authorization`, `cookie`, `token`, `secret`, `password`, `api-key` or `apikey` in their name. `header` and `headers` give what it really is. The address and the body are shown as they are.
+- `print` shows `***` for a header of a request, a response or an error that may hold a secret, so that it does not get into a log. These are any header set with `with_secret_header`, `with_added_secret_header` or `with_bearer`, as well as ones with `authorization`, `cookie`, `token`, `secret`, `password`, `api-key` or `apikey` in their name. `header` and `headers` give what it really is. The address and the body are shown as they are.
 - It does the same for the headers of a `Client`, the password in the address of its proxy, and the `value` of a `Cookie`. For keys and passwords of your own, there is the type [`secret`](#secret).
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
 - The body of a request that arrives is UTF-8 text, and the server answers others with a 400. A response, and a request to another server, can [send other bytes](#bodies), and its `body` is `""` then.
@@ -3033,7 +3088,7 @@ fn main() {
   $photo: arr<u8> = [137, 80, 78, 71]
   $parts := Multipart.new()
     .with_field("name", "Ana")
-    .with_file("photo", $photo, name: "ana.png", content_type: "image/png")
+    .with_file("photo", $photo, filename: "ana.png", content_type: "image/png")
   $request := Request.new(.post, "/photos").with_body($parts)
   print($request.header("Content-Type").unwrap().split(";")[0])    //> multipart/form-data
 }
@@ -3043,7 +3098,7 @@ fn main() {
 | --- | --- | --- |
 | `Raw` | `new($content, $content_type)`. The content is a `str` or an `arr<u8>` | |
 | `Form` | `new()` | `with_field($name, $value)` |
-| `Multipart` | `new()` | `with_field($name, $value)`, `with_file($field, $content, $name, $content_type = "application/octet-stream")`. The content is a `str` or an `arr<u8>`, `$field` is the name of the field and `$name` that of the file |
+| `Multipart` | `new()` | `with_field($name, $value)`, `with_file($name, $content, $filename, $content_type = "application/octet-stream")`. The content is a `str` or an `arr<u8>`, `$name` is the name of the field and `$filename` that of the file |
 
 - A `str` is sent as JSON too, so in quotes. Text as it is needs `Raw`.
 - `with_field` and `with_file` give a new form, with this at its end. Fields with the same name are all sent. The value of a field can be of any [type that is text](#routes), such as a number or a `uuid`.
@@ -3088,7 +3143,7 @@ A type with `Body` is always sent this way, also if it is `Codable`. Only `with_
 
 Options that make no sense, such as a `base_url` that is no URL, stop the program in `Client.new`, so this shows when it starts.
 
-What a request says goes before the options of the client: `with_header`, `with_secret_header`, `with_bearer`, `with_timeout`, `with_max_redirects`, and `with_any_status`, which only a request has. Each of them gives a new request, so one can be the start of several others. A client is a value like any other, and can be in the state of a server or a copy in a task.
+What a request says goes before the options of the client: `with_header`, `with_added_header`, `with_secret_header`, `with_added_secret_header`, `with_bearer`, `with_timeout`, `with_max_redirects`, and `with_any_status`, which only a request has. Each of them gives a new request, so one can be the start of several others. A client also has `with_header`, `with_added_header`, `with_secret_header`, `with_added_secret_header`, `with_bearer`, and `with_proxy`, and is a value like any other that can be in the state of a server or a copy in a task.
 
 A key in the headers is only for the server it was meant for. If a redirect leads to another server, only headers that start with `Accept` or `Content-` and `User-Agent` are passed on. The same goes for the headers of a client with a `base_url`, if a request has the full URL of another server. Another scheme or port is another server too, except for the usual step from `http` to `https`.
 
@@ -3219,7 +3274,7 @@ With `with_any_status()`, every answer is an `ok`, whatever its status.
 
 ##### Proxies
 
-`Client.new(proxy: some("http://name:password@proxy.example:3128"))` sends all requests of the client through that proxy, which has to be one for HTTP. Those with `https` go through it unread. In the name and password, characters such as `@` are written `%40`.
+`Client.new(proxy: some("http://name:password@proxy.example:3128"))`, or `Client.new().with_proxy($proxy)` with a [`secret`](#secret), sends all requests of the client through that proxy, which has to be one for HTTP. Those with `https` go through it unread. In the name and password, characters such as `@` are written `%40`.
 
 Environment variables are only read if the program says so:
 

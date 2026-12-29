@@ -87,6 +87,7 @@ fn describe(t: &Tok) -> String {
     match t {
         Tok::Int(..) | Tok::Float(..) => "a number".into(),
         Tok::Duration(_) => "a duration".into(),
+        Tok::Instant(_) => "an instant".into(),
         Tok::Char(_) => "a `char`".into(),
         Tok::Str(_) => "a string".into(),
         Tok::Ident(n) | Tok::Label(n) => format!("`{n}`"),
@@ -1851,6 +1852,7 @@ impl Parser {
             Tok::Int(n, ty) => ExprKind::Int(n, ty),
             Tok::Float(f, ty) => ExprKind::Float(f, ty),
             Tok::Duration(nanos) => ExprKind::Duration(nanos),
+            Tok::Instant(nanos) => ExprKind::Instant(nanos),
             Tok::Char(c) => ExprKind::Char(c),
             Tok::Str(parts) => {
                 let mut pieces = Vec::new();
@@ -2310,6 +2312,7 @@ impl Parser {
             }
             Tok::Kw("true") => PatKind::Bool(true),
             Tok::Kw("false") => PatKind::Bool(false),
+            Tok::Instant(nanos) => PatKind::Instant(nanos),
             Tok::Str(parts) => match parts.as_slice() {
                 [StrPart::Lit(s)] => PatKind::Str(s.clone()),
                 _ => return Err(Diag::new(t.span, "a pattern cannot have code in it")),

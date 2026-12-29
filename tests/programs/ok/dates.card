@@ -1,5 +1,5 @@
 // Days, and times in a time zone, from the built-in module `time`.
-use time.{Calendar, Date, DateTime, Instant, TimeZone, Weekday}
+use time.{Calendar, Date, DateTime, TimeZone, Weekday}
 
 struct Event { on: Date, at: DateTime, zone: TimeZone, day: Weekday }
 extend Event impl Codable
@@ -48,8 +48,8 @@ fn main() {
   print($york.name())                            //> America/New_York
   print(TimeZone.new("Mars/Base"))               //> err("there is no time zone \"Mars/Base\"")
   print(TimeZone.new("+25:00"))                  //> err("there is no time zone \"+25:00\"")
-  $winter := try! Instant.parse("2026-12-27T12:00:00.123456789Z")
-  $summer := try! Instant.parse("2026-07-01T12:00:00Z")
+  $winter := #2026-12-27T12:00:00.123456789Z#
+  $summer := #2026-07-01T12:00Z#
   print(($tokyo.offset($winter), $york.offset($winter), $york.offset($summer)))   //> (9h, -5h, -4h)
 
   // A time in a zone.
@@ -70,16 +70,18 @@ fn main() {
   print($d.at(nanosecond: 1_000_000_000))        //> err("the nanosecond must be from 0 to 999999999")
   print(DateTime.new(2026, 2, 30, hour: 9))      //> err("there is no day 2026-02-30")
   print(DateTime.now($york).zone())              //> America/New_York
-  print(DateTime.now().instant() <= Instant.now())   //> true
+  print(DateTime.now().instant() <= instant.now())   //> true
 
   // Numbers since 1970.
-  print((DateTime.EPOCH, DateTime.EPOCH == DateTime.from_epoch_secs(0), DateTime.EPOCH.instant() == Instant.EPOCH))   //> (1970-01-01T00:00:00Z, true, true)
+  print((DateTime.EPOCH, DateTime.EPOCH == DateTime.from_epoch_secs(0), DateTime.EPOCH.instant() == instant.EPOCH))   //> (1970-01-01T00:00:00Z, true, true)
   print(DateTime.from_epoch_secs(1_798_372_800))   //> 2026-12-27T12:00:00Z
   print(DateTime.from_epoch_secs(1_798_372_800, $tokyo))   //> 2026-12-27T21:00:00+09:00[Asia/Tokyo]
   print(DateTime.from_epoch_millis(1_798_372_800_123, zone: $york))   //> 2026-12-27T07:00:00.123-05:00[America/New_York]
   print(DateTime.from_epoch_micros(1_798_372_800_123_456))   //> 2026-12-27T12:00:00.123456Z
   print(DateTime.from_epoch_nanos(-1))           //> 1969-12-31T23:59:59.999999999Z
-  $z := $winter.to_zone($tokyo)
+  $z := $tokyo.at($winter)
+  print($z == DateTime.from_instant($winter, $tokyo))   //> true
+  print(DateTime.from_instant($winter) == TimeZone.UTC.at($winter))   //> true
   print(($z.to_epoch_secs(), $z.to_epoch_millis(), $z.to_epoch_micros(), $z.to_epoch_nanos()))   //> (1798372800, 1798372800123, 1798372800123456, 1798372800123456789)
 
   // The same moment is neither before nor after, but the zone is part of `==`.

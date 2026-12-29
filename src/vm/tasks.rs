@@ -701,14 +701,10 @@ impl<'m> Vm<'m> {
                 let w = match b {
                     Builtin::Wait => self.tasks.wait(),
                     Builtin::WaitFor => {
-                        let nanos = match &self.stack[args + 1] {
-                            Value::Struct(DURATION, fields) => match &fields[0] {
-                                Value::Wide(_, nanos) => **nanos,
-                                _ => unreachable!("a duration is a number of nanoseconds"),
-                            },
-                            _ => unreachable!("checked: this is a duration"),
+                        let Value::Dur(nanos) = &self.stack[args + 1] else {
+                            unreachable!("checked: this is a duration");
                         };
-                        let Some(length) = time::to_wait(nanos).filter(|_| !woken) else {
+                        let Some(length) = time::to_wait(**nanos).filter(|_| !woken) else {
                             self.cancel(place);
                             return Ok(Some(builtins::option(None)));
                         };

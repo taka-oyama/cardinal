@@ -1,0 +1,4 @@
+fn main() {
+  $t := #2026-12-27
+T12:00Z# //! unclosed instant literal
+}

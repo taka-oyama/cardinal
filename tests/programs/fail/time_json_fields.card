@@ -1,2 +1,3 @@
-extend dur impl Codable //! `dur` has private fields, which this would show
-fn main() {} //! say what to write, as in `extend dur impl Codable<i64> { .. }`
+use time.Stopwatch
+extend Stopwatch impl Codable //! `Stopwatch` has private fields, which this would show
+fn main() {} //! say what to write, as in `extend Stopwatch impl Codable<i64> { .. }`

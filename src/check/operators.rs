@@ -116,7 +116,8 @@ impl<'a> Checker<'a> {
             let fid = self.fn_names[&format!("__{}", method(tid))];
             let ints = IntTy::ALL.into_iter().filter(|t| tid != NEG || t.signed());
             let text = (tid == ADD).then_some(Head::Str);
-            for head in ints.map(Head::Int).chain([Head::F32, Head::F64]).chain(text) {
+            let dur = matches!(tid, ADD | SUB).then_some(Head::Dur);
+            for head in ints.map(Head::Int).chain([Head::F32, Head::F64]).chain(text).chain(dur) {
                 self.impl_fns.insert((tid, head), vec![fid]);
             }
         }
@@ -151,24 +152,6 @@ impl<'a> Checker<'a> {
     /// Calls the function for an operator. The first value has the type `t`, which has the operator.
     pub(super) fn call_operator(&mut self, tid: u32, t: &Ty, values: Vec<E>, span: Span) -> R<(E, Ty)> {
         let t = self.shallow(t);
-        if let (Ty::Adt(DURATION, _), ADD | SUB | MUL | DIV) = (&t, tid)
-            && self.not_in_const(span).is_err()
-        {
-            // Constants cannot call functions, so this does what those of `dur` do.
-            let nanos = |v| Box::new(E::Field(Box::new(v), 0));
-            let [a, b] = values.try_into().expect("two sides");
-            let (op, b) = match tid {
-                ADD => (BinOp::Add, nanos(b)),
-                SUB => (BinOp::Sub, nanos(b)),
-                MUL | DIV => {
-                    let zero = self.zero(&Ty::Int(IntTy::I128), span);
-                    let op = if tid == MUL { BinOp::Mul } else { BinOp::Div };
-                    (op, Box::new(E::Cast(Box::new(b), zero, span)))
-                }
-                _ => unreachable!(),
-            };
-            return Ok((E::Struct(DURATION, vec![(0, E::Binary(op, nanos(a), b, span))]), t));
-        }
         self.not_in_const(span)?;
         let mut call = ir::Call {
             args: values.into_iter().map(ir::Arg::Value).collect(),
@@ -230,7 +213,11 @@ impl<'a> Checker<'a> {
             return d;
         };
         match self.expr(right, &Want::Any) {
-            Ok((_, t)) if self.operator(tid, &t).is_some() => {
+            Ok((_, t))
+                if self.operator(tid, &t).is_some()
+                    || self.shallow(&t) == Ty::Dur && matches!(tid, ADD | SUB | MUL | DIV)
+                    || self.shallow(&t) == Ty::Instant && tid == ADD =>
+            {
                 let sign = use_sign(tid).split(' ').nth(2).unwrap_or_default();
                 d.help(format!("the type on the left decides what `{sign}` does"))
             }
@@ -351,7 +338,17 @@ impl<'a> Checker<'a> {
                 }
                 seen.pop();
             }
-            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Secret | Ty::Unit | Ty::Never | Ty::Fn(..) => {}
+            Ty::Int(_)
+            | Ty::Bool
+            | Ty::Char
+            | Ty::Str
+            | Ty::Uuid
+            | Ty::Dur
+            | Ty::Instant
+            | Ty::Secret
+            | Ty::Unit
+            | Ty::Never
+            | Ty::Fn(..) => {}
         }
     }
 }

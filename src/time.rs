@@ -154,15 +154,23 @@ pub fn parse_local(text: &str) -> Result<i128, String> {
     }
 }
 
-/// Reads what `show_instant` writes, and other forms of RFC 3339, as in
-/// `2026-12-27T21:00:00.5+09:00`.
+/// Reads what `show_instant` writes, and other forms of RFC 3339 / ISO 8601, as in
+/// `2026-12-27T21:00:00.5+09:00`, `2026-12-27T12:00Z` or `2026-12-27 12:00:00Z`.
 pub fn parse_instant(text: &str) -> Result<i128, String> {
     let mut rest = text.as_bytes();
-    let local = written_date_time(&mut rest, false);
+    let local = written_date_time(&mut rest, true);
     let (Some(local), Some((sign, h, m)), true) = (local, written_offset(&mut rest), rest.is_empty()) else {
         return Err("expected a time such as 2026-12-27T12:00:00Z".into());
     };
     in_range(local.nanos()? - offset_secs(sign, h, m)? as i128 * SECOND)
+}
+
+/// Adds a duration in nanoseconds to an instant, stopping if the result is out of range.
+pub fn add_instant(nanos: i128, delta: i128) -> Result<i128, String> {
+    nanos
+        .checked_add(delta)
+        .ok_or_else(|| "the time is out of range".to_string())
+        .and_then(in_range)
 }
 
 /// The seconds from UTC, of hours and minutes that may be too large.
@@ -211,9 +219,9 @@ fn written_date(rest: &mut &[u8]) -> Option<(i64, i64, i64)> {
 
 pub fn written_date_time(rest: &mut &[u8], short: bool) -> Option<Written> {
     let date = written_date(rest)?;
-    one_of(rest, b"Tt")?;
+    one_of(rest, b"Tt ")?;
     let (hour, minute) = (number(rest, 2)?, part(rest, b":")?);
-    if short && rest.is_empty() {
+    if short && !rest.starts_with(b":") {
         let time = (hour, minute, 0);
         return Some(Written {
             date,
@@ -312,6 +320,168 @@ fn decimal(n: u128, unit: u128, name: &str) -> String {
     }
 }
 
+/// Shows a length of time as an ISO 8601 duration, such as `PT30S`, `PT1H30M` or `-PT0.25S`.
+pub fn show_iso_duration(nanos: i128, out: &mut String) {
+    if nanos < 0 {
+        out.push('-');
+    }
+    out.push_str("PT");
+    let abs = nanos.unsigned_abs();
+    let total_secs = abs / SECOND as u128;
+    let sub_nanos = (abs % SECOND as u128) as u32;
+    let hours = total_secs / 3600;
+    let mins = total_secs / 60 % 60;
+    let secs = total_secs % 60;
+    if hours > 0 {
+        write!(out, "{hours}H").unwrap();
+    }
+    if mins > 0 {
+        write!(out, "{mins}M").unwrap();
+    }
+    if secs > 0 || sub_nanos > 0 || (hours == 0 && mins == 0) {
+        let left = secs * SECOND as u128 + sub_nanos as u128;
+        out.push_str(&decimal(left, SECOND as u128, "S"));
+    }
+}
+
+/// Reads an ISO 8601 duration with exact units (`D`, `H`, `M`, `S`), such as `PT30S`, `P1DT2H` or
+/// `-PT0.25S`. Years, months and weeks are rejected as their length varies.
+pub fn parse_iso_duration(text: &str) -> Result<i128, String> {
+    let bad = || Err("expected a duration such as PT30S".into());
+    let overflow = || Err("the duration is out of range".into());
+    let mut rest = text.as_bytes();
+    let neg = match rest.first() {
+        Some(b'-') => {
+            rest = &rest[1..];
+            true
+        }
+        Some(b'+') => {
+            rest = &rest[1..];
+            false
+        }
+        _ => false,
+    };
+    if !matches!(rest.first(), Some(b'P' | b'p')) {
+        return bad();
+    }
+    rest = &rest[1..];
+    if rest.is_empty() {
+        return bad();
+    }
+
+    let mut total: u128 = 0;
+    let mut any = false;
+    let mut in_time = false;
+    let mut time_any = false;
+    // Strict unit order: 0 = before D, 1 = after D, 2 = after H, 3 = after M, 4 = after S.
+    let mut stage = 0u8;
+
+    while !rest.is_empty() {
+        if matches!(rest[0], b'T' | b't') {
+            if in_time {
+                return bad();
+            }
+            in_time = true;
+            stage = stage.max(1);
+            rest = &rest[1..];
+            if rest.is_empty() {
+                return bad();
+            }
+            continue;
+        }
+        let mut whole: u128 = 0;
+        let mut count = 0usize;
+        while let Some(&b) = rest.first().filter(|b| b.is_ascii_digit()) {
+            whole = whole
+                .checked_mul(10)
+                .and_then(|v| v.checked_add((b - b'0') as u128))
+                .ok_or_else(|| "the duration is out of range".to_string())?;
+            rest = &rest[1..];
+            count += 1;
+        }
+        if count == 0 {
+            return bad();
+        }
+        let mut frac: u128 = 0;
+        let mut has_frac = false;
+        if rest.first() == Some(&b'.') {
+            has_frac = true;
+            rest = &rest[1..];
+            let mut place = 100_000_000u128;
+            let mut frac_digits = 0usize;
+            while let Some(&b) = rest.first().filter(|b| b.is_ascii_digit()) {
+                if place == 0 {
+                    return bad();
+                }
+                frac += (b - b'0') as u128 * place;
+                place /= 10;
+                rest = &rest[1..];
+                frac_digits += 1;
+            }
+            if frac_digits == 0 {
+                return bad();
+            }
+        }
+        let Some(&unit) = rest.first() else {
+            return bad();
+        };
+        rest = &rest[1..];
+        let unit = unit.to_ascii_uppercase();
+        if !in_time {
+            match unit {
+                b'Y' | b'M' | b'W' => {
+                    return Err("a duration cannot use years, months or weeks".into());
+                }
+                b'D' if stage == 0 && !has_frac => {
+                    let add = whole
+                        .checked_mul(86_400 * SECOND as u128)
+                        .ok_or_else(|| "the duration is out of range".to_string())?;
+                    total = total
+                        .checked_add(add)
+                        .ok_or_else(|| "the duration is out of range".to_string())?;
+                    stage = 1;
+                    any = true;
+                }
+                _ => return bad(),
+            }
+        } else {
+            let (next_stage, scale) = match unit {
+                b'H' if stage < 2 && !has_frac => (2, 3_600 * SECOND as u128),
+                b'M' if stage < 3 && !has_frac => (3, 60 * SECOND as u128),
+                b'S' if stage < 4 => (4, SECOND as u128),
+                _ => return bad(),
+            };
+            let add = whole.checked_mul(scale).and_then(|v| v.checked_add(frac));
+            let Some(add) = add else {
+                return overflow();
+            };
+            total = match total.checked_add(add) {
+                Some(v) => v,
+                None => return overflow(),
+            };
+            stage = next_stage;
+            any = true;
+            time_any = true;
+        }
+    }
+    if !any || (in_time && !time_any) {
+        return bad();
+    }
+    if neg {
+        if total == i128::MIN.unsigned_abs() {
+            Ok(i128::MIN)
+        } else if total <= i128::MAX as u128 {
+            Ok(-(total as i128))
+        } else {
+            overflow()
+        }
+    } else if total <= i128::MAX as u128 {
+        Ok(total as i128)
+    } else {
+        overflow()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,6 +536,9 @@ mod tests {
     fn other_forms() {
         for (text, same) in [
             ("2026-12-27t12:00:00z", "2026-12-27T12:00:00Z"),
+            ("2026-12-27T12:00Z", "2026-12-27T12:00:00Z"),
+            ("2026-12-27 12:00:00Z", "2026-12-27T12:00:00Z"),
+            ("2026-12-27 12:00+09:00", "2026-12-27T03:00:00Z"),
             ("2026-12-27T21:00:00+09:00", "2026-12-27T12:00:00Z"),
             ("2026-12-27T07:30:00.25-04:30", "2026-12-27T12:00:00.250Z"),
             ("2026-12-31T23:30:00-01:00", "2027-01-01T00:30:00Z"),
@@ -376,9 +549,10 @@ mod tests {
         for bad in [
             "",
             "2026-12-27",
-            "2026-12-27T12:00Z",
             "2026-12-27T12:00:00",
-            "2026-12-27 12:00:00Z",
+            "2026-12-27  12:00:00Z",
+            "2026-12-27\t12:00:00Z",
+            "2026-12-27T12:00.5Z",
             "2026-12-27T12:00:00.Z",
             "2026-12-27T12:00:00.1234567890Z",
             "2026-12-27T12:00:00+0900",
@@ -487,6 +661,62 @@ mod tests {
             let mut out = String::new();
             show_duration(nanos, &mut out);
             assert_eq!(out, text);
+        }
+    }
+
+    #[test]
+    fn iso_durations() {
+        for (nanos, text) in [
+            (0, "PT0S"),
+            (1, "PT0.000000001S"),
+            (1_500, "PT0.0000015S"),
+            (250_000_000, "PT0.25S"),
+            (30 * SECOND, "PT30S"),
+            (90 * SECOND, "PT1M30S"),
+            (5400 * SECOND, "PT1H30M"),
+            (86_400 * SECOND, "PT24H"),
+            (-5 * SECOND, "-PT5S"),
+            (-5400 * SECOND - 1, "-PT1H30M0.000000001S"),
+            (i128::MAX, "PT47261439850130342147690917H41M55.884105727S"),
+            (i128::MIN, "-PT47261439850130342147690917H41M55.884105728S"),
+        ] {
+            let mut out = String::new();
+            show_iso_duration(nanos, &mut out);
+            assert_eq!(out, text);
+            assert_eq!(parse_iso_duration(text), Ok(nanos));
+        }
+        assert_eq!(parse_iso_duration("+PT30S"), Ok(30 * SECOND));
+        assert_eq!(parse_iso_duration("-PT0S"), Ok(0));
+        assert_eq!(parse_iso_duration("pt1h2m3.5s"), Ok((3723 * SECOND) + 500_000_000));
+        assert_eq!(parse_iso_duration("P2D"), Ok(2 * 86_400 * SECOND));
+        assert_eq!(parse_iso_duration("P1DT2H30M"), Ok((26 * 3600 + 30 * 60) * SECOND));
+        assert_eq!(parse_iso_duration("-P1DT30S"), Ok(-(86_430 * SECOND)));
+        for bad in [
+            "",
+            "P",
+            "PT",
+            "P1DT",
+            "30S",
+            "PT30",
+            "PT.5S",
+            "PT1.S",
+            "PT1.0000000001S",
+            "PT1.5H",
+            "PT1.5M",
+            "P1.5D",
+            "PT1M1H",
+            "PT1S1M",
+            "PT1S1S",
+            "P1D1D",
+            "PT1ST2S",
+            "P1Y",
+            "P1M",
+            "P1W",
+            "P1Y2DT3H",
+            "PT30S ",
+            "PT999999999999999999999999999999999999999S",
+        ] {
+            assert!(parse_iso_duration(bad).is_err(), "{bad}");
         }
     }
 }

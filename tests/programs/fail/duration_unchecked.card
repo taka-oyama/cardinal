@@ -1,0 +1,3 @@
+fn main() {
+  print(unchecked(5s + 1s)) //! nothing here can overflow
+}

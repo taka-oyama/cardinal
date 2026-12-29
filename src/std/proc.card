@@ -19,9 +19,9 @@ pub enum Signal { hup, usr1, usr2 }
 // waits for one, for at most `$wait`, or until the program is asked to stop. From the first call on, the
 // signals in it do not end the program.
 pub fn next_signal($signals: arr<Signal>, $wait: dur = 0s): option<Signal> {
-  __next_signal($signals, $wait.order())
+  __next_signal($signals, __dur_nanos($wait))
 }
 
 // Whether Ctrl+C or a `SIGTERM` has asked the program to stop. If not, it waits for that, for at most
 // `$wait`. From the first call on, only a second signal ends the program by itself.
-pub fn stop_requested?($wait: dur = 0s): bool { __stop_requested($wait.order()) }
+pub fn stop_requested?($wait: dur = 0s): bool { __stop_requested(__dur_nanos($wait)) }

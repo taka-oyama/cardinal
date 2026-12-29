@@ -43,6 +43,8 @@ pub enum Value {
     /// Any other `str`. A text is never both, so the two need not be compared.
     Str(Rc<String>),
     Uuid(Rc<u128>),
+    Dur(Rc<i128>),
+    Instant(Rc<i128>),
     /// The text of a `secret`, which `print` hides.
     Secret(Rc<String>),
     /// Any `arr` but an `arr<u8>` with items.
@@ -419,6 +421,8 @@ impl Value {
             Value::F64(_) => Head::F64,
             Value::Short(_) | Value::Str(_) => Head::Str,
             Value::Uuid(_) => Head::Uuid,
+            Value::Dur(_) => Head::Dur,
+            Value::Instant(_) => Head::Instant,
             Value::Secret(_) => Head::Secret,
             Value::Arr(_) | Value::Bytes(_) => Head::Arr,
             Value::Map(_) => Head::Map,
@@ -438,6 +442,8 @@ impl Value {
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
             (Value::Short(_) | Value::Str(_), _) => Some(self.text().cmp(&other.text())),
             (Value::Uuid(a), Value::Uuid(b)) => Some(a.cmp(b)),
+            (Value::Dur(a), Value::Dur(b)) => Some(a.cmp(b)),
+            (Value::Instant(a), Value::Instant(b)) => Some(a.cmp(b)),
             (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
             (Value::Char(a), Value::Char(b)) => Some(a.cmp(b)),
             (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => {
@@ -508,6 +514,8 @@ impl Value {
                 s => write!(out, "{s:?}").unwrap(),
             },
             Value::Uuid(u) => out.push_str(&uuid::show(**u)),
+            Value::Dur(n) => time::show_duration(**n, out),
+            Value::Instant(n) => time::show_instant(**n, out),
             Value::Secret(_) => out.push_str(HIDDEN),
             Value::Arr(items) => {
                 out.push('[');
@@ -536,8 +544,6 @@ impl Value {
             Value::Struct(id, fields) => {
                 let info = &prog.adts[*id as usize];
                 match (info.look, &fields[..]) {
-                    (Look::Instant, [Value::Wide(_, nanos)]) => return time::show_instant(**nanos, out),
-                    (Look::Duration, [Value::Wide(_, nanos)]) => return time::show_duration(**nanos, out),
                     (Look::Date, [Value::Int(_, days)]) => return time::show_date(*days, out),
                     (Look::DateTime, [Value::Wide(_, nanos), Value::Int(_, offset), Value::Struct(_, zone)]) => {
                         return zone::show(**nanos, *offset, zone[0].text().unwrap_or(""), out);
@@ -733,6 +739,8 @@ impl Value {
                 (Value::Short(a), Value::Short(b)) => return a == b,
                 (Value::Str(a), Value::Str(b)) => return a == b,
                 (Value::Uuid(a), Value::Uuid(b)) => return a == b,
+                (Value::Dur(a), Value::Dur(b)) => return a == b,
+                (Value::Instant(a), Value::Instant(b)) => return a == b,
                 // This takes equally long wherever the two differ, so that nobody can guess one letter by letter.
                 // Only their lengths may show.
                 (Value::Secret(a), Value::Secret(b)) => {
@@ -799,6 +807,8 @@ impl Hash for Value {
                 }
                 Value::Str(s) => return s.hash(h),
                 Value::Uuid(u) => return u.hash(h),
+                Value::Dur(n) => return n.hash(h),
+                Value::Instant(n) => return n.hash(h),
                 Value::Session(s) => return Rc::as_ptr(s).hash(h),
                 // An empty one may also be an `Arr`.
                 Value::Bytes(b) if b.is_empty() => return h.write_usize(0),

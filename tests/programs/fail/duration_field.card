@@ -1,1 +1,1 @@
-fn main() { print(5s.nanos) } //! the field `nanos` of `dur` is private to the interpreter
+fn main() { print(5s.nanos) } //! `dur` has no field `nanos`

@@ -1,5 +1,7 @@
 struct User { id: uuid, name: str }
 
+const EMPTY_ID: uuid = uuid.NIL
+
 trait Tagged { fn tag(&$self): str }
 
 extend uuid impl Tagged {
@@ -14,12 +16,22 @@ fn find($users: map<uuid, str>, $id: str): result<str, str> {
   }
 }
 
+fn describe($id: uuid = uuid.NIL): str {
+  match $id {
+    uuid.NIL => "nil"
+    uuid.MAX => "max"
+    _ => "other"
+  }
+}
+
+fn is_nil_ref(&$id: uuid): bool { $id.nil?() }
+
 fn main() {
   // Every new one is different.
   $a := uuid.v4()
   $b := uuid.v4()
   print($a == $a and $a != $b)                  //> true
-  print(($"{$a}".len(), $"{$a}".slice(14, 15)))   //> (36, "4")
+  print(($"{$a}".len(), $a.version(), $a.timestamp()))   //> (36, some(4), none)
 
   // Version 7 starts with the time, so later ones are greater.
   @made: arr<uuid> = []
@@ -27,14 +39,37 @@ fn main() {
   @sorted := @made
   @sorted.sort!()
   print(@made == @sorted and @made[0] < @made[999])   //> true
-  print($"{@made[0]}".slice(14, 15))            //> 7
+  print(@made[0].version())                     //> some(7)
+  $ts := @made[0].timestamp().unwrap()
+  print($ts >= instant.now().sub(1m) and $ts <= instant.now() + 1m)   //> true
 
   // Text is read in either case and shown in lowercase.
   print("F81D4FAE-7dec-11d0-a765-00a0c91e6bf6".parse<uuid>())   //> ok(f81d4fae-7dec-11d0-a765-00a0c91e6bf6)
+  print(uuid.parse("F81D4FAE-7dec-11d0-a765-00a0c91e6bf6"))     //> ok(f81d4fae-7dec-11d0-a765-00a0c91e6bf6)
   $id: uuid = try! "f81d4fae-7dec-11d0-a765-00a0c91e6bf6".parse()
   print($id)                                    //> f81d4fae-7dec-11d0-a765-00a0c91e6bf6
   print($id.tag())                              //> #f81d4fae-7dec-11d0-a765-00a0c91e6bf6
   print("f81d4fae".parse<uuid>())               //> err("\"f81d4fae\" is not a valid uuid")
+  print(uuid.parse("f81d4fae"))                 //> err("\"f81d4fae\" is not a valid uuid")
+  print(($id.version(), $id.timestamp()))       //> (some(1), none)
+
+  // Constants, patterns, bytes and u128 conversions.
+  print((uuid.NIL, uuid.NIL.nil?(), $id.nil?()))   //> (00000000-0000-0000-0000-000000000000, true, false)
+  print((uuid.MAX, uuid.NIL.version(), uuid.MAX.version()))   //> (ffffffff-ffff-ffff-ffff-ffffffffffff, none, none)
+  print((describe(), describe(EMPTY_ID), describe(uuid.MAX), describe($id)))   //> ("nil", "nil", "max", "other")
+  print((EMPTY_ID is uuid.NIL, is_nil_ref(&uuid.NIL)))   //> (true, true)
+
+  $bytes := $id.to_bytes()
+  print(($bytes.len(), $bytes[0], $bytes[15]))   //> (16, 248, 246)
+  print(uuid.from_bytes($bytes) == ok($id))      //> true
+  $empty: arr<u8> = []
+  print(uuid.from_bytes($empty))                 //> err("a uuid needs 16 bytes, found 0")
+  print(uuid.from_bytes([1u8, 2, 3]))            //> err("a uuid needs 16 bytes, found 3")
+  print(uuid.from_bytes([..$bytes, 0u8]))        //> err("a uuid needs 16 bytes, found 17")
+
+  print((uuid.NIL.to_u128(), uuid.from_u128($id.to_u128()) == $id))   //> (0, true)
+  print(uuid.from_u128(340_282_366_920_938_463_463_374_607_431_768_211_455) == uuid.MAX)   //> true
+  print(uuid.from_u128(0).nil?())                //> true
 
   // It can be a key, a field and a type argument.
   $users := [$id: "Ann"]

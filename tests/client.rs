@@ -347,7 +347,7 @@ fn bodies_that_are_no_text() {
           $all := (0...255).to_arr().map(|$n| $n as u8)
           $at := $"http://{proc.args()[0]}/"
           print(Client.new().post($at, Raw.new($all, content_type: "image/png")).unwrap().body)
-          $form := Multipart.new().with_field("a", "é").with_file("f", $all, name: "x.png", content_type: "image/png")
+          $form := Multipart.new().with_field("a", "é").with_file("f", $all, filename: "x.png", content_type: "image/png")
           print(Client.new().put($at, $form).unwrap().body)
         }"#,
     );
@@ -1227,6 +1227,10 @@ fn a_mistake_in_the_options_stops_the_program() {
             "`proxy`: the address must start with `http://`",
         ),
         (
+            r#"Client.new().with_proxy(secret.new("ftp://me:super_secret@a"))"#,
+            "`proxy`: the address must start with `http://`",
+        ),
+        (
             r#"Client.new().send(Request.new(.get, "http://a").with_header("a", "\n"))"#,
             "the header `a` cannot hold",
         ),
@@ -1293,28 +1297,55 @@ fn bearer_tokens() {
 #[test]
 fn secret_headers_on_client_and_request() {
     let (address, _) = serve(|_, request| {
-        let key = request
-            .lines()
-            .find_map(|l| l.strip_prefix("x-key: "))
-            .unwrap_or("none");
-        Some(ok(key))
+        let keys: Vec<_> = request.lines().filter_map(|l| l.strip_prefix("x-key: ")).collect();
+        let tags: Vec<_> = request.lines().filter_map(|l| l.strip_prefix("x-tag: ")).collect();
+        Some(ok(&format!("keys={};tags={}", keys.join(","), tags.join(","))))
     });
     let mut c = program(
         "secret_headers",
         r#"
         fn main() {
           $api := Client.new(base_url: $"http://{proc.args()[0]}")
+            .with_header("X-Tag", "a")
+            .with_added_header("X-Tag", "b")
             .with_secret_header("X-Key", secret.new("client-key").prepend("k:"))
-          print($"{$api}".contains?("client-key"))
+            .with_added_secret_header("X-Key", secret.new("second-key"))
+          print($"{$api}".contains?("client-key") or $"{$api}".contains?("second-key"))
           $r1 := try! $api.get("/")
           print($r1.body)
-          print($"{$r1.request}".contains?("client-key"))
+          print($"{$r1.request}".contains?("client-key") or $"{$r1.request}".contains?("second-key"))
           $r2 := try! $api.send(Request.new(.get, "/").with_header("X-Key", "plain-key"))
           print($r2.body)
           print($"{$r2.request}".contains?("plain-key"))
         }"#,
     );
-    prints(c.arg(address), "false\nk:client-key\nfalse\nplain-key\ntrue\n");
+    prints(
+        c.arg(address),
+        "false\nkeys=k:client-key,second-key;tags=a,b\nfalse\nkeys=plain-key;tags=a,b\ntrue\n",
+    );
+}
+
+#[test]
+fn client_with_secret_proxy() {
+    let (proxy, _) = serve(|_, request| {
+        let auth = request
+            .lines()
+            .find_map(|l| l.strip_prefix("proxy-authorization: "))
+            .unwrap_or("none");
+        Some(ok(auth))
+    });
+    let mut c = program(
+        "secret_proxy",
+        r#"
+        fn main() {
+          $addr := proc.args()[0]
+          $p := secret.new("pw").prepend("http://me:").append($"@{$addr}")
+          $api := Client.new().with_proxy($p)
+          print($"{$api}".contains?("pw"))
+          print((try! $api.get("http://example.test/")).body)
+        }"#,
+    );
+    prints(c.arg(proxy), "false\nBasic bWU6cHc=\n");
 }
 
 #[test]

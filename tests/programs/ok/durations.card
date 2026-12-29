@@ -1,6 +1,5 @@
 // Durations that are written out, as in `250ms`.
 use time
-use time.Instant
 
 const TIMEOUT: dur = 30s
 const LIMIT: dur = 1h + 30m - TIMEOUT
@@ -9,7 +8,7 @@ const TIMES: i64 = 3
 const LONGER: (dur, dur) = (TIMEOUT * TIMES + 1s, -5s * (TIMES - 5))
 const SHORTER: (dur, dur) = (TIMEOUT / 2, -5ns / 2)
 
-struct Job {
+struct Job impl Codable {
   every: dur
 
   const HOURLY: self = self { every: 1h }
@@ -21,6 +20,7 @@ fn duration($song: Song): dur { $song.duration }
 
 fn wait($for: dur = 0.5ms): str { $"wait {$for}" }
 fn sum<T: Add>($a: T, $b: T): T { $a + $b }
+fn diff<T: Sub>($a: T, $b: T): T { $a - $b }
 fn secs($d: dur): i64 { millis($d) / 1000 + $d.to_secs() }
 fn millis($d: dur): i64 { $d.to_millis() }
 
@@ -45,6 +45,7 @@ fn main() {
   @all[0] += 1ms
   print(@all)                                    //> [5.001s, 1m]
   print(sum(1s, 2s))                             //> 3s
+  print(diff(1h, 15m))                           //> 45m
   print([3s, 1s, 2s].to_seq().fold(0s, |$a, $b| $a + $b))   //> 6s
 
   // `*` with a whole number.
@@ -82,7 +83,26 @@ fn main() {
     print(@x)                                    //> 8s
   }                                              //> 8s
 
-  print(Instant.EPOCH.add(2h + 1s))              //> 1970-01-01T02:00:01Z
+  print(instant.EPOCH.add(2h + 1s))              //> 1970-01-01T02:00:01Z
   print(match 3s { $d if $d < 5s => "short", _ => "long" })   //> short
+  print(match dur.ZERO { dur.ZERO => "zero", _ => "other" })  //> zero
+  print(checked(170141183460469231731687303715884105727ns + 1ns))   //> none
+  print(checked(1s + 2s))                        //> some(3s)
+
+  // ISO 8601 JSON encoding, decoding and parsing.
+  print(Json.encode(Job { every: 1h + 30m }))    //> {"every":"PT1H30M"}
+  print(Json.encode([0s, 250ms, -5s, 24h]))      //> ["PT0S","PT0.25S","-PT5S","PT24H"]
+  print(Json.encode([1ns, (1h + 30m + 250ms) * -1])) //> ["PT0.000000001S","-PT1H30M0.25S"]
+  print(Json.decode<arr<dur>>(`["PT0.000000001S","-PT1H30M0.25S"]`))   //> ok([1ns, -(1h 30m 0.25s)])
+  print(Json.decode<Job>(`{"every":"PT1H30M"}`)) //> ok(Job { every: 1h 30m })
+  print(Json.decode<dur>(`"P1DT2H30M"`))         //> ok(1d 2h 30m)
+  print(Json.decode<dur>(`"P1M"`))               //> err("a duration cannot use years, months or weeks (line 1, column 1)")
+  print(Json.decode<dur>(`"PT"`))                //> err("expected a duration such as PT30S (line 1, column 1)")
+  print(Json.decode<dur>("30"))                  //> err("expected a string, found a number (line 1, column 1)")
+  print(Json.encode([30s: "half"]))              //> {"PT30S":"half"}
+  print(Json.decode<map<dur, str>>(`{"PT30S":"half"}`))   //> ok([30s: "half"])
+  print(dur.parse("PT45S"))                      //> ok(45s)
+  print("PT1M30.5S".parse<dur>())                //> ok(1m 30.5s)
+  print(Type.of(5s).name)                        //> dur
   time.sleep(0.5ms)
 }

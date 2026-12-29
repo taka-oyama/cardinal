@@ -1,2 +1,2 @@
-const LONG: dur = 170141183460469231731687303715884105727ns * 2 //! the result does not fit in `i128`
+const LONG: dur = 170141183460469231731687303715884105727ns * 2 //! the result does not fit in `dur`
 fn main() { print(LONG) }

@@ -111,12 +111,14 @@ fn main() {
   print($authed.header("Authorization"))                       //> some("Bearer tok")
   print($authed)                                               //> Request { method: get, path: "/users/me", headers: [("Authorization", "***")], body: "" }
 
-  // `with_secret_header` preserves header order and redacts custom header names.
+  // `with_secret_header` preserves header order (including in-place replacement) and redacts custom header names.
   $ordered := Request.new(.get, "/users/me")
     .with_header("X-A", "1")
     .with_secret_header("X-Key", secret.new("k1").prepend("v1:"))
     .with_header("X-B", "2")
   print($ordered.header("X-Key"))                              //> some("v1:k1")
   print($ordered)                                              //> Request { method: get, path: "/users/me", headers: [("X-A", "1"), ("X-Key", "***"), ("X-B", "2")], body: "" }
-  print($ordered.with_header("X-Key", "public"))               //> Request { method: get, path: "/users/me", headers: [("X-A", "1"), ("X-B", "2"), ("X-Key", "public")], body: "" }
+  print($ordered.with_header("X-Key", "public"))               //> Request { method: get, path: "/users/me", headers: [("X-A", "1"), ("X-Key", "public"), ("X-B", "2")], body: "" }
+  print(Request.new(.get, "/users/me").with_header("X-Key", "pub").with_added_secret_header("X-Key", secret.new("k2")))
+  //> Request { method: get, path: "/users/me", headers: [("X-Key", "***"), ("X-Key", "***")], body: "" }
 }

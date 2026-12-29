@@ -474,7 +474,7 @@ fn call_of(span: Span) -> ir::Call {
 }
 
 const BUILTIN_TYPES: &[&str] = &[
-    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "secret", "arr", "map", "self",
+    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "dur", "instant", "secret", "arr", "map", "self",
 ];
 
 fn is_builtin_type(n: &str) -> bool {
@@ -511,8 +511,6 @@ impl<'a> Checker<'a> {
                     self.adts.push(Adt {
                         name: name.name.clone(),
                         look: match name.name.as_str() {
-                            "Instant" if self.in_built_in() => ir::Look::Instant,
-                            "dur" if self.in_built_in() => ir::Look::Duration,
                             "Date" if self.in_built_in() => ir::Look::Date,
                             "DateTime" if self.in_built_in() => ir::Look::DateTime,
                             "TimeZone" if self.in_built_in() => ir::Look::TimeZone,
@@ -916,6 +914,8 @@ impl<'a> Checker<'a> {
             "f64" => Some(Ty::F64),
             "str" => Some(Ty::Str),
             "uuid" => Some(Ty::Uuid),
+            "dur" => Some(Ty::Dur),
+            "instant" => Some(Ty::Instant),
             "secret" => Some(Ty::Secret),
             _ => None,
         };

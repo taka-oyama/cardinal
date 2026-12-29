@@ -375,6 +375,7 @@ pub enum PatKind {
     Bool(bool),
     Char(char),
     Str(String),
+    Instant(i128),
     Variant {
         enum_: Option<Ident>,
         /// Whether it is written `.name`.
@@ -406,6 +407,8 @@ pub enum ExprKind {
     Float(f64, Option<Ty>),
     /// `250ms`, in nanoseconds.
     Duration(i128),
+    /// `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.
+    Instant(i128),
     Bool(bool),
     Char(char),
     Str(Vec<Piece>),

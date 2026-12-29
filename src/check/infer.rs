@@ -263,9 +263,7 @@ impl Checker<'_> {
             d = d.help("`reveal()` gives its text");
         } else if (&want, &got) == (&Ty::Secret, &Ty::Str) {
             d = d.help("make one with `secret.new(..)`");
-        } else if let Ty::Adt(DURATION, _) = &want
-            && (is_num(&got) || bound_of(&got).is_some())
-        {
+        } else if matches!(&want, Ty::Dur) && (is_num(&got) || bound_of(&got).is_some()) {
             d = d.help("say which unit it is in, as in `5s`, `250ms` or `dur.from_secs($n)`");
         } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
             && self.adts[*id as usize].look == Look::TimeZone
@@ -429,8 +427,9 @@ impl Checker<'_> {
                 };
                 (self.satisfies(t, b, &mut vec![]), name)
             }
-            Need::Arith(BinOp::Add) => (is_num || *t == Ty::Str, "be added"),
-            Need::Arith(BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) => (is_num, "be used in arithmetic"),
+            Need::Arith(BinOp::Add) => (is_num || matches!(t, Ty::Str | Ty::Dur), "be added"),
+            Need::Arith(BinOp::Sub) => (is_num || *t == Ty::Dur, "be used in arithmetic"),
+            Need::Arith(BinOp::Mul | BinOp::Div | BinOp::Rem) => (is_num, "be used in arithmetic"),
             Need::Arith(_) => (is_int, "be used with bit operators"),
             Need::Count if !self.satisfies(t, Bound::Count, &mut vec![]) => {
                 let d = Diag::new(span, format!("a range cannot go through `{}`", self.show(t)));
@@ -478,7 +477,7 @@ impl Checker<'_> {
                 return Err(Diag::new(span, msg).help(help));
             }
             Need::Parse => (
-                is_num || matches!(t, Ty::Bool | Ty::Char | Ty::Uuid),
+                is_num || matches!(t, Ty::Bool | Ty::Char | Ty::Uuid | Ty::Dur | Ty::Instant),
                 "be parsed from a `str`",
             ),
         };
@@ -497,9 +496,7 @@ impl Checker<'_> {
                     None => d,
                 },
             },
-            (Need::Negate, Ty::Adt(DURATION, _)) => {
-                d.help("write `$x * -1`, or put the `-` inside, as in `(-5s).add(1s)`")
-            }
+            (Need::Negate, Ty::Dur) => d.help("write `$x * -1`, or put the `-` inside, as in `(-5s).add(1s)`"),
             (Need::Negate, Ty::Adt(..)) => self.operator_help(d, NEG, t),
             (Need::Bound(EQUAL), Ty::Adt(..)) => self.operator_help(d, EQ, t),
             (Need::Bound(Bound::Hash), t) if self.has_own_equal(t) => {
@@ -540,7 +537,7 @@ impl Checker<'_> {
             (Need::Parse, Ty::Secret) => d.help("make one with `secret.new(..)`"),
             (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or an `arr<u8>`"),
             (Need::Bound(Bound::Body), _) => match (self.codable_help(t), t) {
-                (Some(help), Ty::Adt(id, _)) if *id > DURATION && !self.supports(t, Bound::Trait(CODABLE)) => {
+                (Some(help), Ty::Adt(id, _)) if *id > JSON && !self.supports(t, Bound::Trait(CODABLE)) => {
                     d.help(format!("{help}, or implement `http.Body` to send it in another way"))
                 }
                 (Some(help), _) => d.help(help),
@@ -556,7 +553,7 @@ impl Checker<'_> {
     pub(super) fn iterable_help(&self, d: Diag, t: &Ty) -> Diag {
         match t {
             Ty::Adt(TASK, _) => d.help("`wait()` gives its result"),
-            Ty::Adt(id, _) if *id > DURATION => d.help(format!(
+            Ty::Adt(id, _) if *id > JSON => d.help(format!(
                 "write {} with `pub fn to_seq($self): seq<i64>`, or with another type",
                 self.impl_for(*id, "Iterable<i64>", " { .. }")
             )),
@@ -659,7 +656,9 @@ impl Checker<'_> {
             return match t {
                 Ty::Int(i) => tid != NEG || i.signed(),
                 Ty::F32 | Ty::F64 => true,
-                _ => tid == ADD && *t == Ty::Str,
+                Ty::Str => tid == ADD,
+                Ty::Dur => matches!(tid, ADD | SUB),
+                _ => false,
             };
         }
         let codable = b == Bound::Trait(CODABLE);
@@ -696,7 +695,7 @@ impl Checker<'_> {
                 });
         }
         match t {
-            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Never => true,
+            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Never => true,
             Ty::F32 | Ty::F64 => b != Bound::Hash,
             Ty::Secret => b == EQUAL || codable,
             Ty::Unit => b == EQUAL || codable,
@@ -738,6 +737,8 @@ impl Checker<'_> {
             Ty::Char => "char".into(),
             Ty::Str => "str".into(),
             Ty::Uuid => "uuid".into(),
+            Ty::Dur => "dur".into(),
+            Ty::Instant => "instant".into(),
             Ty::Secret => "secret".into(),
             Ty::Unit => "nothing".into(),
             Ty::Never => "never".into(),
@@ -781,12 +782,12 @@ impl Checker<'_> {
 /// The method of a time that does what an operator does for numbers.
 fn time_help(op: BinOp, look: Look) -> Option<&'static str> {
     Some(match (op, look) {
-        (BinOp::Add, Look::Instant | Look::DateTime) => "use its method `add`, as in `$x.add($duration)`",
+        (BinOp::Add, Look::DateTime) => "use its method `add`, as in `$x.add($duration)`",
         (BinOp::Add, Look::Date) => "use its method `add_days`, as in `$x.add_days(1)`",
         (BinOp::Sub, Look::Date) => {
             "use its method `days_since` for the days between two, or `add_days` for an earlier one, as in `$x.add_days(-1)`"
         }
-        (BinOp::Sub, Look::Instant | Look::DateTime) => {
+        (BinOp::Sub, Look::DateTime) => {
             "use its method `since` for the time between two, or `sub` for an earlier one, as in `$x.sub($duration)`"
         }
         _ => return None,

@@ -148,6 +148,8 @@ impl Lit {
             (_, Ty::Bool) => Value::Bool(false),
             (_, Ty::Char) => Value::Char('\0'),
             (_, Ty::Uuid) => Value::Uuid(Default::default()),
+            (_, Ty::Dur) => Value::Dur(Default::default()),
+            (_, Ty::Instant) => Value::Instant(Default::default()),
             _ => unreachable!("literal of type {ty:?}"),
         })
     }
@@ -616,7 +618,7 @@ impl<'a> Checker<'a> {
     /// Whether the current file can use a constant.
     pub(super) fn sees_const(&self, id: u32) -> bool {
         let c = &self.consts[id as usize];
-        !c.added && c.decl.public || self.in_module_of(id)
+        c.file == PRELUDE || !c.added && c.decl.public || self.in_module_of(id)
     }
 
     /// Refuses a constant of a type that is private to another module.
@@ -1170,8 +1172,10 @@ impl<'a> Checker<'a> {
         );
         Err(match &ty {
             Ty::Tuple(parts) => d.help(format!("its parts are `.0` to `.{}`", parts.len() - 1)),
-            Ty::Adt(id, _) if self.type_const(Head::Adt(*id), &f.name).is_some() => {
-                let type_ = &self.adts[*id as usize].name;
+            _ if let Some(h) = ty.head()
+                && self.type_const(h, &f.name).is_some() =>
+            {
+                let type_ = self.show(&self.apply(&ty));
                 d.help(format!("this constant belongs to the type: `{type_}.{}`", f.name))
             }
             _ => match self.inside(&ty) {
@@ -1928,6 +1932,11 @@ impl<'a> Checker<'a> {
                 self.pool.push(Value::str(s.as_str()));
                 (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
             }
+            PatKind::Instant(nanos) => {
+                self.coerce(&Ty::Instant, ty, p.span)?;
+                self.pool.push(Value::Instant(std::rc::Rc::new(*nanos)));
+                (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
+            }
             PatKind::Ref { .. } => {
                 return Err(Diag::new(p.span, "a pattern copies values, so it cannot have a `&`")
                     .help("use the whole value and its parts, as in `@pair.0`"));
@@ -2177,6 +2186,7 @@ impl<'a> Checker<'a> {
                 (E::Lit(self.lit(t.clone(), Lit::Float(*f), span)), t)
             }
             ExprKind::Duration(nanos) => self.duration(*nanos),
+            ExprKind::Instant(nanos) => (self.pooled(Value::Instant(std::rc::Rc::new(*nanos))), Ty::Instant),
             ExprKind::Neg(inner) if matches!(inner.kind, ExprKind::Duration(_)) => {
                 let ExprKind::Duration(nanos) = &inner.kind else {
                     unreachable!()
@@ -2399,14 +2409,23 @@ impl<'a> Checker<'a> {
         if self.is_module(&path.name) {
             return self.name(&full, want, span);
         }
+        if let Some(head) = self.head_named(&path.name) {
+            if let Some(c) = self.type_const(head, &name.name) {
+                self.reach_const(c, name.span)?;
+                return self.constant(c, span);
+            }
+            if !matches!(head, Head::Adt(_))
+                && let Some(&fid) = self.methods.get(&(head, name.name.clone()))
+            {
+                self.reach_fn(fid, name.span)?;
+                return Err(Diag::new(span, format!("`{full}` is a function"))
+                    .help("call it, or put the call in a closure to pass it on"));
+            }
+        }
         let of_json = path.name == "Json" && matches!(name.name.as_str(), "encode" | "decode");
         let is_fn = of_json || path.name == "Type" && name.name == "of";
         if is_fn || self.type_fn(path, name)?.is_some() {
             return Err(Diag::new(span, format!("`{full}` is a function")).help(format!("call it, as in `{full}()`")));
-        }
-        if let Some(c) = self.head_named(&path.name).and_then(|h| self.type_const(h, &name.name)) {
-            self.reach_const(c, name.span)?;
-            return self.constant(c, span);
         }
         if let Some(tid) = self.find_trait(&path.name) {
             if !self.trait_methods(tid).contains(&name.name.as_str()) {
@@ -2445,6 +2464,15 @@ impl<'a> Checker<'a> {
         }
         if n == "nothing" {
             return Ok((E::Unit, Ty::Unit));
+        }
+        if self.in_built_in() && n == "__uuid_nil" {
+            return Ok((self.pooled(Value::Uuid(std::rc::Rc::new(0))), Ty::Uuid));
+        }
+        if self.in_built_in() && n == "__uuid_max" {
+            return Ok((self.pooled(Value::Uuid(std::rc::Rc::new(u128::MAX))), Ty::Uuid));
+        }
+        if self.in_built_in() && n == "__dur_zero" {
+            return Ok((self.pooled(Value::Dur(std::rc::Rc::new(0))), Ty::Dur));
         }
         if n == "none" {
             return self.variant(OPTION, NONE, None, want, span);
@@ -2510,8 +2538,8 @@ impl<'a> Checker<'a> {
 
     /// `250ms`.
     fn duration(&mut self, nanos: i128) -> (E, Ty) {
-        let value = Value::Struct(DURATION, share(vec![Value::int(IntTy::I128, nanos)]));
-        (self.pooled(value), Ty::Adt(DURATION, vec![].into()))
+        let value = Value::Dur(std::rc::Rc::new(nanos));
+        (self.pooled(value), Ty::Dur)
     }
 
     fn int_lit(&mut self, neg: bool, value: u128, own: Option<&Ty>, span: Span) -> (E, Ty) {
@@ -2540,6 +2568,30 @@ impl<'a> Checker<'a> {
         {
             let ri = self.expr(r, &Want::Ty(rt))?.0;
             return self.call_operator(tid, &lt, vec![li, ri], span);
+        }
+        if self.shallow(&lt) == Ty::Instant {
+            if op == BinOp::Add {
+                let (ri, _) = self.expr(r, &Want::Ty(Ty::Dur))?;
+                return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Instant));
+            }
+            if op == BinOp::Sub {
+                let (ri, rt) = self.expr(r, &Want::Any)?;
+                if let Err(d) = self.coerce(&rt, &Ty::Instant, r.span) {
+                    return Err(if self.shallow(&rt) == Ty::Dur && d.help.is_none() {
+                        d.help(
+                            "subtracting two `instant`s gives a `dur`; use `.sub($duration)` for an earlier `instant`",
+                        )
+                    } else {
+                        d
+                    });
+                }
+                return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Dur));
+            }
+        }
+        if self.shallow(&lt) == Ty::Dur && matches!(op, BinOp::Mul | BinOp::Div) {
+            let (ri, _) = self.expr(r, &Want::Ty(Ty::Int(IntTy::I64)))?;
+            self.math(&lt);
+            return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Dur));
         }
         self.no_math_with_adt(op, &lt, span)?;
         if matches!(op, BinOp::Shl | BinOp::Shr) {
@@ -2614,6 +2666,19 @@ impl<'a> Checker<'a> {
         }
         let p = self.mutable_place(target, "change")?;
         if let Some(op) = op {
+            if self.shallow(&p.ty) == Ty::Instant && op == BinOp::Add {
+                let (v, _) = self.expr(value, &Want::Ty(Ty::Dur))?;
+                return Ok((E::AssignOp(p.ir, op, Box::new(v), span), Ty::Unit));
+            }
+            if self.shallow(&p.ty) == Ty::Instant && op == BinOp::Sub {
+                return Err(Diag::new(span, "`instant` cannot be used in arithmetic")
+                    .help("subtracting two `instant`s gives a `dur`; use `@x = @x.sub($duration)` to move it back"));
+            }
+            if self.shallow(&p.ty) == Ty::Dur && matches!(op, BinOp::Mul | BinOp::Div) {
+                let (v, _) = self.expr(value, &Want::Ty(Ty::Int(IntTy::I64)))?;
+                self.math(&p.ty);
+                return Ok((E::AssignOp(p.ir, op, Box::new(v), span), Ty::Unit));
+            }
             if let Some(tid) = operators::of(op)
                 && let Some(right) = self.operator(tid, &p.ty)
             {
@@ -2914,6 +2979,8 @@ impl<'a> Checker<'a> {
             ("f64", Head::F64),
             ("str", Head::Str),
             ("uuid", Head::Uuid),
+            ("dur", Head::Dur),
+            ("instant", Head::Instant),
             ("secret", Head::Secret),
             ("arr", Head::Arr),
             ("map", Head::Map),
@@ -3365,6 +3432,29 @@ impl<'a> Checker<'a> {
             if t.name == "Type" {
                 return self.type_of(name, targs, args, span);
             }
+            if let Some(head) = self.head_named(&t.name) {
+                if let Some(c) = self.type_const(head, &name.name) {
+                    no_type_args(name, targs)?;
+                    self.not_in_const(span)?;
+                    self.reach_const(c, name.span)?;
+                    let full = t.join(name).name;
+                    let (f, t) = self.constant(c, name.span)?;
+                    return self.call_value(f, &t, full, None, args, name.span, span);
+                }
+                if !matches!(head, Head::Adt(_))
+                    && let Some(&fid) = self.methods.get(&(head, name.name.clone()))
+                {
+                    self.not_in_const(span)?;
+                    self.reach_fn(fid, name.span)?;
+                    if self.fns[fid as usize].has_self {
+                        let own = self.variable("self").filter(|_| t.name == "self");
+                        let value = own.as_deref().unwrap_or("$value");
+                        return Err(Diag::new(name.span, format!("`{}` is a method", name.name))
+                            .help(format!("call it on a value: `{value}.{}(..)`", name.name)));
+                    }
+                    return self.call_fn(fid, name, targs, args, span);
+                }
+            }
             if let Some((b, takes, ty)) = self.type_fn(t, name)? {
                 no_type_args(name, targs)?;
                 self.not_in_const(span)?;
@@ -3387,13 +3477,6 @@ impl<'a> Checker<'a> {
                 return self.variant(id, v, Some(args), want, span);
             }
             self.not_in_const(span)?;
-            if let Some(c) = self.type_const(Head::Adt(id), &name.name) {
-                no_type_args(name, targs)?;
-                self.reach_const(c, name.span)?;
-                let full = t.join(name).name;
-                let (f, t) = self.constant(c, name.span)?;
-                return self.call_value(f, &t, full, None, args, name.span, span);
-            }
             let key = (Head::Adt(id), name.name.clone());
             let added = self.added_methods.get(&key).map(|(_, fid)| fid);
             let Some(&fid) = self.methods.get(&key).or(added) else {
@@ -3571,7 +3654,8 @@ impl<'a> Checker<'a> {
     fn finish_overflows(&mut self) -> R<()> {
         for (math, wraps, span) in std::mem::take(&mut self.cx.overflows) {
             let types: Vec<Ty> = math.iter().map(|t| self.apply(t)).collect();
-            if !(types.iter()).any(|t| self.is_num(t) && !self.is_float(t) || !wraps && *t == Ty::Char) {
+            if !(types.iter()).any(|t| self.is_num(t) && !self.is_float(t) || !wraps && matches!(t, Ty::Char | Ty::Dur))
+            {
                 let float = types.iter().find(|t| self.is_float(t));
                 return Err(Diag::new(span, "nothing here can overflow").help(match float {
                     Some(t) => format!("math on `{}` gives `inf` instead", self.show(t)),

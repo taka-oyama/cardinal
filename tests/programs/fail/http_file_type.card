@@ -1,4 +1,4 @@
 use http.Multipart
 fn main() {
-  print(Multipart.new().with_file("a", "b", name: "c", content_type: "a/b\r\nX: 1")) //! Content-Type
+  print(Multipart.new().with_file("a", "b", filename: "c", content_type: "a/b\r\nX: 1")) //! Content-Type
 }

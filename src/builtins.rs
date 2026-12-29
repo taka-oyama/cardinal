@@ -173,6 +173,40 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
             s.push_str(y);
             Ok(Value::str(s))
         }
+        (Value::Dur(x), Value::Dur(y)) => {
+            let r = match op {
+                BinOp::Add => x.checked_add(**y),
+                BinOp::Sub => x.checked_sub(**y),
+                _ => unreachable!("checked: only + and - take two durs"),
+            };
+            match r {
+                Some(v) => Ok(Value::Dur(Rc::new(v))),
+                None => Err("the result does not fit in `dur`".into()),
+            }
+        }
+        (Value::Dur(x), Value::Int(IntTy::I64, y)) => {
+            let y = *y as i128;
+            if op == BinOp::Div && y == 0 {
+                return Err(BY_ZERO.into());
+            }
+            let r = match op {
+                BinOp::Mul => x.checked_mul(y),
+                BinOp::Div => x.checked_div(y),
+                _ => unreachable!("checked: only * and / take a dur and an i64"),
+            };
+            match r {
+                Some(v) => Ok(Value::Dur(Rc::new(v))),
+                None => Err("the result does not fit in `dur`".into()),
+            }
+        }
+        (Value::Instant(x), Value::Dur(y)) => {
+            debug_assert_eq!(op, BinOp::Add);
+            time::add_instant(**x, **y).map(|v| Value::Instant(Rc::new(v)))
+        }
+        (Value::Instant(x), Value::Instant(y)) => {
+            debug_assert_eq!(op, BinOp::Sub);
+            Ok(Value::Dur(Rc::new(**x - **y)))
+        }
         _ => unreachable!("checked: operands fit the operator"),
     }
 }
@@ -401,6 +435,20 @@ fn number(v: usize) -> Value {
 }
 
 fn parse(s: &str, to: &Value) -> Value {
+    if let Value::Dur(_) = to {
+        return result(
+            time::parse_iso_duration(s)
+                .map(|n| Value::Dur(Rc::new(n)))
+                .map_err(Value::str),
+        );
+    }
+    if let Value::Instant(_) = to {
+        return result(
+            time::parse_instant(s)
+                .map(|n| Value::Instant(Rc::new(n)))
+                .map_err(Value::str),
+        );
+    }
     let v = match to {
         // Rust also accepts a leading `+`; both signs are fine here.
         Value::Wide(IntTy::U128, _) => s.parse::<u128>().ok().map(|v| Value::int(IntTy::U128, v as i128)),
@@ -663,6 +711,34 @@ impl Vm<'_> {
 
             (UuidV4, _) => Value::Uuid(Rc::new(uuid::v4().or_else(|m| panic(span, m))?)),
             (UuidV7, _) => Value::Uuid(Rc::new(self.uuids.make().or_else(|m| panic(span, m))?)),
+            (UuidParse, [s]) => {
+                let s = text(s);
+                result(
+                    uuid::parse(s)
+                        .map(|u| Value::Uuid(Rc::new(u)))
+                        .ok_or_else(|| Value::str(format!("{s:?} is not a valid uuid"))),
+                )
+            }
+            (UuidFromBytes, [b]) => result(
+                uuid::from_bytes(b.as_bytes())
+                    .map(|u| Value::Uuid(Rc::new(u)))
+                    .map_err(Value::str),
+            ),
+            (UuidFromU128, [Value::Wide(_, n)]) => Value::Uuid(Rc::new(**n as u128)),
+            (UuidIsNil, [Value::Uuid(u)]) => Value::Bool(**u == 0),
+            (UuidToBytes, [Value::Uuid(u)]) => Value::bytes(uuid::to_bytes(**u)),
+            (UuidToU128, [Value::Uuid(u)]) => Value::int(IntTy::U128, **u as i128),
+            (UuidVersion, [Value::Uuid(u)]) => option(uuid::version(**u).map(|v| Value::Int(IntTy::U8, v as i64))),
+            (UuidTimestamp, [Value::Uuid(u)]) => option(uuid::timestamp_nanos(**u).map(|n| Value::Instant(Rc::new(n)))),
+            (DurNanos, [Value::Dur(n)]) => Value::int(IntTy::I128, **n),
+            (DurFromNanos, [Value::Wide(_, n)]) => Value::Dur(Rc::clone(n)),
+            (DurParse, [s]) => result(
+                time::parse_iso_duration(text(s))
+                    .map(|n| Value::Dur(Rc::new(n)))
+                    .map_err(Value::str),
+            ),
+            (InstantNanos, [Value::Instant(n)]) => Value::int(IntTy::I128, **n),
+            (InstantFromNanos, [Value::Wide(_, n)]) => Value::Instant(Rc::clone(n)),
 
             (SecretNew, [s]) => Value::Secret(Rc::new(text(s).into())),
             (Reveal, [Value::Secret(s)]) => Value::str(s.as_str()),

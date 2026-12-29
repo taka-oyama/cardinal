@@ -10,6 +10,8 @@ pub enum Tok {
     Float(f64, Option<Ty>),
     /// A number and a unit of time, as in `250ms`, in nanoseconds.
     Duration(i128),
+    /// A point in time, as in `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.
+    Instant(i128),
     Char(char),
     Str(Vec<StrPart>),
     Ident(String),
@@ -292,6 +294,8 @@ impl Lexer<'_> {
                 }
             } else if c == '\'' {
                 self.char_or_label()?
+            } else if c == '#' && !self.rest().starts_with("#[") {
+                self.instant()?
             } else if c.is_alphabetic() || c == '_' {
                 let name = self.ident();
                 match KEYWORDS.iter().find(|k| **k == name) {
@@ -341,6 +345,29 @@ impl Lexer<'_> {
                 nl,
             });
         }
+    }
+
+    /// `#2026-12-27T12:00:00Z#` or `#2026-12-27 12:00Z#`.
+    fn instant(&mut self) -> Result<Tok, Diag> {
+        let start = self.pos;
+        self.pos += 1;
+        let body = self.pos;
+        while let Some(c) = self.peek() {
+            if c == '#' {
+                let text = &self.text[body..self.pos];
+                self.pos += 1;
+                return match crate::time::parse_instant(text) {
+                    Ok(nanos) => Ok(Tok::Instant(nanos)),
+                    Err(msg) => Err(Diag::new(self.span(start), msg)),
+                };
+            }
+            if c == '\n' {
+                break;
+            }
+            self.pos += c.len_utf8();
+        }
+        Err(Diag::new(self.span(start), "unclosed instant literal")
+            .help("close it with `#`, as in `#2026-12-27T12:00:00Z#`"))
     }
 
     /// Skips a `/* */` comment, which can hold others. Gives whether it spans lines.

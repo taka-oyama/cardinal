@@ -1,0 +1,5 @@
+fn bad($f: fn(dur): dur) {}
+fn main() {
+  print(5s * 5s) //! expected `i64`, found `dur`
+  bad(|$x| $x * 5s) //! expected `i64`, found `dur`
+}

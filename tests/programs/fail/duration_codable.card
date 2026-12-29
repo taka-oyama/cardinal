@@ -1,0 +1,2 @@
+extend dur impl Codable //! `dur` is `Codable` already
+fn main() {}

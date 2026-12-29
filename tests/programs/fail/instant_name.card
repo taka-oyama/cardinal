@@ -1,0 +1,2 @@
+struct instant { n: i64 } //! type `instant` already exists
+fn main() {}

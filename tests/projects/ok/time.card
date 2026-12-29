@@ -5,3 +5,7 @@ pub struct Instant {
 
   pub fn now(): self { self { frame: 7 } }
 }
+
+pub fn prelude_consts(): (uuid, dur, instant, instant) {
+  (uuid.NIL, dur.ZERO, instant.EPOCH, #2026-12-27 12:00Z#)
+}

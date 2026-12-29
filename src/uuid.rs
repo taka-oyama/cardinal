@@ -49,25 +49,58 @@ impl V7 {
         }
         self.tail += 1 + (random & 0xffff_ffff);
         if self.tail >> TAIL != 0 {
-            (self.ms, self.tail) = (self.ms + 1, fresh);
+            // Clear the top bit so another overflow is far away.
+            (self.ms, self.tail) = (self.ms + 1, fresh & !(1 << (TAIL - 1)));
         }
     }
 }
 
 /// Reads the usual form, such as `f81d4fae-7dec-11d0-a765-00a0c91e6bf6`.
 pub fn parse(s: &str) -> Option<u128> {
-    let hyphens = [8, 13, 18, 23];
-    let fits = |(i, b): (usize, u8)| {
-        if hyphens.contains(&i) {
-            b == b'-'
-        } else {
-            b.is_ascii_hexdigit()
-        }
-    };
-    if s.len() != 36 || !s.bytes().enumerate().all(fits) {
+    let bytes = s.as_bytes();
+    if bytes.len() != 36 {
         return None;
     }
-    u128::from_str_radix(&s.replace('-', ""), 16).ok()
+    let mut out = 0u128;
+    for (i, &b) in bytes.iter().enumerate() {
+        if matches!(i, 8 | 13 | 18 | 23) {
+            if b != b'-' {
+                return None;
+            }
+            continue;
+        }
+        let digit = match b {
+            b'0'..=b'9' => b - b'0',
+            b'a'..=b'f' => b - b'a' + 10,
+            b'A'..=b'F' => b - b'A' + 10,
+            _ => return None,
+        };
+        out = out << 4 | digit as u128;
+    }
+    Some(out)
+}
+
+pub fn from_bytes(bytes: &[u8]) -> Result<u128, String> {
+    let arr: [u8; 16] = bytes
+        .try_into()
+        .map_err(|_| format!("a uuid needs 16 bytes, found {}", bytes.len()))?;
+    Ok(u128::from_be_bytes(arr))
+}
+
+pub fn to_bytes(u: u128) -> Vec<u8> {
+    u.to_be_bytes().to_vec()
+}
+
+/// The RFC 9562 version, if the variant is RFC 9562 (`10`) and the version nibble is non-zero.
+pub fn version(u: u128) -> Option<u8> {
+    let variant = u >> 62 & 0b11;
+    let ver = (u >> 76 & 0xf) as u8;
+    (variant == 0b10 && ver != 0).then_some(ver)
+}
+
+/// Nanoseconds since the Unix epoch, for a version 7 UUID.
+pub fn timestamp_nanos(u: u128) -> Option<i128> {
+    (version(u) == Some(7)).then_some((u >> 80) as i128 * 1_000_000)
 }
 
 pub fn show(u: u128) -> String {
@@ -132,5 +165,34 @@ mod tests {
         v7.tail = (1 << TAIL) - 1;
         v7.at(5, 0);
         assert_eq!((v7.ms, v7.tail), (6, 0));
+        v7.tail = (1 << TAIL) - 1;
+        v7.at(6, u128::MAX);
+        assert_eq!(v7.ms, 7);
+        assert_eq!(v7.tail >> (TAIL - 1), 0);
+    }
+
+    #[test]
+    fn bytes_version_and_timestamp() {
+        let u = parse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6").unwrap();
+        let bytes = to_bytes(u);
+        assert_eq!(bytes.len(), 16);
+        assert_eq!(bytes[0], 0xf8);
+        assert_eq!(bytes[15], 0xf6);
+        assert_eq!(from_bytes(&bytes), Ok(u));
+        assert!(from_bytes(&[0; 15]).is_err());
+        assert!(from_bytes(&[0; 17]).is_err());
+
+        assert_eq!(version(0), None);
+        assert_eq!(version(u128::MAX), None);
+        assert_eq!(version(u), Some(1));
+        assert_eq!(timestamp_nanos(u), None);
+
+        let r4 = v4().unwrap();
+        assert_eq!(version(r4), Some(4));
+        assert_eq!(timestamp_nanos(r4), None);
+
+        let r7 = V7::default().make().unwrap();
+        assert_eq!(version(r7), Some(7));
+        assert_eq!(timestamp_nanos(r7), Some((r7 >> 80) as i128 * 1_000_000));
     }
 }

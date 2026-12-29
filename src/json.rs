@@ -58,6 +58,16 @@ impl Vm<'_> {
             Value::Char(c) => write_text(c.encode_utf8(&mut [0; 4]), out),
             Value::Short(_) | Value::Str(_) => write_text(builtins::text(v), out),
             Value::Uuid(u) => write_text(&uuid::show(**u), out),
+            Value::Dur(n) => {
+                let mut s = String::new();
+                crate::time::show_iso_duration(**n, &mut s);
+                write_text(&s, out);
+            }
+            Value::Instant(n) => {
+                let mut s = String::new();
+                crate::time::show_instant(**n, &mut s);
+                write_text(&s, out);
+            }
             Value::Secret(_) => write_text(HIDDEN, out),
             Value::Enum(OPTION, _, Some(x)) => self.write_json(&x[0], out, span)?,
             Value::Arr(items) | Value::Tuple(items) => self.write_list(items, out, span)?,
@@ -486,7 +496,7 @@ impl Vm<'_> {
             },
             Shape::Str => Value::str(r.string()?),
             Shape::Secret => Value::Secret(r.string()?.into()),
-            shape @ (Shape::Char | Shape::Uuid) => {
+            shape @ (Shape::Char | Shape::Uuid | Shape::Dur | Shape::Instant) => {
                 let s = r.string()?;
                 self.read_text(shape, s, start, span)?
             }
@@ -636,6 +646,14 @@ impl Vm<'_> {
             Shape::Uuid => match uuid::parse(&s) {
                 Some(u) => Value::Uuid(Rc::new(u)),
                 None => return found("a uuid"),
+            },
+            Shape::Dur => match crate::time::parse_iso_duration(&s) {
+                Ok(n) => Value::Dur(Rc::new(n)),
+                Err(msg) => return bad(at, msg),
+            },
+            Shape::Instant => match crate::time::parse_instant(&s) {
+                Ok(n) => Value::Instant(Rc::new(n)),
+                Err(msg) => return bad(at, msg),
             },
             Shape::Bool => match s.parse() {
                 Ok(b) => Value::Bool(b),

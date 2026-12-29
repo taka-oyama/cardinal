@@ -1,29 +1,29 @@
 // The first and last times of the module `time`, and math that would go beyond them.
-use time.{Date, DateTime, Instant, TimeZone}
+use time.{Date, DateTime, TimeZone}
 
 fn zone($name: str): TimeZone { try! TimeZone.new($name) }
 
 fn main() {
   $hour := dur.from_hours(1)
   $ages := dur.from_days(9_223_372_036_854_775_807)
-  $t := try! Instant.parse("2026-12-27T12:00:00Z")
+  $t := #2026-12-27T12:00:00Z#
 
   // An instant.
-  print([Instant.MIN, Instant.MAX])              //> [-292277022657-01-27T08:29:52Z, +292277026596-12-04T15:30:07.999999999Z]
+  print([instant.MIN, instant.MAX])              //> [-292277022657-01-27T08:29:52Z, +292277026596-12-04T15:30:07.999999999Z]
   print([$t.checked_add($hour), $t.checked_add($ages), $t.checked_sub($hour), $t.checked_sub($ages)])   //> [some(2026-12-27T13:00:00Z), none, some(2026-12-27T11:00:00Z), none]
   print([$t.saturating_add($hour), $t.saturating_add($ages), $t.saturating_sub($hour), $t.saturating_sub($ages)])   //> [2026-12-27T13:00:00Z, +292277026596-12-04T15:30:07.999999999Z, 2026-12-27T11:00:00Z, -292277022657-01-27T08:29:52Z]
-  print($t.saturating_add(dur.ZERO.sub($ages)) == Instant.MIN)   //> true
-  print((Instant.MAX.checked_add(dur.from_nanos(1)), Instant.MAX.checked_add(dur.ZERO)))   //> (none, some(+292277026596-12-04T15:30:07.999999999Z))
-  print(Instant.MIN.checked_sub(dur.from_nanos(1)).none?())   //> true
-  print(Instant.MAX.since(Instant.MIN))          //> 213503982334601d 7h 15.999999999s
+  print($t.saturating_add(dur.ZERO.sub($ages)) == instant.MIN)   //> true
+  print((instant.MAX.checked_add(dur.from_nanos(1)), instant.MAX.checked_add(dur.ZERO)))   //> (none, some(+292277026596-12-04T15:30:07.999999999Z))
+  print(instant.MIN.checked_sub(dur.from_nanos(1)).none?())   //> true
+  print(instant.MAX.since(instant.MIN))          //> 213503982334601d 7h 15.999999999s
 
   // Ends that databases can hold.
-  print([Instant.FAR_PAST, Instant.FAR_FUTURE])  //> [1000-01-01T00:00:00Z, 9999-12-31T23:59:59.999999Z]
+  print([instant.FAR_PAST, instant.FAR_FUTURE])  //> [1000-01-01T00:00:00Z, 9999-12-31T23:59:59.999999Z]
   print([DateTime.FAR_PAST, DateTime.FAR_FUTURE])   //> [1000-01-01T00:00:00Z, 9999-12-31T23:59:59.999999Z]
-  print(DateTime.FAR_PAST == Instant.FAR_PAST.to_zone(TimeZone.UTC))   //> true
-  print(DateTime.FAR_FUTURE == Instant.FAR_FUTURE.to_zone(TimeZone.UTC))   //> true
-  print(Json.decode<Instant>(Json.encode(Instant.FAR_FUTURE)).unwrap() == Instant.FAR_FUTURE)   //> true
-  print(Instant.MAX.clamp(Instant.FAR_PAST, Instant.FAR_FUTURE))   //> 9999-12-31T23:59:59.999999Z
+  print(DateTime.FAR_PAST == TimeZone.UTC.at(instant.FAR_PAST))   //> true
+  print(DateTime.FAR_FUTURE == TimeZone.UTC.at(instant.FAR_FUTURE))   //> true
+  print(Json.decode<instant>(Json.encode(instant.FAR_FUTURE)).unwrap() == instant.FAR_FUTURE)   //> true
+  print(instant.MAX.clamp(instant.FAR_PAST, instant.FAR_FUTURE))   //> 9999-12-31T23:59:59.999999Z
 
   // The ends are the same moments in every zone, so the clocks there can show the day beyond.
   $tokyo := zone("Asia/Tokyo")
@@ -31,7 +31,7 @@ fn main() {
   print([DateTime.min(), DateTime.max()])        //> [-292277022657-01-27T08:29:52Z, +292277026596-12-04T15:30:07.999999999Z]
   print([DateTime.min($tokyo), DateTime.max($tokyo)])   //> [-292277022657-01-27T17:48:51+09:19[Asia/Tokyo], +292277026596-12-05T00:30:07.999999999+09:00[Asia/Tokyo]]
   print([DateTime.min($york), DateTime.max($york)])   //> [-292277022657-01-27T03:33:50-04:56[America/New_York], +292277026596-12-04T10:30:07.999999999-05:00[America/New_York]]
-  print(DateTime.max($tokyo).instant() == Instant.MAX and DateTime.min($york).instant() == Instant.MIN)   //> true
+  print(DateTime.max($tokyo).instant() == instant.MAX and DateTime.min($york).instant() == instant.MIN)   //> true
   for $zone in [$tokyo, $york, zone("+23:59"), zone("-23:59")] {
     for $end in [DateTime.min($zone), DateTime.max($zone)] {
       assert(DateTime.parse($"{$end}").unwrap() == $end)
@@ -49,13 +49,13 @@ fn main() {
   print(Date.parse("-000000-01-01"))             //> err("expected a date such as 2026-12-27")
   print(Date.parse("10000-01-01"))               //> err("expected a date such as 2026-12-27")
   print(DateTime.parse("9999-12-31T23:59:59-05:00").unwrap().instant())   //> +010000-01-01T04:59:59Z
-  print(Instant.parse("+292277026596-12-04T15:30:08Z"))   //> err("the time is out of range")
-  print((Instant.MIN.to_epoch_secs(), Instant.MAX.to_epoch_secs(), Instant.MAX.to_epoch_nanos()))   //> (-9223372036854775808, 9223372036854775807, 9223372036854775807999999999)
-  print(Instant.from_epoch_secs(-9_223_372_036_854_775_808) == Instant.MIN)   //> true
-  print([Instant.from_epoch_millis(9_223_372_036_854_775_807), Instant.from_epoch_micros(-9_223_372_036_854_775_808)])   //> [+292278994-08-17T07:12:55.807Z, -290308-12-21T19:59:05.224192Z]
+  print(instant.parse("+292277026596-12-04T15:30:08Z"))   //> err("the time is out of range")
+  print((instant.MIN.to_epoch_secs(), instant.MAX.to_epoch_secs(), instant.MAX.to_epoch_nanos()))   //> (-9223372036854775808, 9223372036854775807, 9223372036854775807999999999)
+  print(instant.from_epoch_secs(-9_223_372_036_854_775_808) == instant.MIN)   //> true
+  print([instant.from_epoch_millis(9_223_372_036_854_775_807), instant.from_epoch_micros(-9_223_372_036_854_775_808)])   //> [+292278994-08-17T07:12:55.807Z, -290308-12-21T19:59:05.224192Z]
 
   // A time in a zone.
-  $d := $t.to_zone($tokyo)
+  $d := $tokyo.at($t)
   print([$d.checked_add($hour), $d.checked_add($ages), $d.checked_sub($ages)])   //> [some(2026-12-27T22:00:00+09:00[Asia/Tokyo]), none, none]
   print($d.saturating_add($ages) == $last and $d.saturating_sub($ages) == DateTime.min($tokyo))   //> true
   print([$d.checked_add_days(1), $d.checked_add_months(1), $d.checked_add_years(1)])   //> [some(2026-12-28T21:00:00+09:00[Asia/Tokyo]), some(2027-01-27T21:00:00+09:00[Asia/Tokyo]), some(2027-12-27T21:00:00+09:00[Asia/Tokyo])]
@@ -75,15 +75,15 @@ fn main() {
   print($day.checked_add_days(-9_223_372_036_854_775_807))   //> none
 
   // Clamping.
-  $start := try! Instant.parse("2026-01-01T00:00:00Z")
-  $end := try! Instant.parse("2026-12-31T23:59:59Z")
+  $start := #2026-01-01T00:00:00Z#
+  $end := #2026-12-31T23:59:59Z#
   $late := $t.add(dur.from_days(30))
   $early := $t.sub(dur.from_days(3_000))
   print([$t, $late, $early].map(|$x| $x.clamp($start, $end)))   //> [2026-12-27T12:00:00Z, 2026-12-31T23:59:59Z, 2026-01-01T00:00:00Z]
   print([$t, $late, $early].map(|$x| $x.clamp(latest: $end)))   //> [2026-12-27T12:00:00Z, 2026-12-31T23:59:59Z, 2018-10-10T12:00:00Z]
   print([$t, $late, $early].map(|$x| $x.clamp(earliest: $start)))   //> [2026-12-27T12:00:00Z, 2027-01-26T12:00:00Z, 2026-01-01T00:00:00Z]
   print($t.clamp($end, $end))                    //> 2026-12-31T23:59:59Z
-  print($late.to_zone($tokyo).clamp(latest: $end.to_zone($york)))   //> 2027-01-01T08:59:59+09:00[Asia/Tokyo]
-  print($early.to_zone($york).clamp($start.to_zone($tokyo), $end.to_zone($tokyo)))   //> 2025-12-31T19:00:00-05:00[America/New_York]
-  print($d.clamp() == $d and $last.clamp() == $last and Instant.MIN.clamp() == Instant.MIN)   //> true
+  print($tokyo.at($late).clamp(latest: $york.at($end)))   //> 2027-01-01T08:59:59+09:00[Asia/Tokyo]
+  print($york.at($early).clamp($tokyo.at($start), $tokyo.at($end)))   //> 2025-12-31T19:00:00-05:00[America/New_York]
+  print($d.clamp() == $d and $last.clamp() == $last and instant.MIN.clamp() == instant.MIN)   //> true
 }

@@ -1,5 +1,4 @@
 use time
-use time.Instant
 use http.{Error, Request}
 use rand.shuffle!
 use proc.stop_requested?
@@ -55,10 +54,10 @@ fn main() {
   print(@r.take(2).to_arr())                    //> [254, 255]
   print(@r.to_seq())                            //> 254...
 
-  // Instant.MIN / MAX checked_add / checked_sub off-by-one clamp
+  // instant.MIN / MAX checked_add / checked_sub off-by-one clamp
   $huge := dur.from_days(250_000_000_000_000)
-  print(Instant.MIN.checked_add($huge))         //> none
-  print(Instant.MAX.checked_sub($huge))         //> none
+  print(instant.MIN.checked_add($huge))         //> none
+  print(instant.MAX.checked_sub($huge))         //> none
 
   // Marked function imports and first-class marked function values
   @xs := [1]

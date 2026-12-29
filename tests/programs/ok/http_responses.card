@@ -51,7 +51,7 @@ fn main() {
   print($empty.status)                                                 //> 200
   $html := $text.with_added_header("A", "1").with_html("<p>").with_added_header("a", "2")
   print(($html.headers, $html.body))
-  //> ([("A", "1"), ("Content-Type", "text/html; charset=utf-8"), ("a", "2")], "<p>")
+  //> ([("Content-Type", "text/html; charset=utf-8"), ("A", "1"), ("a", "2")], "<p>")
   print($html.with_header("A", "3").headers.len())                     //> 2
   $json := $html.with_json(["n": 1])
   print(($json.header("content-type"), $json.body))                    //> (some("application/json"), "{\"n\":1}")

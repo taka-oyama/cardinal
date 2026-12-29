@@ -86,12 +86,47 @@ impl Hasher for Sip {
     }
 
     #[inline]
+    fn write_u16(&mut self, n: u16) {
+        self.write_u64(n as u64);
+    }
+
+    #[inline]
     fn write_u32(&mut self, n: u32) {
         self.write_u64(n as u64);
     }
 
     #[inline]
     fn write_usize(&mut self, n: usize) {
+        self.write_u64(n as u64);
+    }
+
+    #[inline]
+    fn write_i8(&mut self, n: i8) {
+        self.write_u64(n as u8 as u64);
+    }
+
+    #[inline]
+    fn write_i16(&mut self, n: i16) {
+        self.write_u64(n as u16 as u64);
+    }
+
+    #[inline]
+    fn write_i32(&mut self, n: i32) {
+        self.write_u64(n as u32 as u64);
+    }
+
+    #[inline]
+    fn write_i64(&mut self, n: i64) {
+        self.write_u64(n as u64);
+    }
+
+    #[inline]
+    fn write_i128(&mut self, n: i128) {
+        self.write_u128(n as u128);
+    }
+
+    #[inline]
+    fn write_isize(&mut self, n: isize) {
         self.write_u64(n as u64);
     }
 
@@ -150,5 +185,18 @@ mod tests {
         assert_ne!(hash(&["ab", "c"]), hash(&["a", "bc"]));
         assert_ne!(hash(&["a"]), hash(&["a\0"]));
         assert_ne!(hash(&["12345678"]), hash(&["12345678", ""]));
+    }
+
+    #[test]
+    fn hashes_integers_as_words() {
+        let mut a = Sip::new(1, 2);
+        a.write_i64(-42);
+        a.write_i128(-99);
+        a.write_u16(7);
+        let mut b = Sip::new(1, 2);
+        b.write_u64(-42i64 as u64);
+        b.write_u128(-99i128 as u128);
+        b.write_u64(7);
+        assert_eq!(a.finish(), b.finish());
     }
 }

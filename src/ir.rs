@@ -50,6 +50,8 @@ pub enum Shape {
     Char,
     Str,
     Uuid,
+    Dur,
+    Instant,
     Secret,
     Option(u32),
     Arr(u32),
@@ -78,9 +80,6 @@ pub struct Test {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
     Fields,
-    /// As a point in time or a length of time. The one field holds nanoseconds.
-    Instant,
-    Duration,
     /// As a day. The one field holds days since 1970.
     Date,
     /// As a day and a time. The fields are those of `zone::Zoned`.
@@ -447,6 +446,19 @@ pub enum Builtin {
     Unquoted,
     UuidV4,
     UuidV7,
+    UuidParse,
+    UuidFromBytes,
+    UuidFromU128,
+    UuidIsNil,
+    UuidToBytes,
+    UuidToU128,
+    UuidVersion,
+    UuidTimestamp,
+    DurNanos,
+    DurFromNanos,
+    DurParse,
+    InstantNanos,
+    InstantFromNanos,
     SecretNew,
     Reveal,
     SecretPrepend,

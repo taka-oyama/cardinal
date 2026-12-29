@@ -1,0 +1,2 @@
+extend instant impl Codable //! `instant` is `Codable` already
+fn main() {}

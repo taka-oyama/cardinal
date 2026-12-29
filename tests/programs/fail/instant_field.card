@@ -1,0 +1,3 @@
+fn a($t: instant) { print($t.nanos) } //! `instant` has no field `nanos`
+fn b($t: instant) { print($t.EPOCH) } //! this constant belongs to the type: `instant.EPOCH`
+fn main() {}

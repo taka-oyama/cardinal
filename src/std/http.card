@@ -125,7 +125,20 @@ fn find_header($headers: arr<(str, str)>, $name: str): option<str> {
 
 fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str)> {
   $lower := $name.to_lower()
-  [..$headers.filter(|$h| $h.0.to_lower() != $lower), ($name, $value)]
+  @out: arr<(str, str)> = []
+  @put := false
+  for $h in $headers {
+    if $h.0.to_lower() == $lower {
+      if not @put {
+        @out.push!(($name, $value))
+        @put = true
+      }
+    } else {
+      @out.push!($h)
+    }
+  }
+  if not @put { @out.push!(($name, $value)) }
+  @out
 }
 
 fn mark_secret_header($secrets: arr<str>, $name: str, $is_secret: bool, $replace: bool): arr<str> {
@@ -184,14 +197,14 @@ pub struct Multipart impl Body {
   }
   pub fn with_file<T: __Bytes>(
     @self,
-    $field: str,
-    $content: T,
     $name: str,
+    $content: T,
+    $filename: str,
     $content_type: str = "application/octet-stream",
   ): self {
     $kind := (Header.CONTENT_TYPE, $content_type)
     if __check_client("", [$kind], [], "") is some($why) { panic($why) }
-    $about := $"{disposition($field)}; filename=\"{quoted($name)}\"\r\n{$kind.0}: {$kind.1}"
+    $about := $"{disposition($name)}; filename=\"{quoted($filename)}\"\r\n{$kind.0}: {$kind.1}"
     @self.parts.push!(($"--{@self.boundary}\r\n{$about}\r\n\r\n", none))
     @self.parts.push!(__content($content))
     @self.parts.push!(("\r\n", none))
@@ -317,9 +330,9 @@ pub struct Request {
   any_status: bool
   secret_headers: arr<str>
 
-  pub fn new($method: Method, $path: Address, $body: str = "", $headers: arr<(str, str)> = []): self {
+  pub fn new($method: Method, $url: Address, $body: str = "", $headers: arr<(str, str)> = []): self {
     // What follows a `#` is never sent.
-    $parts := $path.address().split("#")[0].split("?")
+    $parts := $url.address().split("#")[0].split("?")
     self {
       method: $method,
       path: $parts[0],
@@ -352,6 +365,12 @@ pub struct Request {
     @new := $self
     @new.headers = set_header($self.headers, $name, $value.reveal())
     @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: true)
+    @new
+  }
+  pub fn with_added_secret_header($self, $name: str, $value: secret): self {
+    @new := $self
+    @new.headers.push!(($name, $value.reveal()))
+    @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: false)
     @new
   }
   pub fn with_bearer($self, $token: secret): self {
@@ -551,7 +570,7 @@ fn answer_all_shared() {
 
 fn not_negative($keep_alive_timeout: dur): i128 {
   if $keep_alive_timeout < 0s { panic("`keep_alive_timeout` cannot be negative") }
-  $keep_alive_timeout.order()
+  __dur_nanos($keep_alive_timeout)
 }
 
 // Both return once the program is told to stop, by Ctrl+C or `SIGTERM`, and the last answers are sent.
@@ -613,7 +632,7 @@ pub struct Session {
     self { kept: __session($max_connections, not_negative($keep_alive_timeout), true, $cache_size) }
   }
   // For a client that gets none. It only has connections.
-  fn of_client(): self { self { kept: __session(NO_LIMIT, 30s.order(), false, 0) } }
+  fn of_client(): self { self { kept: __session(NO_LIMIT, __dur_nanos(30s), false, 0) } }
 
   // Those that have not expired, the oldest first.
   pub fn cookies($self): arr<Cookie> {
@@ -687,10 +706,41 @@ pub struct Client {
     @new
   }
 
+  pub fn with_proxy($self, $proxy: secret): self {
+    if __check_proxy($proxy.reveal()) is some($why) { panic($"`proxy`: {$why}") }
+    @new := $self
+    @new.http_proxy = $proxy
+    @new.https_proxy = $proxy
+    @new
+  }
+
+  pub fn with_header($self, $name: str, $value: str): self {
+    @new := $self
+    @new.headers = set_header($self.headers, $name, $value)
+    @new.secret_headers = mark_secret_header($self.secret_headers, $name, false, replace: true)
+    if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
+    @new
+  }
+
+  pub fn with_added_header($self, $name: str, $value: str): self {
+    @new := $self
+    @new.headers.push!(($name, $value))
+    if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
+    @new
+  }
+
   pub fn with_secret_header($self, $name: str, $value: secret): self {
     @new := $self
     @new.headers = set_header($self.headers, $name, $value.reveal())
     @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: true)
+    if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
+    @new
+  }
+
+  pub fn with_added_secret_header($self, $name: str, $value: secret): self {
+    @new := $self
+    @new.headers.push!(($name, $value.reveal()))
+    @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: false)
     if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
     @new
   }
@@ -701,7 +751,7 @@ pub struct Client {
 
   // Gives an `err` without a usable answer, and also if its status is not from 200 to 299.
   pub fn send($self, $request: Request): result<Response, Error> {
-    $timeout := $request.timeout.unwrap_or($self.timeout).order()
+    $timeout := __dur_nanos($request.timeout.unwrap_or($self.timeout))
     $redirects := $request.max_redirects.unwrap_or($self.max_redirects)
     $response := try __send(
       $request, $timeout, $redirects, $self.base_url, ($self.headers, $self.secret_headers), $self.extra_ca,

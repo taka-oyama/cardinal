@@ -85,8 +85,8 @@ fn main() {
   $parts := Multipart.new()
     .with_field("name", "Ana\r\nM")
     .with_field("n", 5)
-    .with_file("photo", "hi", name: "é.txt", content_type: "text/plain")
-    .with_file("a\"\r\nb", [65, 66], name: "c\"d")
+    .with_file("photo", "hi", filename: "é.txt", content_type: "text/plain")
+    .with_file("a\"\r\nb", [65, 66], filename: "c\"d")
   $request := Request.new(.post, "/").with_body($parts)
   $kind := $request.header("Content-Type").unwrap()
   print($kind.starts_with?("multipart/form-data; boundary="))    //> true

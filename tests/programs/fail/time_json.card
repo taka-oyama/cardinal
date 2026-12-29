@@ -1,3 +1,4 @@
-struct Job { took: dur }
-extend Job impl Codable //! say what to write, as in `extend dur impl Codable<i64> { .. }`
+use time.Stopwatch
+struct Job { watch: Stopwatch }
+extend Job impl Codable //! say what to write, as in `extend Stopwatch impl Codable<i64> { .. }`
 fn main() {}

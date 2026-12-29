@@ -147,39 +147,6 @@ enum task<T> {}
 // them, the second on a field, and the others on the whole type.
 pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake_case, kebab_case }
 
-// A length of time, which can be negative. A day is always 24 hours. The interpreter shows it as
-// `1h 30m`. Literals such as `5s` make one, and only the interpreter can read its field.
-struct dur impl Sortable<i128>, Add, Sub, Mul<i64>, Div<i64> {
-  nanos: i128
-
-  pub const ZERO: self = self { nanos: 0 }
-
-  pub fn from_days($n: i64): self { self { nanos: $n as i128 * 86_400_000_000_000 } }
-  pub fn from_hours($n: i64): self { self { nanos: $n as i128 * 3_600_000_000_000 } }
-  pub fn from_mins($n: i64): self { self { nanos: $n as i128 * 60_000_000_000 } }
-  pub fn from_secs($n: i64): self { self { nanos: $n as i128 * 1_000_000_000 } }
-  pub fn from_millis($n: i64): self { self { nanos: $n as i128 * 1_000_000 } }
-  pub fn from_micros($n: i64): self { self { nanos: $n as i128 * 1_000 } }
-  pub fn from_nanos($n: i64): self { self { nanos: $n as i128 } }
-
-  // These leave out what is less than one of the unit.
-  pub fn to_days($self): i64 { ($self.nanos / 86_400_000_000_000) as i64 }
-  pub fn to_hours($self): i64 { ($self.nanos / 3_600_000_000_000) as i64 }
-  pub fn to_mins($self): i64 { ($self.nanos / 60_000_000_000) as i64 }
-  pub fn to_secs($self): i64 { ($self.nanos / 1_000_000_000) as i64 }
-  pub fn to_millis($self): i64 { ($self.nanos / 1_000_000) as i64 }
-  pub fn to_micros($self): i64 { ($self.nanos / 1_000) as i64 }
-  pub fn to_nanos($self): i64 { $self.nanos as i64 }
-  pub fn to_secs_f64($self): f64 { $self.nanos as f64 / 1e9 }
-
-  pub fn add($self, $duration: self): self { self { nanos: $self.nanos + $duration.nanos } }
-  pub fn sub($self, $duration: self): self { self { nanos: $self.nanos - $duration.nanos } }
-  pub fn mul($self, $n: i64): self { self { nanos: $self.nanos * $n as i128 } }
-  pub fn div($self, $n: i64): self { self { nanos: $self.nanos / $n as i128 } }
-
-  pub fn order($self): i128 { $self.nanos }
-}
-
 // The traits must stay first and in this order too.
 //
 // They can name a type, as in `struct Player impl Sortable<i64>`, and the checker knows which
@@ -343,7 +310,119 @@ extend<K: Hash, V> map<K, V> impl Iterable<(K, V)> {
   pub over fn count($self): u64 { $self.len() }
 }
 
-// Only here can an `extend` stand without a trait, as nothing declares these two types.
+// Only here can an `extend` stand without a trait, as nothing declares these types.
+extend uuid {
+  const NIL: uuid = __uuid_nil
+  const MAX: uuid = __uuid_max
+}
+
+extend dur {
+  const ZERO: self = __dur_zero
+
+  pub fn from_days($n: i64): self { __dur_from_nanos($n as i128 * 86_400_000_000_000) }
+  pub fn from_hours($n: i64): self { __dur_from_nanos($n as i128 * 3_600_000_000_000) }
+  pub fn from_mins($n: i64): self { __dur_from_nanos($n as i128 * 60_000_000_000) }
+  pub fn from_secs($n: i64): self { __dur_from_nanos($n as i128 * 1_000_000_000) }
+  pub fn from_millis($n: i64): self { __dur_from_nanos($n as i128 * 1_000_000) }
+  pub fn from_micros($n: i64): self { __dur_from_nanos($n as i128 * 1_000) }
+  pub fn from_nanos($n: i64): self { __dur_from_nanos($n as i128) }
+  pub fn parse($text: str): result<self, str> { __dur_parse($text) }
+
+  // These leave out what is less than one of the unit.
+  pub fn to_days($self): i64 { (__dur_nanos($self) / 86_400_000_000_000) as i64 }
+  pub fn to_hours($self): i64 { (__dur_nanos($self) / 3_600_000_000_000) as i64 }
+  pub fn to_mins($self): i64 { (__dur_nanos($self) / 60_000_000_000) as i64 }
+  pub fn to_secs($self): i64 { (__dur_nanos($self) / 1_000_000_000) as i64 }
+  pub fn to_millis($self): i64 { (__dur_nanos($self) / 1_000_000) as i64 }
+  pub fn to_micros($self): i64 { (__dur_nanos($self) / 1_000) as i64 }
+  pub fn to_nanos($self): i64 { __dur_nanos($self) as i64 }
+  pub fn to_secs_f64($self): f64 { __dur_nanos($self) as f64 / 1e9 }
+
+  pub fn add($self, $duration: self): self { $self + $duration }
+  pub fn sub($self, $duration: self): self { $self - $duration }
+  pub fn mul($self, $n: i64): self { $self * $n }
+  pub fn div($self, $n: i64): self { $self / $n }
+}
+
+fn __instant_at($nanos: i128): instant {
+  if $nanos < -9_223_372_036_854_775_808_000_000_000 or $nanos > 9_223_372_036_854_775_807_999_999_999 {
+    panic("the time is out of range")
+  }
+  __instant_from_nanos($nanos)
+}
+
+fn __instant_checked($nanos: i128): option<instant> {
+  if $nanos < -9_223_372_036_854_775_808_000_000_000 or $nanos > 9_223_372_036_854_775_807_999_999_999 {
+    none
+  } else {
+    some(__instant_from_nanos($nanos))
+  }
+}
+
+fn __instant_limited($duration: dur): i128 {
+  __dur_nanos($duration)
+    .max(-18_446_744_073_709_551_616_000_000_000)
+    .min(18_446_744_073_709_551_616_000_000_000)
+}
+
+fn __instant_floor_div($a: i128, $b: i128): i64 {
+  $down := if $a % $b < 0 { 1 } else { 0 }
+  ($a / $b - $down) as i64
+}
+
+extend instant {
+  const EPOCH: self = #1970-01-01T00:00:00Z#
+  const MIN: self = #-292277022657-01-27T08:29:52Z#
+  const MAX: self = #+292277026596-12-04T15:30:07.999999999Z#
+  const FAR_PAST: self = #1000-01-01T00:00:00Z#
+  const FAR_FUTURE: self = #9999-12-31T23:59:59.999999Z#
+
+  pub fn now(): self { __instant_from_nanos(__now()) }
+  pub fn parse($text: str): result<self, str> { __parse_instant($text).map(|$n| __instant_from_nanos($n)) }
+  pub fn from_epoch_secs($n: i64): self { __instant_at($n as i128 * 1_000_000_000) }
+  pub fn from_epoch_millis($n: i64): self { __instant_at($n as i128 * 1_000_000) }
+  pub fn from_epoch_micros($n: i64): self { __instant_at($n as i128 * 1_000) }
+  pub fn from_epoch_nanos($n: i128): self { __instant_at($n) }
+
+  // All round down, also before 1970.
+  pub fn to_epoch_secs($self): i64 { __instant_floor_div(__instant_nanos($self), 1_000_000_000) }
+  pub fn to_epoch_millis($self): i64 { __instant_floor_div(__instant_nanos($self), 1_000_000) }
+  pub fn to_epoch_micros($self): i64 { __instant_floor_div(__instant_nanos($self), 1_000) }
+  pub fn to_epoch_nanos($self): i128 { __instant_nanos($self) }
+
+  pub fn checked_add($self, $duration: dur): option<self> {
+    __instant_checked(__instant_nanos($self) + __instant_limited($duration))
+  }
+  pub fn checked_sub($self, $duration: dur): option<self> {
+    __instant_checked(__instant_nanos($self) - __instant_limited($duration))
+  }
+  pub fn saturating_add($self, $duration: dur): self {
+    __instant_from_nanos(
+      (__instant_nanos($self) + __instant_limited($duration))
+        .max(-9_223_372_036_854_775_808_000_000_000)
+        .min(9_223_372_036_854_775_807_999_999_999)
+    )
+  }
+  pub fn saturating_sub($self, $duration: dur): self {
+    __instant_from_nanos(
+      (__instant_nanos($self) - __instant_limited($duration))
+        .max(-9_223_372_036_854_775_808_000_000_000)
+        .min(9_223_372_036_854_775_807_999_999_999)
+    )
+  }
+  pub fn add($self, $duration: dur): self { $self + $duration }
+  pub fn sub($self, $duration: dur): self { __instant_at(__instant_nanos($self) - __instant_limited($duration)) }
+  // Negative if `$other` is the later one.
+  pub fn since($self, $other: self): dur { $self - $other }
+
+  // The nearer end if it is outside the two. Without one of them, there is no limit on that side.
+  pub fn clamp($self, $earliest: self = self.MIN, $latest: self = self.MAX): self {
+    if $earliest > $latest { panic($"cannot clamp from {$earliest} to {$latest}, which is earlier") }
+    if $self < $earliest { return $earliest }
+    if $self > $latest { $latest } else { $self }
+  }
+}
+
 extend<T> arr<T> {
   fn last($self): option<T> { if $self.empty?() { none } else { $self.get($self.len() - 1) } }
   fn sort_by!<K: Sortable>(&@self, $key: fn(T): K) {

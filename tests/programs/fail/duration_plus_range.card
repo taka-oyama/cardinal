@@ -1,4 +1,4 @@
 fn main() {
   $long := 170141183460469231731687303715884105727ns
-  print($long + 1ns) //! the result does not fit in `i128`
+  print($long + 1ns) //! the result does not fit in `dur`
 }

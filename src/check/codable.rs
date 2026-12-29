@@ -58,7 +58,7 @@ impl<'a> Checker<'a> {
 
     fn is_text_in(&self, t: &Ty, float: bool, seen: &mut Vec<Ty>) -> bool {
         match t {
-            Ty::Str | Ty::Char | Ty::Uuid | Ty::Bool | Ty::Int(_) => true,
+            Ty::Str | Ty::Char | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Bool | Ty::Int(_) => true,
             Ty::F32 | Ty::F64 => float,
             Ty::Param(_) => self.is_int(t) || float && self.is_num(t),
             Ty::Adt(id, _) => match (self.form(CODABLE, t), &self.adts[*id as usize].kind) {
@@ -220,6 +220,8 @@ impl<'a> Checker<'a> {
             Ty::Char => Shape::Char,
             Ty::Str => Shape::Str,
             Ty::Uuid => Shape::Uuid,
+            Ty::Dur => Shape::Dur,
+            Ty::Instant => Shape::Instant,
             Ty::Secret => Shape::Secret,
             Ty::Arr(e) => Shape::Arr(of(e)?),
             Ty::Map(k, v) => Shape::Map(of(k)?, of(v)?),

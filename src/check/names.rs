@@ -231,6 +231,9 @@ impl Checker<'_> {
             ("time", "Duration" | "duration") if self.is_built_in("time.") => {
                 d.help("write `dur`, which needs no `use`")
             }
+            ("time", "Instant" | "instant") if self.is_built_in("time.") => {
+                d.help("write `instant`, which needs no `use`")
+            }
             ("http", "get" | "delete") if self.is_built_in("http.") => d.help(format!(
                 "write `Client.new().{item}($url)`, with `use http.Client` at the top of the file"
             )),

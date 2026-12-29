@@ -697,7 +697,7 @@ impl<'m> Vm<'m> {
             };
         }
         macro_rules! wrap_int {
-            ($dst:expr, $a:expr, $n:expr, $x:ident, $y:ident, $int:expr) => {{
+            ($op:ident, $dst:expr, $a:expr, $n:expr, $x:ident, $y:ident, $int:expr) => {{
                 let $y = &($n as i64);
                 match get!($a) {
                     Value::Int(IntTy::I64, $x) => {
@@ -706,7 +706,12 @@ impl<'m> Vm<'m> {
                     Value::Int(t, $x) => {
                         set!($dst, Value::Int(*t, t.cut($int)));
                     }
-                    _ => unreachable!("only integers of up to 64 bits have small literals"),
+                    Value::Dur(_) => {
+                        let v = with_int(BinOp::$op, get!($a), $n, span!())?;
+                        done!($a);
+                        set!($dst, v);
+                    }
+                    _ => unreachable!("only integers of up to 64 bits and dur have small literals"),
                 }
             }};
         }
@@ -789,9 +794,9 @@ impl<'m> Vm<'m> {
                     }
                     _ => self.wrapping(BinOp::Div, base, code, [dst, a, b], span!())?,
                 },
-                Op::WrapAddInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_add(*y)),
-                Op::WrapSubInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_sub(*y)),
-                Op::WrapMulInt { dst, a, n } => wrap_int!(dst, a, n, x, y, x.wrapping_mul(*y)),
+                Op::WrapAddInt { dst, a, n } => wrap_int!(Add, dst, a, n, x, y, x.wrapping_add(*y)),
+                Op::WrapSubInt { dst, a, n } => wrap_int!(Sub, dst, a, n, x, y, x.wrapping_sub(*y)),
+                Op::WrapMulInt { dst, a, n } => wrap_int!(Mul, dst, a, n, x, y, x.wrapping_mul(*y)),
                 Op::WrapNeg { dst, a } => {
                     let v = builtins::wrapping_negate(get!(a)).or_else(|m| panic(span!(), m))?;
                     set!(dst, v);
@@ -1956,10 +1961,12 @@ fn after_overflow(error: Fail, next: &Op) -> R<u32> {
 #[cold]
 #[inline(never)]
 fn with_int(op: BinOp, a: &Value, n: i32, span: Span) -> R<Value> {
-    let Value::Int(t, _) = a else {
-        unreachable!("only integers of up to 64 bits have small literals")
+    let t = match a {
+        Value::Int(t, _) => *t,
+        Value::Dur(_) => IntTy::I64,
+        _ => unreachable!("only integers of up to 64 bits and dur have small literals"),
     };
-    builtins::binary(op, a, &Value::Int(*t, n as i64)).or_else(|m| panic(span, m))
+    builtins::binary(op, a, &Value::Int(t, n as i64)).or_else(|m| panic(span, m))
 }
 
 /// A place that can be changed.

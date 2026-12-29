@@ -25,6 +25,7 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         }
         "JSON" | "json" => d.help("write `Json`"),
         "Duration" | "duration" => d.help("write `dur`"),
+        "Instant" => d.help("write `instant`"),
         "Integer" => d.help("write `Int`"),
         "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
         "spawn" => d.help("write `spawn load($id)` or `spawn { .. }`"),
@@ -212,6 +213,11 @@ impl Checker<'_> {
             "__local_zone" => (B::LocalZone, vec![], Ty::Str),
             "__zoned" => (B::ZonedAt, vec![Some(Ty::Str), Some(wide)], result(zoned, Ty::Str)),
             "__shown" => (B::ZonedShown, vec![Some(Ty::Str), Some(wide)], result(zoned, Ty::Str)),
+            "__dur_nanos" => (B::DurNanos, vec![Some(Ty::Dur)], wide),
+            "__dur_from_nanos" => (B::DurFromNanos, vec![Some(wide)], Ty::Dur),
+            "__dur_parse" => (B::DurParse, vec![Some(Ty::Str)], result(Ty::Dur, Ty::Str)),
+            "__instant_nanos" => (B::InstantNanos, vec![Some(Ty::Instant)], wide),
+            "__instant_from_nanos" => (B::InstantFromNanos, vec![Some(wide)], Ty::Instant),
             _ => return None,
         })
     }
@@ -221,8 +227,20 @@ impl Checker<'_> {
         match (type_.name.as_str(), name.name.as_str()) {
             ("uuid", "v4") => Ok(Some((B::UuidV4, vec![], Ty::Uuid))),
             ("uuid", "v7") => Ok(Some((B::UuidV7, vec![], Ty::Uuid))),
-            ("uuid", _) => Err(Diag::new(name.span, format!("`uuid` has no function `{}`", name.name))
-                .help("make one with `uuid.v4()` or `uuid.v7()`, or read one with `.parse<uuid>()`")),
+            ("uuid", "parse") => Ok(Some((B::UuidParse, vec![Ty::Str], result(Ty::Uuid, Ty::Str)))),
+            ("uuid", "from_bytes") => Ok(Some((
+                B::UuidFromBytes,
+                vec![Ty::Arr(Ty::Int(IntTy::U8).into())],
+                result(Ty::Uuid, Ty::Str),
+            ))),
+            ("uuid", "from_u128") => Ok(Some((B::UuidFromU128, vec![Ty::Int(IntTy::U128)], Ty::Uuid))),
+            ("uuid", _) => Err(Diag::new(name.span, format!("`uuid` has no function `{}`", name.name)).help(
+                "make one with `uuid.v4()`, `uuid.v7()`, `uuid.parse(..)`, `uuid.from_bytes(..)` or `uuid.from_u128(..)`",
+            )),
+            ("dur", _) => Err(Diag::new(name.span, format!("`dur` has no function `{}`", name.name))
+                .help("make one with `5s`, `dur.from_secs($n)` or `dur.parse($text)`")),
+            ("instant", _) => Err(Diag::new(name.span, format!("`instant` has no function `{}`", name.name))
+                .help("make one with `#2026-12-27T12:00:00Z#`, `instant.now()` or `instant.parse($text)`")),
             ("secret", "new") => Ok(Some((B::SecretNew, vec![Ty::Str], Ty::Secret))),
             ("secret", _) => Err(
                 Diag::new(name.span, format!("`secret` has no function `{}`", name.name))
@@ -284,6 +302,12 @@ impl Checker<'_> {
                 let zero = self.zero(&t, span);
                 get(B::Parse(zero), vec![], result(t, Ty::Str))
             }
+
+            (Ty::Uuid, "nil?") => get(B::UuidIsNil, vec![], Ty::Bool),
+            (Ty::Uuid, "to_bytes") => get(B::UuidToBytes, vec![], Ty::Arr(Ty::Int(IntTy::U8).into())),
+            (Ty::Uuid, "to_u128") => get(B::UuidToU128, vec![], Ty::Int(IntTy::U128)),
+            (Ty::Uuid, "version") => get(B::UuidVersion, vec![], option(Ty::Int(IntTy::U8))),
+            (Ty::Uuid, "timestamp") => get(B::UuidTimestamp, vec![], option(Ty::Instant)),
 
             (Ty::Secret, "reveal") => get(B::Reveal, vec![], Ty::Str),
             (Ty::Secret, "trim") => get(B::Trim, vec![], Ty::Secret),
@@ -395,10 +419,7 @@ impl Checker<'_> {
             }
 
             (Ty::Adt(TASK, t), "wait") => get(B::Wait, vec![], t[0].clone()),
-            (Ty::Adt(TASK, t), "wait_for") => {
-                let length = Ty::Adt(DURATION, [].into());
-                get(B::WaitFor, vec![length], option(t[0].clone()))
-            }
+            (Ty::Adt(TASK, t), "wait_for") => get(B::WaitFor, vec![Ty::Dur], option(t[0].clone())),
             (Ty::Adt(TASK, t), "wait_or_stop") => get(B::WaitOrStop, vec![], option(t[0].clone())),
 
             (t, "between?") if self.is_num(t) => get(B::Between, vec![range(recv.clone())], Ty::Bool),
