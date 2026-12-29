@@ -1,0 +1,2 @@
+const BAD: dur = 1s / 0 //! division by zero
+fn main() { print(BAD) }

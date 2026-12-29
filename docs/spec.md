@@ -2390,7 +2390,7 @@ A length of time, which can be negative. A day in it is always 24 hours. It can 
 | --- | --- |
 | `to_days()`, `to_hours()`, `to_mins()`, `to_secs()`, `to_millis()`, `to_micros()`, `to_nanos(): i64` | The whole length in that unit, without decimals |
 | `to_secs_f64(): f64` | |
-| `$a + $b`, `$a - $b`, `$a * $n` | The same as `$a.add($b)`, `$a.sub($b)` and `$a.mul($n)` |
+| `$a + $b`, `$a - $b`, `$a * $n`, `$a / $n` | The same as `$a.add($b)`, `$a.sub($b)`, `$a.mul($n)` and `$a.div($n)` |
 | `add($duration)`, `sub($duration)`, `mul($n)`, `div($n): dur` | `$n` is an `i64` |
 
 ```
@@ -2406,7 +2406,7 @@ fn main() {
 }
 ```
 
-The duration is always on the left of the `*`, so `2 * 5s` is an error.
+The duration is always on the left of `*` and `/`, so `2 * 5s` and `2 / 5s` are errors.
 
 It is shown as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`. It is not `Codable`, as there is no usual form for it in JSON, but `extend dur impl Codable<i64> { .. }` can choose one.
 

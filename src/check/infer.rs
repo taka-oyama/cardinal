@@ -789,7 +789,6 @@ fn time_help(op: BinOp, look: Look) -> Option<&'static str> {
         (BinOp::Sub, Look::Instant | Look::DateTime) => {
             "use its method `since` for the time between two, or `sub` for an earlier one, as in `$x.sub($duration)`"
         }
-        (BinOp::Div, Look::Duration) => "use its method `div`, as in `$x.div(2)`",
         _ => return None,
     })
 }

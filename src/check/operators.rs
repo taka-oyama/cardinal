@@ -151,7 +151,7 @@ impl<'a> Checker<'a> {
     /// Calls the function for an operator. The first value has the type `t`, which has the operator.
     pub(super) fn call_operator(&mut self, tid: u32, t: &Ty, values: Vec<E>, span: Span) -> R<(E, Ty)> {
         let t = self.shallow(t);
-        if let (Ty::Adt(DURATION, _), ADD | SUB | MUL) = (&t, tid)
+        if let (Ty::Adt(DURATION, _), ADD | SUB | MUL | DIV) = (&t, tid)
             && self.not_in_const(span).is_err()
         {
             // Constants cannot call functions, so this does what those of `dur` do.
@@ -160,10 +160,12 @@ impl<'a> Checker<'a> {
             let (op, b) = match tid {
                 ADD => (BinOp::Add, nanos(b)),
                 SUB => (BinOp::Sub, nanos(b)),
-                _ => {
+                MUL | DIV => {
                     let zero = self.zero(&Ty::Int(IntTy::I128), span);
-                    (BinOp::Mul, Box::new(E::Cast(Box::new(b), zero, span)))
+                    let op = if tid == MUL { BinOp::Mul } else { BinOp::Div };
+                    (op, Box::new(E::Cast(Box::new(b), zero, span)))
                 }
+                _ => unreachable!(),
             };
             return Ok((E::Struct(DURATION, vec![(0, E::Binary(op, nanos(a), b, span))]), t));
         }

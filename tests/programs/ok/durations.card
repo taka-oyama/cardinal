@@ -7,6 +7,7 @@ const LIMIT: dur = 1h + 30m - TIMEOUT
 const LIMITS: arr<dur> = [LIMIT + 1s, -5m]
 const TIMES: i64 = 3
 const LONGER: (dur, dur) = (TIMEOUT * TIMES + 1s, -5s * (TIMES - 5))
+const SHORTER: (dur, dur) = (TIMEOUT / 2, -5ns / 2)
 
 struct Job {
   every: dur
@@ -56,6 +57,17 @@ fn main() {
   @all[1] *= 3
   print(@all)                                    //> [5.001s, 3m]
   print([1s, 2s].map(|$d| $d * 2))               //> [2s, 4s]
+
+  // `/` with a whole number.
+  print((5s / 2, 1h / 4, 5ns / 2, -5ns / 2, 10s / -2, 0s / 3))   //> (2.5s, 15m, 2ns, -2ns, -5s, 0s)
+  @half := 1.4s
+  @half /= 2
+  @half /= $n
+  print((@half, @half == 1.4s.div(n: 14)))       //> (100ms, true)
+  @all[1] /= 3
+  print(@all)                                    //> [5.001s, 1m]
+  print([5s, 1m].map(|$d| $d / 2))               //> [2.5s, 30s]
+  print(SHORTER)                                 //> (15s, -2ns)
 
   // In constants, parameters and small functions.
   print((TIMEOUT, LIMIT, LIMITS, Job.HOURLY))    //> (30s, 1h 29m 30s, [1h 29m 31s, -5m], Job { every: 1h })

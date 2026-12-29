@@ -2,5 +2,4 @@ use time.Instant
 fn later($t: Instant) { print($t + dur.from_secs(1)) } //! `Instant` cannot be added
 fn change(&@t: Instant) { @t += dur.from_secs(1) }          //! use its method `add`, as in `$x.add($duration)`
 fn between($t: Instant) { print($t - $t) }                  //! use its method `since` for the time between two
-fn half($d: dur) { print($d / 2) }                          //! use its method `div`, as in `$x.div(2)`
 fn main() {}
