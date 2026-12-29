@@ -449,6 +449,8 @@ pub enum Builtin {
     UuidV7,
     SecretNew,
     Reveal,
+    SecretPrepend,
+    SecretAppend,
     /// Anything in a range, from the numbers of the system.
     Pick,
     /// The same from the state of a `rand.Xoshiro`, which it changes. The state comes first.

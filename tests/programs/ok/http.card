@@ -106,4 +106,17 @@ fn main() {
   print(@app)   //> App { count: 2, rows: [Row { cells: [101, 102, 3] }] }
   $show(http.handle_with(&@app, Request.new(.get, "/bad_header")))    //> 500 {"error":"internal server error"}
   $show(http.handle_with(&@app, Request.new(.head, "/count"))) //> 200 2
+
+  $authed := Request.new(.get, "/users/me").with_bearer(secret.new("old")).with_bearer(secret.new("tok"))
+  print($authed.header("Authorization"))                       //> some("Bearer tok")
+  print($authed)                                               //> Request { method: get, path: "/users/me", headers: [("Authorization", "***")], body: "" }
+
+  // `with_secret_header` preserves header order and redacts custom header names.
+  $ordered := Request.new(.get, "/users/me")
+    .with_header("X-A", "1")
+    .with_secret_header("X-Key", secret.new("k1").prepend("v1:"))
+    .with_header("X-B", "2")
+  print($ordered.header("X-Key"))                              //> some("v1:k1")
+  print($ordered)                                              //> Request { method: get, path: "/users/me", headers: [("X-A", "1"), ("X-Key", "***"), ("X-B", "2")], body: "" }
+  print($ordered.with_header("X-Key", "public"))               //> Request { method: get, path: "/users/me", headers: [("X-A", "1"), ("X-B", "2"), ("X-Key", "public")], body: "" }
 }

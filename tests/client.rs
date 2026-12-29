@@ -1231,6 +1231,22 @@ fn a_mistake_in_the_options_stops_the_program() {
             "the header `a` cannot hold",
         ),
         (
+            r#"Client.new().with_bearer(secret.new("super_secret\n"))"#,
+            "the header `Authorization` cannot hold this value",
+        ),
+        (
+            r#"Client.new().send(Request.new(.get, "http://a").with_bearer(secret.new("super_secret\n")))"#,
+            "the header `Authorization` cannot hold this value",
+        ),
+        (
+            r#"Client.new().with_secret_header("X-Key", secret.new("super_secret\n"))"#,
+            "the header `X-Key` cannot hold this value",
+        ),
+        (
+            r#"Client.new().send(Request.new(.get, "http://a").with_secret_header("X-Key", secret.new("super_secret\n")))"#,
+            "the header `X-Key` cannot hold this value",
+        ),
+        (
             r#"Client.new().send(Request.new(.get, "http://a").with_header("Connection", "close"))"#,
             "the client sets the header `Connection` itself",
         ),
@@ -1243,9 +1259,62 @@ fn a_mistake_in_the_options_stops_the_program() {
             .output()
             .unwrap();
         let errors = String::from_utf8(out.stderr).unwrap();
-        assert!(errors.contains(want) && !errors.contains("secret,"), "{errors}");
+        let message = errors.lines().next().unwrap_or("");
+        assert!(
+            message.contains(want) && !errors.contains("secret,") && !message.contains("super_secret"),
+            "{errors}"
+        );
         assert_eq!(out.status.code(), Some(101), "{errors}");
     }
+}
+
+#[test]
+fn bearer_tokens() {
+    let (address, _) = serve(|_, request| {
+        let auth = request
+            .lines()
+            .find_map(|l| l.strip_prefix("authorization: "))
+            .unwrap_or("none");
+        Some(ok(auth))
+    });
+    let mut c = program(
+        "bearer",
+        r#"
+        fn main() {
+          $api := Client.new(base_url: $"http://{proc.args()[0]}").with_bearer(secret.new("client-tok"))
+          print($"{$api}".contains?("client-tok"))
+          print((try! $api.get("/")).body)
+          print((try! $api.send(Request.new(.get, "/").with_bearer(secret.new("req-tok")))).body)
+        }"#,
+    );
+    prints(c.arg(address), "false\nBearer client-tok\nBearer req-tok\n");
+}
+
+#[test]
+fn secret_headers_on_client_and_request() {
+    let (address, _) = serve(|_, request| {
+        let key = request
+            .lines()
+            .find_map(|l| l.strip_prefix("x-key: "))
+            .unwrap_or("none");
+        Some(ok(key))
+    });
+    let mut c = program(
+        "secret_headers",
+        r#"
+        fn main() {
+          $api := Client.new(base_url: $"http://{proc.args()[0]}")
+            .with_secret_header("X-Key", secret.new("client-key").prepend("k:"))
+          print($"{$api}".contains?("client-key"))
+          $r1 := try! $api.get("/")
+          print($r1.body)
+          print($"{$r1.request}".contains?("client-key"))
+          $r2 := try! $api.send(Request.new(.get, "/").with_header("X-Key", "plain-key"))
+          print($r2.body)
+          print($"{$r2.request}".contains?("plain-key"))
+        }"#,
+    );
+    prints(c.arg(address), "false\nk:client-key\nfalse\nplain-key\ntrue\n");
 }
 
 #[test]

@@ -569,15 +569,26 @@ impl Value {
                 // `place`, their last field, only means something to the interpreter.
                 let hidden = matches!(*id, TYPE | FIELD) as usize;
                 let shown = &fields[..fields.len() - hidden];
+                let (of_http, hides) = (info.look == Look::Http, info.look == Look::Hiding);
+                let extra_secrets = (of_http || hides)
+                    .then(|| {
+                        info.names
+                            .iter()
+                            .position(|n| n == "secret_headers")
+                            .map(|i| &fields[i])
+                    })
+                    .flatten();
                 for (i, (name, v)) in info.names.iter().zip(shown).enumerate() {
-                    let (of_http, hides) = (info.look == Look::Http, info.look == Look::Hiding);
+                    if (of_http || hides) && name == "secret_headers" {
+                        continue;
+                    }
                     if of_http && http::is_left_out(info, i, fields) {
                         continue;
                     }
                     // The first field is always shown.
                     write!(out, "{}{name}: ", if i > 0 { ", " } else { " " }).unwrap();
                     match name.as_str() {
-                        "headers" if of_http || hides => http::without_secrets(v).show(prog, false, out),
+                        "headers" if of_http || hides => http::without_secrets(v, extra_secrets).show(prog, false, out),
                         "http_proxy" | "https_proxy" if hides => http::without_password(v).show(prog, false, out),
                         "value" if hides => Value::str(HIDDEN).show(prog, false, out),
                         _ => v.show(prog, false, out),

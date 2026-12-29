@@ -385,6 +385,8 @@ pub fn size(what: Size, v: &Value) -> Value {
         (_, Value::Arr(a)) => a.len(),
         (_, Value::Bytes(b)) => b.len(),
         (_, Value::Map(m)) => m.len(),
+        (Size::Len, Value::Secret(s)) => s.chars().count(),
+        (_, Value::Secret(s)) => s.len(),
         (Size::Len, v) => text(v).chars().count(),
         (_, v) => text(v).len(),
     };
@@ -645,7 +647,9 @@ impl Vm<'_> {
                 s.clear_cookies();
                 Value::Unit
             }
-            (HttpCheckClient, [base, headers, ca]) => http::check_client(text(base), headers, text(ca)),
+            (HttpCheckClient, [base, headers, secrets, ca]) => {
+                http::check_client(text(base), headers, secrets, text(ca))
+            }
             (HttpContent, [v]) => Value::Tuple(share(http::content(v).into())),
             (HttpJoined, [parts]) => http::joined(parts),
             (HttpCheckProxy, [proxy]) => http::check_proxy(text(proxy)),
@@ -662,6 +666,28 @@ impl Vm<'_> {
 
             (SecretNew, [s]) => Value::Secret(Rc::new(text(s).into())),
             (Reveal, [Value::Secret(s)]) => Value::str(s.as_str()),
+            (SecretPrepend, [Value::Secret(s), prefix]) => {
+                let p = text(prefix);
+                if p.is_empty() {
+                    Value::Secret(Rc::clone(s))
+                } else {
+                    let mut out = String::with_capacity(p.len() + s.len());
+                    out.push_str(p);
+                    out.push_str(s);
+                    Value::Secret(Rc::new(out))
+                }
+            }
+            (SecretAppend, [Value::Secret(s), suffix]) => {
+                let p = text(suffix);
+                if p.is_empty() {
+                    Value::Secret(Rc::clone(s))
+                } else {
+                    let mut out = String::with_capacity(s.len() + p.len());
+                    out.push_str(s);
+                    out.push_str(p);
+                    Value::Secret(Rc::new(out))
+                }
+            }
 
             (Pick, [r]) => picked(self.prog, rand::pick(&mut rand::System, r), r, span)?,
             (PickFrom, [r, numbers]) => {
@@ -692,6 +718,14 @@ impl Vm<'_> {
             (ToLower, [Value::Char(c)]) => Value::Char(one(c.to_lowercase()).unwrap_or(*c)),
             (ToUpper, [s]) => Value::str(text(s).to_uppercase()),
             (ToLower, [s]) => Value::str(text(s).to_lowercase()),
+            (Trim, [Value::Secret(s)]) => {
+                let trimmed = s.trim();
+                if trimmed.len() == s.len() {
+                    Value::Secret(Rc::clone(s))
+                } else {
+                    Value::Secret(Rc::new(trimmed.into()))
+                }
+            }
             (Trim, [s]) => Value::str(text(s).trim()),
             (Split, [s, t]) if text(t).is_empty() => Value::arr(
                 text(s)
@@ -839,6 +873,17 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
             Some(Value::Char(c)) => recv.append(c.encode_utf8(&mut [0; 4])),
             _ => unreachable!("checked: only `push!` changes a str"),
         },
+        Value::Secret(s) => {
+            let p = text(&args[0]);
+            if !p.is_empty() {
+                let s = Rc::make_mut(s);
+                match b {
+                    SecretPrepend => s.insert_str(0, p),
+                    SecretAppend => s.push_str(p),
+                    _ => unreachable!("checked: {b:?} belongs to secret"),
+                }
+            }
+        }
         Value::Arr(a) => {
             let a = &mut **Rc::make_mut(a);
             match b {

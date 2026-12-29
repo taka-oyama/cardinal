@@ -113,10 +113,11 @@ impl Checker<'_> {
             "__send" => {
                 let answer = result(self.http_struct("Response"), self.http_struct("Error"));
                 let headers = Ty::Arr(Ty::Tuple(vec![Ty::Str, Ty::Str].into()).into());
+                let secrets = Ty::Arr(Ty::Str.into());
                 let request = [self.http_struct("Request"), wide.clone(), Ty::Int(IntTy::U32)];
                 let inputs = request.into_iter().chain([
                     Ty::Str,
-                    headers,
+                    Ty::Tuple(vec![headers, secrets].into()),
                     Ty::Str,
                     Ty::Tuple(vec![Ty::Secret, Ty::Secret, Ty::Str].into()),
                     self.http_struct("Kept"),
@@ -140,7 +141,8 @@ impl Checker<'_> {
             }
             "__check_client" => {
                 let headers = Ty::Arr(Ty::Tuple(vec![Ty::Str, Ty::Str].into()).into());
-                let inputs = [Ty::Str, headers, Ty::Str];
+                let secrets = Ty::Arr(Ty::Str.into());
+                let inputs = [Ty::Str, headers, secrets, Ty::Str];
                 (B::HttpCheckClient, inputs.map(Some).into(), option(Ty::Str))
             }
             "__session" => {
@@ -255,8 +257,8 @@ impl Checker<'_> {
             return Ok(None);
         }
         let m = match (recv, name) {
-            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "len") => get(B::Len, vec![], u64_),
-            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
+            (Ty::Str | Ty::Secret | Ty::Arr(_) | Ty::Map(..), "len") => get(B::Len, vec![], u64_),
+            (Ty::Str | Ty::Secret | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
 
             (Ty::Str, "byte_len") => get(B::ByteLen, vec![], u64_),
             (Ty::Str, "bytes") => get(B::Bytes, vec![], Ty::Arr(Ty::Int(IntTy::U8).into())),
@@ -284,6 +286,11 @@ impl Checker<'_> {
             }
 
             (Ty::Secret, "reveal") => get(B::Reveal, vec![], Ty::Str),
+            (Ty::Secret, "trim") => get(B::Trim, vec![], Ty::Secret),
+            (Ty::Secret, "prepend") => get(B::SecretPrepend, vec![Ty::Str], Ty::Secret),
+            (Ty::Secret, "append") => get(B::SecretAppend, vec![Ty::Str], Ty::Secret),
+            (Ty::Secret, "prepend!") => change(B::SecretPrepend, vec![Ty::Str], Ty::Unit),
+            (Ty::Secret, "append!") => change(B::SecretAppend, vec![Ty::Str], Ty::Unit),
 
             (Ty::Char, "to_upper") => get(B::ToUpper, vec![], Ty::Char),
             (Ty::Char, "between?") => get(B::Between, vec![range(Ty::Char)], Ty::Bool),

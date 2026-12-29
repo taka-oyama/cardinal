@@ -492,16 +492,20 @@ pub fn wrong_answer<'a>(status: i128, mut headers: impl Iterator<Item = (&'a str
             "{status} is not the status of a response, which is from 200 to 599"
         ));
     }
-    headers.find_map(|(name, value)| wrong_header(name, value, "server"))
+    headers.find_map(|(name, value)| wrong_header(name, value, "server", false))
 }
 
 /// Says what is wrong with a header that cannot be sent. `who` sends it.
-pub fn wrong_header(name: &str, value: &str, who: &str) -> Option<String> {
+pub fn wrong_header(name: &str, value: &str, who: &str, hide_value: bool) -> Option<String> {
     if HeaderName::try_from(name).is_err() {
         return Some(format!("{name:?} cannot be the name of a header"));
     }
     if HeaderValue::try_from(value).is_err() {
-        return Some(format!("the header `{name}` cannot hold {value:?}"));
+        return Some(if hide_value || crate::http::is_secret_header(name) {
+            format!("the header `{name}` cannot hold this value")
+        } else {
+            format!("the header `{name}` cannot hold {value:?}")
+        });
     }
     // These say how the body is sent, which is not up to the program.
     if ["content-length", "transfer-encoding", "connection"].contains(&&*name.to_ascii_lowercase()) {

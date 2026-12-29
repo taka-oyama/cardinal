@@ -242,22 +242,34 @@ pub fn is_left_out(info: &AdtInfo, field: usize, all: &[Value]) -> bool {
     info.private[field] && unset || twice
 }
 
+/// Whether a header name may hold a secret, so its value should not appear in logs or errors.
+pub fn is_secret_header(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let secret = [
+        "authorization",
+        "cookie",
+        "token",
+        "secret",
+        "password",
+        "api-key",
+        "apikey",
+    ];
+    secret.iter().any(|s| name.contains(s))
+}
+
+/// Whether a header name was explicitly marked secret on a `Request` or `Client`.
+fn is_extra_secret(name: &str, extra: Option<&Value>) -> bool {
+    let Some(extra) = extra else { return false };
+    let low = name.to_ascii_lowercase();
+    items(extra).iter().any(|s| text(s) == low)
+}
+
 /// These headers as `print` shows them, so that no password or key gets into a log.
-pub fn without_secrets(all: &Value) -> Value {
-    let hidden = |name: &str| {
-        let name = name.to_ascii_lowercase();
-        let secret = [
-            "authorization",
-            "cookie",
-            "token",
-            "secret",
-            "password",
-            "api-key",
-            "apikey",
-        ];
-        secret.iter().any(|s| name.contains(s))
-    };
-    let shown = headers(all).map(|(name, value)| header(name, if hidden(name) { HIDDEN } else { value }));
+pub fn without_secrets(all: &Value, extra: Option<&Value>) -> Value {
+    let shown = headers(all).map(|(name, value)| {
+        let hidden = is_secret_header(name) || is_extra_secret(name, extra);
+        header(name, if hidden { HIDDEN } else { value })
+    });
     Value::arr(shown.collect())
 }
 
@@ -288,10 +300,10 @@ fn is_json(kind: &str) -> bool {
 }
 
 /// The headers in an `arr<(str, str)>`, or what is wrong with one.
-fn header_map(all: &Value) -> Result<HeaderMap, String> {
+fn header_map(all: &Value, extra_secrets: Option<&Value>) -> Result<HeaderMap, String> {
     let mut map = HeaderMap::new();
     for (name, value) in headers(all) {
-        if let Some(why) = wrong_header(name, value, "client") {
+        if let Some(why) = wrong_header(name, value, "client", is_extra_secret(name, extra_secrets)) {
             return Err(why);
         }
         if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value)) {
@@ -307,9 +319,9 @@ pub fn check_proxy(proxy: &str) -> Value {
 }
 
 /// An `option` with what is wrong with the options of an `http.Client`.
-pub fn check_client(base: &str, headers: &Value, extra_ca: &str) -> Value {
+pub fn check_client(base: &str, headers: &Value, secrets: &Value, extra_ca: &str) -> Value {
     let all = client::check_base(base)
-        .and_then(|()| header_map(headers))
+        .and_then(|()| header_map(headers, Some(secrets)))
         .and_then(|_| client::check_ca(extra_ca));
     option(all.err().map(Value::str))
 }
@@ -524,11 +536,17 @@ impl Vm<'_> {
     /// What `HttpSend` sends, or the `err` for a request without a valid address. What else is wrong with it
     /// is a mistake of the program.
     pub fn http_sent(&self, args: &[Value], span: Span) -> Result<Result<Sent, Value>, Fail> {
-        let [request, _, redirects, base, of_client, extra_ca, proxies, _] = args else {
+        let [request, _, redirects, base, client_headers, extra_ca, proxies, _] = args else {
             unreachable!("checked: it has eight arguments")
         };
-        let [method, path, search, sent, body, binary, ..] = fields(request) else {
-            unreachable!("a request has more fields")
+        let Value::Tuple(client_headers) = client_headers else {
+            unreachable!("checked: this is a tuple of headers and secret header names")
+        };
+        let [of_client, client_secrets] = &client_headers[..] else {
+            unreachable!("checked: headers and secret header names")
+        };
+        let [method, path, search, sent, body, binary, _, _, _, req_secrets] = fields(request) else {
+            unreachable!("a request has ten fields")
         };
         let Value::Tuple(proxies) = proxies else {
             unreachable!("checked: this is a tuple")
@@ -549,10 +567,13 @@ impl Vm<'_> {
             // It was never sent, so it is as the program made it.
             Err(why) => return Ok(Err(self.not_sent(request, &why))),
         };
-        let mut all = header_map(sent).or_else(|why| panic(span, why))?;
+        let mut all = header_map(sent, Some(req_secrets)).or_else(|why| panic(span, why))?;
         // Those of the request go before those of the client.
         let from_request: Vec<HeaderName> = all.keys().cloned().collect();
-        for (name, value) in header_map(of_client).or_else(|why| panic(span, why))?.iter() {
+        for (name, value) in header_map(of_client, Some(client_secrets))
+            .or_else(|why| panic(span, why))?
+            .iter()
+        {
             if !from_request.contains(name) && (own || client::is_harmless(name)) {
                 all.append(name, value.clone());
             }
@@ -578,7 +599,10 @@ impl Vm<'_> {
     /// The `result<Response, Error>` for what became of a request, or for a timeout if there is no outcome.
     /// `args` are those of `HttpSend`, and `last` is what was sent in the end.
     pub fn http_outcome(&self, outcome: Option<Result<Answered, String>>, args: &[Value], last: Last) -> Value {
-        let request = self.last_request(&args[0], last);
+        let Value::Tuple(client_headers) = &args[4] else {
+            unreachable!("checked: this is a tuple of headers and secret header names")
+        };
+        let request = self.last_request(&args[0], &client_headers[1], last);
         result(match outcome {
             Some(Ok(a)) => {
                 let headers = a.headers.iter().map(|(name, value)| header(name, value)).collect();
@@ -595,9 +619,21 @@ impl Vm<'_> {
     }
 
     /// The `Request` that was sent last for one of the program, with its whole address as the path.
-    fn last_request(&self, request: &Value, last: Last) -> Value {
-        let [_, _, _, _, body, binary, options @ ..] = fields(request) else {
-            unreachable!("a request has more fields")
+    fn last_request(&self, request: &Value, client_secrets: &Value, last: Last) -> Value {
+        let [
+            _,
+            _,
+            _,
+            sent,
+            body,
+            binary,
+            timeout,
+            max_redirects,
+            any_status,
+            req_secrets,
+        ] = fields(request)
+        else {
+            unreachable!("a request has ten fields")
         };
         let method = METHODS.iter().position(|m| *m == last.method.as_str());
         let method = method.expect("it was made of one of them");
@@ -612,15 +648,26 @@ impl Vm<'_> {
             true => (body.clone(), binary.clone()),
             false => (Value::str(""), option(None)),
         };
-        let mut parts = vec![
+        let mut secrets: Vec<Value> = items(req_secrets).to_vec();
+        for s in items(client_secrets) {
+            let name = text(s);
+            let overridden = crate::http::headers(sent).any(|(h, _)| h.eq_ignore_ascii_case(name));
+            if !overridden && !secrets.iter().any(|x| text(x) == name) {
+                secrets.push(s.clone());
+            }
+        }
+        let parts = vec![
             Value::Enum(self.http().method, method as u16, None),
             Value::str(path),
             Value::str(search),
             Value::arr(headers.collect()),
             body,
             binary,
+            timeout.clone(),
+            max_redirects.clone(),
+            any_status.clone(),
+            Value::arr(secrets),
         ];
-        parts.extend_from_slice(options);
         Value::Struct(self.http().request, share(parts))
     }
 
@@ -673,6 +720,7 @@ impl Vm<'_> {
             option(None),
             option(None),
             Value::Bool(false),
+            Value::arr(vec![]),
         ];
         (Value::Struct(self.http().request, share(parts)), answer)
     }

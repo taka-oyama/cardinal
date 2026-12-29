@@ -128,6 +128,13 @@ fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str
   [..$headers.filter(|$h| $h.0.to_lower() != $lower), ($name, $value)]
 }
 
+fn mark_secret_header($secrets: arr<str>, $name: str, $is_secret: bool, $replace: bool): arr<str> {
+  $low := $name.to_lower()
+  @out := if $replace { $secrets.filter(|$s| $s != $low) } else { $secrets }
+  if $is_secret and not @out.contains?($low) { @out.push!($low) }
+  @out
+}
+
 // What can say how it is sent as a body. Any other `Codable` value is sent as JSON.
 pub trait Body {
   fn content_type($self): str
@@ -183,7 +190,7 @@ pub struct Multipart impl Body {
     $content_type: str = "application/octet-stream",
   ): self {
     $kind := (Header.CONTENT_TYPE, $content_type)
-    if __check_client("", [$kind], "") is some($why) { panic($why) }
+    if __check_client("", [$kind], [], "") is some($why) { panic($why) }
     $about := $"{disposition($field)}; filename=\"{quoted($name)}\"\r\n{$kind.0}: {$kind.1}"
     @self.parts.push!(($"--{@self.boundary}\r\n{$about}\r\n\r\n", none))
     @self.parts.push!(__content($content))
@@ -308,6 +315,7 @@ pub struct Request {
   timeout: option<dur>
   max_redirects: option<u32>
   any_status: bool
+  secret_headers: arr<str>
 
   pub fn new($method: Method, $path: Address, $body: str = "", $headers: arr<(str, str)> = []): self {
     // What follows a `#` is never sent.
@@ -322,6 +330,7 @@ pub struct Request {
       timeout: none,
       max_redirects: none,
       any_status: false,
+      secret_headers: [],
     }
   }
 
@@ -330,6 +339,7 @@ pub struct Request {
   pub fn with_header($self, $name: str, $value: str): self {
     @new := $self
     @new.headers = set_header($self.headers, $name, $value)
+    @new.secret_headers = mark_secret_header($self.secret_headers, $name, false, replace: true)
     @new
   }
   // Goes beside others with the same name.
@@ -337,6 +347,15 @@ pub struct Request {
     @new := $self
     @new.headers.push!(($name, $value))
     @new
+  }
+  pub fn with_secret_header($self, $name: str, $value: secret): self {
+    @new := $self
+    @new.headers = set_header($self.headers, $name, $value.reveal())
+    @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: true)
+    @new
+  }
+  pub fn with_bearer($self, $token: secret): self {
+    $self.with_secret_header(Header.AUTHORIZATION, $token.prepend("Bearer "))
   }
   // The value takes the place of the body. If it has the trait `Body`, that says how it is sent, and
   // else it is sent as JSON.
@@ -617,6 +636,7 @@ pub struct Client {
   base_url: str
   timeout: dur
   headers: arr<(str, str)>
+  secret_headers: arr<str>
   max_redirects: u32
   extra_ca: str
   // For addresses with `http` and with `https`. An empty one means none. They can hold a password.
@@ -639,12 +659,13 @@ pub struct Client {
     // A variable of the environment that is empty means that there is none.
     $proxy := $proxy.unwrap_or("")
     $base_url := $base_url.address()
-    if __check_client($base_url, $headers, $extra_ca) is some($why) { panic($why) }
+    if __check_client($base_url, $headers, [], $extra_ca) is some($why) { panic($why) }
     if __check_proxy($proxy) is some($why) { panic($"`proxy`: {$why}") }
     self {
       base_url: $base_url,
       timeout: $timeout,
       headers: $headers,
+      secret_headers: [],
       max_redirects: $max_redirects,
       extra_ca: $extra_ca,
       http_proxy: secret.new($proxy),
@@ -666,12 +687,24 @@ pub struct Client {
     @new
   }
 
+  pub fn with_secret_header($self, $name: str, $value: secret): self {
+    @new := $self
+    @new.headers = set_header($self.headers, $name, $value.reveal())
+    @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: true)
+    if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
+    @new
+  }
+
+  pub fn with_bearer($self, $token: secret): self {
+    $self.with_secret_header(Header.AUTHORIZATION, $token.prepend("Bearer "))
+  }
+
   // Gives an `err` without a usable answer, and also if its status is not from 200 to 299.
   pub fn send($self, $request: Request): result<Response, Error> {
     $timeout := $request.timeout.unwrap_or($self.timeout).order()
     $redirects := $request.max_redirects.unwrap_or($self.max_redirects)
     $response := try __send(
-      $request, $timeout, $redirects, $self.base_url, $self.headers, $self.extra_ca,
+      $request, $timeout, $redirects, $self.base_url, ($self.headers, $self.secret_headers), $self.extra_ca,
       ($self.http_proxy, $self.https_proxy, $self.no_proxy), $self.session.kept,
     )
     if $request.any_status or $response.status.between?(200...299) { return ok($response) }

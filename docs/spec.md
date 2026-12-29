@@ -2281,6 +2281,11 @@ fn main() {
 | --- | --- |
 | `secret.new($text: str): secret` | For one from an environment variable, there is [`env.require_secret`](#env) |
 | `reveal(): str` | The text. Nothing else gives it |
+| `len(): u64` | Number of `char`s |
+| `empty?(): bool` | |
+| `trim(): secret` | Without leading or trailing whitespace, still as a `secret` |
+| `prepend($prefix: str): secret`, `append($suffix: str): secret` | Adds text before or after, still as a `secret` |
+| `prepend!($prefix: str)`, `append!($suffix: str)` | The same, changing the variable in place |
 
 - A `secret` is not a `str`, so passing one where a `str` is expected is an error before the program runs. To search a program for `reveal` shows every place where a text gets out.
 - `Json.decode` reads one from a string. `Json.encode` writes `"***"`, so a route can return a whole `Login`. This also goes for what a program sends to another server as JSON, so a login there needs `reveal()`.
@@ -2288,7 +2293,7 @@ fn main() {
 
 In memory, a `secret` is a text like any other. So it does not help against somebody who gets to see the memory of the program, as in a crash dump.
 
-What `reveal()` gives is a normal `str`. Use it right where it is needed, as in `with_header("X-Api-Key", $key.reveal())`, so that it does not end up in something that is printed.
+What `reveal()` gives is a normal `str`. Use it right where it is needed, as in `with_header("X-Api-Key", $key.reveal())`, so that it does not end up in something that is printed. For headers that hold a secret, `http.Request` and `http.Client` have `with_secret_header($name, $value: secret)` (which also keeps custom header names redacted when printed or in errors) and `with_bearer($token: secret)`.
 
 ### `arr<T>`
 
@@ -2787,15 +2792,15 @@ Those that set the body also set its `Content-Type`.
 | Type | Fields | Made with | Methods |
 | --- | --- | --- | --- |
 | `Method` | An enum backed by `str`, with `get`, `head`, `query`, `post`, `put`, `patch`, `delete`, `options`, `trace` and `connect` | A variant, as in `Request.new(.put, $path)` or `$request.method == .post` | `value(): str`, which is `"GET"` and so on, and what else [such enums](#enums-backed-by-values) have |
-| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, as in `Request.new(.get, "/users")`. `with_body` and `with_json` set the body with its `Content-Type` | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_body($value)`, which sets the [body](#bodies) and its `Content-Type`, `with_json($value)`, which always takes JSON, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
+| `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $path, $body = "", $headers = [])`, as in `Request.new(.get, "/users")`. `with_body` and `with_json` set the body with its `Content-Type` | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `with_secret_header($name, $value: secret)`, `with_bearer($token: secret)`, `with_body($value)`, which sets the [body](#bodies) and its `Content-Type`, `with_json($value)`, which always takes JSON, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
 | `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str`, `request: Request`, which it answers | `new($request)` | `header($name): option<str>`, those that [build it](#responses), and `decode<T>(): result<T, Error>`, which reads the body as JSON |
 | `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>` and `request: option<Request>`, both for [other servers](#errors-from-other-servers) | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response($request): Response`, which is what a route sends |
-| `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, and `with_env_proxy(): Client` |
+| `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, `with_secret_header($name, $value: secret): Client`, `with_bearer($token: secret): Client`, and `with_env_proxy(): Client` |
 | `Session` | none | `new(..)`, see [sessions](#sessions) | `cookies(): arr<Cookie>`, `clear_cookies()`, `close_connections()` |
 | `Cookie` | `name: str`, `value: str`, `domain: str`, `path: str` | None, a [session](#cookies) gives them | |
 
 - `header` finds a name in capitals or not. `with_header` replaces a header of the same name.
-- `print` shows `***` for a header of a request, a response or an error that may hold a secret, so that it does not get into a log. These are the ones with `authorization`, `cookie`, `token`, `secret`, `password`, `api-key` or `apikey` in their name. `header` and `headers` give what it really is. The address and the body are shown as they are.
+- `print` shows `***` for a header of a request, a response or an error that may hold a secret, so that it does not get into a log. These are any header set with `with_secret_header` or `with_bearer`, as well as ones with `authorization`, `cookie`, `token`, `secret`, `password`, `api-key` or `apikey` in their name. `header` and `headers` give what it really is. The address and the body are shown as they are.
 - It does the same for the headers of a `Client`, the password in the address of its proxy, and the `value` of a `Cookie`. For keys and passwords of your own, there is the type [`secret`](#secret).
 - The `path` of a request is as it was sent, with `%20` for a space. Parameters and `query` get the text it stands for.
 - The body of a request that arrives is UTF-8 text, and the server answers others with a 400. A response, and a request to another server, can [send other bytes](#bodies), and its `body` is `""` then.
@@ -3083,7 +3088,7 @@ A type with `Body` is always sent this way, also if it is `Codable`. Only `with_
 
 Options that make no sense, such as a `base_url` that is no URL, stop the program in `Client.new`, so this shows when it starts.
 
-What a request says goes before the options of the client: `with_header`, `with_timeout`, `with_max_redirects`, and `with_any_status`, which only a request has. Each of them gives a new request, so one can be the start of several others. A client is a value like any other, and can be in the state of a server or a copy in a task.
+What a request says goes before the options of the client: `with_header`, `with_secret_header`, `with_bearer`, `with_timeout`, `with_max_redirects`, and `with_any_status`, which only a request has. Each of them gives a new request, so one can be the start of several others. A client is a value like any other, and can be in the state of a server or a copy in a task.
 
 A key in the headers is only for the server it was meant for. If a redirect leads to another server, only headers that start with `Accept` or `Content-` and `User-Agent` are passed on. The same goes for the headers of a client with a `base_url`, if a request has the full URL of another server. Another scheme or port is another server too, except for the usual step from `http` to `https`.
 
