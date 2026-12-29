@@ -1152,27 +1152,7 @@ fn valid_port(address: &Uri, host: &str) -> bool {
 }
 
 fn encode(path: &str) -> Cow<'_, str> {
-    let fits = |b: u8| b.is_ascii_graphic() && !b"\"<>\\^`{|[]}".contains(&b);
-    let bytes = path.as_bytes();
-    let hex = |i: usize| {
-        bytes.get(i).is_some_and(u8::is_ascii_hexdigit) && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
-    };
-    let ok = bytes
-        .iter()
-        .enumerate()
-        .all(|(i, &b)| fits(b) && (b != b'%' || hex(i + 1)));
-    if ok {
-        return path.into();
-    }
-    let mut out = String::with_capacity(path.len() + 16);
-    for (i, &b) in bytes.iter().enumerate() {
-        if fits(b) && (b != b'%' || hex(i + 1)) {
-            out.push(b as char);
-        } else {
-            out += &format!("%{b:02X}");
-        }
-    }
-    out.into()
+    crate::uri::encode_preserving(path, |b| b.is_ascii_graphic() && !b"\"<>\\^`{|[]}".contains(&b))
 }
 
 /// The address that a redirect from `base` means, which can leave out the first parts.

@@ -3,6 +3,7 @@
 //! They are read as RFC 3986 defines them, and characters that cannot stand somewhere are written as
 //! `%20` and the like.
 
+use std::borrow::Cow;
 use std::fmt::Write;
 use std::net::Ipv6Addr;
 
@@ -31,17 +32,31 @@ fn escape(s: &str, keep: &str, out: &mut String) {
     }
 }
 
+/// Percent-encodes bytes that do not satisfy `fits`, preserving existing valid `%XX` escapes.
+pub fn encode_preserving(s: &str, fits: impl Fn(u8) -> bool) -> Cow<'_, str> {
+    let bytes = s.as_bytes();
+    let hex = |i: usize| {
+        bytes.get(i).is_some_and(u8::is_ascii_hexdigit) && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+    };
+    let keep_byte = |i: usize, b: u8| if b == b'%' { hex(i + 1) } else { fits(b) };
+    if bytes.iter().enumerate().all(|(i, &b)| keep_byte(i, b)) {
+        return Cow::Borrowed(s);
+    }
+    let mut out = String::with_capacity(s.len() + 16);
+    for (i, &b) in bytes.iter().enumerate() {
+        if keep_byte(i, b) {
+            out.push(b as char);
+        } else {
+            write!(out, "%{b:02X}").expect("a String takes everything");
+        }
+    }
+    Cow::Owned(out)
+}
+
 /// The same for a text that may have some of it done already, so that a `%20` stays.
 fn tidy(s: &str, more: &str) -> String {
-    let (keep, mut out) = (format!("{IN_PATH}{more}"), String::with_capacity(s.len()));
-    let mut parts = s.split('%');
-    escape(parts.next().unwrap_or_default(), &keep, &mut out);
-    for part in parts {
-        let done = part.len() >= 2 && part.as_bytes()[..2].iter().all(u8::is_ascii_hexdigit);
-        out.push_str(if done { "%" } else { "%25" });
-        escape(part, &keep, &mut out);
-    }
-    out
+    let keep = format!("{IN_PATH}{more}");
+    encode_preserving(s, |b| b.is_ascii_alphanumeric() || keep.as_bytes().contains(&b)).into_owned()
 }
 
 fn tidy_path(s: &str) -> String {

@@ -1,0 +1,484 @@
+use super::*;
+
+impl<'a> Checker<'a> {
+    // ---- variables and places ----
+
+    pub(in crate::check) fn declare_local(&mut self, name: &str, mutable: bool, ty: Ty, span: Span) -> R<u32> {
+        let slot = self.cx.f.locals.len() as u32;
+        let local = Local {
+            mutable,
+            captured: false,
+            in_task: false,
+            lent: false,
+            immediate: false,
+            ty,
+        };
+        self.cx.f.locals.push(local);
+        if name.is_empty() {
+            return Ok(slot);
+        }
+        let scope = self.cx.f.scopes.last_mut().expect("a scope is open");
+        if let Some(old) = scope.insert(name.into(), slot) {
+            let old = if self.cx.f.locals[old as usize].mutable {
+                '@'
+            } else {
+                '$'
+            };
+            return Err(Diag::new(span, format!("`{old}{name}` already exists in this scope"))
+                .help("use `=` to change a mutable variable, or pick another name"));
+        }
+        Ok(slot)
+    }
+
+    /// Finds a variable by name. One from outside a closure is copied into it.
+    /// `depth` counts the frames around the one to look in.
+    pub(super) fn find(&mut self, name: &str, depth: usize, span: Span) -> R<Option<u32>> {
+        let frame = self.frame(depth);
+        if let Some(slot) = frame.scopes.iter().rev().find_map(|s| s.get(name)) {
+            return Ok(Some(*slot));
+        }
+        if depth == 0 {
+            return Ok(None);
+        }
+        let Some(from) = self.find(name, depth - 1, span)? else {
+            return Ok(None);
+        };
+        let Frame { immediate, is_task, .. } = *self.frame(depth);
+        let outer = self.frame(depth - 1);
+        if outer.borrowed.iter().any(|(slot, _)| *slot == from) {
+            return err(
+                span,
+                "a closure cannot use this while the loop around it is changing it",
+            );
+        }
+        let mut local = outer.locals[from as usize].clone();
+        if !immediate {
+            if local.immediate {
+                return Err(not_deferred(&format!("${name}"), span));
+            }
+            if is_task && local.lent {
+                let sigil = if local.mutable { '@' } else { '$' };
+                let d = Diag::new(
+                    span,
+                    format!("a task cannot use `{sigil}{name}`, which is only a reference here"),
+                );
+                return Err(d.help("copy what it needs into a variable before the `spawn`"));
+            }
+            (local.captured, local.in_task, local.lent) = (true, is_task, false);
+        }
+        let frame = self.frame(depth);
+        let slot = frame.locals.len() as u32;
+        frame.locals.push(local);
+        frame.scopes[0].insert(name.into(), slot);
+        frame.captures.push((from, slot));
+        Ok(Some(slot))
+    }
+
+    pub(super) fn frame(&mut self, depth: usize) -> &mut Frame {
+        match self.cx.outer.get_mut(depth) {
+            Some(f) => f,
+            None => &mut self.cx.f,
+        }
+    }
+
+    pub(super) fn lookup(&mut self, name: &str, mutable: bool, span: Span) -> R<u32> {
+        let sigil = |m| if m { '@' } else { '$' };
+        let shown = format!("{}{name}", sigil(mutable));
+        let Some(slot) = self.find(name, self.cx.outer.len(), span)? else {
+            let help = if self.find_const(name).is_some() {
+                let why = if mutable { ", and cannot change" } else { "" };
+                format!("the constant is written `{name}`{why}")
+            } else if self.cx.later.iter().any(|n| n == name) {
+                "a default can only use the parameters before its own".into()
+            } else if self.cx.gone.iter().any(|n| n == name) {
+                "a variable from an `is` can be used after `and`, and in the block of its `if` or `while`".into()
+            } else {
+                format!("declare it with `{shown} := ..`")
+            };
+            return Err(Diag::new(span, format!("unknown variable `{shown}`")).help(help));
+        };
+        let local = &self.cx.f.locals[slot as usize];
+        if local.mutable != mutable {
+            let kind = if local.mutable { "mutable" } else { "immutable" };
+            return Err(Diag::new(
+                span,
+                format!("`{name}` is {kind}, so it is written `{}{name}`", sigil(local.mutable)),
+            ));
+        }
+        Ok(slot)
+    }
+
+    pub(super) fn is_place(e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Var { .. } => true,
+            ExprKind::Field(b, _) | ExprKind::Index(b, _) => Self::is_place(b),
+            _ => false,
+        }
+    }
+
+    /// What `is_place` says is a variable or the way into one. It is a value from a slice on, as in
+    /// `$xs[1...3][0]`.
+    pub(super) fn place(&mut self, e: &'a Expr) -> R<Operand> {
+        let o = self.place_in(e)?;
+        if let Operand::Place(p) = &o {
+            self.note_use(p, false);
+        }
+        Ok(o)
+    }
+
+    /// Remembers what an immediate closure uses, for the call it is passed to. What changes is
+    /// remembered everywhere, for the calls that it is an argument of.
+    pub(super) fn note_use(&mut self, p: &PlaceInfo, changes: bool) {
+        if self.cx.f.immediate || changes {
+            self.cx.f.uses.push((p.ir.slot, p.path.clone(), changes));
+        }
+    }
+
+    /// The slot of a function that may only be used until the call ends, if `e` is one.
+    pub(super) fn immediate_fn(&mut self, e: &'a Expr) -> R<Option<u32>> {
+        let ExprKind::Var { name, mutable } = &e.kind else {
+            return Ok(None);
+        };
+        let slot = self.lookup(name, *mutable, e.span)?;
+        if !self.cx.f.locals[slot as usize].immediate {
+            return Ok(None);
+        }
+        if self.cx.f.immediate {
+            // Calling it may change what it captured, so nothing else may call it meanwhile.
+            self.cx.f.uses.push((slot, vec![], true));
+        }
+        Ok(Some(slot))
+    }
+
+    pub(super) fn place_in(&mut self, e: &'a Expr) -> R<Operand> {
+        Ok(Operand::Place(match &e.kind {
+            ExprKind::Var { name, mutable } => {
+                let slot = self.lookup(name, *mutable, e.span)?;
+                if self.cx.f.locals[slot as usize].immediate {
+                    let name = format!("{}{name}", if *mutable { '@' } else { '$' });
+                    return Err(not_deferred(&name, e.span));
+                }
+                PlaceInfo {
+                    ir: ir::Place { slot, steps: vec![] },
+                    path: vec![],
+                    ty: self.cx.f.locals[slot as usize].ty.clone(),
+                    root: format!("{}{name}", if *mutable { '@' } else { '$' }),
+                    mutable: *mutable,
+                    captured: self.cx.f.locals[slot as usize].captured,
+                    in_task: self.cx.f.locals[slot as usize].in_task,
+                }
+            }
+            ExprKind::Field(b, f) => {
+                let o = self.place_in(b)?;
+                return self.field_in(o, f, b.span);
+            }
+            ExprKind::Index(b, i) => {
+                let o = self.place_in(b)?;
+                return self.index_in(o, i, b.span, e.span);
+            }
+            _ => return err(e.span, "this is not a variable"),
+        }))
+    }
+
+    /// A field of `o`, which stands at `at`.
+    pub(super) fn field_in(&mut self, o: Operand, f: &ast::Ident, at: Span) -> R<Operand> {
+        Ok(match o {
+            Operand::Place(mut p) => {
+                let (i, ty) = self.field(&p.ty, f, at)?;
+                p.ir.steps.push(ir::Step::Field(i));
+                p.path.push(Some(i));
+                p.ty = ty;
+                Operand::Place(p)
+            }
+            Operand::Value(v, t, constant) => {
+                let (i, t) = self.field(&t, f, at)?;
+                Operand::Value(E::Field(Box::new(v), i), t, constant)
+            }
+        })
+    }
+
+    /// What is at an index of `o`, which stands at `at`. All of it stands at `span`.
+    pub(super) fn index_in(&mut self, o: Operand, i: &'a Expr, at: Span, span: Span) -> R<Operand> {
+        let mut p = match o {
+            Operand::Place(p) => p,
+            Operand::Value(v, t, constant) => {
+                let (v, t) = self.index_of(v, t, i, at, span)?;
+                return Ok(Operand::Value(v, t, constant));
+            }
+        };
+        let (index, ty) = self.index(&p.ty, i, at)?;
+        let Some(ty) = ty else {
+            self.note_use(&p, false);
+            self.check_free(&p, at)?;
+            return Ok(Operand::Value(self.slice(E::Load(p.ir), index, span), p.ty, None));
+        };
+        p.ir.steps.push(ir::Step::Index(index, span));
+        p.path.push(None);
+        p.ty = ty;
+        Ok(Operand::Place(p))
+    }
+
+    /// Checks that no loop is holding a place that is read or changed now.
+    pub(super) fn check_free(&self, p: &PlaceInfo, span: Span) -> R<()> {
+        let held = |(slot, path): &(u32, Path)| *slot == p.ir.slot && overlap(path, &p.path) != Overlap::No;
+        if self.cx.f.borrowed.iter().any(held) {
+            return Err(Diag::new(span, "this is being changed by the loop around it")
+                .help("use the loop variable, or loop over a copy"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn mutable_place(&mut self, e: &'a Expr, action: &str) -> R<PlaceInfo> {
+        let recv = self.operand(e)?;
+        self.mutable(recv, action, e.span)
+    }
+
+    pub(super) fn mutable(&mut self, o: Operand, action: &str, span: Span) -> R<PlaceInfo> {
+        let p = match o {
+            Operand::Place(p) => p,
+            Operand::Value(.., Some(name)) => {
+                let own = name.rsplit('.').next().unwrap_or(&name).to_lowercase();
+                return Err(Diag::new(span, format!("cannot {action} the constant `{name}`"))
+                    .help(format!("copy it into a variable first, as in `@{own} := {name}`")));
+            }
+            Operand::Value(e, ..) if in_slice(&e) => {
+                return Err(Diag::new(span, format!("cannot {action} a slice, which is a copy"))
+                    .help("change the items by their index, or store the slice in a mutable variable"));
+            }
+            Operand::Value(..) => {
+                return Err(Diag::new(span, format!("cannot {action} a temporary value"))
+                    .help("store it in a mutable variable first"));
+            }
+        };
+        self.check_free(&p, span)?;
+        if !p.mutable {
+            return Err(
+                Diag::new(span, format!("cannot {action} `{}` because it is immutable", p.root))
+                    .help(format!("make it mutable: `@{}`", &p.root[1..])),
+            );
+        }
+        if p.in_task {
+            let msg = format!(
+                "cannot {action} `{}` here, because a task has its own copy of it",
+                p.root
+            );
+            return Err(Diag::new(span, msg).help("have the task give a value, which `wait()` returns"));
+        }
+        if p.captured {
+            return Err(Diag::new(
+                span,
+                format!(
+                    "cannot {action} `{}` here, because a closure that may run later has its own copy of it",
+                    p.root
+                ),
+            )
+            .help("take the variable as a `&@` parameter, or pass the closure straight to a parameter that is not `deferred`"));
+        }
+        self.note_use(&p, true);
+        Ok(p)
+    }
+
+    /// Checks an expression that may be used either by value or by reference.
+    pub(super) fn operand(&mut self, e: &'a Expr) -> R<Operand> {
+        if Self::is_place(e) {
+            return self.place(e);
+        }
+        let (ir, ty) = self.expr(e, &Want::Any)?;
+        Ok(Operand::Value(ir, ty, self.constant_in(e)))
+    }
+
+    /// The constant that an expression names, or takes a part of, as in `ROUTES["home"].path`.
+    pub(super) fn constant_in(&self, e: &Expr) -> Option<String> {
+        let name = match &e.kind {
+            ExprKind::Name(n) => n.clone(),
+            ExprKind::Field(b, name) => match self.path_in_front(b) {
+                Some(path) => path.join(name).name,
+                None => return self.constant_in(b),
+            },
+            ExprKind::Index(b, _) => return self.constant_in(b),
+            _ => return None,
+        };
+        self.find_const(&name).map(|_| name)
+    }
+
+    /// The value of what `try_chain` gives, which has not noted its use yet.
+    pub(super) fn read(&mut self, o: Operand, span: Span) -> R<(E, Ty)> {
+        if let Operand::Place(p) = &o {
+            self.note_use(p, false);
+        }
+        self.by_value(o, span)
+    }
+
+    pub(super) fn by_value(&self, o: Operand, span: Span) -> R<(E, Ty)> {
+        match o {
+            Operand::Value(e, t, _) => Ok((e, t)),
+            Operand::Place(p) => {
+                self.check_free(&p, span)?;
+                Ok((E::Load(p.ir), p.ty))
+            }
+        }
+    }
+
+    pub(super) fn field(&mut self, ty: &Ty, f: &ast::Ident, span: Span) -> R<(u32, Ty)> {
+        let ty = self.known(ty, span)?;
+        if let Ty::Adt(id, args) = &ty {
+            let adt = &self.adts[*id as usize];
+            if let AdtKind::Struct(fields) = &adt.kind
+                && let Some(i) = fields.iter().position(|(n, _)| *n == f.name)
+            {
+                let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();
+                let found = (i as u32, subst(&fields[i].1, &s));
+                self.reach_field(*id, f)?;
+                return Ok(found);
+            }
+        }
+        if let Ty::Tuple(parts) = &ty
+            && let Ok(i) = f.name.parse::<u32>()
+            && let Some(t) = parts.get(i as usize)
+        {
+            return Ok((i, t.clone()));
+        }
+        let d = Diag::new(
+            f.span,
+            format!("`{}` has no field `{}`", self.show(&self.apply(&ty)), f.name),
+        );
+        Err(match &ty {
+            Ty::Tuple(parts) => d.help(format!("its parts are `.0` to `.{}`", parts.len() - 1)),
+            _ if let Some(h) = ty.head()
+                && self.type_const(h, &f.name).is_some() =>
+            {
+                let type_ = self.show(&self.apply(&ty));
+                d.help(format!("this constant belongs to the type: `{type_}.{}`", f.name))
+            }
+            _ => match self.inside(&ty) {
+                Some(inner) if self.has_field(&inner, &f.name) => self.needs_try(d, &inner),
+                _ => self.maybe_variant(d, f),
+            },
+        })
+    }
+
+    pub(super) fn has_field(&self, ty: &Ty, name: &str) -> bool {
+        match ty {
+            Ty::Adt(id, _) => match &self.adts[*id as usize].kind {
+                AdtKind::Struct(fields) => fields.iter().any(|(n, _)| n == name),
+                AdtKind::Enum(_) => false,
+            },
+            Ty::Tuple(parts) => name.parse::<usize>().is_ok_and(|i| i < parts.len()),
+            _ => false,
+        }
+    }
+
+    /// An index into a value of type `ty`, and the type of what is there. A range has none, as it gives
+    /// another `arr`.
+    pub(super) fn index(&mut self, ty: &Ty, i: &'a Expr, span: Span) -> R<(E, Option<Ty>)> {
+        match self.known(ty, span)? {
+            Ty::Arr(elem) => {
+                let (e, t) = self.expr(i, &Want::Any)?;
+                if let Ty::Adt(RANGE, item) = self.shallow(&t) {
+                    self.need(&item[0], Need::Int, i.span);
+                    return Ok((e, None));
+                }
+                self.need(&t, Need::Int, i.span);
+                Ok((e, Some((*elem).clone())))
+            }
+            Ty::Map(k, v) => {
+                let (e, _) = self.expr(i, &Want::Ty((*k).clone()))?;
+                Ok((e, Some((*v).clone())))
+            }
+            t => {
+                let d = Diag::new(span, format!("`{}` cannot be indexed", self.show(&self.apply(&t))));
+                Err(if t == Ty::Str {
+                    d.help("use `slice(start, end)`, or loop over its characters")
+                } else if let Some(inner @ (Ty::Arr(_) | Ty::Map(..))) = self.inside(&t) {
+                    self.needs_try(d, &inner)
+                } else {
+                    d
+                })
+            }
+        }
+    }
+
+    /// `v[i]` for a value of type `ty`, which stands at `at`.
+    pub(super) fn index_of(&mut self, v: E, ty: Ty, i: &'a Expr, at: Span, span: Span) -> R<(E, Ty)> {
+        Ok(match self.index(&ty, i, at)? {
+            (i, Some(item)) => (E::Index(Box::new(v), Box::new(i), span), item),
+            (i, None) => (self.slice(v, i, span), ty),
+        })
+    }
+
+    // ---- blocks ----
+
+    pub(super) fn scoped<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        self.cx.f.scopes.push(HashMap::new());
+        let r = f(self);
+        self.cx.f.scopes.pop();
+        r
+    }
+
+    pub(super) fn block(&mut self, b: &'a Block, want: &Want) -> R<(E, Ty)> {
+        self.scoped(|c| c.stmts(b, want))
+    }
+
+    pub(super) fn stmts(&mut self, b: &'a Block, want: &Want) -> R<(E, Ty)> {
+        let mut out = Vec::new();
+        let mut never = false;
+        let mut last = None;
+        for (i, s) in b.stmts.iter().enumerate() {
+            match s {
+                Stmt::Let { pat, ty, value } => {
+                    if let ExprKind::If(_, _, None) = value.kind {
+                        return Err(no_else(value.span));
+                    }
+                    let (e, t, got) = match ty {
+                        Some(t) => {
+                            let t = self.lower_here(t)?;
+                            let (e, got) = self.expr(value, &Want::Ty(t.clone()))?;
+                            (e, t, got)
+                        }
+                        None => {
+                            let (e, t) = self.expr(value, &Want::Any)?;
+                            (e, t.clone(), t)
+                        }
+                    };
+                    never |= self.shallow(&got) == Ty::Never;
+                    out.push(match &pat.kind {
+                        PatKind::Var { name, mutable } => {
+                            E::Let(self.declare_local(name, *mutable, t, pat.span)?, Box::new(e))
+                        }
+                        _ => E::Unpack(self.unpack(pat, &t)?, Box::new(e)),
+                    });
+                }
+                Stmt::Expr(e) if i + 1 == b.stmts.len() && !never => {
+                    let (e, t) = self.expr(e, want)?;
+                    out.push(e);
+                    last = Some(t);
+                }
+                Stmt::Expr(e) => {
+                    let (e, t) = self.expr(e, &Want::Nothing)?;
+                    never |= t == Ty::Never;
+                    out.push(e);
+                }
+            }
+        }
+        let ty = match last {
+            _ if never => Ty::Never,
+            Some(t) => t,
+            None => {
+                out.push(E::Unit);
+                if let Want::Ty(t) = want {
+                    let end = Span {
+                        start: b.span.end - 1,
+                        end: b.span.end,
+                    };
+                    if !self.unify(&Ty::Unit, t) {
+                        let want = self.show(&self.apply(t));
+                        return err(end, format!("this block must end with a value of type `{want}`"));
+                    }
+                }
+                Ty::Unit
+            }
+        };
+        let e = if out.len() == 1 { out.remove(0) } else { E::Block(out) };
+        Ok((e, ty))
+    }
+}

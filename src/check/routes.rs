@@ -328,6 +328,22 @@ impl<'a> Checker<'a> {
     pub(super) fn finish_routes(&mut self, bodies: &mut [Option<ir::Func>]) -> Option<Http> {
         let request = self.http_type("Request")?;
         let (response, error) = (self.http_type("Response")?, self.http_type("Error")?);
+        #[cfg(debug_assertions)]
+        for (id, want) in [
+            (request, crate::http::REQUEST_FIELDS),
+            (response, crate::http::RESPONSE_FIELDS),
+            (error, crate::http::ERROR_FIELDS),
+        ] {
+            let AdtKind::Struct(fields) = &self.adts[id as usize].kind else {
+                unreachable!("http types are structs");
+            };
+            let got: Vec<&str> = fields.iter().map(|(n, _)| n.as_str()).collect();
+            debug_assert_eq!(
+                got, want,
+                "http struct `{}` field layout drifted",
+                self.adts[id as usize].name
+            );
+        }
         let found = std::mem::take(&mut self.routes.all);
         if !found.is_empty() {
             let with = self.routes.state.is_some();

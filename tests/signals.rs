@@ -16,15 +16,26 @@ struct Program {
 
 impl Program {
     fn start(name: &str, text: &str) -> Program {
+        use std::os::unix::process::CommandExt;
         let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("signals_{name}.card"));
         std::fs::write(&path, format!("use proc\nuse time\n{text}")).unwrap();
-        let mut process = Command::new(env!("CARGO_BIN_EXE_cardinal"))
-            .arg(path)
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_cardinal"));
+        cmd.arg(path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::piped());
+        // Reset signal dispositions in the child so non-interactive runners that inherit `SIG_IGN`
+        // for `SIGINT`/`SIGHUP` still let the child terminate on default signals.
+        // SAFETY: `libc::signal` is async-signal-safe and called before `exec`.
+        unsafe {
+            cmd.pre_exec(|| {
+                for sig in [libc::SIGINT, libc::SIGHUP, libc::SIGTERM, libc::SIGUSR1, libc::SIGUSR2] {
+                    libc::signal(sig, libc::SIG_DFL);
+                }
+                Ok(())
+            });
+        }
+        let mut process = cmd.spawn().unwrap();
         Program {
             out: BufReader::new(process.stdout.take().unwrap()),
             errors: BufReader::new(process.stderr.take().unwrap()),

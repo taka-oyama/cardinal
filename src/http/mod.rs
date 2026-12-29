@@ -1,10 +1,17 @@
 //! What the module `http` does while the program runs: finds the function for a request, takes the
 //! request apart for it, and makes a response of what it gives.
 //!
-//! The rest of the module is in `src/std/http.card`, and `server.rs` talks to clients.
+//! The rest of the module is in `src/stdlib/http.card`, and `server.rs` talks to clients.
+
+pub mod cache;
+pub mod client;
+pub mod cookies;
+pub mod packed;
+pub mod server;
+pub mod uri;
 
 use crate::builtins::{items, option, result, text};
-use crate::client::{self, Answered, Last, Sent, Session, Way};
+use crate::client::{Answered, Last, Sent, Session, Way};
 use crate::deep::share;
 use crate::ir::{AdtInfo, Builtin};
 use crate::server::{Answer, Options, Received, Server, wrong_answer, wrong_header};
@@ -20,6 +27,86 @@ use std::rc::Rc;
 use std::slice::from_ref;
 use std::time::Duration;
 use tokio::sync::oneshot;
+
+/// Expected field names of `http.Request`, `http.Response`, and `http.Error` in `std/http.card`.
+pub const REQUEST_FIELDS: &[&str] = &[
+    "method",
+    "path",
+    "search",
+    "headers",
+    "body",
+    "binary",
+    "timeout",
+    "max_redirects",
+    "any_status",
+    "secret_headers",
+];
+pub const RESPONSE_FIELDS: &[&str] = &["status", "headers", "body", "binary", "request"];
+pub const ERROR_FIELDS: &[&str] = &["status", "message", "headers", "response", "request"];
+
+/// Typed view over the fields of an `http.Request` value.
+struct RequestView<'a>(&'a [Value]);
+
+impl<'a> RequestView<'a> {
+    fn of(v: &'a Value) -> Self {
+        let f = fields(v);
+        debug_assert_eq!(f.len(), REQUEST_FIELDS.len());
+        Self(f)
+    }
+    fn method(&self) -> &'a Value {
+        &self.0[0]
+    }
+    fn path(&self) -> &'a Value {
+        &self.0[1]
+    }
+    fn search(&self) -> &'a Value {
+        &self.0[2]
+    }
+    fn headers(&self) -> &'a Value {
+        &self.0[3]
+    }
+    fn body(&self) -> &'a Value {
+        &self.0[4]
+    }
+    fn binary(&self) -> &'a Value {
+        &self.0[5]
+    }
+    fn timeout(&self) -> &'a Value {
+        &self.0[6]
+    }
+    fn max_redirects(&self) -> &'a Value {
+        &self.0[7]
+    }
+    fn any_status(&self) -> &'a Value {
+        &self.0[8]
+    }
+    fn secret_headers(&self) -> &'a Value {
+        &self.0[9]
+    }
+}
+
+/// Typed view over the fields of an `http.Response` value.
+struct ResponseView<'a>(&'a [Value]);
+
+impl<'a> ResponseView<'a> {
+    fn of(v: &'a Value) -> Self {
+        let f = fields(v);
+        debug_assert_eq!(f.len(), RESPONSE_FIELDS.len());
+        Self(f)
+    }
+    fn status(&self) -> &'a Value {
+        &self.0[0]
+    }
+    fn headers(&self) -> &'a Value {
+        &self.0[1]
+    }
+    fn body(&self) -> &'a Value {
+        &self.0[2]
+    }
+    fn binary(&self) -> &'a Value {
+        &self.0[3]
+    }
+}
 
 /// The variants of `http.Method`, in their order.
 pub const METHODS: [&str; 10] = [
@@ -376,9 +463,8 @@ impl Vm<'_> {
     fn http_route(&mut self, request: &Value, span: Span) -> Result<Value, Fail> {
         let prog = self.prog;
         let routes = &prog.http.as_ref().expect("checked: the program uses `http`").routes;
-        let [method, path, _, sent, body, binary, ..] = fields(request) else {
-            unreachable!("a request has more fields")
-        };
+        let req = RequestView::of(request);
+        let (method, path, sent, body, binary) = (req.method(), req.path(), req.headers(), req.body(), req.binary());
         // The server refuses it too, before it is a `Request`.
         if text(body).is_empty() && matches!(binary, Value::Enum(_, _, Some(_))) {
             return Ok(result(Err(self.error(400, NOT_TEXT, vec![]))));
@@ -427,9 +513,8 @@ impl Vm<'_> {
 
     /// The argument for each parameter. One that is `nothing` is left out, and gets its default.
     fn arguments(&mut self, r: &Route, request: &Value, path: &[Cow<str>], span: Span) -> Result<Vec<Value>, Stop> {
-        let [_, _, search, sent, body, ..] = fields(request) else {
-            unreachable!("a request has more fields")
-        };
+        let req = RequestView::of(request);
+        let (search, sent, body) = (req.search(), req.headers(), req.body());
         let mut out = Vec::with_capacity(r.params.len());
         for p in &r.params {
             out.push(match p.from {
@@ -545,9 +630,16 @@ impl Vm<'_> {
         let [of_client, client_secrets] = &client_headers[..] else {
             unreachable!("checked: headers and secret header names")
         };
-        let [method, path, search, sent, body, binary, _, _, _, req_secrets] = fields(request) else {
-            unreachable!("a request has ten fields")
-        };
+        let req = RequestView::of(request);
+        let (method, path, search, sent, body, binary, req_secrets) = (
+            req.method(),
+            req.path(),
+            req.search(),
+            req.headers(),
+            req.body(),
+            req.binary(),
+            req.secret_headers(),
+        );
         let Value::Tuple(proxies) = proxies else {
             unreachable!("checked: this is a tuple")
         };
@@ -620,21 +712,16 @@ impl Vm<'_> {
 
     /// The `Request` that was sent last for one of the program, with its whole address as the path.
     fn last_request(&self, request: &Value, client_secrets: &Value, last: Last) -> Value {
-        let [
-            _,
-            _,
-            _,
-            sent,
-            body,
-            binary,
-            timeout,
-            max_redirects,
-            any_status,
-            req_secrets,
-        ] = fields(request)
-        else {
-            unreachable!("a request has ten fields")
-        };
+        let req = RequestView::of(request);
+        let (sent, body, binary, timeout, max_redirects, any_status, req_secrets) = (
+            req.headers(),
+            req.body(),
+            req.binary(),
+            req.timeout(),
+            req.max_redirects(),
+            req.any_status(),
+            req.secret_headers(),
+        );
         let method = METHODS.iter().position(|m| *m == last.method.as_str());
         let method = method.expect("it was made of one of them");
         let address = last.address.to_string();
@@ -733,9 +820,8 @@ impl Vm<'_> {
     }
 
     pub fn http_respond(&mut self, response: &Value) {
-        let [code, sent, body, binary, _] = fields(response) else {
-            unreachable!("a response has five fields")
-        };
+        let resp = ResponseView::of(response);
+        let (code, sent, body, binary) = (resp.status(), resp.headers(), resp.body(), resp.binary());
         let answer = Answer {
             status: code.num().map_or(500, |(_, n)| n as u16),
             headers: headers(sent).map(|(n, v)| (n.into(), v.into())).collect(),
@@ -750,9 +836,8 @@ impl Vm<'_> {
     /// Shows the error that stopped the function for this request.
     pub fn http_report(&mut self, request: &Value) {
         let Some(mut p) = self.last_error.take() else { return };
-        let [method, path, ..] = fields(request) else {
-            unreachable!("a request has more fields")
-        };
+        let req = RequestView::of(request);
+        let (method, path) = (req.method(), req.path());
         p.notes
             .push(format!("while answering {} {:?}", method_name(method), text(path)).replace('"', ""));
         let _ = self.out.flush();

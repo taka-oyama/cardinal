@@ -375,6 +375,8 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         c.diags.sort_by_key(|d| d.span.start);
         return Err(c.diags);
     }
+    #[cfg(debug_assertions)]
+    c.assert_prelude_ids();
     c.check_consts();
     c.check_values(files);
     c.check_attributes(files);
@@ -483,6 +485,53 @@ fn is_builtin_type(n: &str) -> bool {
 
 impl<'a> Checker<'a> {
     // ---- declarations ----
+
+    /// Ensures the hardcoded ADT and trait IDs in `types.rs` stay in sync with `prelude.card`.
+    #[cfg(debug_assertions)]
+    fn assert_prelude_ids(&self) {
+        let expected_adts = [
+            (OPTION, "option"),
+            (RESULT, "result"),
+            (SEQ, "seq"),
+            (RANGE, "range"),
+            (TYPE, "Type"),
+            (FIELD, "Type.Field"),
+            (VARIANT, "Type.Variant"),
+            (TASK, "task"),
+            (JSON, "Json"),
+            (JSON_VALUE, "Json.Value"),
+            (JSON_CASE, "Json.Case"),
+        ];
+        for (id, name) in expected_adts {
+            debug_assert_eq!(
+                self.adts.get(id as usize).map(|a| a.name.as_str()),
+                Some(name),
+                "prelude ADT id {id} drifted from `{name}`"
+            );
+        }
+        let expected_traits = [
+            (ORD, "Ord"),
+            (CODEC, "Codec"),
+            (INT, "Int"),
+            (FLOAT, "Float"),
+            (NUM, "Num"),
+            (EQ, "Eq"),
+            (ADD, "Add"),
+            (SUB, "Sub"),
+            (MUL, "Mul"),
+            (DIV, "Div"),
+            (REM, "Rem"),
+            (NEG, "Neg"),
+            (ITER, "Iter"),
+        ];
+        for (id, name) in expected_traits {
+            debug_assert_eq!(
+                self.traits.get(id as usize).map(|t| t.name.as_str()),
+                Some(name),
+                "prelude trait id {id} drifted from `{name}`"
+            );
+        }
+    }
 
     fn declare(&mut self, files: &'a [ast::File]) -> R<()> {
         let items: Vec<(usize, &'a Item)> = files

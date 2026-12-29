@@ -3,12 +3,55 @@
 //! `//> text` is a line the program must print, in order. `//! text` is part of what it must write
 //! to standard error, which is the error it stops with or comes from `eprint`. `//= exit code 2` is
 //! the exit code it must end with, where that does not follow from the rest.
+//!
+//! Set `CARDINAL_TEST=<substring>` to run only matching `.card` files or Markdown blocks.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Runs the program at `path`, whose text is `text`, and says what is wrong if it does not do what it should.
-fn failure(path: &Path, text: &str) -> Option<String> {
+/// Serializes tests that bind fixed localhost ports via `http.serve(...)` so parallel runs never collide.
+static SERVER_LOCK: Mutex<()> = Mutex::new(());
+
+fn filter() -> Option<String> {
+    std::env::var("CARDINAL_TEST").ok().filter(|s| !s.is_empty())
+}
+
+/// Runs `items` in parallel across worker threads with Cardinal's stack size, returning failures in input order.
+fn run_parallel<T: Send + Sync, F: Fn(&T) -> Option<String> + Sync>(items: &[T], f: F) -> Vec<String> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .min(items.len());
+    let next = AtomicUsize::new(0);
+    let results: Vec<Mutex<Option<String>>> = (0..items.len()).map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            std::thread::Builder::new()
+                .stack_size(cardinal::STACK_SIZE)
+                .spawn_scoped(s, || {
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= items.len() {
+                            break;
+                        }
+                        if let Some(fail) = f(&items[i]) {
+                            *results[i].lock().unwrap() = Some(fail);
+                        }
+                    }
+                })
+                .expect("worker thread starts");
+        }
+    });
+    results.into_iter().filter_map(|m| m.into_inner().unwrap()).collect()
+}
+
+/// Evaluates captured `(status, stdout, stderr)` against the expectations in `text`.
+fn check_output(text: &str, status_code: Option<i32>, status_text: &str, stdout: &str, stderr: &str) -> Option<String> {
     let marked = |mark: &str| -> Vec<String> {
         text.lines()
             .filter_map(|l| l.split_once(mark))
@@ -20,19 +63,6 @@ fn failure(path: &Path, text: &str) -> Option<String> {
     if want.is_empty() && errors.is_empty() && code.is_none() {
         return Some("it expects nothing\n".into());
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
-        .arg(path)
-        // The spec shows what happens without these.
-        .env_remove("PORT")
-        .env_remove("DATABASE_URL")
-        .env_remove("API_KEY")
-        .env_remove("OLD_API_KEY")
-        .output()
-        .unwrap();
-    let (stdout, stderr) = (
-        String::from_utf8(out.stdout).unwrap(),
-        String::from_utf8(out.stderr).unwrap(),
-    );
     // An error repeats the source line, whose own `//!` mark must not count as a match.
     let shown: Vec<&str> = stderr.lines().map(|l| l.split("//! ").next().unwrap_or(l)).collect();
     let shown = shown.join("\n");
@@ -46,12 +76,47 @@ fn failure(path: &Path, text: &str) -> Option<String> {
     });
     let ok = stdout.lines().eq(want.iter().map(String::as_str))
         && errors.iter().all(|e| shown.contains(e.as_str()))
-        && out.status.code() == Some(code);
-    (!ok).then(|| format!("-- {}, not {code}\n-- stdout\n{stdout}-- stderr\n{stderr}", out.status))
+        && status_code == Some(code);
+    (!ok).then(|| format!("-- {status_text}, not {code}\n-- stdout\n{stdout}-- stderr\n{stderr}"))
 }
 
-fn no_failures(count: usize, failures: Vec<String>) {
-    assert!(count > 0);
+/// Runs the program at `path`, whose text is `text`, and says what is wrong if it does not do what it should.
+fn failure(path: &Path, text: &str) -> Option<String> {
+    let has_want = text.contains("//> ");
+    let has_errors = text.contains("//! ");
+    let has_code = text.contains("//= exit code ");
+    if !has_want && !has_errors && !has_code {
+        return Some("it expects nothing\n".into());
+    }
+    // Compile-error tests can run directly in-process with the cached prelude, avoiding ~1,000 subprocess spawns.
+    if !has_want
+        && has_errors
+        && !has_code
+        && let Some(stderr) = cardinal::compile_errors(path.to_str().unwrap())
+    {
+        return check_output(text, Some(1), "exit status: 1", "", &stderr);
+    }
+    let _guard = text.contains("http.serve(").then(|| SERVER_LOCK.lock().unwrap());
+    let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
+        .arg(path)
+        // The spec shows what happens without these.
+        .env_remove("PORT")
+        .env_remove("DATABASE_URL")
+        .env_remove("API_KEY")
+        .env_remove("OLD_API_KEY")
+        .output()
+        .unwrap();
+    let (stdout, stderr) = (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    );
+    check_output(text, out.status.code(), &out.status.to_string(), &stdout, &stderr)
+}
+
+fn no_failures(count: usize, filtered: bool, failures: Vec<String>) {
+    if !filtered {
+        assert!(count > 0);
+    }
     assert!(
         failures.is_empty(),
         "{} of {count} failed\n{}",
@@ -61,13 +126,18 @@ fn no_failures(count: usize, failures: Vec<String>) {
 }
 
 fn run_dir(dir: &str) {
+    let filter = filter();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
-    let mut failures = Vec::new();
-    let mut count = 0;
-    let mut paths: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
     paths.sort();
+    let mut jobs = Vec::new();
     for path in paths {
         if path.is_dir() {
+            continue;
+        }
+        if let Some(ref f) = filter
+            && !path.to_string_lossy().contains(f.as_str())
+        {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();
@@ -79,10 +149,12 @@ fn run_dir(dir: &str) {
         if text.contains("\n  http.serve") {
             continue;
         }
-        count += 1;
-        failures.extend(failure(&path, &text).map(|f| format!("== {}\n{f}", path.display())));
+        jobs.push((path, text));
     }
-    no_failures(count, failures);
+    let failures = run_parallel(&jobs, |(path, text)| {
+        failure(path, text).map(|f| format!("== {}\n{f}", path.display()))
+    });
+    no_failures(jobs.len(), filter.is_some(), failures);
 }
 
 #[test]
@@ -109,10 +181,10 @@ fn examples() {
 /// Runs the code blocks in a Markdown file that name no language. One without a `main` holds statements
 /// of it, and a line such as `// shop/cart.card` starts another file.
 fn run_blocks(file: &str) {
+    let filter = filter();
     let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(file);
-    let mut failures = Vec::new();
-    let mut count = 0;
+    let mut jobs = Vec::new();
     let mut lines = text.lines().enumerate();
     while let Some((i, fence)) = lines.next() {
         if !fence.starts_with("```") {
@@ -120,6 +192,12 @@ fn run_blocks(file: &str) {
         }
         let block: Vec<&str> = lines.by_ref().map(|(_, l)| l).take_while(|l| *l != "```").collect();
         if fence != "```" {
+            continue;
+        }
+        let label = format!("{file}:{}", i + 1);
+        if let Some(ref f) = filter
+            && !label.contains(f.as_str())
+        {
             continue;
         }
         let mut files = vec![("main.card", String::new())];
@@ -140,21 +218,26 @@ fn run_blocks(file: &str) {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         }
-        let (_, main) = files.iter().find(|(name, _)| *name == "main.card").unwrap();
-        count += 1;
+        let main = files.into_iter().find(|(name, _)| *name == "main.card").unwrap().1;
+        jobs.push((label, dir, main));
+    }
+    let failures = run_parallel(&jobs, |(label, dir, main)| {
         // A server goes on forever, so only its tests run.
-        if !main.contains("\n  http.serve") {
-            failures.extend(failure(&dir.join("main.card"), main).map(|f| format!("== {file}:{}\n{f}", i + 1)));
+        if !main.contains("\n  http.serve")
+            && let Some(f) = failure(&dir.join("main.card"), main)
+        {
+            return Some(format!("== {label}\n{f}"));
         }
         // Running a program leaves out its tests.
         if main.contains("\ntest(") {
             let (out, errors, ok) = run_tests(&[dir.to_str().unwrap()]);
             if !ok {
-                failures.push(format!("== {file}:{}\n{out}{errors}", i + 1));
+                return Some(format!("== {label}\n{out}{errors}"));
             }
         }
-    }
-    no_failures(count, failures);
+        None
+    });
+    no_failures(jobs.len(), filter.is_some(), failures);
 }
 
 #[test]

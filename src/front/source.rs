@@ -41,6 +41,7 @@ impl Diag {
     }
 }
 
+#[derive(Clone)]
 struct File {
     name: String,
     text: String,
@@ -48,7 +49,7 @@ struct File {
 }
 
 /// All loaded files. They share one offset space, so a span alone identifies a place.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Sources {
     files: Vec<File>,
 }

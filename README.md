@@ -226,26 +226,15 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 
 | File | Job |
 | --- | --- |
-| `src/lexer.rs`, `src/parser.rs` | Turn source text into a syntax tree |
-| `src/load.rs` | Finds the files of the modules that a program uses |
-| `src/check/` | Checks types, generics and references, and resolves names |
-| `src/check/versions.rs` | Makes a version of a generic function for each type, where `Json.decode<T>` or a number that is a `T` needs it, and a quicker one for `==` on types without decimals |
-| `src/check/routes.rs` | Works out what the functions that answer requests take and give |
-| `src/scopes.rs`, `src/inline.rs` | Closes session scopes early, and puts small functions in place of their calls |
-| `src/compile.rs`, `src/bytecode.rs` | Turn the checked program into bytecode |
-| `src/vm.rs`, `src/builtins.rs`, `src/deep.rs` | Run the bytecode and guard against deeply nested values |
-| `src/vm/tasks.rs` | Lets tasks take turns |
-| `src/prelude.card` | `option`, `result` and the methods that take closures, written in Cardinal |
-| `src/json.rs`, `src/reflect.rs`, `src/uuid.rs` | JSON, `Type.of` and UUIDs |
-| `src/std/time.card`, `src/time.rs`, `src/zone.rs` | The module `time` |
-| `src/std/http.card`, `src/http.rs`, `src/server.rs`, `src/client.rs`, `src/cookies.rs`, `src/cache.rs`, `src/packed.rs`, `src/uri.rs` | The module `http` |
-| `src/std/env.card`, `src/std/proc.card` | The modules `env` and `proc` |
-| `src/signals.rs` | Notices Ctrl+C, `SIGTERM`, `SIGHUP`, `SIGUSR1` and `SIGUSR2` |
-| `src/input.rs`, `src/bell.rs` | Read standard input beside other tasks, and wake the program when something happens |
-| `src/std/rand.card`, `src/rand.rs` | The module `rand` |
+| `src/lib.rs`, `src/main.rs` | Library entry points and the `cardinal` command |
+| `src/front/` | Source spans, lexer, AST, parser (`parser/`), and module loader (`load.rs`) |
+| `src/check/` | Type, generic, borrow, and name checking (`body/`), specialization (`versions.rs`), and routes (`routes.rs`) |
+| `src/vm/` | IR, optimizer (`scopes.rs`, `inline.rs`), bytecode compiler (`compile/`), VM (`mod.rs`, `places.rs`, `eq.rs`, `tasks.rs`), values, builtins, and hashing |
+| `src/http/` | HTTP runtime (`mod.rs`), server, client, cookies, cache, compression, and URI handling |
+| `src/stdlib/` | `prelude.card`, standard modules (`env.card`, `http.card`, `proc.card`, `rand.card`, `time.card`), and their Rust backing (`time.rs`, `zone.rs`, `json.rs`, `reflect.rs`, `uuid.rs`, `rand.rs`, `signals.rs`, `input.rs`, `bell.rs`) |
 
-`cargo test` runs the programs in [`tests`](tests) and [`examples`](examples), and the code in this file and in the spec, and compares what they print.
+`cargo test` runs the programs in [`tests`](tests) and [`examples`](examples), and the code in this file and in the spec, and compares what they print. Set `CARDINAL_TEST=<substring>` to filter `.card` tests in `tests/programs.rs`.
 
 ## License
 
-[MIT](LICENSE), except for `src/public_suffixes.txt`, the Public Suffix List, which is under the [MPL 2.0](https://mozilla.org/MPL/2.0/).
+[MIT](LICENSE), except for `src/http/public_suffixes.txt`, the Public Suffix List, which is under the [MPL 2.0](https://mozilla.org/MPL/2.0/).

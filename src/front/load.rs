@@ -6,18 +6,50 @@
 use crate::ast::{File, Ident, Use};
 use crate::parser;
 use crate::source::{Diag, Sources, Span};
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
 /// The modules that come with the interpreter, written in Cardinal.
 const BUILT_IN: [(&str, &str); 5] = [
-    ("env", include_str!("std/env.card")),
-    ("http", include_str!("std/http.card")),
-    ("proc", include_str!("std/proc.card")),
-    ("rand", include_str!("std/rand.card")),
-    ("time", include_str!("std/time.card")),
+    ("env", include_str!("../stdlib/env.card")),
+    ("http", include_str!("../stdlib/http.card")),
+    ("proc", include_str!("../stdlib/proc.card")),
+    ("rand", include_str!("../stdlib/rand.card")),
+    ("time", include_str!("../stdlib/time.card")),
 ];
+
+/// Pre-parsed prelude and lazily-parsed built-in modules, cached per thread.
+struct Base {
+    sources: Sources,
+    prelude: File,
+    built_in_starts: [u32; BUILT_IN.len()],
+    built_in: [OnceCell<File>; BUILT_IN.len()],
+}
+
+fn with_base<R>(f: impl FnOnce(&Base) -> R) -> R {
+    thread_local! {
+        static BASE: OnceCell<Base> = const { OnceCell::new() };
+    }
+    BASE.with(|cell| {
+        let base = cell.get_or_init(|| {
+            let mut sources = Sources::default();
+            let prelude_text = include_str!("../stdlib/prelude.card");
+            let prelude_start = sources.add("<prelude>", prelude_text);
+            // Errors in what comes before the program are shown where the program calls it.
+            let built_in_starts = BUILT_IN.map(|(name, text)| sources.add(&format!("<{name}>"), text));
+            let prelude = parser::parse(prelude_text, prelude_start).expect("the prelude parses");
+            Base {
+                sources,
+                prelude,
+                built_in_starts,
+                built_in: std::array::from_fn(|_| OnceCell::new()),
+            }
+        });
+        f(base)
+    })
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ModState {
@@ -37,8 +69,6 @@ pub struct Program {
     canonical: Option<PathBuf>,
     /// The folder that all modules start from.
     root: PathBuf,
-    /// Where the texts of the built-in modules are.
-    built_in: Vec<u32>,
     /// The modules looked for so far, and whether they exist or failed to load.
     modules: HashMap<String, ModState>,
     /// What is in the folders looked at so far.
@@ -69,14 +99,9 @@ impl Program {
     /// Reads the file a program starts with, but not yet the others.
     pub fn open(path: &str) -> Result<Program, Error> {
         let text = std::fs::read_to_string(path).map_err(Error::Read)?;
-        let mut sources = Sources::default();
-        let prelude = include_str!("prelude.card");
-        let prelude_start = sources.add("<prelude>", prelude);
-        // Errors in what comes before the program are shown where the program calls it.
-        let built_in = BUILT_IN.map(|(name, text)| sources.add(&format!("<{name}>"), text));
+        let (mut sources, prelude) = with_base(|b| (b.sources.clone(), b.prelude.clone()));
         let start = sources.add(path, &text);
         let end = start + text.trim_end().len() as u32;
-        let prelude = parser::parse(prelude, prelude_start).expect("the prelude parses");
         let show = |d: &Diag| Error::Text(vec![sources.render("error", d)]);
         let file = parser::parse(&text, start).map_err(|d| show(&d))?;
         let path = std::path::absolute(path).map_err(Error::Read)?;
@@ -92,7 +117,6 @@ impl Program {
             path,
             canonical,
             root,
-            built_in: built_in.into(),
             modules: HashMap::new(),
             folders: HashMap::new(),
             unnamed: vec![],
@@ -123,8 +147,14 @@ impl Program {
 
     fn built_in(&self, name: &str) -> Option<File> {
         let i = BUILT_IN.iter().position(|(n, _)| *n == name)?;
-        let file = parser::parse(BUILT_IN[i].1, self.built_in[i]);
-        Some(file.expect("a built-in module parses"))
+        let file = with_base(|base| {
+            base.built_in[i]
+                .get_or_init(|| {
+                    parser::parse(BUILT_IN[i].1, base.built_in_starts[i]).expect("a built-in module parses")
+                })
+                .clone()
+        });
+        Some(file)
     }
 
     /// Loads what a `use` names: a module, or the one that an item is in.

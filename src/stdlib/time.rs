@@ -496,20 +496,32 @@ mod tests {
     fn every_day() {
         let (first, last) = (days(0, 1, 1), days(9999, 12, 31));
         assert_eq!((first, last), (-719_528, 2_932_896));
+        let month_len = |year: i64, month: i64| match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if year % 400 == 0 || (year % 4 == 0 && year % 100 != 0) => 29,
+            _ => 28,
+        };
         let mut want = (0, 1, 1);
         for d in first..=last {
             assert_eq!(date(d), want);
             let (year, month, day) = want;
             assert_eq!(days(year, month, day), d);
-            // The next day is in this month, or the first of the next one.
-            let text = |month: i64, day: i64| format!("{year:04}-{month:02}-{day:02}T00:00:00Z");
-            want = match (parse_instant(&text(month, day + 1)), month) {
-                (Ok(_), _) => (year, month, day + 1),
-                (Err(_), 12) => (year + 1, 1, 1),
-                (Err(_), _) => (year, month + 1, 1),
+            want = if day < month_len(year, month) {
+                (year, month, day + 1)
+            } else if month < 12 {
+                (year, month + 1, 1)
+            } else {
+                (year + 1, 1, 1)
             };
         }
         assert_eq!(want, (10_000, 1, 1));
+        // Spot-check leap and non-leap February boundaries against RFC 3339 parsing.
+        for year in [0, 1900, 1970, 2000, 2024, 2026, 2100, 2400, 9999] {
+            let last_feb = month_len(year, 2);
+            assert!(parse_instant(&format!("{year:04}-02-{last_feb:02}T00:00:00Z")).is_ok());
+            assert!(parse_instant(&format!("{year:04}-02-{:02}T00:00:00Z", last_feb + 1)).is_err());
+        }
     }
 
     #[test]
