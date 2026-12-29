@@ -1,2 +1,2 @@
-enum Status: i64 impl Codable { #[Json.key("o")] open = 1 } //! this does nothing, as `Status` is written as `i64`
+enum Status: i64 impl Codec { #[Json.key("o")] open = 1 } //! this does nothing, as `Status` is written as `i64`
 fn main() {}

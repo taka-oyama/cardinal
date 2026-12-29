@@ -13,7 +13,7 @@ use time
 
 struct App { count: i64 }
 struct Add { by: i64 }
-extend Add impl Codable
+extend Add impl Codec
 
 #[Route.post("/add")]
 fn add(&@app: App, $a: Add): i64 {

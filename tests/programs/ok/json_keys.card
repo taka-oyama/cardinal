@@ -1,7 +1,8 @@
 // The attributes of `Json` change what fields and variants are called.
 const ID: str = "ID"
+const CAMEL: Json.Case = .camel
 
-#[Json.camel_case]
+#[Json.case(CAMEL)]
 struct User {
   #[Json.key(ID)] id: i64,
   first_name: str,
@@ -10,33 +11,33 @@ struct User {
   #[Json.key("e-mail \"1\"")] email: str,
   state: State,
 }
-extend User impl Codable
+extend User impl Codec
 
-#[Json.upper_snake_case]
+#[Json.case(.upper_snake)]
 enum State { signed_up, in_trial(i64), #[Json.key("gone")] deleted }
-extend State impl Codable
+extend State impl Codec
 
-// What is left out does not have to be `Codable`, or an `option` if the type is only written.
+// What is left out does not have to be `Codec`, or an `option` if the type is only written.
 struct Job {
   name: str,
   #[Json.skip] run: fn(): i64,
 }
-extend Job impl Codable
+extend Job impl Codec
 
 struct Cache {
   n: i64,
   #[Json.skip] build: option<fn(): i64>,
 }
-extend Cache impl Codable
+extend Cache impl Codec
 
-#[Json.pascal_case] struct Pascal { first_name: i64, x: i64, line_2: i64, url: i64 }
-extend Pascal impl Codable
-#[Json.kebab_case] struct Kebab { first_name: i64, lineTwo: i64, HTTPPort: i64, _id: i64 }
-extend Kebab impl Codable
-#[Json.snake_case] struct Snake { firstName: i64, parseHTTPBody: i64, x2: i64 }
-extend Snake impl Codable
-#[Json.camel_case] struct Camel { FirstName: i64, second_name_: i64, url2_path: i64 }
-extend Camel impl Codable
+#[Json.case(.pascal)] struct Pascal { first_name: i64, x: i64, line_2: i64, url: i64 }
+extend Pascal impl Codec
+#[Json.case(Json.Case.kebab)] struct Kebab { first_name: i64, lineTwo: i64, HTTPPort: i64, _id: i64 }
+extend Kebab impl Codec
+#[Json.case(.snake)] struct Snake { firstName: i64, parseHTTPBody: i64, x2: i64 }
+extend Snake impl Codec
+#[Json.case(.camel)] struct Camel { FirstName: i64, second_name_: i64, url2_path: i64 }
+extend Camel impl Codec
 
 // A key can swap names, or be the name of a field that is left out.
 struct Swapped {
@@ -45,7 +46,7 @@ struct Swapped {
   #[Json.skip] c: option<i64>,
   #[Json.key("c")] d: i64,
 }
-extend Swapped impl Codable
+extend Swapped impl Codec
 
 fn main() {
   $user := User {
@@ -87,6 +88,6 @@ fn main() {
   print(Json.decode<Swapped>(`{"a": 2, "b": 1, "c": 4}`))    //> ok(Swapped { a: 1, b: 2, c: none, d: 4 })
 
   // Programs can read them like all others.
-  print(Type.of<User>().attribute<Json>())           //> some(camel_case)
+  print(Type.of<User>().attribute<Json>())           //> some(case(camel))
   print(Type.of($user).fields[0].attribute<Json>())    //> some(key("ID"))
 }

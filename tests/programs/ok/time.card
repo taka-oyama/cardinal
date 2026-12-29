@@ -4,7 +4,7 @@ use http.{Request, Route}
 use time
 
 struct Order { id: i64, created_at: instant, sent_at: option<instant> }
-extend Order impl Codable
+extend Order impl Codec
 
 #[Route.get("/events/{at}")]
 fn event_end($at: instant, $wait: dur = 30s): instant { $at + $wait }

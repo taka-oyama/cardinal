@@ -1,6 +1,6 @@
 // The names of the fields of variants in JSON, reflection and attributes.
-#[Json.camel_case]
-enum Block impl Codable {
+#[Json.case(.camel)]
+enum Block impl Codec {
   card(title: str, page_number: i64 = 1, after: i64 = $page_number + 1)
   #[Json.key("img")] image(file_name: str)
   note(text: option<str>)
@@ -8,7 +8,7 @@ enum Block impl Codable {
   divider
 }
 
-enum Page<T: Codable + Number> impl Codable { of(items: arr<T>, last: T = 7) }
+enum Page<T: Codec + Num> impl Codec { of(items: arr<T>, last: T = 7) }
 
 enum Label { text(value: str, size: i64 = 12) }
 
@@ -18,7 +18,7 @@ enum Shape {
   rect(f64, f64)
 }
 
-fn read<T: Codable + Number>($text: str, $like: T): str {
+fn read<T: Codec + Num>($text: str, $like: T): str {
   $page: result<Page<T>, str> = Json.decode($text)
   $"{$page}"
 }

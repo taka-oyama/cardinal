@@ -1,4 +1,4 @@
 struct P { n: i64 }
-extend P impl Codable
-#[Json.key("a")] struct Q { n: i64 } //! this does nothing, as `Q` is not `Codable`
-fn main() {} //! write `struct Q impl Codable`
+extend P impl Codec
+#[Json.key("a")] struct Q { n: i64 } //! this does nothing, as `Q` is not `Codec`
+fn main() {} //! write `struct Q impl Codec`

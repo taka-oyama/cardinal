@@ -50,7 +50,7 @@ enum Bound {
     Text,
     /// Is a `str` or an `arr<u8>`, for the same modules, as `__Bytes`.
     Bytes,
-    /// Can be a body: it implements `http.Body` or is `Codable`. This is `__Body`.
+    /// Can be a body: it implements `http.Body` or is `Codec`. This is `__Body`.
     Body,
     /// Has a next value, so a range can go through it. Only the prelude can ask for it, as `__Count`.
     Count,
@@ -59,14 +59,14 @@ enum Bound {
 
 /// Has `==`: most types, by what they hold, or one that implements `Eq`.
 const EQUAL: Bound = Bound::Trait(EQ);
-/// Has an order: a built-in type, or one that implements `Sortable`.
-const ORDERED: Bound = Bound::Trait(SORTABLE);
+/// Has an order: a built-in type, or one that implements `Ord`.
+const ORDERED: Bound = Bound::Trait(ORD);
 /// Is one of the integer types. Programs cannot add others.
 const ANY_INT: Bound = Bound::Trait(INT);
 /// Is `f32` or `f64`.
 const ANY_FLOAT: Bound = Bound::Trait(FLOAT);
 /// Is one of either.
-const ANY_NUM: Bound = Bound::Trait(NUMBER);
+const ANY_NUM: Bound = Bound::Trait(NUM);
 
 /// Something a type must turn out to support once inference is done.
 #[derive(Clone, Copy, Debug)]
@@ -103,7 +103,7 @@ enum Holder {
 struct ParamInfo {
     name: String,
     bounds: Vec<Bound>,
-    /// The type between the `<` and the `>`, if one of them is `Iterable<..>`.
+    /// The type between the `<` and the `>`, if one of them is `Iter<..>`.
     item: Option<Ty>,
     /// Whether it stands for a trait that is written as the type of a parameter, and has its name.
     unnamed: bool,
@@ -195,7 +195,7 @@ struct Trait {
     module: String,
     public: bool,
     self_param: u32,
-    /// The `T` of `Iterable<T>`.
+    /// The `T` of `Iter<T>`.
     item_param: Option<u32>,
     /// Each method with the function holding its default body, if any.
     methods: Vec<(Sig, Option<u32>)>,
@@ -210,7 +210,7 @@ impl Trait {
 struct Impl {
     /// The parameter at each type argument of the target.
     arg_params: Vec<u32>,
-    /// The type between the `<` and the `>` of `Sortable<..>`, `Codable<..>` or `Iterable<..>`, or the one
+    /// The type between the `<` and the `>` of `Ord<..>`, `Codec<..>` or `Iter<..>`, or the one
     /// on the right side of an operator.
     form: Option<Ty>,
     /// Whether the type itself names the trait, and not an `extend`.
@@ -269,7 +269,7 @@ pub struct Checker<'a> {
     fn_names: HashMap<String, u32>,
     /// Those that stand in the type.
     methods: HashMap<(Head, String), u32>,
-    /// Those of `Sortable` and `Codable` in an `extend`, with the trait.
+    /// Those of `Ord` and `Codec` in an `extend`, with the trait.
     added_methods: HashMap<(Head, String), (u32, u32)>,
     /// The traits that a method in a type is for, if there are any.
     serves: HashMap<u32, Vec<u32>>,
@@ -455,10 +455,10 @@ fn adt_info(id: u32, a: Adt, equal: Option<u32>) -> ir::AdtInfo {
     }
 }
 
-/// The error for an `Iterable` that does not name its items.
+/// The error for an `Iter` that does not name its items.
 fn no_item(span: Span) -> Diag {
-    Diag::new(span, "this does not say what the items of the `Iterable` are")
-        .help("write their type, as in `Iterable<i64>`, or use a type parameter: `Iterable<T>`")
+    Diag::new(span, "this does not say what the items of the `Iter` are")
+        .help("write their type, as in `Iter<i64>`, or use a type parameter: `Iter<T>`")
 }
 
 /// A call without arguments.
@@ -840,7 +840,7 @@ impl<'a> Checker<'a> {
         // The items can be a type parameter that comes later.
         for (g, id) in generics.iter().zip(&out) {
             for (b, bound) in g.bounds.iter().zip(self.params[*id as usize].bounds.clone()) {
-                if bound != Bound::Trait(ITERABLE) {
+                if bound != Bound::Trait(ITER) {
                     continue;
                 }
                 let Some(item) = &b.form else {
@@ -953,7 +953,7 @@ impl<'a> Checker<'a> {
         if let Some(trait_) = self.look(&self.trait_names, names::ItemKind::Trait, &t.name) {
             let Some(unnamed) = &mut self.unnamed else {
                 let d = Diag::new(t.span, format!("`{}` is a trait, not a type", t.name));
-                return Err(d.help(match t.args.first().filter(|_| trait_ == ITERABLE) {
+                return Err(d.help(match t.args.first().filter(|_| trait_ == ITER) {
                     Some(item) => format!("only a parameter can be one; use `arr<{item}>` or `seq<{item}>` here"),
                     None => format!("take a type parameter: `<T: {}>`", t.name),
                 }));
@@ -963,10 +963,10 @@ impl<'a> Checker<'a> {
                     Diag::new(t.span, "`Eq` is only a bound, not a type").help("take a type parameter: `<T: Eq>`")
                 );
             }
-            if trait_ == ITERABLE && args.is_empty() {
+            if trait_ == ITER && args.is_empty() {
                 return Err(no_item(t.span));
             }
-            count((trait_ == ITERABLE) as usize)?;
+            count((trait_ == ITER) as usize)?;
             let id = self.params.len() as u32;
             unnamed.push(id);
             self.params.push(ParamInfo {
@@ -1129,23 +1129,23 @@ impl<'a> Checker<'a> {
 
     /// Checks that a type has what a trait asks for. `fns` are those that stand with the trait's name.
     fn implement(&mut self, owner: &Owner, tid: u32, trait_: &ast::TraitName, fns: &Fns<'a>) -> R<()> {
-        if matches!(tid, SORTABLE | CODABLE) {
+        if matches!(tid, ORD | CODEC) {
             return self.declare_form(tid, owner, trait_, fns);
         }
         if operators::is_operator(tid) {
             return self.declare_operator(tid, owner, trait_, fns);
         }
         let item = match &trait_.form {
-            Some(item) if tid == ITERABLE => Some(self.lower(item, owner.scope)?),
+            Some(item) if tid == ITER => Some(self.lower(item, owner.scope)?),
             Some(form) => return err(form.span, "traits do not take type arguments"),
-            None if tid == ITERABLE => {
+            None if tid == ITER => {
                 let gives = fns.get("to_seq").map(|(fid, _)| &self.fns[*fid as usize].ret);
                 let item = match gives {
                     Some(Ty::Adt(SEQ, item)) => self.show(&item[0]),
                     _ => "i64".into(),
                 };
                 let msg = format!("this does not say what the items of `{}` are", self.show(&owner.ty));
-                return Err(Diag::new(trait_.name.span, msg).help(format!("write `impl Iterable<{item}>`")));
+                return Err(Diag::new(trait_.name.span, msg).help(format!("write `impl Iter<{item}>`")));
             }
             None => None,
         };
@@ -1157,8 +1157,8 @@ impl<'a> Checker<'a> {
         if tid == FLOAT {
             return err(*span, "only the built-in types `f32` and `f64` are a `Float`");
         }
-        if tid == NUMBER {
-            return err(*span, "only the built-in number types are a `Number`");
+        if tid == NUM {
+            return err(*span, "only the built-in number types are a `Num`");
         }
         if self.impls.contains_key(&(tid, head)) {
             return err(*span, format!("`{type_}` already implements `{name}`"));
@@ -1245,8 +1245,8 @@ impl<'a> Checker<'a> {
     /// What the methods of a trait are called.
     fn trait_methods(&self, tid: u32) -> Vec<&str> {
         match tid {
-            SORTABLE => vec!["order"],
-            CODABLE => vec!["encode", "decode"],
+            ORD => vec!["order"],
+            CODEC => vec!["encode", "decode"],
             _ if operators::is_operator(tid) => vec![operators::method(tid)],
             _ => {
                 let names = self.traits[tid as usize].methods.iter().map(|(m, _)| m.name.as_str());
@@ -1383,7 +1383,7 @@ impl<'a> Checker<'a> {
                 let trait_ = &self.traits[*tid as usize].name;
                 let e = Diag::new(d.span, format!("only the trait `{trait_}` can give this a default"));
                 return Err(e.help(match *tid {
-                    SORTABLE | CODABLE => "it gives none, so leave it out",
+                    ORD | CODEC => "it gives none, so leave it out",
                     tid if operators::is_operator(tid) => "it gives none, so leave it out",
                     _ => "write it there, and leave it out here",
                 }));

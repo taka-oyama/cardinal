@@ -328,8 +328,8 @@ impl Checker<'_> {
                     let hidden = self.hidden_kind(&full, kind, Span::default()).is_some();
                     table.get(&full).filter(|_| !hidden).cloned()
                 }
-                // `Type.Field` and `Type.Variant`
-                _ if space == "Type" => table.get(name).cloned(),
+                // `Type.Field`, `Type.Variant`, and `Json.Value`
+                _ if matches!(space, "Type" | "Json") => table.get(name).cloned(),
                 _ => None,
             };
         }

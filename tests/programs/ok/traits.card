@@ -5,7 +5,7 @@ trait Shape {
   fn grow!(&@self, $by: f64) {}
 }
 
-struct Square impl Codable, Shape, Sortable<f64> {
+struct Square impl Codec, Shape, Ord<f64> {
   side: f64,
 
   fn new($side: f64): self { self { side: $side } }
@@ -17,7 +17,7 @@ struct Square impl Codable, Shape, Sortable<f64> {
   const UNIT: self = self { side: 1.0 }
 }
 
-enum Level impl Codable<i64>, Sortable<i64>, Same {
+enum Level impl Codec<i64>, Ord<i64>, Same {
   low, high
 
   pub fn encode($self): i64 { if $self is .low { 1 } else { 2 } }
@@ -31,7 +31,7 @@ enum Level impl Codable<i64>, Sortable<i64>, Same {
 trait Same { fn same($self): self }
 
 // It has the type parameters of its type, with their bounds.
-struct Pair<A: Codable, B: Sortable + Codable> impl Codable, Sortable<(B, u64)>, Same {
+struct Pair<A: Codec, B: Ord + Codec> impl Codec, Ord<(B, u64)>, Same {
   a: A,
   b: B
 
@@ -42,7 +42,7 @@ struct Pair<A: Codable, B: Sortable + Codable> impl Codable, Sortable<(B, u64)>,
 struct Page<T> impl Same { items: arr<T>, fn same($self): self { $self } }
 
 // Bounds that the type itself does not have need an `extend`.
-extend<T: Codable> Page<T> impl Codable
+extend<T: Codec> Page<T> impl Codec
 
 fn total<T: Shape>($shapes: arr<T>): f64 { $shapes.fold(0.0, |$sum, $s| $sum + $s.area()) }
 

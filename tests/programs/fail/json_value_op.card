@@ -1,0 +1,4 @@
+extend Json.Value impl Eq { //! only your own structs and enums can implement `Eq`
+  pub fn eq($self, $other: self): bool { true }
+}
+fn main() {}

@@ -1,6 +1,6 @@
 trait Sum { fn total($self): i64 }
 struct Bag<C> { c: C }
-extend<C: Iterable<i64>> Bag<C> impl Sum {
+extend<C: Iter<i64>> Bag<C> impl Sum {
   fn total($self): i64 {
     @s := 0
     for $x in $self.c { @s += $x }

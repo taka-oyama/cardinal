@@ -31,8 +31,8 @@ This is version 0.1, and the language will still change.
 use http
 use http.{Request, Route}
 
-struct Task impl Codable { id: u64, title: str, done: bool }
-struct NewTask impl Codable { title: str }
+struct Task impl Codec { id: u64, title: str, done: bool }
+struct NewTask impl Codec { title: str }
 struct App { tasks: arr<Task> }
 
 #[Route.get("/tasks")]
@@ -136,7 +136,7 @@ struct Square impl Shape {
 
 fn show($shape: Shape): str { $shape.describe() }
 
-fn sum<T: Number>($xs: arr<T>): T { $xs.fold(0, |$sum, $x| $sum + $x) }
+fn sum<T: Num>($xs: arr<T>): T { $xs.fold(0, |$sum, $x| $sum + $x) }
 
 fn main() {
   print(show(Square { side: 2.0 }))           //> area 4.0
@@ -183,12 +183,12 @@ fn main() {
 | --- | --- |
 | HTTP | A server with typed routes, which answers other requests while one waits, and `http.handle` to test routes without a network |
 | Requests | `http.Client` for other servers, also with HTTPS, with a base URL, timeouts, headers and a proxy. An `http.Session` keeps connections, cookies and answers for several clients. Bodies are JSON, forms, files or a type of your own. `http.Uri` builds URLs and escapes what is put in |
-| JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.camel_case]` and `#[Json.key("id")]` change the names |
+| JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.case(.camel)]` and `#[Json.key("id")]` change the names |
 | Time | `Date`, `DateTime`, `TimeZone`, `Calendar` and `Stopwatch`, with time zones and daylight saving time. `1h + 30m` is a `dur` and `#2026-12-27T12:00:00Z#` is an `instant`, both built-in types, and `time.sleep(250ms)` waits |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables, and `env.require_secret("API_KEY")` for one that `print` must not show |
 | Command line | `proc.args()` for the arguments, and exit codes from `fn main(): u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line. `while not proc.stop_requested?(wait: 1s) { .. }` ends on Ctrl+C or `SIGTERM`, with time to clean up, and `proc.next_signal([.usr1])` asks for other signals |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
-| Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)`. All of them, and your own types with `impl Iterable<Song>`, work in `for` and share `map`, `filter`, `take`, `fold` and more |
+| Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)`. All of them, and your own types with `impl Iter<Song>`, work in `for` and share `map`, `filter`, `take`, `fold` and more |
 | Random numbers | `rand.pick(1...6)`, `rand.sample($names)`, `rand.shuffle($cards)` and `rand.token(32)`, which cannot be guessed, and `rand.Xoshiro.new(seed: 42)` for the same numbers on every run |
 | Secrets | `secret.new($password)` is a text that `print` and JSON show as `***`. Only `reveal()` gives it back |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |

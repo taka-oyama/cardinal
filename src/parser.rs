@@ -97,11 +97,11 @@ fn describe(t: &Tok) -> String {
     }
 }
 
-/// Takes `Sortable<i64>` apart, which stands after `impl`.
+/// Takes `Ord<i64>` apart, which stands after `impl`.
 fn trait_name(mut t: TypeExpr) -> R<TraitName> {
     let takes_form = matches!(
         t.name.as_str(),
-        "Sortable" | "Codable" | "Iterable" | "Add" | "Sub" | "Mul" | "Div" | "Rem"
+        "Ord" | "Codec" | "Iter" | "Add" | "Sub" | "Mul" | "Div" | "Rem"
     );
     let form = if t.args.len() == 1 && takes_form {
         t.args.pop()
@@ -564,7 +564,7 @@ impl Parser {
         })
     }
 
-    /// The traits in `impl Prints, Sortable<str>`, if that is next.
+    /// The traits in `impl Prints, Ord<str>`, if that is next.
     fn traits(&mut self) -> R<Vec<TraitName>> {
         if self.is(":") || self.is_word("implements") {
             return Err(Diag::new(self.span(), "the traits of a type stand after `impl`")
@@ -1016,10 +1016,10 @@ impl Parser {
         Ok(params)
     }
 
-    /// A trait that a type parameter must have. Only `Iterable<T>` names a type here.
+    /// A trait that a type parameter must have. Only `Iter<T>` names a type here.
     fn bound(&mut self) -> R<TraitName> {
         let name = self.path("a trait name")?;
-        if name.name != "Iterable" || !self.is("<") {
+        if name.name != "Iter" || !self.is("<") {
             return Ok(TraitName { name, form: None });
         }
         self.depth += 1;

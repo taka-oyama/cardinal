@@ -1,4 +1,4 @@
-struct Bag impl Iterable<i64> {
+struct Bag impl Iter<i64> {
   items: arr<str>
   pub fn to_seq($self): seq<str> { $self.items.to_seq() }   //! the trait declares `fn to_seq($self): seq<i64>`
 }

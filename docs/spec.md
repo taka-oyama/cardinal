@@ -248,7 +248,7 @@ Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type
 
 Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<i64> = []`.
 
-There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Int`](#int-float-and-number), both decimal types with `Float`, and all of them with `Number`.
+There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Int`](#int-float-and-num), both decimal types with `Float`, and all of them with `Num`.
 
 ### Equality, order and keys
 
@@ -259,7 +259,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 | `nothing`, `secret` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
 | `map` | if the values have it | no | no |
-| Structs, enums | if all they hold have it, or with [`Eq`](#operators) | with [`Sortable`](#sortable) | if all they hold have it, but not with `Eq` |
+| Structs, enums | if all they hold have it, or with [`Eq`](#operators) | with [`Ord`](#ord) | if all they hold have it, but not with `Eq` |
 | `option`, `result` | if what they hold has it | no | if what they hold has it |
 | `range` | yes | no | if its numbers can be one |
 | Functions, `seq`, `task` | no | no | no |
@@ -572,7 +572,7 @@ The arms must cover every value, which is checked before the program runs. Arms 
 | `while condition { .. }` | As long as the condition holds |
 | `for pattern in value { .. }` | Once for each item |
 
-`for` takes an `arr`, a `map`, a `str` (which gives `char`s), a [range](#ranges), a `seq` or a type with [`Iterable`](#iterable):
+`for` takes an `arr`, a `map`, a `str` (which gives `char`s), a [range](#ranges), a `seq` or a type with [`Iter`](#iter):
 
 ```
 for $x in ["a", "b"] { print($x) }
@@ -1010,7 +1010,7 @@ fn main() {
 - `value()` gives the value of a variant. `from(..)` is called on the type and gives an `option` with the variant for a value.
 - Every variant has a value of its own, which is a literal or a constant that is one. No two can have the same.
 - The variants cannot hold anything, as `card(str)` does in other enums.
-- The type can have traits after it, as in `enum Status: i64 impl Codable`, which makes [JSON](#19-json) use the values.
+- The type can have traits after it, as in `enum Status: i64 impl Codec`, which makes [JSON](#19-json) use the values.
 
 A variant is never turned into its value, or the other way round, unless the program says so:
 
@@ -1053,7 +1053,7 @@ fn main() {
 }
 ```
 
-A method with the name of one in a trait of the type is for that trait, and must have the same parameters and result. If several traits of the type have a method of this name, it is for all of them. A method that is missing is an error, unless the trait has a body for it. It can be used wherever the trait can. So if the trait is `pub` or a built-in one such as [`Sortable`](#sortable), the method needs a `pub` too, also in an [`extend`](#extend). For a trait that is not `pub`, a method in the type can still have a `pub` of its own, and one in an `extend` cannot.
+A method with the name of one in a trait of the type is for that trait, and must have the same parameters and result. If several traits of the type have a method of this name, it is for all of them. A method that is missing is an error, unless the trait has a body for it. It can be used wherever the trait can. So if the trait is `pub` or a built-in one such as [`Ord`](#ord), the method needs a `pub` too, also in an [`extend`](#extend). For a trait that is not `pub`, a method in the type can still have a `pub` of its own, and one in an `extend` cannot.
 
 A default of a parameter is written in the trait, and the type leaves it out. A call names the arguments as the trait does, or the first of several:
 
@@ -1186,7 +1186,7 @@ fn main() {
 }
 ```
 
-Without that `use`, the error says which one to add. No `use` is needed for a trait on the first line of the type, for one that a type parameter has as its bound, or for `Sortable`, `Codable`, `Iterable` and the traits for [operators](#operators).
+Without that `use`, the error says which one to add. No `use` is needed for a trait on the first line of the type, for one that a type parameter has as its bound, or for `Ord`, `Codec`, `Iter` and the traits for [operators](#operators).
 
 ### Several versions of a method
 
@@ -1258,28 +1258,28 @@ fn main() {
 
 Type arguments are inferred, or written in the call: `index<u8, str>(..)`.
 
-Generic code is checked once, and can only do what its bounds allow. The bounds of a type, as in `struct Bag<T: Hash>`, hold in all of its methods. What needs more than them is a function of its own, `fn largest<T: Sortable>($stack: Stack<T>)`, or an `extend`. Besides traits, these can be bounds:
+Generic code is checked once, and can only do what its bounds allow. The bounds of a type, as in `struct Bag<T: Hash>`, hold in all of its methods. What needs more than them is a function of its own, `fn largest<T: Ord>($stack: Stack<T>)`, or an `extend`. Besides traits, these can be bounds:
 
 | Bound | Allows |
 | --- | --- |
 | `Eq` | `==` and `!=`, and `contains?` |
 | `Hash` | Use as the key of a `map`, and `==` |
-| `Sortable` | `<` and the like, `sort!`, and `==` |
-| `Codable` | `Json.encode` and `Json.decode` |
-| `Iterable<T>` | `for`, and the methods of [`Iterable`](#iterable) for items of type `T` |
+| `Ord` | `<` and the like, `sort!`, and `==` |
+| `Codec` | `Json.encode` and `Json.decode` |
+| `Iter<T>` | `for`, and the methods of [`Iter`](#iter) for items of type `T` |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
-| `Int` | Everything that all integer types can do, see [below](#int-float-and-number) |
+| `Int` | Everything that all integer types can do, see [below](#int-float-and-num) |
 | `Float` | Everything that `f32` and `f64` can do |
-| `Number` | Everything that all number types can do |
+| `Num` | Everything that all number types can do |
 
 [The table above](#equality-order-and-keys) says which types have `Eq` and `Hash`. `Hash` is not implemented by hand, and `Eq` only to [replace](#operators) the `==` that a type has.
 
-An `extend` has type parameters of its own, right after the word. It covers every version of a generic type, so `extend arr<i64> impl Shape` is not possible, but `extend<T: Shape> arr<T> impl Shape` is. In the same way, this makes only those pages `Codable` whose `T` is:
+An `extend` has type parameters of its own, right after the word. It covers every version of a generic type, so `extend arr<i64> impl Shape` is not possible, but `extend<T: Shape> arr<T> impl Shape` is. In the same way, this makes only those pages `Codec` whose `T` is:
 
 ```
 struct Page<T> { items: arr<T> }
 
-extend<T: Codable> Page<T> impl Codable
+extend<T: Codec> Page<T> impl Codec
 
 fn main() {
   print(Json.encode(Page { items: [1, 2] }))    //> {"items":[1,2]}
@@ -1316,14 +1316,14 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Sortable`, `Codable`, [`Iterable<T>`](#iterable), [`Int`, `Float` and `Number`](#int-float-and-number), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codable>`. A trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)`. A function that answers [requests](#http) needs types such as `i64`.
+This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Int`, `Float` and `Num`](#int-float-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. A trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)`. A function that answers [requests](#http) needs types such as `i64`.
 
-### `Sortable`
+### `Ord`
 
-`impl Sortable<T>` gives a struct or enum an order. Its one method, `order`, returns what to go by, and the lowest comes first. `T` is any type that has an order.
+`impl Ord<T>` gives a struct or enum an order. Its one method, `order`, returns what to go by, and the lowest comes first. `T` is any type that has an order.
 
 ```
-struct Player impl Sortable<(i64, str)> {
+struct Player impl Ord<(i64, str)> {
   name: str
   score: i64
 
@@ -1340,16 +1340,16 @@ fn main() {
 
 `<`, `<=`, `>`, `>=`, `sort!` and `sort_by!` all go by it. `==` does not: it still compares all fields, or uses [`Eq`](#operators). The type must have `==` as well.
 
-A type has one order. For another one, use `sort_by!`. As a bound, `Sortable` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
+A type has one order. For another one, use `sort_by!`. As a bound, `Ord` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
 
-### `Iterable`
+### `Iter`
 
-An `arr`, a `map`, a `seq`, a range of integers or `char`s, and each type with `impl Iterable<T>` can be gone through item by item. Such a type only says how, with a `to_seq` that gives a [`seq<T>`](#14-sequences). Then `for` takes it, and it has all methods below:
+An `arr`, a `map`, a `seq`, a range of integers or `char`s, and each type with `impl Iter<T>` can be gone through item by item. Such a type only says how, with a `to_seq` that gives a [`seq<T>`](#14-sequences). Then `for` takes it, and it has all methods below:
 
 ```
 struct Song { title: str, secs: i64 }
 
-struct Playlist impl Iterable<Song> {
+struct Playlist impl Iter<Song> {
   songs: arr<Song>
 
   pub fn to_seq($self): seq<Song> { $self.songs.to_seq() }
@@ -1395,9 +1395,9 @@ Three types have methods of their own with these names, which go first. `filter`
 As the [type of a parameter](#traits-as-the-type-of-a-parameter) or as a bound, the trait names its items. In such a function all methods do what the table says, whatever the value is:
 
 ```
-fn total<T: Number>($xs: Iterable<T>): T { $xs.fold(0, |$a, $b| $a + $b) }
+fn total<T: Num>($xs: Iter<T>): T { $xs.fold(0, |$a, $b| $a + $b) }
 
-fn keys<K, V>($pairs: Iterable<(K, V)>): arr<K> { $pairs.map(|($key, _)| $key) }
+fn keys<K, V>($pairs: Iter<(K, V)>): arr<K> { $pairs.map(|($key, _)| $key) }
 
 fn main() {
   print((total([1.5, 2.0]), total(1...4)))        //> (3.5, 10)
@@ -1405,7 +1405,7 @@ fn main() {
 }
 ```
 
-A `str` is not `Iterable`, as it can be gone through by `char`s, bytes or letters. `$text.to_seq()` gives the `char`s.
+A `str` is not `Iter`, as it can be gone through by `char`s, bytes or letters. `$text.to_seq()` gives the `char`s.
 
 ### Operators
 
@@ -1440,7 +1440,7 @@ fn main() {
 }
 ```
 
-The type on the left decides, so `0.5 * $speed` is an error. A type has one version of each operator, and all but `==` give the type itself. What gives something else, such as a dot product, is a method. `+=` and the like come with the operator. `<` and its kind come from [`Sortable`](#sortable). Other operators cannot be had this way.
+The type on the left decides, so `0.5 * $speed` is an error. A type has one version of each operator, and all but `==` give the type itself. What gives something else, such as a dot product, is a method. `+=` and the like come with the operator. `<` and its kind come from [`Ord`](#ord). Other operators cannot be had this way.
 
 As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. All number types have those from `Add` to `Rem`, signed ones and decimals have `Neg`, and `str` has `Add`:
 
@@ -1477,9 +1477,9 @@ It is always asked, also for a value and its own copy. A type with `Eq` cannot b
 
 A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem` or `Neg`. It then hides the built-in trait in its module.
 
-### `Int`, `Float` and `Number`
+### `Int`, `Float` and `Num`
 
-`Int` is a built-in trait that `i8` to `i128` and `u8` to `u128` share, and `Float` is one that `f32` and `f64` share. `Number` covers all twelve. Programs cannot give them to other types.
+`Int` is a built-in trait that `i8` to `i128` and `u8` to `u128` share, and `Float` is one that `f32` and `f64` share. `Num` covers all twelve. Programs cannot give them to other types.
 
 ```
 fn sum<T: Int>($xs: arr<T>): T {
@@ -1495,7 +1495,7 @@ fn main() {
 }
 ```
 
-A `T: Int` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Sortable` and `Codable` allow. It has no negation and no `abs`, as `T` may be unsigned. If nothing else decides `T`, it is `i64`.
+A `T: Int` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Ord` and `Codec` allow. It has no negation and no `abs`, as `T` may be unsigned. If nothing else decides `T`, it is `i64`.
 
 A number in the code can be a `T` if it fits in every integer type, so from 0 to 127. For any other, `as T` converts it when the program runs, and stops the program if it does not fit:
 
@@ -1508,7 +1508,7 @@ fn main() {
 }
 ```
 
-A `T: Float` has all operators and methods of decimal numbers, also negation and `abs`, and what `Sortable` and `Codable` allow. If nothing else decides `T`, it is `f64`. A number in the code can be a `T` if it is not too large for an `f32`:
+A `T: Float` has all operators and methods of decimal numbers, also negation and `abs`, and what `Ord` and `Codec` allow. If nothing else decides `T`, it is `f64`. A number in the code can be a `T` if it is not too large for an `f32`:
 
 ```
 fn mean<T: Float>($xs: arr<T>): T {
@@ -1523,16 +1523,16 @@ fn main() {
 }
 ```
 
-A `T: Number` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Sortable` and `Codable` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `i64`. An `Int` or a `Float` can be passed on as a `Number`, but not the other way round:
+A `T: Num` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Ord` and `Codec` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `i64`. An `Int` or a `Float` can be passed on as a `Num`, but not the other way round:
 
 ```
-fn sum<T: Number>($xs: arr<T>): T {
+fn sum<T: Num>($xs: arr<T>): T {
   @sum: T = 0
   for $x in $xs { @sum += $x }
   @sum
 }
 
-fn half($x: Number): str { $"{$x / 2}" }
+fn half($x: Num): str { $"{$x / 2}" }
 
 fn main() {
   print((sum([1, 2]), sum([0.5, 1.0])))    //> (3, 1.5)
@@ -1540,7 +1540,7 @@ fn main() {
 }
 ```
 
-A whole number in the code can be a `T: Number` if it fits in every integer type, so from 0 to 127. In a decimal type, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Number` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
+A whole number in the code can be a `T: Num` if it fits in every integer type, so from 0 to 127. In a decimal type, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Num` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
 
 No type is both an `Int` and a `Float`, so `<T: Int + Float>` is an error. Generic code with these traits runs as fast as code that names the type.
 
@@ -1872,7 +1872,7 @@ All tasks share one core of the computer, and one runs until it has to wait. Thi
 
 So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks. `time.sleep(0s)` in a long loop lets the others have a turn.
 
-The functions that the interpreter calls itself, such as `order` of [`Sortable`](#sortable), `eq` of `Eq`, and `encode` and `decode` of [`Codable`](#codable), are not interrupted. A sleep, a request or `read_line` in them holds up all tasks, and to wait for a task there stops the program.
+The functions that the interpreter calls itself, such as `order` of [`Ord`](#ord), `eq` of `Eq`, and `encode` and `decode` of [`Codec`](#codec), are not interrupted. A sleep, a request or `read_line` in them holds up all tasks, and to wait for a task there stops the program.
 
 ### Cancelling a task
 
@@ -2061,10 +2061,10 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 
 ## 19. JSON
 
-`Json.encode($value)` gives a `str`, and `Json.decode<T>($text)` gives a `result<T, str>`. They take types that are `Codable`:
+`Json.encode($value)` gives a `str`, and `Json.decode<T>($text)` gives a `result<T, str>`. They take types that are `Codec`:
 
 ```
-struct User impl Codable { id: i64, name: str, nick: option<str> }
+struct User impl Codec { id: i64, name: str, nick: option<str> }
 
 fn main() {
   print(Json.encode(User { id: 1, name: "Ana", nick: none }))
@@ -2097,12 +2097,12 @@ fn main() {
 - A `range` is an object with its three [fields](#ranges): `1..<4` is `{"start":1,"end":4,"inclusive":false}`.
 - `result`, `seq` and functions cannot be written.
 
-`T` can be a type parameter as well, with the bound `Codable`. If the type is known from how the result is used, it can be left out:
+`T` can be a type parameter as well, with the bound `Codec`. If the type is known from how the result is used, it can be left out:
 
 ```
-struct User impl Codable { name: str }
+struct User impl Codec { name: str }
 
-fn load<T: Codable>($text: str, $other: T): T {
+fn load<T: Codec>($text: str, $other: T): T {
   Json.decode($text).unwrap_or($other)
 }
 
@@ -2115,14 +2115,14 @@ fn main() {
 - The type has to be known before the program runs. So a generic function that decodes a `T` cannot call itself with ever larger types, such as `arr<T>`.
 - The methods `order` and `encode` of a generic type cannot decode a `T`.
 
-### `Codable`
+### `Codec`
 
-Structs and enums are only `Codable` if they say so. `impl Codable` goes by the fields or variants, which must all be `Codable`, or by the values of an enum that is [backed by them](#enums-backed-by-values). For a type with private fields, `extend User impl Codable` can only be written in the type's own module. A type that goes by its fields cannot have methods called `encode` or `decode`.
+Structs and enums are only `Codec` if they say so. `impl Codec` goes by the fields or variants, which must all be `Codec`, or by the values of an enum that is [backed by them](#enums-backed-by-values). For a type with private fields, `extend User impl Codec` can only be written in the type's own module. A type that goes by its fields cannot have methods called `encode` or `decode`.
 
-`impl Codable<T>` writes the value as a `T` instead, which must be `Codable` itself:
+`impl Codec<T>` writes the value as a `T` instead, which must be `Codec` itself:
 
 ```
-struct Celsius impl Codable<str> {
+struct Celsius impl Codec<str> {
   degrees: f64
 
   pub fn encode($self): str { $"{$self.degrees}C" }
@@ -2143,19 +2143,19 @@ fn main() {
 
 ### Keys
 
-The attributes of the built-in enum `Json` change the names in the JSON of a type with `impl Codable`:
+The attributes of the built-in enum `Json` change the names in the JSON of a type with `impl Codec`:
 
 | Attribute | On | Effect |
 | --- | --- | --- |
 | `Json.key("id")` | A field or variant | Uses this name |
 | `Json.skip` | A field | Leaves it out. To be decoded, the field must be an `option` |
-| `Json.camel_case`, `Json.pascal_case`, `Json.snake_case`, `Json.upper_snake_case`, `Json.kebab_case` | A struct or enum | Changes all its names, also those of the fields in variants, except those with a `Json.key` |
+| `Json.case(Json.Case)` | A struct or enum | Changes all its names, also those of the fields in variants, except those with a `Json.key`. `Json.Case` has `camel`, `pascal`, `snake`, `upper_snake` and `kebab` |
 
 An enum that is backed by values does not write its names, so none of these can be on it.
 
 ```
-#[Json.camel_case]
-struct User impl Codable {
+#[Json.case(.camel)]
+struct User impl Codec {
   #[Json.key("ID")] id: i64
   first_name: str
   #[Json.skip] password: option<str>
@@ -2168,6 +2168,33 @@ fn main() {
 ```
 
 A case only covers the type it is written on, not the types inside it.
+
+### `Json.Value`
+
+For JSON whose shape is not fixed in advance, `Json.Value` is a built-in enum with seven variants: `null`, `bool(bool)`, `int(i64)`, `float(f64)`, `str(str)`, `arr(arr<Json.Value>)` and `obj(map<str, Json.Value>)`.
+
+It is `Codec` by default, encoding and decoding directly as raw JSON. Whole numbers that fit in `i64` decode into `int`, and decimals or larger numbers into `float`.
+
+| Function or method | Result |
+| --- | --- |
+| `Json.Value.from($value)` | Turns any `Codec` value into a `Json.Value` |
+| `null?()` | `bool` |
+| `as_bool()`, `as_i64()`, `as_str()`, `as_arr()`, `as_obj()` | `option` of that type |
+| `as_f64()` | `option<f64>` (works for both `float` and `int`) |
+| `get($key)`, `at($index)` | `option<Json.Value>` from an `obj` or `arr` |
+| `decode<T>()` | `result<T, str>`, decoding into any `Codec` type |
+
+```
+struct User impl Codec { id: i64, name: str }
+
+fn main() {
+  $v := Json.decode<Json.Value>(`{"user": {"id": 42, "name": "Ana"}, "tags": ["a", "b"]}`).unwrap()
+  print($v.get("tags").and_then(|$t| $t.at(1)).and_then(|$s| $s.as_str()))    //> some("b")
+  print($v.get("user").unwrap().decode<User>())                              //> ok(User { id: 42, name: "Ana" })
+  $out: Json.Value = .obj(["ok": .bool(true), "user": Json.Value.from(User { id: 1, name: "Bo" })])
+  print(Json.encode($out))                                                   //> {"ok":true,"user":{"id":1,"name":"Bo"}}
+}
+```
 
 ## 20. Tests
 
@@ -2308,7 +2335,7 @@ fn main() {
 A `secret` is a text that must not get into a log, such as a password or a key:
 
 ```
-struct Login impl Codable {
+struct Login impl Codec {
   name: str
   password: secret
 }
@@ -2350,7 +2377,7 @@ What `reveal()` gives is a normal `str`. Use it right where it is needed, as in 
 | `contains?($x)` | |
 | `slice($start, $end)` | Leaves out the item at `$end`. [`$xs[1...3]`](#slices) takes a range |
 | `join($between: str, $prefix: str = "", $suffix: str = ""): str` | For `str` and `char`. `$prefix` and `$suffix` go once around the whole text |
-| All methods of [`Iterable`](#iterable) | `map`, `filter`, `take`, `first` and more |
+| All methods of [`Iter`](#iter) | `map`, `filter`, `take`, `first` and more |
 | `last(): option<T>` | |
 | `push!($x)`, `pop!(): option<T>` | At the end |
 | `insert!($i, $x)`, `remove!($i): T` | A bad position stops the program |
@@ -2374,7 +2401,7 @@ fn main() {
 | `get($key): option<V>` | |
 | `contains_key?($key)` | |
 | `keys(): arr<K>`, `values(): arr<V>` | |
-| All methods of [`Iterable`](#iterable) | The items are pairs, `(K, V)` |
+| All methods of [`Iter`](#iter) | The items are pairs, `(K, V)` |
 | `filter($f)` | A `map`. `$f` takes a pair: <code>&#124;($key, $value)&#124; ..</code> |
 | `map_values($f)` | A `map`. `$f` takes only the value |
 | `remove!($key): option<V>` | |
@@ -2389,7 +2416,7 @@ fn main() {
 | `to_arr()`, `count()`, `fold($start, $f)`, `all?($f)` | Go through all items, or for `all?` until one does not fit |
 | `first()`, `find($f)`, `any?($f)` | Stop at the first item that fits |
 
-These go before those of [`Iterable`](#iterable), which would give an `arr`.
+These go before those of [`Iter`](#iter), which would give an `arr`.
 
 ### `range<T>`
 
@@ -2502,7 +2529,7 @@ This module comes with the interpreter. `use time` brings it in, or `use time.Da
 ```
 use time.{Calendar, Date, DateTime, Stopwatch, TimeZone}
 
-struct Order impl Codable { id: i64, created_at: instant }
+struct Order impl Codec { id: i64, created_at: instant }
 
 fn main() {
   $t := #2026-12-27T21:00:00+09:00#
@@ -2697,8 +2724,8 @@ This module comes with the interpreter. It lets a program answer HTTP requests, 
 use http
 use http.{Error, Request, Response, Route, Status}
 
-struct User impl Codable { id: i64, name: str }
-struct NewUser impl Codable { name: str }
+struct User impl Codec { id: i64, name: str }
+struct NewUser impl Codec { name: str }
 
 struct App { users: map<i64, User> }
 
@@ -2744,7 +2771,7 @@ What a parameter gets depends on its type and its name. All of this is checked b
 | `$request: Request` | The whole request |
 | A name from the path | That part of the path |
 | Another name, of a type that is text | What follows the `?`, as in `?limit=5`. An `option` can be missing, an `arr` takes all values of a name that is given several times, and any other needs a default or is required |
-| Another name, of any other `Codable` type | The body, read as JSON. There can only be one, and none for `get`. With a default, the body can be empty |
+| Another name, of any other `Codec` type | The body, read as JSON. There can only be one, and none for `get`. With a default, the body can be empty |
 
 `query` is for the method `QUERY` of HTTP ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008)). Like `get`, it reads something and changes nothing, but it can have a body, for searches that are too long or too private for a URL:
 
@@ -2752,7 +2779,7 @@ What a parameter gets depends on its type and its name. All of this is checked b
 use http
 use http.{Request, Route}
 
-struct Search impl Codable { words: arr<str>, limit: i64 }
+struct Search impl Codec { words: arr<str>, limit: i64 }
 
 #[Route.query("/books")]
 fn search($search: Search): str { $"{$search.limit} books about {$search.words.join(" and ")}" }
@@ -2767,7 +2794,7 @@ Types that are text are `str`, `char`, `bool`, `uuid`, `dur`, `instant`, numbers
 
 | Function gives | Client gets |
 | --- | --- |
-| A `Codable` value | 200 and the value as JSON |
+| A `Codec` value | 200 and the value as JSON |
 | `nothing` | 204 |
 | `none` | 404 |
 | A [`Response`](#responses) | That response |
@@ -2797,8 +2824,8 @@ A route that only gives a value needs no `Response`. One that decides on the sta
 use http
 use http.{Header, Request, Response, Route, Status}
 
-struct NewUser impl Codable { name: str }
-struct User impl Codable { id: i64, name: str }
+struct NewUser impl Codec { name: str }
+struct User impl Codec { id: i64, name: str }
 
 #[Route.post("/users")]
 fn add_user($request: Request, $new: NewUser): Response {
@@ -3015,7 +3042,7 @@ use http
 use http.{Client, Error, Request, Route}
 use time
 
-struct Weather impl Codable { city: str, degrees: i64 }
+struct Weather impl Codec { city: str, degrees: i64 }
 
 #[Route.get("/weather/{city}")]
 fn weather($city: str): option<Weather> {
@@ -3069,7 +3096,7 @@ The value that `with_body` takes, and `post` and the others of a client, is sent
 ```
 use http.{Form, Multipart, Raw, Request}
 
-struct User impl Codable { name: str }
+struct User impl Codec { name: str }
 
 fn show($r: Request) { print($"{$r.header("Content-Type").unwrap()}: {$r.body}") }
 
@@ -3125,7 +3152,7 @@ fn main() {
 }
 ```
 
-A type with `Body` is always sent this way, also if it is `Codable`. Only `with_json` sends it as JSON, and so does a value that holds it, such as an `arr`. A `with_header("Content-Type", ..)` after the body replaces its `Content-Type`.
+A type with `Body` is always sent this way, also if it is `Codec`. Only `with_json` sends it as JSON, and so does a value that holds it, such as an `arr`. A `with_header("Content-Type", ..)` after the body replaces its `Content-Type`.
 
 ##### Options
 

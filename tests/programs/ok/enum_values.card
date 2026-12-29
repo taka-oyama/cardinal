@@ -7,7 +7,7 @@ const GONE: i64 = 410
 trait HasValue { fn value($self): i64 }
 trait Named { fn value($self): str }
 
-enum Status: i64 impl Codable, HasValue {
+enum Status: i64 impl Codec, HasValue {
   ok = 200
   not_found = 404
   gone = GONE, odd = self.ODD
@@ -17,17 +17,17 @@ enum Status: i64 impl Codable, HasValue {
   fn failed?($self): bool { $self.value() >= 400 }
 }
 
-enum Color: str impl Codable { red = "r", blue = "b", none = "" }
+enum Color: str impl Codec { red = "r", blue = "b", none = "" }
 
 // With and without a line of its own, and with names that methods and built-in variants have.
 enum Small: u8 { value = 0, some = 0xff }
 extend Small impl Named { fn value($self): str { $"small {$self.value()}" } }
-enum Wide: u128 impl Codable { top = 340282366920938463463374607431768211455, low = 0 }
+enum Wide: u128 impl Codec { top = 340282366920938463463374607431768211455, low = 0 }
 enum Lone: i64 {}
-enum Tagged<T: Codable>: str { a = "x" }
+enum Tagged<T: Codec>: str { a = "x" }
 
 // Its own way to be written goes before its values.
-enum Level: i64 impl Codable<str> {
+enum Level: i64 impl Codec<str> {
   low = 1, high = 2
 
   pub fn encode($self): str { $"level {$self.value()}" }
@@ -45,10 +45,10 @@ enum Many: i64 {
   m = 130, n = 140, o = 150, p = 160, q = 170, r = 180, s = 190, t = 200
 }
 
-struct Item impl Codable { status: Status, color: option<Color>, by: map<Status, Color> }
+struct Item impl Codec { status: Status, color: option<Color>, by: map<Status, Color> }
 
 fn shown($x: HasValue): i64 { $x.value() }
-fn read<T: Codable>($text: str): result<T, str> { Json.decode<T>($text) }
+fn read<T: Codec>($text: str): result<T, str> { Json.decode<T>($text) }
 
 #[Route.get("/items/{status}")]
 fn items($status: Status, $color: Color = .red): (Status, Color) { ($status, $color) }

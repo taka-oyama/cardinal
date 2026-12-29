@@ -1,5 +1,5 @@
 struct C { n: i64 }
-extend C impl Codable<arr<C>> {
+extend C impl Codec<arr<C>> {
   pub fn encode($self): arr<C> { [$self] }
   pub fn decode($x: arr<C>): result<C, str> { err("") }
 }

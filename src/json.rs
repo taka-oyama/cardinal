@@ -70,6 +70,8 @@ impl Vm<'_> {
             }
             Value::Secret(_) => write_text(HIDDEN, out),
             Value::Enum(OPTION, _, Some(x)) => self.write_json(&x[0], out, span)?,
+            Value::Enum(JSON_VALUE, JSON_NULL, _) => out.push_str("null"),
+            Value::Enum(JSON_VALUE, JSON_BOOL..=JSON_OBJ, Some(x)) => self.write_json(&x[0], out, span)?,
             Value::Arr(items) | Value::Tuple(items) => self.write_list(items, out, span)?,
             Value::Bytes(b) => show_bytes(b, ",", out),
             Value::Map(m) => {
@@ -91,7 +93,7 @@ impl Vm<'_> {
                 out.push('}');
             }
             Value::Struct(id, _) | Value::Enum(id, ..) => {
-                if let Some(fns) = self.prog.impls.get(&(CODABLE, Head::Adt(*id))) {
+                if let Some(fns) = self.prog.impls.get(&(CODEC, Head::Adt(*id))) {
                     let form = self.call_with(fns[0], from_ref(v), span)?;
                     return self.write_json(&form, out, span);
                 }
@@ -120,7 +122,7 @@ impl Vm<'_> {
                 }
             }
             Value::Seq(_) | Value::Fn(_) | Value::Task(_) | Value::Session(_) | Value::Iter(_) => {
-                unreachable!("checked: this is `Codable`")
+                unreachable!("checked: this is `Codec`")
             }
         }
         Ok(())
@@ -496,6 +498,7 @@ impl Vm<'_> {
             },
             Shape::Str => Value::str(r.string()?),
             Shape::Secret => Value::Secret(r.string()?.into()),
+            Shape::JsonValue => self.read_value(r, span)?,
             shape @ (Shape::Char | Shape::Uuid | Shape::Dur | Shape::Instant) => {
                 let s = r.string()?;
                 self.read_text(shape, s, start, span)?
@@ -571,6 +574,50 @@ impl Vm<'_> {
                 r.depth -= 1;
                 self.own_decode(*decode, &form, start, span)?
             }
+        })
+    }
+
+    /// Reads any JSON value into `Json.Value`.
+    fn read_value(&mut self, r: &mut Reader, span: Span) -> R<Value> {
+        let wrap = |tag: u16, v: Value| Value::Enum(JSON_VALUE, tag, Some(share(vec![v])));
+        r.peek();
+        let start = r.at;
+        Ok(match r.peek() {
+            b'"' => wrap(JSON_STR, Value::str(r.string()?)),
+            b'[' => {
+                let mut items = Value::arr(vec![]);
+                r.array(|r, i| {
+                    items.push(self.read_value(r, span).map_err(|e| e.inside(|| format!("[{i}]")))?);
+                    Ok(())
+                })?;
+                wrap(JSON_ARR, items)
+            }
+            b'{' => {
+                let mut m = OrdMap::default();
+                r.object(|r, key, _| {
+                    let step = format!("[{key:?}]");
+                    let v = self.read_value(r, span).map_err(|e| e.inside(|| step))?;
+                    m.insert(Value::str(key), v);
+                    builtins::check_depth(span).map_err(Stop::Fail)?;
+                    Ok(())
+                })?;
+                wrap(JSON_OBJ, Value::Map(share(m)))
+            }
+            b'-' | b'0'..=b'9' => {
+                let n = r.number()?;
+                if let Some(v) = whole(n, IntTy::I64) {
+                    wrap(JSON_INT, v)
+                } else {
+                    match n.parse::<f64>() {
+                        Ok(f) if f.is_finite() => wrap(JSON_FLOAT, Value::F64(f)),
+                        _ => return bad(start, "this number does not fit in `f64`"),
+                    }
+                }
+            }
+            _ if r.eat_word("true") => wrap(JSON_BOOL, Value::Bool(true)),
+            _ if r.eat_word("false") => wrap(JSON_BOOL, Value::Bool(false)),
+            _ if r.eat_word("null") => Value::Enum(JSON_VALUE, JSON_NULL, None),
+            _ => return r.expected("a value"),
         })
     }
 

@@ -1,4 +1,4 @@
-fn double<T: Number>($x: T): T { $x * 2 }    //! the result does not fit in `u8`
+fn double<T: Num>($x: T): T { $x * 2 }    //! the result does not fit in `u8`
 fn main() {
   print(double(200.0))    //> 400.0
   print(double(200u8))

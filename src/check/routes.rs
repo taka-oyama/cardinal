@@ -3,7 +3,7 @@
 //! What a parameter gets depends on its type and its name: a reference is the state that the
 //! program gives to `http.serve_with`, a `Request` is the request, a name from the path is that
 //! part of it, a type that can be written as text comes from what follows the `?`, and any other
-//! `Codable` type is the body. All of this is known before the program runs, so the three functions
+//! `Codec` type is the body. All of this is known before the program runs, so the three functions
 //! in `std/http.card` that call them are written here, as `ir`.
 
 use super::codable::TEXT_TYPES;
@@ -243,7 +243,7 @@ impl<'a> Checker<'a> {
         if let Some((t, shown)) = one(t).filter(|(t, _)| self.is_text(t)) {
             return Ok(param(From::Query(self.shape(&t, 0, p.ty.span)?, shown)));
         }
-        if !self.supports(t, Bound::Trait(CODABLE)) {
+        if !self.supports(t, Bound::Trait(CODEC)) {
             let msg = format!("a request cannot give a `{}`", self.show(t));
             let d = Diag::new(p.ty.span, msg);
             return Err(match self.codable_help(t) {
@@ -274,13 +274,13 @@ impl<'a> Checker<'a> {
         if let Ty::Adt(OPTION, args) = &t {
             t = args[0].clone();
         }
-        if t == Ty::Unit || self.is_http(&t, "Response") || self.supports(&t, Bound::Trait(CODABLE)) {
+        if t == Ty::Unit || self.is_http(&t, "Response") || self.supports(&t, Bound::Trait(CODEC)) {
             return Ok(());
         }
         let d = Diag::new(span, format!("a `{}` cannot be sent as JSON", self.show(&t)));
         Err(match self.codable_help(&t) {
             Some(help) => d.help(help),
-            None => d.help("give an `http.Response`, or something that is `Codable`"),
+            None => d.help("give an `http.Response`, or something that is `Codec`"),
         })
     }
 

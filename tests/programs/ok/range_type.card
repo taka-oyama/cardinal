@@ -1,4 +1,4 @@
-struct Rule impl Codable { ages: range<i64>, share: range<f64> }
+struct Rule impl Codec { ages: range<i64>, share: range<f64> }
 
 struct Band {
   ages: range<i64>
@@ -28,7 +28,7 @@ fn total<T: Int>($r: range<T>): T {
   for $x in $r { @sum += $x }
   @sum
 }
-fn clamp<T: Number>($x: T, $r: range<T>): T { if $x.between?($r) { $x } else { $r.start } }
+fn clamp<T: Num>($x: T, $r: range<T>): T { if $x.between?($r) { $x } else { $r.start } }
 fn upto($n: i64): seq<i64> { 1...$n }
 fn pages($r: range<i64> = 1...3, $rest: seq<i64> = 7..<9): arr<i64> { [..$r.to_arr(), ..$rest.to_arr()] }
 fn noted($x: i64): i64 {

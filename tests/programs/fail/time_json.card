@@ -1,4 +1,4 @@
 use time.Stopwatch
 struct Job { watch: Stopwatch }
-extend Job impl Codable //! say what to write, as in `extend Stopwatch impl Codable<i64> { .. }`
+extend Job impl Codec //! say what to write, as in `extend Stopwatch impl Codec<i64> { .. }`
 fn main() {}

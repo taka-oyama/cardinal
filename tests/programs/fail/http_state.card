@@ -3,7 +3,7 @@ use http.{Error, Request, Response, Route}
 struct A { n: i64 }
 struct B { n: i64 }
 struct Body { n: i64 }
-extend Body impl Codable
+extend Body impl Codec
 #[Route.get("/")] fn root(&$a: A) {}
 fn any<T>(&@x: T) { http.serve_with(&@x) }   //! `root` takes a `A` by reference, but this gives a `T`
 fn main() {

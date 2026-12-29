@@ -12,7 +12,7 @@ fn both($a: i64, $b: i64): result<i64, str> {
   ok(try $x.wait() + try $y.wait())
 }
 
-fn shown<T: Number>($x: T): str { $"<{$x}>" }
+fn shown<T: Num>($x: T): str { $"<{$x}>" }
 
 fn noted($n: i64): i64 { print($"noted {$n}"); $n }
 

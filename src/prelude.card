@@ -144,22 +144,74 @@ pub struct Type.Variant {
 enum task<T> {}
 
 // Attributes for a type that is written down by its fields or variants. The first goes on one of
-// them, the second on a field, and the others on the whole type.
-pub enum Json { key(str), skip, camel_case, pascal_case, snake_case, upper_snake_case, kebab_case }
+// them, the second on a field, and `case` on the whole type.
+pub enum Json { key(str), skip, case(Json.Case) }
+
+// Any JSON value, for data whose shape is not fixed in advance. Encoded and decoded as raw JSON.
+pub enum Json.Value {
+  null
+  bool(bool)
+  int(i64)
+  float(f64)
+  str(str)
+  arr(arr<Json.Value>)
+  obj(map<str, Json.Value>)
+
+  pub fn from<T: Codec>($value: T): self {
+    match Json.decode<self>(Json.encode($value)) {
+      ok($v) => $v,
+      err($why) => panic($why),
+    }
+  }
+
+  pub fn null?($self): bool {
+    match $self { .null => true, _ => false }
+  }
+  pub fn as_bool($self): option<bool> {
+    match $self { .bool($b) => some($b), _ => none }
+  }
+  pub fn as_i64($self): option<i64> {
+    match $self { .int($n) => some($n), _ => none }
+  }
+  pub fn as_f64($self): option<f64> {
+    match $self { .float($f) => some($f), .int($n) => some($n as f64), _ => none }
+  }
+  pub fn as_str($self): option<str> {
+    match $self { .str($s) => some($s), _ => none }
+  }
+  pub fn as_arr($self): option<arr<Json.Value>> {
+    match $self { .arr($xs) => some($xs), _ => none }
+  }
+  pub fn as_obj($self): option<map<str, Json.Value>> {
+    match $self { .obj($m) => some($m), _ => none }
+  }
+  pub fn get($self, $key: str): option<Json.Value> {
+    match $self { .obj($m) => $m.get($key), _ => none }
+  }
+  pub fn at($self, $index: u64): option<Json.Value> {
+    match $self { .arr($xs) => $xs.get($index), _ => none }
+  }
+  pub fn decode<T: Codec>($self): result<T, str> {
+    Json.decode<T>(Json.encode($self))
+  }
+}
+
+// How `#[Json.case(..)]` changes field and variant names in JSON.
+pub enum Json.Case { camel, pascal, snake, upper_snake, kebab }
 
 // The traits must stay first and in this order too.
 //
-// They can name a type, as in `struct Player impl Sortable<i64>`, and the checker knows which
+// They can name a type, as in `struct Player impl Ord<i64>`, and the checker knows which
 // functions it needs then.
 //
 // What `<`, `sort!` and the like go by, lowest first: `pub fn order($self): i64`, or whichever type
 // is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
-trait Sortable {}
+trait Ord {}
 
-// How a value is written down, for `Json`. `impl Codable` goes by the fields, and
-// `struct Color impl Codable<str>` needs `pub fn encode($self): str` and
+// How a value is written down, for `Json`. `impl Codec` goes by the fields, and
+// `struct Color impl Codec<str>` needs `pub fn encode($self): str` and
 // `pub fn decode($value: str): result<Color, str>`.
-trait Codable {}
+trait Codec {}
 
 // What `i8` to `i128` and `u8` to `u128` have in common. No other type can have it.
 trait Int {}
@@ -168,7 +220,7 @@ trait Int {}
 trait Float {}
 
 // What all of these have in common.
-trait Number {}
+trait Num {}
 
 // The operators that a struct or an enum can have. The checker knows their functions too.
 //
@@ -188,7 +240,7 @@ trait Neg {}
 
 // What a `for` can go through, one item after the other. A type only says how, with `to_seq`, which must
 // stay first, and gets the rest. `seq` and `range` have lazy methods of their own with these names.
-trait Iterable<T> {
+trait Iter<T> {
   fn to_seq($self): seq<T>
   fn enumerate($self): seq<(u64, T)> { $self.to_seq().enumerate() }
   fn map<U>($self, $f: fn(T): U): arr<U> {
@@ -235,23 +287,23 @@ trait Iterable<T> {
 }
 
 // What numbers do for a `T: Add` and the like, and `+` for a `str` too, as the run looks at the values.
-fn __add<T: Number>($a: T, $b: T): T { $a + $b }
-fn __sub<T: Number>($a: T, $b: T): T { $a - $b }
-fn __mul<T: Number>($a: T, $b: T): T { $a * $b }
-fn __div<T: Number>($a: T, $b: T): T { $a / $b }
-fn __rem<T: Number>($a: T, $b: T): T { $a % $b }
+fn __add<T: Num>($a: T, $b: T): T { $a + $b }
+fn __sub<T: Num>($a: T, $b: T): T { $a - $b }
+fn __mul<T: Num>($a: T, $b: T): T { $a * $b }
+fn __div<T: Num>($a: T, $b: T): T { $a / $b }
+fn __rem<T: Num>($a: T, $b: T): T { $a % $b }
 fn __neg<T: Float>($a: T): T { -$a }
 
-extend<T> seq<T> impl Iterable<T> {
+extend<T> seq<T> impl Iter<T> {
   pub fn to_seq($self): seq<T> { $self }
 }
 
-extend<T: __Count> range<T> impl Iterable<T> {
+extend<T: __Count> range<T> impl Iter<T> {
   pub fn to_seq($self): seq<T> { $self.to_seq() }
 }
 
 // These do the same as in the trait, but faster, as they need no `seq`.
-extend<T> arr<T> impl Iterable<T> {
+extend<T> arr<T> impl Iter<T> {
   pub fn to_seq($self): seq<T> { $self.to_seq() }
   pub over fn map<U>($self, $f: fn(T): U): arr<U> {
     @out: arr<U> = []
@@ -296,7 +348,7 @@ extend<T> arr<T> impl Iterable<T> {
   }
 }
 
-extend<K: Hash, V> map<K, V> impl Iterable<(K, V)> {
+extend<K: Hash, V> map<K, V> impl Iter<(K, V)> {
   pub fn to_seq($self): seq<(K, V)> {
     for ($k, $v) in $self { yield ($k, $v) }
   }
@@ -425,14 +477,14 @@ extend instant {
 
 extend<T> arr<T> {
   fn last($self): option<T> { if $self.empty?() { none } else { $self.get($self.len() - 1) } }
-  fn sort_by!<K: Sortable>(&@self, $key: fn(T): K) {
+  fn sort_by!<K: Ord>(&@self, $key: fn(T): K) {
     $keys := @self.map($key)
     @self.__sort_by_keys!($keys)
   }
 }
 
 extend<K: Hash, V> map<K, V> {
-  // This one gives a `map`, unlike the one in `Iterable`.
+  // This one gives a `map`, unlike the one in `Iter`.
   fn filter($self, $f: fn((K, V)): bool): map<K, V> {
     @out: map<K, V> = [:]
     for ($k, $v) in $self { if $f(($k, $v)) { @out[$k] = $v } }

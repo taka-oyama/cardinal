@@ -13,7 +13,7 @@ use crate::value::FnVal;
 pub(super) struct FnCx {
     pub vars: Vec<infer::Var>,
     pub needs: Vec<(Ty, Need, Span)>,
-    /// Types with an `Iterable<..>` as a bound, and what their items must be.
+    /// Types with an `Iter<..>` as a bound, and what their items must be.
     pub items: Vec<(Ty, Ty, Span)>,
     lits: Vec<(u32, Ty, Lit, Span)>,
     /// The shapes that `Json.decode` needs, by the type it makes.
@@ -136,7 +136,7 @@ impl Lit {
     pub(super) fn value(self, ty: &Ty) -> Option<Value> {
         Some(match (self, ty) {
             (Lit::Int { neg, value }, Ty::Int(it)) => Value::int(*it, it.join_parts(neg, value)?),
-            // For a `Number`, where only small ones are allowed.
+            // For a `Num`, where only small ones are allowed.
             (Lit::Int { neg: false, value }, Ty::F32) => Value::F32(value as f32),
             (Lit::Int { neg: false, value }, Ty::F64) => Value::F64(value as f64),
             (Lit::Float(f), Ty::F32) if (f as f32).is_finite() => Value::F32(f as f32),
@@ -1882,7 +1882,7 @@ impl<'a> Checker<'a> {
                 (ir::Pat::Bind(slot), Cover::Any)
             }
             PatKind::Int { value, neg, ty: own } => {
-                // Whether the patterns cover every case would change if this became a `Number` later.
+                // Whether the patterns cover every case would change if this became a `Num` later.
                 if let Ty::Var(_) = self.shallow(ty) {
                     self.need(ty, Need::Int, p.span);
                 }
@@ -2303,7 +2303,7 @@ impl<'a> Checker<'a> {
                     _ => {
                         let d = Diag::new(to.span, "`as` only converts to number types and `char`");
                         return Err(match to_ty {
-                            Ty::Param(p) => self.add_bound(d, p, "Number"),
+                            Ty::Param(p) => self.add_bound(d, p, "Num"),
                             _ => d,
                         });
                     }
@@ -2386,6 +2386,13 @@ impl<'a> Checker<'a> {
         loop {
             let next = names.pop();
             if self.head_named(&path.name).is_some() {
+                // Nested prelude types such as `Json.Value` and `Type.Field`.
+                if let Some(sub) = next
+                    && self.head_named(&path.join(sub).name).is_some()
+                {
+                    path = path.join(sub);
+                    continue;
+                }
                 // What follows a type is a value.
                 return next.is_none().then_some(path);
             }
@@ -2903,12 +2910,12 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Calls `to_seq` of a value whose type is `Iterable`.
+    /// Calls `to_seq` of a value whose type is `Iter`.
     fn items_of(&mut self, value: E, t: &Ty, span: Span) -> R<(E, Ty)> {
         self.not_in_const(span)?;
-        let info = &self.traits[ITERABLE as usize];
+        let info = &self.traits[ITER as usize];
         let (sig, self_param) = (info.methods[0].0.clone(), info.self_param);
-        self.need(t, Need::Bound(Bound::Trait(ITERABLE)), span);
+        self.need(t, Need::Bound(Bound::Trait(ITER)), span);
         let s = self.instantiate_from(Subst::from([(self_param, t.clone())]), &sig.params, span);
         self.link_items(None)?;
         let call = ir::Call {
@@ -2916,7 +2923,7 @@ impl<'a> Checker<'a> {
             types: self.used(&s, span),
             ..call_of(span)
         };
-        Ok((E::TraitCall(ITERABLE, 0, Box::new(call)), subst(&sig.ret, &s)))
+        Ok((E::TraitCall(ITER, 0, Box::new(call)), subst(&sig.ret, &s)))
     }
 
     fn loop_body(
@@ -3053,7 +3060,7 @@ impl<'a> Checker<'a> {
         let s = self.instantiate(&params, span);
         let args = params.iter().map(|p| s[p].clone()).collect();
         let ty = Ty::Adt(id, args);
-        if id > JSON && !params.is_empty() {
+        if id > JSON_CASE && !params.is_empty() {
             self.need(&ty, Need::NoTask(Holder::Type), span);
         }
         (s, ty)
@@ -4046,7 +4053,7 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// What the items of an argument must be, if its parameter is an `Iterable<..>`.
+    /// What the items of an argument must be, if its parameter is an `Iter<..>`.
     fn item_wanted(&self, param: &Ty, s: &Subst) -> Option<Ty> {
         match param {
             Ty::Param(p) => Some(subst(self.params[*p as usize].item.as_ref()?, s)),
@@ -4272,8 +4279,8 @@ impl<'a> Checker<'a> {
             }
             [] => {
                 let help = match name.name.as_str() {
-                    "order" if self.supports(&ty, Bound::Trait(SORTABLE)) => "compare the values themselves, with `<`",
-                    "encode" if self.supports(&ty, Bound::Trait(CODABLE)) => "write `Json.encode(..)`",
+                    "order" if self.supports(&ty, Bound::Trait(ORD)) => "compare the values themselves, with `<`",
+                    "encode" if self.supports(&ty, Bound::Trait(CODEC)) => "write `Json.encode(..)`",
                     m => match operators::named(m) {
                         Some(tid) if self.supports(&ty, Bound::Trait(tid)) => operators::use_sign(tid),
                         _ => "",
@@ -4356,7 +4363,7 @@ impl<'a> Checker<'a> {
         let key = (head, name.to_string());
         let mut traits = (0..self.traits.len() as u32)
             // A range has these as a `seq`, so that they are lazy.
-            .filter(|t| (*t, head) != (ITERABLE, Head::Adt(RANGE)))
+            .filter(|t| (*t, head) != (ITER, Head::Adt(RANGE)))
             .filter(|t| self.impls.contains_key(&(*t, head)));
         self.methods.contains_key(&key)
             || self.added_methods.contains_key(&key)
@@ -4481,7 +4488,7 @@ impl<'a> Checker<'a> {
         let Some(m) = self.trait_methods(tid).iter().position(|n| *n == name.name) else {
             return Err(self.no_trait_method(tid, name));
         };
-        if matches!(tid, SORTABLE | CODABLE) || operators::is_operator(tid) {
+        if matches!(tid, ORD | CODEC) || operators::is_operator(tid) {
             no_type_args(name, targs)?;
             return self.form_fn(tid, m, name, args, span);
         }
@@ -4500,7 +4507,7 @@ impl<'a> Checker<'a> {
         Ok((E::TraitCall(tid, m as u32, call), subst(&sig.ret, &s)))
     }
 
-    /// `Sortable.order($card)`, `Codable.encode($card)` or `Add.add($a, $b)`, for types with a function of their own for it.
+    /// `Ord.order($card)`, `Codec.encode($card)` or `Add.add($a, $b)`, for types with a function of their own for it.
     fn form_fn(&mut self, tid: u32, m: usize, name: &ast::Ident, args: &'a [ast::Arg], span: Span) -> R<(E, Ty)> {
         if name.name == "decode" {
             return Err(Diag::new(name.span, "`decode` takes no value of the type")
@@ -4520,8 +4527,8 @@ impl<'a> Checker<'a> {
         let Some(fid) = fns.map(|fns| fns[m]) else {
             let msg = format!("`{}` has no `{}` of its own", self.show(&self.apply(&t)), name.name);
             return Err(Diag::new(arg.expr.span, msg).help(match tid {
-                SORTABLE => "compare the values themselves, with `<`",
-                CODABLE => "write `Json.encode(..)`",
+                ORD => "compare the values themselves, with `<`",
+                CODEC => "write `Json.encode(..)`",
                 _ => operators::use_sign(tid),
             }));
         };

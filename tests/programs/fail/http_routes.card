@@ -3,7 +3,7 @@ use http.{Error, Request, Response, Route}
 struct A { n: i64 }
 struct B { n: i64 }
 struct Body { n: i64 }
-extend Body impl Codable
+extend Body impl Codec
 #[Route.get("/a/{id}")] fn no_param() {}   //! `no_param` has no parameter for `{id}`
 #[Route.get("/b/{id}")] fn no_text($id: Body) {}   //! a part of the path cannot be a `Body`
 #[Route.get("/c")] fn no_body($x: Body) {}   //! `x` would be the body, but a `get` request has none

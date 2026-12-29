@@ -7,9 +7,9 @@
 use http
 use http.{Error, Request, Response, Route, Status}
 
-struct Task impl Codable { id: i64, title: str, done: bool }
+struct Task impl Codec { id: i64, title: str, done: bool }
 
-struct NewTask impl Codable { title: str }
+struct NewTask impl Codec { title: str }
 
 struct App { tasks: map<i64, Task>, last_id: i64 }
 

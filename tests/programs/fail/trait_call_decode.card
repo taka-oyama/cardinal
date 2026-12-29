@@ -1,1 +1,1 @@
-fn main() { print(Codable.decode("a")) } //! `decode` takes no value of the type
+fn main() { print(Codec.decode("a")) } //! `decode` takes no value of the type

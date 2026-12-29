@@ -1,4 +1,4 @@
-fn bad<T: Codable>($s: str): result<range<T>, str> {
+fn bad<T: Codec>($s: str): result<range<T>, str> {
   Json.decode<range<T>>($s) //! `range<T>` cannot be encoded or decoded
 }
 fn main() {}

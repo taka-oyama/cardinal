@@ -4,12 +4,12 @@ use http.{Error, Request, Response, Route}
 use time.Date
 
 struct Row { cells: arr<i64> }
-extend Row impl Codable
+extend Row impl Codec
 struct App { count: i64, rows: arr<Row> }
 enum Color { red, blue }
-extend Color impl Codable
+extend Color impl Codec
 struct Point { x: i64, y: i64 }
-extend Point impl Codable
+extend Point impl Codec
 
 #[Route.get("/users/{name}")]
 fn user($name: str): str { $name }

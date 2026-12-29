@@ -1,3 +1,3 @@
-struct P impl Codable { n: i64 }
-fn main() { print(Codable.encode(P { n: 1 })) } //! `P` has no `encode` of its own
+struct P impl Codec { n: i64 }
+fn main() { print(Codec.encode(P { n: 1 })) } //! `P` has no `encode` of its own
 //! write `Json.encode(..)`

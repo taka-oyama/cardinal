@@ -3,15 +3,15 @@ trait Greets { fn hello($self): str { $"hello from {$self}" } }
 trait Loud { fn shout($self, $end: str = "!"): str { $"{$self}".to_upper() + $end } }
 trait Marked {}
 
-struct Robot impl Greets, Loud, Codable, Marked, Sortable<i64> {
+struct Robot impl Greets, Loud, Codec, Marked, Ord<i64> {
   id: i64,
 
   fn new($id: i64): self { self { id: $id } }
   pub fn order($self): i64 { -$self.id }
 }
 
-enum Size impl Codable { small, large }
-struct Pair<A: Codable> impl Codable { a: A }
+enum Size impl Codec { small, large }
+struct Pair<A: Codec> impl Codec { a: A }
 
 extend str impl Greets
 extend i64 impl Loud
@@ -27,4 +27,4 @@ fn main() {
   print(Robot.new(1).shout())                          //> ROBOT { ID: 1 }!
 }
 
-extend<A: Codable> Pair<A> impl Loud
+extend<A: Codec> Pair<A> impl Loud

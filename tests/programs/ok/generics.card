@@ -20,7 +20,7 @@ struct Set<T: Hash> {
   fn len($self): u64 { $self.items.len() }
 }
 
-fn largest<T: Sortable>(&$items: arr<T>): option<T> {
+fn largest<T: Ord>(&$items: arr<T>): option<T> {
   @best: option<T> = none
   for $item in $items {
     match @best {
@@ -60,7 +60,7 @@ struct Clicks { n: i32 }
 extend Clicks impl Counter { fn bump(&@self) { @self.n += 1 } }
 fn click<T: Counter>(&@c: T) { @c.twice() }
 
-enum Tree<T: Sortable> {
+enum Tree<T: Ord> {
   Leaf,
   Node(Tree<T>, T, Tree<T>),
 

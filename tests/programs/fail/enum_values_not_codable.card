@@ -1,2 +1,2 @@
 enum Status: i64 { open = 1 }
-fn main() { print(Json.encode(Status.open)) } //! write `enum Status: i64 impl Codable` to go by its values
+fn main() { print(Json.encode(Status.open)) } //! write `enum Status: i64 impl Codec` to go by its values

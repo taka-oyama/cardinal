@@ -1,10 +1,10 @@
-//! What is `Codable`, which says how a struct or an enum is written down, and `Json`, which uses it.
+//! What is `Codec`, which says how a struct or an enum is written down, and `Json`, which uses it.
 
 use super::infer::subst;
 use super::*;
 use crate::ir::{Builtin as B, Expr as E, Shape};
 
-const CODABLE_BOUND: Bound = Bound::Trait(CODABLE);
+const CODEC_BOUND: Bound = Bound::Trait(CODEC);
 /// What to do about a type that cannot be a part of an address.
 pub(super) const TEXT_TYPES: &str = "use `str`, a number, `uuid` or another type that is text";
 
@@ -18,10 +18,10 @@ impl<'a> Checker<'a> {
             if !is_enum && adt.keys[i].is_none() {
                 continue;
             }
-            if !self.supports(&t, CODABLE_BOUND) {
+            if !self.supports(&t, CODEC_BOUND) {
                 let what = if is_enum { "variant" } else { "field" };
                 let (ty, shown) = (self.show(ty), self.show(&t));
-                let msg = format!("`{ty}` cannot be `Codable`, as its {what} `{name}` holds `{shown}`");
+                let msg = format!("`{ty}` cannot be `Codec`, as its {what} `{name}` holds `{shown}`");
                 let d = Diag::new(span, msg);
                 return Err(match self.codable_help(&t) {
                     Some(help) => d.help(help),
@@ -61,7 +61,7 @@ impl<'a> Checker<'a> {
             Ty::Str | Ty::Char | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Bool | Ty::Int(_) => true,
             Ty::F32 | Ty::F64 => float,
             Ty::Param(_) => self.is_int(t) || float && self.is_num(t),
-            Ty::Adt(id, _) => match (self.form(CODABLE, t), &self.adts[*id as usize].kind) {
+            Ty::Adt(id, _) => match (self.form(CODEC, t), &self.adts[*id as usize].kind) {
                 (Some(form), _) => {
                     if seen.contains(t) || seen.len() > 200 {
                         return false;
@@ -72,7 +72,7 @@ impl<'a> Checker<'a> {
                     ok
                 }
                 (None, AdtKind::Enum(v)) => {
-                    self.impls.contains_key(&(CODABLE, Head::Adt(*id))) && v.iter().all(|(_, values)| values.is_empty())
+                    self.impls.contains_key(&(CODEC, Head::Adt(*id))) && v.iter().all(|(_, values)| values.is_empty())
                 }
                 _ => false,
             },
@@ -80,9 +80,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// What to write so that a type, or the part of it that is not `Codable`, gets to be it.
+    /// What to write so that a type, or the part of it that is not `Codec`, gets to be it.
     pub(super) fn codable_help(&self, t: &Ty) -> Option<String> {
-        let missing = |t: &&Ty| !self.supports(t, CODABLE_BOUND);
+        let missing = |t: &&Ty| !self.supports(t, CODEC_BOUND);
         match t {
             Ty::Arr(e) => self.codable_help(e),
             Ty::Map(k, _) if !self.is_text_key(k) => Some(format!(
@@ -91,16 +91,16 @@ impl<'a> Checker<'a> {
             )),
             Ty::Map(_, v) => self.codable_help(v),
             Ty::Tuple(parts) => self.codable_help(parts.iter().find(missing)?),
-            Ty::Param(p) => self.bound_help(*p, "Codable"),
+            Ty::Param(p) => self.bound_help(*p, "Codec"),
             Ty::Adt(TASK, _) => Some("`wait()` gives its result".into()),
             Ty::Adt(SEQ, _) => Some("collect the items with `to_arr()`".into()),
             Ty::Adt(id, args) => {
-                if *id > RANGE && !self.impls.contains_key(&(CODABLE, Head::Adt(*id))) {
+                if *id > RANGE && !self.impls.contains_key(&(CODEC, Head::Adt(*id))) {
                     let adt = &self.adts[*id as usize];
                     if self.is_built_in(&adt.module) {
                         let shown = &adt.shown;
                         return Some(format!(
-                            "say what to write, as in `extend {shown} impl Codable<i64> {{ .. }}`"
+                            "say what to write, as in `extend {shown} impl Codec<i64> {{ .. }}`"
                         ));
                     }
                     let by = match adt.kind {
@@ -108,7 +108,7 @@ impl<'a> Checker<'a> {
                         AdtKind::Enum(_) if adt.backing.is_some() => "values",
                         AdtKind::Enum(_) => "variants",
                     };
-                    return Some(format!("write {} to go by its {by}", self.impl_for(*id, "Codable", "")));
+                    return Some(format!("write {} to go by its {by}", self.impl_for(*id, "Codec", "")));
                 }
                 self.codable_help(args.iter().find(missing)?)
             }
@@ -148,7 +148,7 @@ impl<'a> Checker<'a> {
         }
         if !decode {
             let (v, t) = self.expr(&arg.expr, &body::Want::Any)?;
-            self.need(&t, Need::Bound(CODABLE_BOUND), arg.expr.span);
+            self.need(&t, Need::Bound(CODEC_BOUND), arg.expr.span);
             return Ok((E::Builtin(B::JsonEncode, vec![v], span), Ty::Str));
         }
         let t = match targs {
@@ -157,7 +157,7 @@ impl<'a> Checker<'a> {
         };
         let (text, _) = self.expr(&arg.expr, &body::Want::Ty(Ty::Str))?;
         let at = targs.first().map_or(name.span, |t| t.span);
-        self.need(&t, Need::Bound(CODABLE_BOUND), at);
+        self.need(&t, Need::Bound(CODEC_BOUND), at);
         // Its shape is filled in once all types are known.
         let shape = self.shapes.len() as u32;
         self.shapes.push(Shape::Unit);
@@ -227,9 +227,10 @@ impl<'a> Checker<'a> {
             Ty::Map(k, v) => Shape::Map(of(k)?, of(v)?),
             Ty::Tuple(parts) => Shape::Tuple(parts.iter().map(of).collect::<R<_>>()?),
             Ty::Adt(OPTION, args) => Shape::Option(of(&args[0])?),
-            Ty::Adt(id, _) => match self.form(CODABLE, t) {
+            Ty::Adt(JSON_VALUE, _) => Shape::JsonValue,
+            Ty::Adt(id, _) => match self.form(CODEC, t) {
                 Some(form) => {
-                    let decode = self.impl_fns[&(CODABLE, Head::Adt(*id))][1];
+                    let decode = self.impl_fns[&(CODEC, Head::Adt(*id))][1];
                     Shape::As(self.shape(&form, depth + 1, span)?, decode)
                 }
                 None if self.adts[*id as usize].backing.is_some() => {
@@ -257,7 +258,7 @@ impl<'a> Checker<'a> {
                     }
                 }
             },
-            _ => unreachable!("checked: `{t:?}` is `Codable`"),
+            _ => unreachable!("checked: `{t:?}` is `Codec`"),
         };
         self.shapes[place as usize] = shape;
         Ok(place)

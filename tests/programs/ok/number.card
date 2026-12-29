@@ -1,28 +1,28 @@
-// `Number` is what all `Int` and `Float` types share.
+// `Num` is what all `Int` and `Float` types share.
 
-fn sum<T: Number>($xs: arr<T>): T {
+fn sum<T: Num>($xs: arr<T>): T {
   @sum: T = 0
   for $x in $xs { @sum += $x }
   @sum
 }
-fn clamp<T: Number>($x: T, $low: T, $high: T): T { $x.max($low).min($high) }
-fn mean($xs: arr<Number>): f64 { sum($xs) as f64 / $xs.len() as f64 }
-fn half<T: Number>($x: T): T { $x / 2 }
-fn percent<T: Number>($x: T): T { $x * 100 % 1000 as T }
-fn cut<T: Number>($x: T): T { $x + 1.5 as T }
-fn kind($x: Number): str { match $x { ..<0 => "negative", 0 => "zero", 1...9 => "small", _ => "other" } }
-fn largest<T: Number>($xs: arr<T>): T { @xs := $xs; @xs.sort!(); @xs[@xs.len() - 1] }
-fn same?<T: Number>($a: T, $b: T): bool { $a == $b or $a < $b and $b <= $a }
-fn read<T: Number>($text: str): option<T> { $text.parse<T>().ok() }
-fn load<T: Number>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }
-fn json($x: Number = 5): str { Json.encode($x) }
-fn try_add<T: Number>($a: T, $b: T): option<T> { checked($a + $b) }
-fn two<T: Number>(): T { 2 }
+fn clamp<T: Num>($x: T, $low: T, $high: T): T { $x.max($low).min($high) }
+fn mean($xs: arr<Num>): f64 { sum($xs) as f64 / $xs.len() as f64 }
+fn half<T: Num>($x: T): T { $x / 2 }
+fn percent<T: Num>($x: T): T { $x * 100 % 1000 as T }
+fn cut<T: Num>($x: T): T { $x + 1.5 as T }
+fn kind($x: Num): str { match $x { ..<0 => "negative", 0 => "zero", 1...9 => "small", _ => "other" } }
+fn largest<T: Num>($xs: arr<T>): T { @xs := $xs; @xs.sort!(); @xs[@xs.len() - 1] }
+fn same?<T: Num>($a: T, $b: T): bool { $a == $b or $a < $b and $b <= $a }
+fn read<T: Num>($text: str): option<T> { $text.parse<T>().ok() }
+fn load<T: Num>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }
+fn json($x: Num = 5): str { Json.encode($x) }
+fn try_add<T: Num>($a: T, $b: T): option<T> { checked($a + $b) }
+fn two<T: Num>(): T { 2 }
 fn from_int($x: Int): str { json($x) + json(half($x)) }
 fn from_float<T: Float>($x: T): T { half($x) }
-fn plus($a: Number, $b: Number): f64 { $a as f64 + $b as f64 }
+fn plus($a: Num, $b: Num): f64 { $a as f64 + $b as f64 }
 
-struct Vec<T: Number> {
+struct Vec<T: Num> {
   x: T
   y: T
 

@@ -25,7 +25,7 @@ trait Swells {
   fn grow!(&@self, $by: i64 = 10): i64
   fn twice<T>($self, $x: T): (T, T) { ($x, $x) }
 }
-struct Plant<T> impl Grows, Sortable<i64> {
+struct Plant<T> impl Grows, Ord<i64> {
   size: i64,
   of: T,
 
@@ -43,7 +43,7 @@ fn both<T: Grows + Swells>(&@x: T): i64 { Grows.grow!(&@x) + Swells.grow!(&@x, b
 
 // `order` is a method of its own here, and not what `<` goes by.
 struct Shelf { n: i64, fn order($self): str { "its own" } }
-extend Shelf impl Sortable<i64>, Codable<str> {
+extend Shelf impl Ord<i64>, Codec<str> {
   pub fn order($self): i64 { -$self.n }
   pub fn encode($self): str { $"shelf {$self.n}" }
   pub fn decode($text: str): result<self, str> { ok(self { n: $text.len() as i64 }) }
@@ -75,12 +75,12 @@ fn main() {
   print(Swells.grow!(&@plant, 7))                       //> 100
   print(Plant.MOST)                                     //> 100
   print(Swells.twice<u8>(@plant, 1))                    //> (1, 1)
-  print((@plant.order(), Sortable.order(@plant)))       //> (100, 100)
+  print((@plant.order(), Ord.order(@plant)))       //> (100, 100)
 
   $shelf := Shelf { n: 4 }
-  print(($shelf.order(), Sortable.order($shelf)))       //> ("its own", -4)
+  print(($shelf.order(), Ord.order($shelf)))       //> ("its own", -4)
   print($shelf < Shelf { n: 3 })                        //> true
-  print((Codable.encode($shelf), $shelf.encode()))      //> ("shelf 4", "shelf 4")
+  print((Codec.encode($shelf), $shelf.encode()))      //> ("shelf 4", "shelf 4")
   print(Shelf.decode("abc"))                            //> ok(Shelf { n: 3 })
 
   print("a".show())                                     //> |a|

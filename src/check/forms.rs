@@ -1,7 +1,7 @@
-//! `Sortable<..>` and `Codable<..>`, which name another type to use in place of the value: the one it is
+//! `Ord<..>` and `Codec<..>`, which name another type to use in place of the value: the one it is
 //! sorted by, or the one it is written down as.
 //!
-//! Without a type, `Codable` goes by the fields, or by the variants of an enum.
+//! Without a type, `Codec` goes by the fields, or by the variants of an enum.
 
 use super::infer::subst;
 use super::*;
@@ -22,11 +22,11 @@ pub(super) struct Wanted {
 }
 
 impl<'a> Checker<'a> {
-    /// Checks `impl Sortable<..>` and `impl Codable<..>`.
+    /// Checks `impl Ord<..>` and `impl Codec<..>`.
     pub(super) fn declare_form(&mut self, tid: u32, owner: &Owner, trait_: &ast::TraitName, fns: &Fns<'a>) -> R<()> {
         let Owner { name, ty, head, .. } = owner;
         let (head, span) = (*head, trait_.name.span);
-        let sorts = tid == SORTABLE;
+        let sorts = tid == ORD;
         let trait_name = &trait_.name.name;
         if sorts && head == Head::Secret {
             return err(span, "`secret` cannot be ordered");
@@ -35,13 +35,13 @@ impl<'a> Checker<'a> {
             return err(span, format!("`{name}` has an order already"));
         }
         if sorts && matches!(head, Head::Adt(SEQ | TASK)) {
-            return err(span, "only structs and enums can implement `Sortable`");
+            return err(span, "only structs and enums can implement `Ord`");
         }
-        if !sorts && !matches!(head, Head::Adt(_)) {
-            return err(span, format!("`{name}` is `Codable` already"));
+        if !sorts && (!matches!(head, Head::Adt(_)) || head == Head::Adt(JSON_VALUE)) {
+            return err(span, format!("`{name}` is `Codec` already"));
         }
         if !sorts && matches!(head, Head::Adt(id) if id <= RANGE || id == TASK) {
-            return err(span, "only structs and enums can implement `Codable`");
+            return err(span, "only structs and enums can implement `Codec`");
         }
         if self.impls.contains_key(&(tid, head)) {
             return err(span, format!("`{name}` already implements `{trait_name}`"));
@@ -141,7 +141,7 @@ impl<'a> Checker<'a> {
     /// gives.
     fn no_form(&mut self, tid: u32, owner: &Owner, trait_: &ast::TraitName, fns: &Fns<'a>) -> Diag {
         let (name, what, usual) = match tid {
-            SORTABLE => ("order", "sorted by", "i64"),
+            ORD => ("order", "sorted by", "i64"),
             _ => ("encode", "written as", "str"),
         };
         let form = match fns.get(name) {
@@ -164,7 +164,7 @@ impl<'a> Checker<'a> {
         let msg = format!("`{}` has private fields, which this would show", self.show(ty));
         Err(Diag::new(span, msg).help(match self.is_built_in(&adt.module) {
             true => format!(
-                "say what to write, as in `extend {} impl Codable<i64> {{ .. }}`",
+                "say what to write, as in `extend {} impl Codec<i64> {{ .. }}`",
                 adt.shown
             ),
             false => format!("write this in the module `{place}`"),
@@ -177,15 +177,15 @@ impl<'a> Checker<'a> {
             if self.form(tid, &ty).is_none() {
                 self.check_contents(&ty, span)?;
             } else if self.needs_itself(tid, &ty, &mut vec![]) {
-                let (ty, what) = (self.show(&ty), if tid == SORTABLE { "sorts" } else { "writes" });
-                let how = if tid == SORTABLE { "by" } else { "as" };
+                let (ty, what) = (self.show(&ty), if tid == ORD { "sorts" } else { "writes" });
+                let how = if tid == ORD { "by" } else { "as" };
                 return err(span, format!("this {what} `{ty}` {how} itself, over and over"));
             }
         }
         Ok(())
     }
 
-    /// The type that stands in for this one in `Sortable` or `Codable`, if it names one.
+    /// The type that stands in for this one in `Ord` or `Codec`, if it names one.
     pub(super) fn form(&self, tid: u32, t: &Ty) -> Option<Ty> {
         let imp = self.impls.get(&(tid, t.head()?))?;
         let args = imp.arg_params.iter().copied().zip(infer::type_args(t));

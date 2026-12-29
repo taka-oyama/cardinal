@@ -1,2 +1,2 @@
-fn count<T>($xs: Iterable<T>): u64 { $xs.count() }
-fn main() { count(5) }   //! `i64` does not implement `Iterable`
+fn count<T>($xs: Iter<T>): u64 { $xs.count() }
+fn main() { count(5) }   //! `i64` does not implement `Iter`

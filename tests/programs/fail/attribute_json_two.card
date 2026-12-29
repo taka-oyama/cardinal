@@ -1,3 +1,3 @@
 struct P { #[Json.key("a")] #[Json.skip] n: i64 } //! `n` has two attributes of `Json`
-extend P impl Codable
+extend P impl Codec
 fn main() {}

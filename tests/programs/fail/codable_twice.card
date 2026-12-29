@@ -1,4 +1,4 @@
 struct P { n: i64 }
-extend P impl Codable
-extend P impl Codable //! `P` already implements `Codable`
+extend P impl Codec
+extend P impl Codec //! `P` already implements `Codec`
 fn main() {}

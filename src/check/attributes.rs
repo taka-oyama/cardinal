@@ -19,11 +19,12 @@ impl Attribute {
     }
 }
 
-/// The variants of `Json` before those that name a case.
+/// The variants of `Json`.
 const KEY: u32 = 0;
 const SKIP: u32 = 1;
+const CASE: u32 = 2;
 
-/// The names of the variants of `Json` that say how all keys are written, in their order.
+/// The variants of `Json.Case`, in their order.
 #[derive(Clone, Copy)]
 enum Case {
     Camel,
@@ -34,6 +35,12 @@ enum Case {
 }
 
 const CASES: [Case; 5] = [Case::Camel, Case::Pascal, Case::Snake, Case::UpperSnake, Case::Kebab];
+
+enum JsonAttr {
+    Key(String),
+    Skip,
+    Case(Case),
+}
 
 impl<'a> Checker<'a> {
     /// Checks the attributes of all structs and enums. The constants they may use are known by now.
@@ -135,12 +142,11 @@ impl<'a> Checker<'a> {
         }
         let mut case = None;
         for a in own.iter().filter(of_json) {
-            let (v, _) = self.json_value(a)?;
-            let Some(new) = v.checked_sub(SKIP + 1) else {
+            let JsonAttr::Case(new) = self.json_attr(a)? else {
                 let place = if is_enum { "a variant" } else { "a field" };
                 return err(a.span, format!("this goes on {place}, not on all of `{}`", adt.name));
             };
-            if case.replace(CASES[new as usize]).is_some() {
+            if case.replace(new).is_some() {
                 return err(a.span, "the keys can only have one case");
             }
         }
@@ -148,11 +154,11 @@ impl<'a> Checker<'a> {
         for (name, attributes) in names.iter().zip(members) {
             let mut given = None;
             for a in attributes.iter().filter(of_json) {
-                let key = match self.json_value(a)? {
-                    (KEY, key) => Some(key),
-                    (SKIP, _) if is_enum => return err(a.span, "a variant cannot be left out"),
-                    (SKIP, _) => None,
-                    _ => {
+                let key = match self.json_attr(a)? {
+                    JsonAttr::Key(key) => Some(key),
+                    JsonAttr::Skip if is_enum => return err(a.span, "a variant cannot be left out"),
+                    JsonAttr::Skip => None,
+                    JsonAttr::Case(_) => {
                         let what = if is_enum { "enum" } else { "struct" };
                         return Err(
                             Diag::new(a.span, format!("this goes on the whole {what} `{}`", adt.name))
@@ -176,10 +182,10 @@ impl<'a> Checker<'a> {
     /// Refuses an attribute of `Json` that would do nothing.
     fn goes_by_fields(&self, id: u32, span: Span) -> R<()> {
         let adt = &self.adts[id as usize];
-        let Some(imp) = self.impls.get(&(CODABLE, Head::Adt(id))) else {
+        let Some(imp) = self.impls.get(&(CODEC, Head::Adt(id))) else {
             return Err(
-                Diag::new(span, format!("this does nothing, as `{}` is not `Codable`", adt.name))
-                    .help(format!("write {}", self.impl_for(id, "Codable", ""))),
+                Diag::new(span, format!("this does nothing, as `{}` is not `Codec`", adt.name))
+                    .help(format!("write {}", self.impl_for(id, "Codec", ""))),
             );
         };
         match imp.form.as_ref().or(adt.backing.as_ref()) {
@@ -195,12 +201,39 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Which variant of `Json` an attribute is, and the text in it.
-    fn json_value(&self, a: &Attribute) -> R<(u32, String)> {
-        self.known_variant(a).ok_or_else(|| {
+    /// Which variant of `Json` an attribute is, and what it holds.
+    fn json_attr(&self, a: &Attribute) -> R<JsonAttr> {
+        let mut e = &self.const_code[a.code as usize].0;
+        while let E::Const(i) = e {
+            e = &self.const_code[*i as usize].0;
+        }
+        let found = match e {
+            E::Variant(_, KEY, parts) => match &parts[..] {
+                [text] => self.fixed_text(text).map(JsonAttr::Key),
+                _ => None,
+            },
+            E::Variant(_, SKIP, parts) if parts.is_empty() => Some(JsonAttr::Skip),
+            E::Variant(_, CASE, parts) => match &parts[..] {
+                [case] => self
+                    .fixed_variant(case)
+                    .and_then(|c| CASES.get(c as usize).copied())
+                    .map(JsonAttr::Case),
+                _ => None,
+            },
+            _ => None,
+        };
+        found.ok_or_else(|| {
             Diag::new(a.span, "this has to be known before the program runs")
                 .help("write it out, as in `Json.key(\"id\")`, or use a constant that does")
         })
+    }
+
+    fn fixed_variant(&self, e: &E) -> Option<u32> {
+        match e {
+            E::Variant(_, v, parts) if parts.is_empty() => Some(*v),
+            E::Const(i) => self.fixed_variant(&self.const_code[*i as usize].0),
+            _ => None,
+        }
     }
 
     /// The variant of an attribute that is an enum, and the text in it, if they are written out.

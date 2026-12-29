@@ -5,7 +5,7 @@ pub struct App { count: i64 }
 pub fn new_app(): App { App { count: 0 } }
 
 struct Id { n: i64 }
-extend Id impl Codable<i64> {
+extend Id impl Codec<i64> {
   pub fn encode($self): i64 { $self.n }
   pub fn decode($n: i64): result<self, str> { ok(self { n: $n }) }
 }

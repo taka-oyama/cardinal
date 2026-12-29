@@ -1,3 +1,3 @@
-fn half<T: Number>($x: T): T { $x * 0.5 }    //! expected `T`, found `decimal`
+fn half<T: Num>($x: T): T { $x * 0.5 }    //! expected `T`, found `decimal`
 //! its type may be an integer
 fn main() { print(half(1.0)) }

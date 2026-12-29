@@ -2,7 +2,7 @@
 use time.{Calendar, Date, DateTime, TimeZone, Weekday}
 
 struct Event { on: Date, at: DateTime, zone: TimeZone, day: Weekday }
-extend Event impl Codable
+extend Event impl Codec
 
 fn zone($name: str): TimeZone { try! TimeZone.new($name) }
 

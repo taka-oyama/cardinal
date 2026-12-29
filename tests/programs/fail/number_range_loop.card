@@ -1,2 +1,2 @@
-fn count<T: Number>($n: T) { for $i in 0..<$n { print($i) } }    //! a range cannot go through `T`
+fn count<T: Num>($n: T) { for $i in 0..<$n { print($i) } }    //! a range cannot go through `T`
 fn main() { count(1) }

@@ -1,5 +1,5 @@
 // The end of a line ends a field or a variant, and a `,` can stand there too.
-struct Post impl Codable {
+struct Post impl Codec {
   title: str // a comment
 
   #[Json.key("at")]

@@ -1,12 +1,12 @@
 // What `Json.decode` says about text that does not fit.
 struct Player { name: str, score: u8, tags: arr<str>, at: option<(i64, i64)> }
-extend Player impl Codable
+extend Player impl Codec
 
 enum Shape { point, line, circle(f64), box(i64, i64) }
-extend Shape impl Codable
+extend Shape impl Codec
 
 struct Even { n: i64 }
-extend Even impl Codable<i64> {
+extend Even impl Codec<i64> {
   pub fn encode($self): i64 { $self.n }
   pub fn decode($n: i64): result<self, str> { if $n % 2 == 0 { ok(Even { n: $n }) } else { err($"{$n} is odd") } }
 }

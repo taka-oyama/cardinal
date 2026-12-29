@@ -1,7 +1,7 @@
-// `Codable` says how a struct or an enum is written down. `Json` turns it into text and back.
+// `Codec` says how a struct or an enum is written down. `Json` turns it into text and back.
 
 // Goes by the fields.
-struct Order impl Codable {
+struct Order impl Codec {
   id: i64
   status: Status
   total: Money
@@ -9,10 +9,10 @@ struct Order impl Codable {
 }
 
 // Goes by the names of the variants.
-enum Status impl Codable { open, sent(str) }
+enum Status impl Codec { open, sent(str) }
 
 // Is written as a `str`, by functions of its own.
-struct Money impl Codable<str> {
+struct Money impl Codec<str> {
   cents: i64
 
   pub fn encode($self): str { $"{$self.cents / 100}.{$self.cents % 100 / 10}{$self.cents % 10}" }

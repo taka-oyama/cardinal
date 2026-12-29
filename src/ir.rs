@@ -39,7 +39,7 @@ pub struct Program {
     pub user_start: u32,
 }
 
-/// How to read a value of a type that is `Codable`.
+/// How to read a value of a type that is `Codec`.
 #[derive(Clone, Debug)]
 pub enum Shape {
     Unit,
@@ -53,6 +53,7 @@ pub enum Shape {
     Dur,
     Instant,
     Secret,
+    JsonValue,
     Option(u32),
     Arr(u32),
     Map(u32, u32),
@@ -278,7 +279,7 @@ pub enum Expr {
     /// A built-in method that changes its receiver.
     BuiltinMut(Builtin, Place, Vec<Expr>, Span),
     Binary(BinOp, Box<Expr>, Box<Expr>, Span),
-    /// `<`, `<=`, `>` or `>=` on values that may have an order of their own, from `Sortable`. Or `==` or
+    /// `<`, `<=`, `>` or `>=` on values that may have an order of their own, from `Ord`. Or `==` or
     /// `!=` on values that hold others, with the place in `Program::in_full`.
     Compare(BinOp, Box<Expr>, Box<Expr>, Option<u32>, Span),
     /// A `seq` of the numbers in a range. The range itself is a `Struct`.

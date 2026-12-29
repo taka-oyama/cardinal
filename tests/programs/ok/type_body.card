@@ -20,9 +20,9 @@ struct Post {
   fn count($self): u64 { $self.replies.fold(1, |$n, $r| $n + $r.count()) }
 }
 
-extend Post impl Codable
+extend Post impl Codec
 
-extend Post impl Sortable<u64> {
+extend Post impl Ord<u64> {
   pub fn order($self): u64 { $self.count() }
 }
 

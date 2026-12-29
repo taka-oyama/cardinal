@@ -1,4 +1,4 @@
-struct Counter impl Iterable<i64> {
+struct Counter impl Iter<i64> {
   pub fn to_seq($self): seq<i64> { yield 1 }
 }
 const X: i64 = {

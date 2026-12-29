@@ -5,7 +5,7 @@ use http
 use http.{Client, Error, Route}
 use time
 
-struct Price impl Codable { shop: str, cents: i64 }
+struct Price impl Codec { shop: str, cents: i64 }
 
 #[Route.get("/{shop}/price")]
 fn price($shop: str): result<Price, Error> {

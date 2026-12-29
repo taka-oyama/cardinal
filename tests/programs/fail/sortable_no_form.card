@@ -1,5 +1,5 @@
-struct P impl Sortable { //! this does not say what `P` is sorted by
+struct P impl Ord { //! this does not say what `P` is sorted by
   n: i64, name: str
   pub fn order($self): (i64, str) { ($self.n, $self.name) }
 }
-fn main() {} //! write `impl Sortable<(i64, str)>`
+fn main() {} //! write `impl Ord<(i64, str)>`

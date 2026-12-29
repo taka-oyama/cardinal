@@ -1,2 +1,2 @@
-fn next<T: Number>($x: T): T { $x + 1 }
+fn next<T: Num>($x: T): T { $x + 1 }
 fn main() { print(next("a")) }    //! expected `number`, found `str`

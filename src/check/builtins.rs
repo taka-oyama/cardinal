@@ -24,10 +24,14 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
             d.help(format!("write `{}`", name.to_lowercase()))
         }
         "JSON" | "json" => d.help("write `Json`"),
+        "JsonValue" => d.help("write `Json.Value`"),
         "Duration" | "duration" => d.help("write `dur`"),
         "Instant" => d.help("write `instant`"),
         "Integer" => d.help("write `Int`"),
-        "Ord" | "PartialOrd" | "Comparable" => d.help("write `Sortable`"),
+        "Number" => d.help("write `Num`"),
+        "Sortable" | "PartialOrd" | "Comparable" => d.help("write `Ord`"),
+        "Codable" | "Serialize" | "Deserialize" => d.help("write `Codec`"),
+        "Iterable" | "Iterator" | "IntoIterator" => d.help("write `Iter`"),
         "spawn" => d.help("write `spawn load($id)` or `spawn { .. }`"),
         _ => d,
     }

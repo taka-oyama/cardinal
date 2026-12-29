@@ -16,10 +16,10 @@ struct User {
 }
 struct Response {
   body: str
-  fn decode<T: Codable>($self): result<T, str> { Json.decode<T>($self.body) }
+  fn decode<T: Codec>($self): result<T, str> { Json.decode<T>($self.body) }
   fn check_status($self): result<nothing, str> { if $self.body.empty?() { err("empty") } else { ok() } }
 }
-struct Point impl Codable { x: i64, y: i64 }
+struct Point impl Codec { x: i64, y: i64 }
 struct Maker { make: fn(i64): result<i64, str> }
 
 fn user($name: str): result<User, str> {

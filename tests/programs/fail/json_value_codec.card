@@ -1,0 +1,2 @@
+extend Json.Value impl Codec //! `Json.Value` is `Codec` already
+fn main() {}

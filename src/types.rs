@@ -203,24 +203,33 @@ pub const OPTION: u32 = 0;
 pub const RESULT: u32 = 1;
 pub const SEQ: u32 = 2;
 pub const RANGE: u32 = 3;
-/// What `Type.of` gives, `task`, and the attributes for JSON.
+/// What `Type.of` gives, `task`, the attributes for JSON, and dynamic JSON values.
 pub const TYPE: u32 = 4;
 pub const FIELD: u32 = 5;
 pub const VARIANT: u32 = 6;
 pub const TASK: u32 = 7;
 pub const JSON: u32 = 8;
-/// Variants of `option` and `result`.
+pub const JSON_VALUE: u32 = 9;
+pub const JSON_CASE: u32 = 10;
+/// Variants of `option`, `result`, and `Json.Value`.
 pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;
 pub const OK: u32 = 0;
 pub const ERR: u32 = 1;
-/// The traits `Sortable`, `Codable`, `Int`, `Float` and `Number`, which come first too, and then
+pub const JSON_NULL: u16 = 0;
+pub const JSON_BOOL: u16 = 1;
+pub const JSON_INT: u16 = 2;
+pub const JSON_FLOAT: u16 = 3;
+pub const JSON_STR: u16 = 4;
+pub const JSON_ARR: u16 = 5;
+pub const JSON_OBJ: u16 = 6;
+/// The traits `Ord`, `Codec`, `Int`, `Float` and `Num`, which come first too, and then
 /// those for operators.
-pub const SORTABLE: u32 = 0;
-pub const CODABLE: u32 = 1;
+pub const ORD: u32 = 0;
+pub const CODEC: u32 = 1;
 pub const INT: u32 = 2;
 pub const FLOAT: u32 = 3;
-pub const NUMBER: u32 = 4;
+pub const NUM: u32 = 4;
 pub const EQ: u32 = 5;
 pub const ADD: u32 = 6;
 pub const SUB: u32 = 7;
@@ -229,4 +238,4 @@ pub const DIV: u32 = 9;
 pub const REM: u32 = 10;
 pub const NEG: u32 = 11;
 /// What a `for` can go through.
-pub const ITERABLE: u32 = 12;
+pub const ITER: u32 = 12;

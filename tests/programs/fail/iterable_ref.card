@@ -1,2 +1,2 @@
-fn f($xs: Iterable<i64>) { for &$x in &$xs {} }   //! remove the `&`, which only works for an `arr` or a `map`
+fn f($xs: Iter<i64>) { for &$x in &$xs {} }   //! remove the `&`, which only works for an `arr` or a `map`
 fn main() {}

@@ -1,2 +1,2 @@
-fn less?<T: Sortable<i64>>($a: T, $b: T): bool { $a < $b } //! expected `,` or `>`, found `<`
-fn main() { print(less?(1, 2)) } //! write only `Sortable` here
+fn less?<T: Ord<i64>>($a: T, $b: T): bool { $a < $b } //! expected `,` or `>`, found `<`
+fn main() { print(less?(1, 2)) } //! write only `Ord` here

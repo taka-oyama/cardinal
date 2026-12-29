@@ -1,2 +1,2 @@
-fn less?<T: Ord>($a: T, $b: T): bool { $a < $b } //! unknown trait `Ord`
-fn main() { print(less?(1, 2)) } //! write `Sortable`
+fn less?<T: Sortable>($a: T, $b: T): bool { $a < $b } //! unknown trait `Sortable`
+fn main() { print(less?(1, 2)) } //! write `Ord`

@@ -3,7 +3,7 @@ use http
 use http.{Body, Client, Error, Form, Multipart, Raw, Request, Route}
 use time
 
-struct User impl Codable { id: i64, name: str }
+struct User impl Codec { id: i64, name: str }
 
 struct Csv impl Body {
   rows: arr<arr<str>>
@@ -12,7 +12,7 @@ struct Csv impl Body {
 }
 
 // Its own way goes before JSON, but not inside of another value.
-enum Level impl Body, Codable {
+enum Level impl Body, Codec {
   low, high
   pub fn content_type($self): str { "text/plain" }
   pub fn bytes($self): arr<u8> { $"level {$self}".bytes() }
@@ -26,7 +26,7 @@ struct Lines<T: Prints> impl Body {
 trait Prints { fn show($self): str }
 extend i64 impl Prints { fn show($self): str { $"<{$self}>" } }
 
-fn any<T: Codable>($value: T): Request { Request.new(.post, "/").with_body($value) }
+fn any<T: Codec>($value: T): Request { Request.new(.post, "/").with_body($value) }
 fn own($value: Body): Request { Request.new(.post, "/").with_body($value) }
 
 fn show($r: Request) { print($"{$r.header("Content-Type").unwrap_or("none")}: {$r.body}") }

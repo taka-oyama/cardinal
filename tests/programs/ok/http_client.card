@@ -3,7 +3,7 @@ use http
 use http.{Client, Error, Request, Response, Route}
 use time
 
-struct User impl Codable { id: i64, name: str }
+struct User impl Codec { id: i64, name: str }
 
 #[Route.get("/users/{id}")]
 fn show($id: i64): result<User, Error> {

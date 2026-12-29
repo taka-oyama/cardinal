@@ -1,2 +1,2 @@
-fn f(): Iterable<i64> { [1] }   //! use `arr<i64>` or `seq<i64>` here
+fn f(): Iter<i64> { [1] }   //! use `arr<i64>` or `seq<i64>` here
 fn main() {}

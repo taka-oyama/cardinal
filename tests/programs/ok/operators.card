@@ -11,7 +11,7 @@ struct Vec2 impl Add, Sub, Mul<f64>, Div<f64>, Neg {
   pub fn neg($self): self { self { x: -$self.x, y: -$self.y } }
 }
 
-struct Money impl Add, Sub, Mul<i64>, Rem<i64>, Sortable<i64> {
+struct Money impl Add, Sub, Mul<i64>, Rem<i64>, Ord<i64> {
   cents: i64
 
   pub fn add($self, $other: self): self { self { cents: $self.cents + $other.cents } }
@@ -60,7 +60,7 @@ fn sum<T: Add>($start: T, $items: arr<T>): T {
 fn twice($x: Add) { print($x + $x) }
 fn math<T: Sub + Mul + Div + Rem>($a: T, $b: T): (T, T, T, T) { ($a - $b, $a * $b, $a / $b, $a % $b) }
 fn flip<T: Neg>($x: T): T { -$x }
-fn next<T: Number>($x: T): T { sum($x, [1, $x]) }
+fn next<T: Num>($x: T): T { sum($x, [1, $x]) }
 
 fn say($s: str, $n: u64): u64 { print($s); $n }
 fn said($s: str, $v: Vec2): Vec2 { print($s); $v }

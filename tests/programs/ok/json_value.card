@@ -1,0 +1,140 @@
+use http.{Method, Request, Route, handle}
+
+#[Json.case(.camel)]
+struct User impl Codec {
+  #[Json.key("ID")] id: i64
+  first_name: str
+  #[Json.skip] note: option<str>
+}
+
+struct Webhook impl Codec {
+  event: str
+  payload: Json.Value
+  extra: option<Json.Value>
+}
+
+#[Route.post("/echo")]
+fn echo($body: Json.Value): Json.Value {
+  $kind := $body.get("kind").and_then(|$v| $v.as_str()).unwrap_or("unknown")
+  Json.Value.obj(["echo": $body, "kind": .str($kind)])
+}
+
+fn describe($v: Json.Value): str {
+  match $v {
+    Json.Value.null => "null",
+    Json.Value.bool($b) => $"bool:{$b}",
+    .int($n) => $"int:{$n}",
+    .float($f) => $"float:{$f}",
+    str($s) => $"str:{$s}",
+    arr($xs) => $"arr:{$xs.len()}",
+    obj($m) => $"obj:{$m.len()}",
+  }
+}
+
+fn main() {
+  // Decode every JSON kind and encode back as raw JSON.
+  $text := `{"n": null, "b": true, "f": false, "i": 42, "neg": -0, "big": 9007199254740993, "min": -9223372036854775808, "max": 9223372036854775807, "d": 1.5, "e": 1e2, "huge": 18446744073709551615, "s": "hi\n\u2603", "a": [1, "two", null, [true]], "o": {"x": 1, "x": 2}}`
+  $v := Json.decode<Json.Value>($text).unwrap()
+  print($v.get("n").unwrap().null?())                                   //> true
+  print($v.get("i").unwrap().null?())                                   //> false
+  print($v.get("b").and_then(|$x| $x.as_bool()))                        //> some(true)
+  print($v.get("f").and_then(|$x| $x.as_bool()))                        //> some(false)
+  print($v.get("i").and_then(|$x| $x.as_i64()))                         //> some(42)
+  print($v.get("i").and_then(|$x| $x.as_f64()))                         //> some(42.0)
+  print($v.get("neg").and_then(|$x| $x.as_i64()))                       //> some(0)
+  print($v.get("big").and_then(|$x| $x.as_i64()))                       //> some(9007199254740993)
+  print($v.get("min").and_then(|$x| $x.as_i64()))                       //> some(-9223372036854775808)
+  print($v.get("max").and_then(|$x| $x.as_i64()))                       //> some(9223372036854775807)
+  print($v.get("d").and_then(|$x| $x.as_i64()))                         //> none
+  print($v.get("d").and_then(|$x| $x.as_f64()))                         //> some(1.5)
+  print($v.get("e").and_then(|$x| $x.as_f64()))                         //> some(100.0)
+  print($v.get("huge").unwrap() is .float(_))                           //> true
+  print($v.get("s").and_then(|$x| $x.as_str()))                         //> some("hi\n☃")
+  print($v.get("a").and_then(|$x| $x.at(1)).and_then(|$x| $x.as_str())) //> some("two")
+  print($v.get("a").and_then(|$x| $x.at(3)).and_then(|$x| $x.at(0)).and_then(|$x| $x.as_bool())) //> some(true)
+  print($v.get("a").and_then(|$x| $x.at(99)))                           //> none
+  print($v.get("o").and_then(|$x| $x.get("x")).and_then(|$x| $x.as_i64())) //> some(2)
+  print($v.get("missing"))                                              //> none
+  print($v.at(0))                                                       //> none
+  print(Json.Value.int(1).get("k"))                                     //> none
+  print(Json.Value.int(1).as_str())                                     //> none
+  print(Json.Value.int(1).as_bool())                                    //> none
+  print(Json.Value.int(1).as_arr())                                     //> none
+  print(Json.Value.int(1).as_obj())                                     //> none
+  print($v.get("a").and_then(|$x| $x.as_arr()).map(|$xs| $xs.len()))    //> some(4)
+  print($v.get("o").and_then(|$x| $x.as_obj()).map(|$m| $m.len()))      //> some(1)
+
+  // Exhaustive match across all 7 variants.
+  $all: arr<Json.Value> = [.null, .bool(true), .int(7), .float(2.5), .str("ok"), .arr([.null]), .obj(["a": .int(1)])]
+  print($all.map(describe))
+  //> ["null", "bool:true", "int:7", "float:2.5", "str:ok", "arr:1", "obj:1"]
+
+  // Raw JSON encoding (including NaN -> null).
+  $built := Json.Value.obj([
+    "null": .null,
+    "nan": .float(0.0 / 0.0),
+    "inf": .float(1.0 / 0.0),
+    "int": .int(42),
+    "float": .float(1.5),
+    "bool": .bool(false),
+    "str": .str("a\"b"),
+    "arr": .arr([.int(1), .str("x")]),
+  ])
+  print(Json.encode($built))
+  //> {"null":null,"nan":null,"inf":null,"int":42,"float":1.5,"bool":false,"str":"a\"b","arr":[1,"x"]}
+
+  // `from` and `decode` bridge with typed Codec structs and primitives.
+  $u := User { id: 7, first_name: "Ana", note: some("hidden") }
+  $uv := Json.Value.from($u)
+  print(Json.encode($uv))                                               //> {"ID":7,"firstName":"Ana"}
+  print($uv.decode<User>())                                             //> ok(User { id: 7, first_name: "Ana", note: none })
+  print(Json.Value.obj(["ID": .str("bad"), "firstName": .str("Ana")]).decode<User>())
+  //> err("ID: expected a number, found a string (line 1, column 7)")
+  print(Json.Value.from(secret.new("pw")))                              //> str("***")
+  print(Json.Value.from(5s))                                            //> str("PT5S")
+  print(Json.Value.from(#2026-12-27T12:00:00Z#))                        //> str("2026-12-27T12:00:00Z")
+  print(Json.Value.from(0.0 / 0.0))                                     //> null
+
+  // Embedded inside map<str, Json.Value> and typed structs.
+  $m := Json.decode<map<str, Json.Value>>(`{"a": 1, "b": "two", "c": [true]}`).unwrap()
+  print(($m["a"], $m["b"], $m["c"]))
+  //> (int(1), str("two"), arr([bool(true)]))
+
+  $w1 := Json.decode<Webhook>(`{"event": "ping", "payload": null}`).unwrap()
+  print(($w1.event, $w1.payload, $w1.extra))
+  //> ("ping", null, none)
+  $w2 := Json.decode<Webhook>(`{"event": "push", "payload": {"n": 3}, "extra": null}`).unwrap()
+  print(($w2.event, Json.encode($w2.payload), $w2.extra))
+  //> ("push", "{\"n\":3}", none)
+  $w3 := Json.decode<Webhook>(`{"event": "push", "payload": [1, 2], "extra": "ok"}`).unwrap()
+  print(Json.encode($w3))
+  //> {"event":"push","payload":[1,2],"extra":"ok"}
+
+  // Equality (including NaN != NaN).
+  print(Json.Value.int(1) == Json.Value.int(1))                         //> true
+  print(Json.Value.int(1) == Json.Value.float(1.0))                     //> false
+  $nan := Json.Value.float(0.0 / 0.0)
+  print($nan == $nan)                                                   //> false
+  $arr_nan := Json.Value.arr([$nan])
+  print($arr_nan == $arr_nan)                                           //> false
+
+  // Malformed JSON errors with paths.
+  print(Json.decode<Json.Value>(`{"a": [1, ?]}`))
+  //> err("[\"a\"][1]: expected a value, found `?` (line 1, column 11)")
+  print(Json.decode<Json.Value>("1 2"))
+  //> err("expected the end of the text, found a number (line 1, column 3)")
+  print(Json.decode<Json.Value>("1e500"))
+  //> err("this number does not fit in `f64` (line 1, column 1)")
+
+  // Reflection.
+  print(Type.of<Json.Value>().name)                                     //> Json.Value
+  print(Type.of<Json.Value>().variants.len())                           //> 7
+
+  // HTTP route taking and returning Json.Value.
+  $req := Request.new(.post, "/echo").with_json(Json.Value.obj(["kind": .str("ping"), "n": .int(5)]))
+  $res := handle($req)
+  print(($res.status, $res.body))
+  //> (200, "{\"echo\":{\"kind\":\"ping\",\"n\":5},\"kind\":\"ping\"}")
+  print($res.decode<Json.Value>().unwrap().get("echo").and_then(|$e| $e.get("n")).and_then(|$n| $n.as_i64()))
+  //> some(5)
+}

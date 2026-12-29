@@ -2,8 +2,8 @@
 // `Type.of` reads them.
 
 // `Json` is built in, and changes the keys in JSON.
-#[Json.camel_case]
-struct SignUp impl Codable {
+#[Json.case(.camel)]
+struct SignUp impl Codec {
   #[Check.filled]
   first_name: str
 

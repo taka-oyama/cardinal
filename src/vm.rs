@@ -1812,7 +1812,7 @@ impl<'m> Vm<'m> {
         Ok(false)
     }
 
-    // ---- the order of values that implement `Sortable` ----
+    // ---- the order of values that implement `Ord` ----
 
     pub fn check_stack(&self, span: Span) -> R<()> {
         if deep::is_low() {
@@ -1840,7 +1840,7 @@ impl<'m> Vm<'m> {
             Value::Arr(items) => Value::arr(self.keys(items, span)?),
             Value::Tuple(parts) => Value::Tuple(share(self.keys(parts, span)?)),
             _ => {
-                let order = self.implementation(SORTABLE, 0, v.head().expect("checked: this is Sortable"));
+                let order = self.implementation(ORD, 0, v.head().expect("checked: this is Ord"));
                 let by = self.call_with(order, from_ref(v), span)?;
                 // It may be sorted by something that has an `order` as well.
                 self.key(&by, span)?

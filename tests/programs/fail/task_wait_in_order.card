@@ -1,4 +1,4 @@
-struct Card impl Sortable<i64> {
+struct Card impl Ord<i64> {
   n: i64
   pub fn order($self): i64 {
     $t := spawn { $self.n }

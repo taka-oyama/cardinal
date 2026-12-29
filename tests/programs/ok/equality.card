@@ -54,9 +54,9 @@ fn within<T: Eq>($xs: arr<T>, $x: T): bool { $xs.contains?($x) }
 fn by_closure<T: Eq>($a: arr<T>): bool { [$a].all?(|$x| $x == $a) }
 fn by_trait<T: Same>($a: T): bool { $a.same?($a) }
 fn by_trait_of<T: Eq>($a: T): bool { [$a].same?([$a]) }
-fn with_literal<T: Number>($a: T): bool { $xs := [$a + 1]; copied($xs) and $xs == $xs }
+fn with_literal<T: Num>($a: T): bool { $xs := [$a + 1]; copied($xs) and $xs == $xs }
 fn floats<T: Float>($a: T): bool { $xs := [$a]; $xs == $xs }
-fn ordered<T: Sortable>($a: arr<T>): bool { $a == $a }
+fn ordered<T: Ord>($a: arr<T>): bool { $a == $a }
 fn keys<K: Hash>($a: arr<K>): bool { $a == $a }
 fn nested<T: Eq>($a: T, $n: i64): bool { if $n == 0 { copied($a) } else { nested($a, $n - 1) and copied([$a]) } }
 

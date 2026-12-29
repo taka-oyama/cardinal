@@ -8,7 +8,7 @@ const TIMES: i64 = 3
 const LONGER: (dur, dur) = (TIMEOUT * TIMES + 1s, -5s * (TIMES - 5))
 const SHORTER: (dur, dur) = (TIMEOUT / 2, -5ns / 2)
 
-struct Job impl Codable {
+struct Job impl Codec {
   every: dur
 
   const HOURLY: self = self { every: 1h }

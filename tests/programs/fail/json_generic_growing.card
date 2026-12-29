@@ -1,4 +1,4 @@
-fn nest<T: Codable>($depth: i64, $text: str): i64 {
+fn nest<T: Codec>($depth: i64, $text: str): i64 {
   if $depth == 0 or Json.decode<T>($text).ok?() { $depth } else { nest<(T, T)>($depth - 1, $text) }
 }
 fn main() { print(nest<i64>(3, "x")) } //! this makes `nest` call itself with ever larger types

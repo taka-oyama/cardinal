@@ -1,5 +1,5 @@
 use http.{Body, Request}
-struct Text<T: Codable> impl Body {
+struct Text<T: Codec> impl Body {
   text: str
   empty: arr<T>
   pub fn content_type($self): str { "text/plain" }

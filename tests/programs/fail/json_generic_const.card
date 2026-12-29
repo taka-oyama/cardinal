@@ -1,4 +1,4 @@
-struct Row<T: Codable> {
+struct Row<T: Codec> {
   row: T
   const VALID: fn(str): bool = |$text| Json.decode<T>($text).ok?() //! so it cannot decode a `T`
 }

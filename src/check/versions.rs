@@ -297,7 +297,7 @@ impl Versions<'_, '_> {
     fn check_natives(&self) -> R<()> {
         let body = self.c.body_trait();
         let fns = self.c.impl_fns.iter().flat_map(|((t, _), fns)| match *t {
-            SORTABLE | CODABLE | EQ => &fns[..1],
+            ORD | CODEC | EQ => &fns[..1],
             t if Some(t) == body => &fns[..],
             _ => &[],
         });
@@ -380,7 +380,7 @@ impl Versions<'_, '_> {
                     let params = &self.c.adts[id as usize].params;
                     params.iter().copied().zip(type_args(t)).collect()
                 }
-                _ => self.c.owner_types(CODABLE, t),
+                _ => self.c.owner_types(CODEC, t),
             };
             *f = self.version(*f, &types, *span, &[])?;
         }

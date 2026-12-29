@@ -1,3 +1,3 @@
 struct P { name: str }
-extend P impl Sortable<i64> { pub fn order($self): str { $self.name } } //! `order` does not match `Sortable`
+extend P impl Ord<i64> { pub fn order($self): str { $self.name } } //! `order` does not match `Ord`
 fn main() {} //! it must be `pub fn order($self): i64`

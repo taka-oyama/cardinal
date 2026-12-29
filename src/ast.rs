@@ -164,7 +164,7 @@ pub enum Item {
     Trait {
         public: bool,
         name: Ident,
-        /// Only the prelude has a trait with some, `Iterable<T>`.
+        /// Only the prelude has a trait with some, `Iter<T>`.
         generics: Vec<Generic>,
         fns: Vec<Fn>,
     },
@@ -190,12 +190,12 @@ pub struct Members {
     pub fns: Vec<Fn>,
 }
 
-/// A trait after `impl`, as in `struct Player impl Sortable<i64> { .. }`, or as a bound.
+/// A trait after `impl`, as in `struct Player impl Ord<i64> { .. }`, or as a bound.
 #[derive(Clone, Debug)]
 pub struct TraitName {
     /// Its span covers the form too.
     pub name: Ident,
-    /// The type in `Codable<str>`. Of the bounds, only `Iterable<str>` has one.
+    /// The type in `Codec<str>`. Of the bounds, only `Iter<str>` has one.
     pub form: Option<TypeExpr>,
 }
 
@@ -238,7 +238,7 @@ impl fmt::Display for TraitName {
     }
 }
 
-/// `<T: Codable, U>`, or nothing without type parameters.
+/// `<T: Codec, U>`, or nothing without type parameters.
 pub fn show_generics(generics: &[Generic]) -> String {
     if generics.is_empty() {
         return String::new();

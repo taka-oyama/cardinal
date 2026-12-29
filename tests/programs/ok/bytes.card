@@ -1,9 +1,9 @@
 // The interpreter keeps the items of an `arr<u8>` as plain bytes. Programs must not see a difference.
 use rand.{Generator, Xoshiro}
 
-struct File impl Codable { name: str, data: arr<u8> }
+struct File impl Codec { name: str, data: arr<u8> }
 
-struct Last impl Sortable<i64> {
+struct Last impl Ord<i64> {
   n: u8
 
   pub fn order($self): i64 { 0 - $self.n as i64 }

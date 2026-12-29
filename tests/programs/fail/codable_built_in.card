@@ -1,2 +1,2 @@
-extend i64 impl Codable //! `i64` is `Codable` already
+extend i64 impl Codec //! `i64` is `Codec` already
 fn main() {}

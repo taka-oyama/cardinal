@@ -1,6 +1,6 @@
 trait T { fn f<X: Eq + Eq>($self, $x: X) }
 struct S {}
 extend S impl T {
-  fn f<X: Eq + Sortable>($self, $x: X) {} //! does not match
+  fn f<X: Eq + Ord>($self, $x: X) {} //! does not match
 }
 fn main() {}

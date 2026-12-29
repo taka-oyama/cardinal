@@ -148,7 +148,7 @@ fn mark_secret_header($secrets: arr<str>, $name: str, $is_secret: bool, $replace
   @out
 }
 
-// What can say how it is sent as a body. Any other `Codable` value is sent as JSON.
+// What can say how it is sent as a body. Any other `Codec` value is sent as JSON.
 pub trait Body {
   fn content_type($self): str
   fn bytes($self): arr<u8>
@@ -226,7 +226,7 @@ extend str impl Address { pub fn address($self): str { $self } }
 // The path, what follows the `?` and the fragment are kept as they are sent, with `%20` for a space.
 // The interpreter shows it as an address. As every field can be set to anything, it does so in a way
 // that no part can become another one.
-pub struct Uri impl Address, Codable<str> {
+pub struct Uri impl Address, Codec<str> {
   // There are none in `/users?page=2`.
   pub scheme: option<str>
   pub host: option<str>
@@ -386,7 +386,7 @@ pub struct Request {
     @new
   }
   // As JSON in any case.
-  pub fn with_json<T: Codable>($self, $value: T): self {
+  pub fn with_json<T: Codec>($self, $value: T): self {
     @new := $self.with_header(JSON.0, JSON.1)
     @new.body = Json.encode($value)
     @new.binary = none
@@ -432,7 +432,7 @@ pub struct Response {
 
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
   // Reads the body as JSON.
-  pub fn decode<T: Codable>($self): result<T, Error> {
+  pub fn decode<T: Codec>($self): result<T, Error> {
     Json.decode<T>($self.body).map_err(|$why| Error {
       status: 502,
       message: $"in the answer: {$why}",
@@ -465,7 +465,7 @@ pub struct Response {
     @self
   }
   // As JSON in any case.
-  pub fn with_json<T: Codable>($self, $value: T): self {
+  pub fn with_json<T: Codec>($self, $value: T): self {
     $self.with_body(Raw.new(Json.encode($value), content_type: JSON.1))
   }
   pub fn with_text($self, $text: str): self {
@@ -509,7 +509,7 @@ pub struct Error {
   }
 }
 
-struct ErrorBody impl Codable { error: str }
+struct ErrorBody impl Codec { error: str }
 
 // The checker writes these three: they find the route and call its function. `route` is for programs
 // whose functions take no state, and `route_shared` first waits until its function can have the state.

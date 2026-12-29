@@ -83,7 +83,7 @@ fn it_holds_up_all_in_a_function_that_compares() {
     let (p, mut input, mut out) = start(
         "compares",
         r#"
-        struct Asked impl Sortable<str> {
+        struct Asked impl Ord<str> {
           n: i64
           pub fn order($self): str { read_line().unwrap_or("") }
         }

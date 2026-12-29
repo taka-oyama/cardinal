@@ -132,7 +132,7 @@ fn a_signal_ends_a_wait_in_a_function_that_compares() {
     let mut p = Program::start(
         "compares",
         r#"
-        struct Slow impl Sortable<i64> {
+        struct Slow impl Ord<i64> {
           n: i64
           pub fn order($self): i64 { print("ready"); if proc.stop_requested?(wait: 24h) { -$self.n } else { $self.n } }
         }
@@ -398,7 +398,7 @@ fn another_signal_in_a_function_that_compares() {
     let mut p = Program::start(
         "other_compares",
         r#"
-        struct Slow impl Sortable<i64> {
+        struct Slow impl Ord<i64> {
           n: i64
           pub fn order($self): i64 {
             print("ready")
