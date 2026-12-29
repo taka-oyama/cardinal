@@ -1178,6 +1178,22 @@ impl<'a> Checker<'a> {
         if self.in_built_in() && n == "__dur_zero" {
             return Ok((self.pooled(Value::Dur(std::rc::Rc::new(0))), Ty::Dur));
         }
+        if self.in_built_in() {
+            let special = match n {
+                "__f64_inf" => Some((Value::F64(f64::INFINITY), Ty::F64)),
+                "__f64_nan" => Some((Value::F64(f64::NAN), Ty::F64)),
+                "__f64_min" => Some((Value::F64(f64::MIN), Ty::F64)),
+                "__f64_max" => Some((Value::F64(f64::MAX), Ty::F64)),
+                "__f32_inf" => Some((Value::F32(f32::INFINITY), Ty::F32)),
+                "__f32_nan" => Some((Value::F32(f32::NAN), Ty::F32)),
+                "__f32_min" => Some((Value::F32(f32::MIN), Ty::F32)),
+                "__f32_max" => Some((Value::F32(f32::MAX), Ty::F32)),
+                _ => None,
+            };
+            if let Some((v, ty)) = special {
+                return Ok((self.pooled(v), ty));
+            }
+        }
         if n == "none" {
             return self.variant(OPTION, NONE, None, want, span);
         }
@@ -1327,7 +1343,10 @@ impl<'a> Checker<'a> {
             }
             _ => (Need::Arith(op), t.clone()),
         };
-        if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) {
+        if matches!(
+            op,
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Pow
+        ) {
             self.math(&t);
         }
         self.need(&t, need, span);
@@ -1397,7 +1416,10 @@ impl<'a> Checker<'a> {
             None => (E::Assign(p.ir, v), Ty::Unit),
             Some(op) => {
                 self.need(&p.ty, Need::Arith(op), span);
-                if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) {
+                if matches!(
+                    op,
+                    BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Pow
+                ) {
                     self.math(&p.ty);
                 }
                 (E::AssignOp(p.ir, op, v, span), Ty::Unit)

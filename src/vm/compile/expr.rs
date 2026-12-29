@@ -29,11 +29,13 @@ impl<'p> Compiler<'p> {
             BinOp::Sub if wraps => Op::WrapSub { dst, a, b },
             BinOp::Mul if wraps => Op::WrapMul { dst, a, b },
             BinOp::Div if wraps => Op::WrapDiv { dst, a, b },
+            BinOp::Pow if wraps => Op::WrapPow { dst, a, b },
             BinOp::Add => Op::Add { dst, a, b },
             BinOp::Sub => Op::Sub { dst, a, b },
             BinOp::Mul => Op::Mul { dst, a, b },
             BinOp::Div => Op::Div { dst, a, b },
             BinOp::Rem => Op::Rem { dst, a, b },
+            BinOp::Pow => Op::Pow { dst, a, b },
             op => return self.emit(Op::Binary { op, dst, a, b }, span),
         };
         self.emit(op, span);

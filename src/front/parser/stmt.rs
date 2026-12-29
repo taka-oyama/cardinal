@@ -101,6 +101,7 @@ impl Parser {
             Tok::Punct("*=") => Some(BinOp::Mul),
             Tok::Punct("/=") => Some(BinOp::Div),
             Tok::Punct("%=") => Some(BinOp::Rem),
+            Tok::Punct("**=") => Some(BinOp::Pow),
             Tok::Punct("&=") => Some(BinOp::BitAnd),
             Tok::Punct("|=") => Some(BinOp::BitOr),
             Tok::Punct("^=") => Some(BinOp::BitXor),

@@ -195,7 +195,7 @@ impl Checker<'_> {
                     .help("remove this, as a file can use the names of its own module"),
             );
         }
-        let shadowable = ["Add", "Sub", "Mul", "Div", "Rem", "Neg"].contains(&name.as_str());
+        let shadowable = ["Add", "Sub", "Mul", "Div", "Rem", "Pow", "Neg"].contains(&name.as_str());
         let taken =
             if is_builtin_type(name) || builtins::is_reserved(name) || !shadowable && self.all_names.contains(name) {
                 Some("is a built-in name")

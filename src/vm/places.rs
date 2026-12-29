@@ -281,7 +281,7 @@ impl<'m> Vm<'m> {
 #[inline(never)]
 pub(super) fn after_overflow(error: Fail, next: &Op) -> R<u32> {
     match next {
-        Op::OnOverflow { to } if error.msg != builtins::BY_ZERO => Ok(*to),
+        Op::OnOverflow { to } if error.msg != builtins::BY_ZERO && error.msg != builtins::NEG_EXP => Ok(*to),
         _ => Err(error),
     }
 }
@@ -327,7 +327,7 @@ pub(super) fn unique(v: &mut Shared<Vec<Value>>) -> &mut Vec<Value> {
 #[inline(never)]
 pub(super) fn update_byte(op: BinOp, wraps: bool, b: &mut u8, by: &Value) -> Result<(), String> {
     let v = match op {
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div if wraps => {
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow if wraps => {
             builtins::wrapping(op, IntTy::U8, *b as i128, by.as_byte() as i128)?
         }
         _ => builtins::binary(op, byte_item(*b), by)?,

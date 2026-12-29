@@ -161,6 +161,11 @@ pub enum Op {
         a: Reg,
         b: Reg,
     },
+    Pow {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
     AddInt {
         dst: Reg,
         a: Reg,
@@ -204,6 +209,11 @@ pub enum Op {
         b: Reg,
     },
     WrapDiv {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    WrapPow {
         dst: Reg,
         a: Reg,
         b: Reg,

@@ -227,13 +227,14 @@ trait Num {}
 // Its own `==`: `pub fn eq($self, $other: self): bool`. Without it, all fields are compared.
 trait Eq {}
 
-// `+`, `-`, `*`, `/` and `%`. `struct Vec2 impl Add, Mul<f64>` needs `pub fn add($self, $other: self): self`
+// `+`, `-`, `*`, `/`, `%` and `**`. `struct Vec2 impl Add, Mul<f64>` needs `pub fn add($self, $other: self): self`
 // and `pub fn mul($self, $other: f64): self`.
 trait Add {}
 trait Sub {}
 trait Mul {}
 trait Div {}
 trait Rem {}
+trait Pow {}
 
 // `-$x`: `pub fn neg($self): self`.
 trait Neg {}
@@ -292,6 +293,7 @@ fn __sub<T: Num>($a: T, $b: T): T { $a - $b }
 fn __mul<T: Num>($a: T, $b: T): T { $a * $b }
 fn __div<T: Num>($a: T, $b: T): T { $a / $b }
 fn __rem<T: Num>($a: T, $b: T): T { $a % $b }
+fn __pow<T: Num>($a: T, $b: T): T { $a ** $b }
 fn __neg<T: Float>($a: T): T { -$a }
 
 extend<T> seq<T> impl Iter<T> {
@@ -363,6 +365,70 @@ extend<K: Hash, V> map<K, V> impl Iter<(K, V)> {
 }
 
 // Only here can an `extend` stand without a trait, as nothing declares these types.
+extend f64 {
+  const INF: self = __f64_inf
+  const NAN: self = __f64_nan
+  const MIN: self = __f64_min
+  const MAX: self = __f64_max
+}
+
+extend f32 {
+  const INF: self = __f32_inf
+  const NAN: self = __f32_nan
+  const MIN: self = __f32_min
+  const MAX: self = __f32_max
+}
+
+extend i8 {
+  const MIN: self = -128
+  const MAX: self = 127
+}
+
+extend i16 {
+  const MIN: self = -32_768
+  const MAX: self = 32_767
+}
+
+extend i32 {
+  const MIN: self = -2_147_483_648
+  const MAX: self = 2_147_483_647
+}
+
+extend i64 {
+  const MIN: self = -9_223_372_036_854_775_808
+  const MAX: self = 9_223_372_036_854_775_807
+}
+
+extend i128 {
+  const MIN: self = -170_141_183_460_469_231_731_687_303_715_884_105_728
+  const MAX: self = 170_141_183_460_469_231_731_687_303_715_884_105_727
+}
+
+extend u8 {
+  const MIN: self = 0
+  const MAX: self = 255
+}
+
+extend u16 {
+  const MIN: self = 0
+  const MAX: self = 65_535
+}
+
+extend u32 {
+  const MIN: self = 0
+  const MAX: self = 4_294_967_295
+}
+
+extend u64 {
+  const MIN: self = 0
+  const MAX: self = 18_446_744_073_709_551_615
+}
+
+extend u128 {
+  const MIN: self = 0
+  const MAX: self = 340_282_366_920_938_463_463_374_607_431_768_211_455
+}
+
 extend uuid {
   const NIL: uuid = __uuid_nil
   const MAX: uuid = __uuid_max

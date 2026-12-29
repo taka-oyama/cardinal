@@ -105,7 +105,7 @@ fn describe(t: &Tok) -> String {
 fn trait_name(mut t: TypeExpr) -> R<TraitName> {
     let takes_form = matches!(
         t.name.as_str(),
-        "Ord" | "Codec" | "Iter" | "Add" | "Sub" | "Mul" | "Div" | "Rem"
+        "Ord" | "Codec" | "Iter" | "Add" | "Sub" | "Mul" | "Div" | "Rem" | "Pow"
     );
     let form = if t.args.len() == 1 && takes_form {
         t.args.pop()

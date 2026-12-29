@@ -1,0 +1,1 @@
+fn main() { print(2 ** -3 ** 2) } //! `-` and `**` cannot be mixed without parentheses

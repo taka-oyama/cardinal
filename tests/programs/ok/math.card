@@ -1,0 +1,188 @@
+use math
+
+const TEN_POW: i64 = 2 ** 10
+
+struct BoxNum impl Pow {
+  v: i64
+  pub fn pow($self, $other: self): self { self { v: $self.v ** $other.v } }
+}
+
+struct VecPow impl Pow<i64> {
+  x: i64
+  y: i64
+  pub fn pow($self, $n: i64): self { self { x: $self.x ** $n, y: $self.y ** $n } }
+}
+
+fn cube<T: Pow>($x: T, $three: T): T { $x ** $three }
+fn unit_clamp<T: Num>($x: T, $lo: T, $hi: T): T { $x.clamp($lo, $hi) }
+fn classify<T: Num>($x: T): (bool, bool, bool) { ($x.zero?(), $x.positive?(), $x.negative?()) }
+fn trig_id<T: Float>($x: T): T { $x.sin() ** (2 as T) + $x.cos() ** (2 as T) }
+
+fn approx($a: f64, $b: f64): bool { ($a - $b).abs() < 1e-12 }
+fn approx32($a: f32, $b: f32): bool { ($a - $b).abs() < 1e-5f32 }
+
+fn main() {
+  // ** operator: integers, floats, precedence, right-associativity, const
+  assert(TEN_POW == 1024)
+  assert(2 ** 10 == 1024)
+  assert(0 ** 0 == 1)
+  assert(0 ** 5 == 0)
+  assert(1 ** 1000 == 1)
+  assert((-1) ** 3 == -1)
+  assert((-1) ** 4 == 1)
+  assert((-2) ** 3 == -8)
+  assert((-2) ** 2 == 4)
+  assert(-(2 ** 2) == -4)
+  assert(2 ** 3 ** 2 == 512)
+  assert(2 * 3 ** 2 == 18)
+  assert(1 + 2 ** 3 == 9)
+  assert(2.0 ** -3.0 == 0.125)
+  assert(9.0 ** 0.5 == 3.0)
+  assert(2.0f32 ** 3.0f32 == 8.0f32)
+  assert(2u8 ** 7 == 128u8)
+  assert(2u128 ** 100 == 1_267_650_600_228_229_401_496_703_205_376u128)
+  assert(2.pow(10) == 1024)
+
+  // **= compound assignment
+  @x := 2
+  @x **= 5
+  assert(@x == 32)
+  @f := 16.0
+  @f **= 0.5
+  assert(@f == 4.0)
+  @xs := [2, 3]
+  @xs[1] **= 3
+  assert(@xs == [2, 27])
+  @bs: arr<u8> = [2u8, 3u8]
+  @bs[0] **= 4u8
+  assert(@bs[0] == 16u8)
+
+  // checked and unchecked with ** and **=
+  assert(checked(2 ** 10) == some(1024))
+  assert(checked(2 ** 63) == none)
+  @ov := 2u8
+  assert(checked { @ov **= 8u8 } == none)
+  assert(unchecked(2u8 ** 8u8) == 0u8)
+  @wb := 3u8
+  unchecked { @wb **= 6u8 }
+  assert(@wb == 217u8)
+
+  // Pow trait (generic + custom structs)
+  assert(cube(3, 3) == 27)
+  assert(cube(2.0, 3.0) == 8.0)
+  assert(cube(BoxNum { v: 2 }, BoxNum { v: 5 }) == BoxNum { v: 32 })
+  @v := VecPow { x: 2, y: 3 }
+  assert(@v ** 3 == VecPow { x: 8, y: 27 })
+  @v **= 2
+  assert(@v == VecPow { x: 4, y: 9 })
+
+  // Numeric constants
+  assert(f64.INF.inf?() and not f64.INF.finite?() and not f64.INF.nan?())
+  assert((-f64.INF).inf?() and (-f64.INF) < 0.0)
+  assert(f64.NAN.nan?() and not f64.NAN.finite?() and not f64.NAN.inf?())
+  assert(f64.MAX.finite?() and f64.MIN < 0.0 and f64.MIN == -f64.MAX)
+  assert(f32.INF.inf?() and f32.NAN.nan?() and f32.MAX.finite?() and f32.MIN == -f32.MAX)
+  assert(i8.MIN == -128i8 and i8.MAX == 127i8)
+  assert(i16.MIN == -32_768i16 and i16.MAX == 32_767i16)
+  assert(i32.MIN == -2_147_483_648i32 and i32.MAX == 2_147_483_647i32)
+  assert(i64.MIN == -9_223_372_036_854_775_808 and i64.MAX == 9_223_372_036_854_775_807)
+  assert(i128.MIN < 0i128 and i128.MAX > 0i128)
+  assert(u8.MIN == 0u8 and u8.MAX == 255u8)
+  assert(u16.MIN == 0u16 and u16.MAX == 65_535u16)
+  assert(u32.MIN == 0u32 and u32.MAX == 4_294_967_295u32)
+  assert(u64.MIN == 0u64 and u64.MAX == 18_446_744_073_709_551_615u64)
+  assert(u128.MIN == 0u128 and u128.MAX == 340_282_366_920_938_463_463_374_607_431_768_211_455u128)
+
+  // clamp & signum
+  assert(5.clamp(0, 10) == 5)
+  assert((-5).clamp(0, 10) == 0)
+  assert(15.clamp(0, 10) == 10)
+  assert(unit_clamp(1.5, 0.0, 1.0) == 1.0)
+  assert(f64.NAN.clamp(0.0, 1.0).nan?())
+  assert((-42).signum() == -1 and 0.signum() == 0 and 42.signum() == 1)
+  assert((-3.5).signum() == -1.0 and (3.5).signum() == 1.0 and (0.0).signum() == 1.0 and f64.NAN.signum().nan?())
+  assert((-3.5f32).signum() == -1.0f32)
+
+  // zero?, positive?, negative?
+  assert(classify(0) == (true, false, false))
+  assert(classify(5) == (false, true, false))
+  assert(classify(-5) == (false, false, true))
+  assert(classify(0u8) == (true, false, false))
+  assert(classify(255u8) == (false, true, false))
+  assert(classify(u128.MAX) == (false, true, false))
+  assert(classify(i128.MIN) == (false, false, true))
+  assert(classify(0.0) == (true, false, false))
+  assert(classify(-0.0) == (true, false, false))
+  assert(classify(1.5) == (false, true, false))
+  assert(classify(-1.5) == (false, false, true))
+  assert(classify(f64.INF) == (false, true, false))
+  assert(classify(-f64.INF) == (false, false, true))
+  assert(classify(f64.NAN) == (false, false, false))
+  assert(classify(-2.5f32) == (false, false, true))
+
+  // Float methods (f64 & f32)
+  assert((-3.7).trunc() == -3.0 and (3.7).trunc() == 3.0)
+  assert(approx((3.75).fract(), 0.75) and approx((-3.75).fract(), -0.75))
+  assert(approx((27.0).cbrt(), 3.0) and approx((-8.0).cbrt(), -2.0))
+  assert(approx((1.0).exp(), math.E))
+  assert(approx((3.0).exp2(), 8.0))
+  assert(approx(math.E.ln(), 1.0))
+  assert(approx((8.0).log(2.0), 3.0))
+  assert(approx((16.0).log2(), 4.0))
+  assert(approx((1000.0).log10(), 3.0))
+  assert(approx((math.PI / 2.0).sin(), 1.0))
+  assert(approx(math.PI.cos(), -1.0))
+  assert(approx((math.PI / 4.0).tan(), 1.0))
+  assert(approx((1.0).asin(), math.PI / 2.0))
+  assert(approx((-1.0).acos(), math.PI))
+  assert(approx((1.0).atan(), math.PI / 4.0))
+  assert(approx((1.0).atan2(1.0), math.PI / 4.0))
+  assert(approx((0.0).sinh(), 0.0) and approx((0.0).cosh(), 1.0) and approx((0.0).tanh(), 0.0))
+  assert(approx((3.0).hypot(4.0), 5.0))
+  assert(approx((180.0).to_radians(), math.PI))
+  assert(approx(math.PI.to_degrees(), 180.0))
+  assert(approx(trig_id(0.7), 1.0))
+  assert(approx32((3.0f32).hypot(4.0f32), 5.0f32))
+  assert(approx32((27.0f32).cbrt(), 3.0f32))
+  assert(approx32((1.0f32).sin(), 0.84147096f32))
+
+  // math module constants & functions
+  assert(approx(math.TAU, 2.0 * math.PI))
+  assert(approx(math.SQRT_2 ** 2.0, 2.0))
+  assert(approx(math.E ** math.LN_2, 2.0))
+  assert(approx(math.E ** math.LN_10, 10.0))
+  assert(math.gcd(48, 18) == 6)
+  assert(math.gcd(-48, 18) == 6)
+  assert(math.gcd(0, 7) == 7 and math.gcd(0, 0) == 0)
+  assert(math.lcm(12, 18) == 36)
+  assert(math.lcm(-12, 18) == 36)
+  assert(math.lcm(0, 5) == 0)
+  assert(math.lerp(10.0, 20.0, 0.25) == 12.5)
+  assert(approx(math.sin(math.PI / 2.0), 1.0))
+  assert(approx(math.cos(0.0), 1.0))
+  assert(approx(math.tan(math.PI / 4.0), 1.0))
+  assert(approx(math.asin(1.0), math.PI / 2.0))
+  assert(approx(math.acos(1.0), 0.0))
+  assert(approx(math.atan(1.0), math.PI / 4.0))
+  assert(approx(math.atan2(y: 1.0, x: 0.0), math.PI / 2.0))
+  assert(approx(math.sinh(0.0), 0.0) and approx(math.cosh(0.0), 1.0) and approx(math.tanh(0.0), 0.0))
+  assert(approx(math.sqrt(9.0), 3.0) and approx(math.cbrt(8.0), 2.0))
+  assert(approx(math.exp(0.0), 1.0) and approx(math.exp2(4.0), 16.0))
+  assert(approx(math.ln(math.E), 1.0) and approx(math.log(27.0, base: 3.0), 3.0))
+  assert(approx(math.log2(8.0), 3.0) and approx(math.log10(100.0), 2.0))
+  assert(approx(math.hypot(3.0, 4.0), 5.0))
+  assert(math.floor(2.9) == 2.0 and math.ceil(2.1) == 3.0 and math.round(2.5) == 3.0)
+  assert(math.trunc(-2.9) == -2.0 and approx(math.fract(2.25), 0.25))
+  assert(approx(math.to_radians(180.0), math.PI) and approx(math.to_degrees(math.PI), 180.0))
+  assert(math.min(3, 7) == 3 and math.max(3, 7) == 7 and math.clamp(12, 0, 10) == 10)
+  assert(math.pow(2, 8) == 256 and math.pow(2.0, 3.0) == 8.0)
+
+  // math module functions also work with f32
+  assert(math.lerp(10.0f32, 20.0f32, 0.25f32) == 12.5f32)
+  assert(approx32(math.sin(1.0f32), 0.84147096f32))
+  assert(approx32(math.hypot(3.0f32, 4.0f32), 5.0f32))
+  assert(approx32(math.log(8.0f32, base: 2.0f32), 3.0f32))
+  assert(math.floor(2.9f32) == 2.0f32)
+
+  print("ok") //> ok
+}

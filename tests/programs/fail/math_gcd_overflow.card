@@ -1,0 +1,2 @@
+use math
+fn main() { print(math.gcd(i64.MIN, 0)) } //! the result does not fit in `i64`

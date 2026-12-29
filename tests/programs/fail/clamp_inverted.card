@@ -1,0 +1,1 @@
+fn main() { print(5.clamp(10, 1)) } //! cannot clamp from 10 to 1, which is smaller

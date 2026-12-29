@@ -41,6 +41,7 @@ impl Parser {
             "*" => (BinOp::Mul, 10),
             "/" => (BinOp::Div, 10),
             "%" => (BinOp::Rem, 10),
+            "**" => (BinOp::Pow, 11),
             _ => return None,
         };
         Some((op, prec, 1))
@@ -51,6 +52,7 @@ impl Parser {
         if self.depth > MAX_DEPTH {
             return Err(Diag::new(self.span(), "this expression is nested too deeply"));
         }
+        let mut neg_lhs = self.is("-");
         let mut lhs = if self.is("not") {
             // It covers a whole comparison, so `not $a == $b` is `not ($a == $b)`.
             let start = self.bump().span;
@@ -68,11 +70,13 @@ impl Parser {
         };
         loop {
             if min <= RANGE && (self.continues("...") || self.continues("..<")) {
+                neg_lhs = false;
                 lhs = self.range(lhs)?;
                 continue;
             }
             // Like `and`, it cannot start a statement, so it may also begin the next line.
             if min <= COMPARE && self.is("is") {
+                neg_lhs = false;
                 lhs = self.is_pattern(lhs)?;
                 self.not_chained()?;
                 continue;
@@ -80,14 +84,21 @@ impl Parser {
             let Some((op, prec, len)) = self.binary_op().filter(|(_, prec, _)| *prec >= min) else {
                 break;
             };
+            let op_span = self.span();
+            if op == BinOp::Pow && neg_lhs {
+                return Err(Diag::new(op_span, "`-` and `**` cannot be mixed without parentheses")
+                    .help("write `-($a ** $b)` or `(-$a) ** $b`"));
+            }
             for _ in 0..len {
                 self.bump();
             }
-            let rhs = self.binary(prec + 1)?;
+            let next_min = if op == BinOp::Pow { prec } else { prec + 1 };
+            let rhs = self.binary(next_min)?;
             if prec == COMPARE {
                 self.not_chained()?;
             }
             let span = lhs.span.to(rhs.span);
+            neg_lhs = false;
             lhs = Expr {
                 kind: ExprKind::Binary(op, Box::new(lhs), Box::new(rhs)),
                 span,

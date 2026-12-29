@@ -20,6 +20,7 @@ pub(super) fn of(op: BinOp) -> Option<u32> {
         BinOp::Mul => MUL,
         BinOp::Div => DIV,
         BinOp::Rem => REM,
+        BinOp::Pow => POW,
         _ => return None,
     })
 }
@@ -33,6 +34,7 @@ pub(super) fn method(tid: u32) -> &'static str {
         MUL => "mul",
         DIV => "div",
         REM => "rem",
+        POW => "pow",
         NEG => "neg",
         _ => unreachable!("not a trait of an operator"),
     }
@@ -51,6 +53,7 @@ pub(super) fn use_sign(tid: u32) -> &'static str {
         MUL => "write `$a * $b`",
         DIV => "write `$a / $b`",
         REM => "write `$a % $b`",
+        POW => "write `$a ** $b`",
         _ => "write `-$a`",
     }
 }
@@ -58,7 +61,7 @@ pub(super) fn use_sign(tid: u32) -> &'static str {
 /// How many values the function of one of the traits that the checker knows takes.
 pub(super) fn sides(tid: u32) -> usize {
     match tid {
-        EQ..=REM => 2,
+        EQ..=POW => 2,
         _ => 1,
     }
 }
@@ -102,7 +105,7 @@ impl<'a> Checker<'a> {
         self.impl_fns.insert((tid, owner.head), fids);
         let new = Impl {
             arg_params: owner.arg_params.clone(),
-            form: matches!(tid, ADD..=REM).then_some(right),
+            form: matches!(tid, ADD..=POW).then_some(right),
             inside: owner.inside,
         };
         self.impls.insert((tid, owner.head), new);

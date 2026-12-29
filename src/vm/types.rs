@@ -236,6 +236,7 @@ pub const SUB: u32 = 7;
 pub const MUL: u32 = 8;
 pub const DIV: u32 = 9;
 pub const REM: u32 = 10;
-pub const NEG: u32 = 11;
+pub const POW: u32 = 11;
+pub const NEG: u32 = 12;
 /// What a `for` can go through.
-pub const ITER: u32 = 12;
+pub const ITER: u32 = 13;

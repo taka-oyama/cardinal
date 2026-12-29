@@ -29,6 +29,7 @@ macro_rules! float_op {
             BinOp::Sub => $a - $b,
             BinOp::Mul => $a * $b,
             BinOp::Div => $a / $b,
+            BinOp::Pow => $a.powf(*$b),
             _ => $a % $b,
         }
     };
@@ -110,8 +111,38 @@ fn compare_or_arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
 /// The error for a value that there is not enough stack to go through.
 pub const TOO_DEEP: &str = "stack overflow: this value is nested too deeply";
 
-/// The one error of math that is not about a result that does not fit.
+/// Errors of integer math that are not about a result that does not fit.
 pub const BY_ZERO: &str = "division by zero";
+pub const NEG_EXP: &str = "exponent cannot be negative";
+
+fn int_pow_u128(t: IntTy, x: i128, mut n: u128) -> Result<i128, String> {
+    let (mut result, mut base) = (Some(1i128), Some(x));
+    while n > 0 {
+        if n & 1 == 1 {
+            result = result.zip(base).and_then(|(r, b)| int_op(BinOp::Mul, t, r, b));
+            if result.is_none() {
+                break;
+            }
+        }
+        n >>= 1;
+        if n > 0 {
+            base = base.and_then(|b| int_op(BinOp::Mul, t, b, b));
+        }
+    }
+    result.ok_or_else(|| format!("the result does not fit in `{}`", t.name()))
+}
+
+fn wrapping_int_pow_u128(t: IntTy, x: i128, mut n: u128) -> i128 {
+    let (mut result, mut base) = (1i128, x);
+    while n > 0 {
+        if n & 1 == 1 {
+            result = result.wrapping_mul(base);
+        }
+        base = base.wrapping_mul(base);
+        n >>= 1;
+    }
+    t.wrap(result)
+}
 
 /// The exact result of an integer operation, or `None` if it does not fit.
 fn int_op(op: BinOp, t: IntTy, a: i128, b: i128) -> Option<i128> {
@@ -156,6 +187,13 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
                 }
             }
             BinOp::Div | BinOp::Rem if y == 0 => return Err(BY_ZERO.into()),
+            BinOp::Pow => {
+                let (neg, n) = u.parts(y);
+                if neg {
+                    return Err(NEG_EXP.into());
+                }
+                int_pow_u128(t, x, n)?
+            }
             _ => match int_op(op, t, x, y) {
                 Some(v) => v,
                 None => return Err(format!("the result does not fit in `{}`", t.name())),
@@ -218,6 +256,13 @@ pub fn wrapping(op: BinOp, t: IntTy, x: i128, y: i128) -> Result<Value, String> 
         BinOp::Add => x.wrapping_add(y),
         BinOp::Sub => x.wrapping_sub(y),
         BinOp::Mul => x.wrapping_mul(y),
+        BinOp::Pow => {
+            let (neg, n) = t.parts(y);
+            if neg {
+                return Err(NEG_EXP.into());
+            }
+            return Ok(Value::int(t, wrapping_int_pow_u128(t, x, n)));
+        }
         _ if y == 0 => return Err(BY_ZERO.into()),
         _ if t == IntTy::U128 => (x as u128 / y as u128) as i128,
         _ => x.wrapping_div(y),
@@ -486,35 +531,17 @@ fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, Strin
     Some(Ok(match b {
         Abs if t.signed() && x < 0 => return Some(negate(&Value::int(t, x))),
         Abs => Value::int(t, x),
-        Pow => {
-            let (mut result, mut base, mut n) = (Some(1), Some(x), y);
-            while n > 0 {
-                if n & 1 == 1 {
-                    result = result.zip(base).and_then(|(r, b)| int_op(BinOp::Mul, t, r, b));
-                }
-                n >>= 1;
-                if n > 0 {
-                    base = base.and_then(|b| int_op(BinOp::Mul, t, b, b));
-                }
-            }
-            match result {
-                Some(v) => Value::int(t, v),
-                None => return Some(Err(format!("the result does not fit in `{}`", t.name()))),
-            }
+        Signum => Value::int(t, x.signum()),
+        IsZero => Value::Bool(x == 0),
+        IsPositive => {
+            let (neg, mag) = t.parts(x);
+            Value::Bool(!neg && mag > 0)
         }
+        IsNegative => Value::Bool(t.parts(x).0),
+        Pow => return Some(int_pow_u128(t, x, y as u128).map(|v| Value::int(t, v))),
         WrappingAbs if t.signed() && x < 0 => return Some(wrapping_negate(&Value::int(t, x))),
         WrappingAbs => Value::int(t, x),
-        WrappingPow => {
-            let (mut result, mut base, mut n) = (1i128, x, y);
-            while n > 0 {
-                if n & 1 == 1 {
-                    result = result.wrapping_mul(base);
-                }
-                base = base.wrapping_mul(base);
-                n >>= 1;
-            }
-            Value::int(t, t.wrap(result))
-        }
+        WrappingPow => Value::int(t, wrapping_int_pow_u128(t, x, y as u128)),
         WrappingAdd => return Some(wrapping(BinOp::Add, t, x, y)),
         WrappingSub => return Some(wrapping(BinOp::Sub, t, x, y)),
         WrappingMul => return Some(wrapping(BinOp::Mul, t, x, y)),
@@ -561,6 +588,16 @@ macro_rules! float_fn {
             Value::F32(x) => Value::F32(x.$f()),
             Value::F64(x) => Value::F64(x.$f()),
             _ => unreachable!("checked: this is a float"),
+        }
+    };
+}
+
+macro_rules! float_fn2 {
+    ($a:expr, $b:expr, $f:ident) => {
+        match ($a, $b) {
+            (Value::F32(x), Value::F32(y)) => Value::F32(x.$f(*y)),
+            (Value::F64(x), Value::F64(y)) => Value::F64(x.$f(*y)),
+            _ => unreachable!("checked: these are floats"),
         }
     };
 }
@@ -887,6 +924,7 @@ impl Vm<'_> {
             (Values, [Value::Map(m)]) => Value::arr(m.iter().map(|(_, v)| v.clone()).collect()),
 
             (Abs | WrappingAbs, [v]) => float_fn!(v, abs),
+            (Signum, [v]) => float_fn!(v, signum),
             (Min, [Value::F64(a), Value::F64(b)]) => Value::F64(a.min(*b)),
             (Min, [Value::F32(a), Value::F32(b)]) => Value::F32(a.min(*b)),
             (Max, [Value::F64(a), Value::F64(b)]) => Value::F64(a.max(*b)),
@@ -895,14 +933,83 @@ impl Vm<'_> {
                 let less = a.compare(c).is_some_and(|o| o.is_lt());
                 if less == (b == Min) { a.clone() } else { c.clone() }
             }
+            (Clamp, [Value::F64(x), Value::F64(lo), Value::F64(hi)]) => {
+                if lo.is_nan() || hi.is_nan() {
+                    return panic(span, "cannot clamp with NaN bounds");
+                }
+                if lo > hi {
+                    return panic(span, format!("cannot clamp from {lo} to {hi}, which is smaller"));
+                }
+                Value::F64(x.clamp(*lo, *hi))
+            }
+            (Clamp, [Value::F32(x), Value::F32(lo), Value::F32(hi)]) => {
+                if lo.is_nan() || hi.is_nan() {
+                    return panic(span, "cannot clamp with NaN bounds");
+                }
+                if lo > hi {
+                    return panic(span, format!("cannot clamp from {lo} to {hi}, which is smaller"));
+                }
+                Value::F32(x.clamp(*lo, *hi))
+            }
+            (Clamp, [x, lo, hi]) => {
+                if lo.compare(hi).is_none_or(|o| o.is_gt()) {
+                    return panic(
+                        span,
+                        format!(
+                            "cannot clamp from {} to {}, which is smaller",
+                            shown(self.prog, lo),
+                            shown(self.prog, hi)
+                        ),
+                    );
+                }
+                if x.compare(lo).is_some_and(|o| o.is_lt()) {
+                    lo.clone()
+                } else if x.compare(hi).is_some_and(|o| o.is_gt()) {
+                    hi.clone()
+                } else {
+                    x.clone()
+                }
+            }
             (Pow | WrappingPow, [Value::F64(a), Value::F64(b)]) => Value::F64(a.powf(*b)),
             (Pow | WrappingPow, [Value::F32(a), Value::F32(b)]) => Value::F32(a.powf(*b)),
             (Sqrt, [v]) => float_fn!(v, sqrt),
+            (Cbrt, [v]) => float_fn!(v, cbrt),
             (Floor, [v]) => float_fn!(v, floor),
             (Ceil, [v]) => float_fn!(v, ceil),
             (Round, [v]) => float_fn!(v, round),
+            (Trunc, [v]) => float_fn!(v, trunc),
+            (Fract, [v]) => float_fn!(v, fract),
             (IsNan, [Value::F32(f)]) => Value::Bool(f.is_nan()),
             (IsNan, [Value::F64(f)]) => Value::Bool(f.is_nan()),
+            (IsInf, [Value::F32(f)]) => Value::Bool(f.is_infinite()),
+            (IsInf, [Value::F64(f)]) => Value::Bool(f.is_infinite()),
+            (IsFinite, [Value::F32(f)]) => Value::Bool(f.is_finite()),
+            (IsFinite, [Value::F64(f)]) => Value::Bool(f.is_finite()),
+            (IsZero, [Value::F32(f)]) => Value::Bool(*f == 0.0),
+            (IsZero, [Value::F64(f)]) => Value::Bool(*f == 0.0),
+            (IsPositive, [Value::F32(f)]) => Value::Bool(*f > 0.0),
+            (IsPositive, [Value::F64(f)]) => Value::Bool(*f > 0.0),
+            (IsNegative, [Value::F32(f)]) => Value::Bool(*f < 0.0),
+            (IsNegative, [Value::F64(f)]) => Value::Bool(*f < 0.0),
+            (Exp, [v]) => float_fn!(v, exp),
+            (Exp2, [v]) => float_fn!(v, exp2),
+            (Ln, [v]) => float_fn!(v, ln),
+            (Log, [a, b]) => float_fn2!(a, b, log),
+            (Log2, [v]) => float_fn!(v, log2),
+            (Log10, [v]) => float_fn!(v, log10),
+            (Sin, [v]) => float_fn!(v, sin),
+            (Cos, [v]) => float_fn!(v, cos),
+            (Tan, [v]) => float_fn!(v, tan),
+            (Asin, [v]) => float_fn!(v, asin),
+            (Acos, [v]) => float_fn!(v, acos),
+            (Atan, [v]) => float_fn!(v, atan),
+            (Atan2, [a, b]) => float_fn2!(a, b, atan2),
+            (Sinh, [v]) => float_fn!(v, sinh),
+            (Cosh, [v]) => float_fn!(v, cosh),
+            (Tanh, [v]) => float_fn!(v, tanh),
+            (Hypot, [a, b]) => float_fn2!(a, b, hypot),
+            (ToRadians, [v]) => float_fn!(v, to_radians),
+            (ToDegrees, [v]) => float_fn!(v, to_degrees),
             _ => unreachable!("checked: arguments fit {b:?}"),
         };
         check_depth(span)?;

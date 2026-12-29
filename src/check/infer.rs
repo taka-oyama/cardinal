@@ -429,7 +429,7 @@ impl Checker<'_> {
             }
             Need::Arith(BinOp::Add) => (is_num || matches!(t, Ty::Str | Ty::Dur), "be added"),
             Need::Arith(BinOp::Sub) => (is_num || *t == Ty::Dur, "be used in arithmetic"),
-            Need::Arith(BinOp::Mul | BinOp::Div | BinOp::Rem) => (is_num, "be used in arithmetic"),
+            Need::Arith(BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Pow) => (is_num, "be used in arithmetic"),
             Need::Arith(_) => (is_int, "be used with bit operators"),
             Need::Count if !self.satisfies(t, Bound::Count, &mut vec![]) => {
                 let d = Diag::new(span, format!("a range cannot go through `{}`", self.show(t)));
@@ -620,7 +620,10 @@ impl Checker<'_> {
         if let Ty::Param(p) = t {
             let bounds = &self.params[*p as usize].bounds;
             // What every number type has.
-            let of_num = matches!(b, EQUAL | ORDERED | Bound::Trait(CODEC | ADD | SUB | MUL | DIV | REM));
+            let of_num = matches!(
+                b,
+                EQUAL | ORDERED | Bound::Trait(CODEC | ADD | SUB | MUL | DIV | REM | POW)
+            );
             return bounds.contains(&b)
                 || b == EQUAL && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash))
                 || (of_num || b == Bound::Hash) && self.is_int(t)

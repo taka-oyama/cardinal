@@ -1,0 +1,72 @@
+mod math
+
+// Mathematical constants as `f64`.
+pub const PI: f64 = 3.14159265358979323846264338327950288
+pub const TAU: f64 = 6.28318530717958647692528676655900577
+pub const E: f64 = 2.71828182845904523536028747135266250
+pub const SQRT_2: f64 = 1.41421356237309504880168872420969808
+pub const LN_2: f64 = 0.693147180559945309417232121458176568
+pub const LN_10: f64 = 2.30258509299404568401799145468436421
+
+// Greatest common divisor, always non-negative.
+pub fn gcd($a: i64, $b: i64): i64 {
+  @x := ($a as i128).abs()
+  @y := ($b as i128).abs()
+  while @y != 0 {
+    $r := @x % @y
+    @x = @y
+    @y = $r
+  }
+  if @x > i64.MAX as i128 {
+    panic("the result does not fit in `i64`")
+  }
+  @x as i64
+}
+
+// Least common multiple, always non-negative.
+pub fn lcm($a: i64, $b: i64): i64 {
+  if $a == 0 or $b == 0 {
+    return 0
+  }
+  $g := gcd($a, $b) as i128
+  $r := (($a as i128 / $g) * ($b as i128)).abs()
+  if $r > i64.MAX as i128 {
+    panic("the result does not fit in `i64`")
+  }
+  $r as i64
+}
+
+// Linear interpolation from `$a` to `$b` by `$t`.
+pub fn lerp<T: Float>($a: T, $b: T, $t: T): T { $a + ($b - $a) * $t }
+
+// Function forms of float and numeric methods.
+pub fn sqrt<T: Float>($x: T): T { $x.sqrt() }
+pub fn cbrt<T: Float>($x: T): T { $x.cbrt() }
+pub fn exp<T: Float>($x: T): T { $x.exp() }
+pub fn exp2<T: Float>($x: T): T { $x.exp2() }
+pub fn ln<T: Float>($x: T): T { $x.ln() }
+pub fn log<T: Float>($x: T, $base: T): T { $x.log($base) }
+pub fn log2<T: Float>($x: T): T { $x.log2() }
+pub fn log10<T: Float>($x: T): T { $x.log10() }
+pub fn sin<T: Float>($x: T): T { $x.sin() }
+pub fn cos<T: Float>($x: T): T { $x.cos() }
+pub fn tan<T: Float>($x: T): T { $x.tan() }
+pub fn asin<T: Float>($x: T): T { $x.asin() }
+pub fn acos<T: Float>($x: T): T { $x.acos() }
+pub fn atan<T: Float>($x: T): T { $x.atan() }
+pub fn atan2<T: Float>($y: T, $x: T): T { $y.atan2($x) }
+pub fn sinh<T: Float>($x: T): T { $x.sinh() }
+pub fn cosh<T: Float>($x: T): T { $x.cosh() }
+pub fn tanh<T: Float>($x: T): T { $x.tanh() }
+pub fn hypot<T: Float>($a: T, $b: T): T { $a.hypot($b) }
+pub fn floor<T: Float>($x: T): T { $x.floor() }
+pub fn ceil<T: Float>($x: T): T { $x.ceil() }
+pub fn round<T: Float>($x: T): T { $x.round() }
+pub fn trunc<T: Float>($x: T): T { $x.trunc() }
+pub fn fract<T: Float>($x: T): T { $x.fract() }
+pub fn to_radians<T: Float>($degrees: T): T { $degrees.to_radians() }
+pub fn to_degrees<T: Float>($radians: T): T { $radians.to_degrees() }
+pub fn min<T: Num>($a: T, $b: T): T { $a.min($b) }
+pub fn max<T: Num>($a: T, $b: T): T { $a.max($b) }
+pub fn clamp<T: Num>($x: T, $lo: T, $hi: T): T { $x.clamp($lo, $hi) }
+pub fn pow<T: Num>($base: T, $exp: T): T { $base ** $exp }

@@ -90,7 +90,10 @@ impl<'p> Compiler<'p> {
                     let path = self.add_path(path);
                     let (op, wraps) = (*op, matches!(self.overflow, Overflow::Wraps));
                     self.emit(Op::Update { op, wraps, path, val }, *span);
-                    if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) {
+                    if matches!(
+                        op,
+                        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Pow
+                    ) {
                         self.on_overflow();
                     }
                     self.done_with(val, e);

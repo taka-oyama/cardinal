@@ -789,6 +789,15 @@ impl<'m> Vm<'m> {
                 Op::Mul { dst, a, b } => arith!(Mul, dst, a, b, x, y, x.checked_mul(*y), *),
                 Op::Div { dst, a, b } => arith!(Div, dst, a, b, x, y, divide!(*x, *y, /, checked_div), /),
                 Op::Rem { dst, a, b } => arith!(Rem, dst, a, b, x, y, divide!(*x, *y, %, checked_rem), %),
+                Op::Pow { dst, a, b } => match (get!(a), get!(b)) {
+                    (Value::F64(x), Value::F64(y)) => set!(dst, Value::F64(x.powf(*y))),
+                    (Value::F32(x), Value::F32(y)) => set!(dst, Value::F32(x.powf(*y))),
+                    _ => {
+                        if let Err(p) = self.operator(BinOp::Pow, base, code, [dst, a, b], span!()) {
+                            overflow!(p);
+                        }
+                    }
+                },
                 Op::AddInt { dst, a, n } => arith_int!(Add, dst, a, n, x, y, x.checked_add(*y)),
                 Op::SubInt { dst, a, n } => arith_int!(Sub, dst, a, n, x, y, x.checked_sub(*y)),
                 Op::MulInt { dst, a, n } => arith_int!(Mul, dst, a, n, x, y, x.checked_mul(*y)),
@@ -807,6 +816,7 @@ impl<'m> Vm<'m> {
                     }
                     _ => self.wrapping(BinOp::Div, base, code, [dst, a, b], span!())?,
                 },
+                Op::WrapPow { dst, a, b } => self.wrapping(BinOp::Pow, base, code, [dst, a, b], span!())?,
                 Op::WrapAddInt { dst, a, n } => wrap_int!(Add, dst, a, n, x, y, x.wrapping_add(*y)),
                 Op::WrapSubInt { dst, a, n } => wrap_int!(Sub, dst, a, n, x, y, x.wrapping_sub(*y)),
                 Op::WrapMulInt { dst, a, n } => wrap_int!(Mul, dst, a, n, x, y, x.wrapping_mul(*y)),
@@ -967,7 +977,7 @@ impl<'m> Vm<'m> {
                         _ if matches!(op, BinOp::Shl | BinOp::Shr) => {
                             *v = builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))?;
                         }
-                        _ if wraps && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div) => {
+                        _ if wraps && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow) => {
                             *v = match (v.num(), by.num()) {
                                 (Some((t, x)), Some((_, y))) => builtins::wrapping(op, t, x, y),
                                 _ => builtins::binary(op, v, &by),

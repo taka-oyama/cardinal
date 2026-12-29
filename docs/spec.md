@@ -341,7 +341,7 @@ The pattern on the left must fit every value of the type. `_` skips a part.
 
 ### Assignment
 
-`=` changes a mutable variable or a part of one. `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=` and `^=` combine it with an operator. Several places can be assigned at once, which reads all values first:
+`=` changes a mutable variable or a part of one. `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `&=`, `|=` and `^=` combine it with an operator. Several places can be assigned at once, which reads all values first:
 
 ```
 @a := 1
@@ -423,16 +423,17 @@ From loosest to tightest:
 | `<<` `>>` | |
 | `+` `-` | |
 | `*` `/` `%` | |
-| `-x` | |
+| `**` | Groups to the right: `2 ** 3 ** 2` is `512` |
+| `-x` | Cannot stand directly on the left of `**`; write `-($a ** $b)` or `(-$a) ** $b` |
 | `as` | |
 | `try` `try?` `try!` | |
 | `f(..)` `.name` `[..]` | |
 
-Binary operators group to the left. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u8` is an error, as it negates a `u8`.
+Binary operators group to the left, except `**` which groups to the right. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u8` is an error, as it negates a `u8`.
 
 ### Arithmetic
 
-`+`, `-`, `*`, `/` and `%` take two numbers of the same type. `+` also joins two `str`s. Structs and enums can have these [operators](#operators) too.
+`+`, `-`, `*`, `/`, `%` and `**` take two numbers of the same type. `+` also joins two `str`s. Structs and enums can have these [operators](#operators) too.
 
 Integer division drops the fraction, and `%` has the sign of the left side:
 
@@ -440,7 +441,7 @@ Integer division drops the fraction, and `%` has the sign of the left side:
 print((7 / 2, -7 / 2, -7 % 3))   //> (3, -3, -1)
 ```
 
-Integer math only wraps in an [`unchecked`](#unchecked). A result that does not fit its type stops the program, and so does a division by zero:
+Integer math only wraps in an [`unchecked`](#unchecked). A result that does not fit its type stops the program, and so does a division by zero or a negative integer exponent in `**`:
 
 ```
 $x: i32 = 2147483647
@@ -470,10 +471,10 @@ fn main() {
 }
 ```
 
-It covers `+`, `-`, `*`, `/`, negation, `as`, `abs` and `pow` that are written inside it. `%` never overflows. It does not cover:
+It covers `+`, `-`, `*`, `/`, `**`, negation, `as`, `abs` and `pow` that are written inside it. `%` never overflows. It does not cover:
 
 - math in functions and closures, even if they are called or written inside it
-- other errors, such as a division by zero or a bad index, which still stop the program
+- other errors, such as a division by zero, a negative integer exponent, or a bad index, which still stop the program
 
 What the code changed before the overflow stays changed. A `checked` without any math that could overflow is an error.
 
@@ -490,7 +491,7 @@ unchecked { for $c in "cardinal" { @hash = @hash * 33 + $c as u32 } }
 print(@hash)                    //> 355647715
 ```
 
-It covers `+`, `-`, `*`, `/`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, and a decimal number or `char` that does not fit in an `as`, still stop the program.
+It covers `+`, `-`, `*`, `/`, `**`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, a negative integer exponent, and a decimal number or `char` that does not fit in an `as`, still stop the program.
 
 If a `checked` and an `unchecked` are inside each other, the inner one counts. An `unchecked` without any math that could overflow is an error. Neither can be used in a constant.
 
@@ -1418,6 +1419,7 @@ A struct or an enum gets an operator from a built-in trait on its first line, an
 | `Mul` | `$a * $b` | `pub fn mul($self, $other: self): self` |
 | `Div` | `$a / $b` | `pub fn div($self, $other: self): self` |
 | `Rem` | `$a % $b` | `pub fn rem($self, $other: self): self` |
+| `Pow` | `$a ** $b` | `pub fn pow($self, $other: self): self` |
 | `Neg` | `-$a` | `pub fn neg($self): self` |
 | `Eq` | `$a == $b` and `$a != $b` | `pub fn eq($self, $other: self): bool` |
 
@@ -1442,7 +1444,7 @@ fn main() {
 
 The type on the left decides, so `0.5 * $speed` is an error. A type has one version of each operator, and all but `==` give the type itself. What gives something else, such as a dot product, is a method. `+=` and the like come with the operator. `<` and its kind come from [`Ord`](#ord). Other operators cannot be had this way.
 
-As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. All number types have those from `Add` to `Rem`, signed ones and decimals have `Neg`, and `str` has `Add`:
+As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. All number types have those from `Add` to `Pow`, signed ones and decimals have `Neg`, and `str` has `Add`:
 
 ```
 fn sum<T: Add>($start: T, $items: arr<T>): T {
@@ -1475,7 +1477,7 @@ fn main() {
 
 It is always asked, also for a value and its own copy. A type with `Eq` cannot be a key of a `map`, nor can what holds one, as a `map` tells its keys apart by all they hold. Built-in types keep the `==` they have.
 
-A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem` or `Neg`. It then hides the built-in trait in its module.
+A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Pow` or `Neg`. It then hides the built-in trait in its module.
 
 ### `Int`, `Float` and `Num`
 
@@ -2260,15 +2262,24 @@ In the tables below, methods that end in `!` change the value they are called on
 
 ### Numbers
 
+Every number type has `MIN` and `MAX` constants (as in `i64.MAX` and `f64.MIN`), and `f32` and `f64` also have `INF` and `NAN`.
+
 | Method | On | |
 | --- | --- | --- |
 | `min($x)`, `max($x)` | All | The smaller or larger of the two |
+| `clamp($lo, $hi)` | All | Keeps the number between `$lo` and `$hi`. Stops if `$lo > $hi` or either bound is NaN |
 | `between?($range)` | All | Whether it is in a [range](#ranges), as in `$x.between?(1...5)`. NaN never is |
-| `abs()` | Signed and decimal | |
+| `zero?()`, `positive?()`, `negative?()` | All | Whether it is equal to, greater than, or less than zero (`0` is neither positive nor negative; all three are `false` for NaN) |
+| `abs()`, `signum()` | Signed and decimal | |
 | `pow($n)` | All | `$n` is a `u32` for integers, and the number's own type for decimals |
-| `sqrt()`, `floor()`, `ceil()` | Decimal | |
+| `sqrt()`, `cbrt()` | Decimal | Square root and cube root |
+| `floor()`, `ceil()`, `trunc()`, `fract()` | Decimal | |
 | `round()` | Decimal | Halves go away from zero |
-| `nan?()` | Decimal | |
+| `nan?()`, `inf?()`, `finite?()` | Decimal | |
+| `exp()`, `exp2()`, `ln()`, `log($base)`, `log2()`, `log10()` | Decimal | Exponentials and logarithms |
+| `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2($x)` | Decimal | Angles are in radians |
+| `sinh()`, `cosh()`, `tanh()` | Decimal | Hyperbolic functions |
+| `hypot($other)`, `to_radians()`, `to_degrees()` | Decimal | |
 | `wrapping_add($x)`, `wrapping_sub($x)`, `wrapping_mul($x)` | Integers | Drops the bits that do not fit |
 | `checked_add($x)`, `checked_sub($x)`, `checked_mul($x)` | Integers | An `option`, `none` on overflow |
 | `to_hex()`, `to_binary()` | Integers | A `str` without a prefix. Negative numbers show their bits |
@@ -3482,6 +3493,37 @@ fn main() {
 
 Such a task cannot change the state that the routes share as `&@app`, since a [task](#15-tasks) only has copies of the variables around it. So it can do work of its own, but cannot give the routes new settings, for example.
 
+### `math`
+
+This module comes with the interpreter and holds mathematical constants and helpers.
+
+```
+use math
+
+fn main() {
+  print(math.sin(math.PI / 2.0))         //> 1.0
+  print(math.atan2(y: 0.0, x: 1.0))      //> 0.0
+  print(math.gcd(48, 18))                //> 6
+  print(math.lcm(12, 18))                //> 36
+  print(math.lerp(10.0, 20.0, 0.25))     //> 12.5
+}
+```
+
+| Constant | Value (`f64`) |
+| --- | --- |
+| `math.PI`, `math.TAU`, `math.E` | $\pi$, $2\pi$, $e$ |
+| `math.SQRT_2`, `math.LN_2`, `math.LN_10` | $\sqrt{2}$, $\ln 2$, $\ln 10$ |
+
+| Function | |
+| --- | --- |
+| `math.gcd($a: i64, $b: i64): i64` | Greatest common divisor, always non-negative |
+| `math.lcm($a: i64, $b: i64): i64` | Least common multiple, always non-negative |
+| `math.lerp<T: Float>($a: T, $b: T, $t: T): T` | Linear interpolation: `$a + ($b - $a) * $t` |
+| `math.min($a, $b)`, `math.max($a, $b)`, `math.clamp($x, $lo, $hi)`, `math.pow($base, $exp)` | Generic over `T: Num` |
+| `math.sqrt`, `cbrt`, `exp`, `exp2`, `ln`, `log`, `log2`, `log10` | Function forms generic over `T: Float` |
+| `math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh` | Function forms generic over `T: Float` |
+| `math.hypot`, `floor`, `ceil`, `round`, `trunc`, `fract`, `to_radians`, `to_degrees` | Function forms generic over `T: Float` |
+
 ### `rand`
 
 This module comes with the interpreter and makes random numbers.
@@ -3622,7 +3664,7 @@ block       = "{" { statement NL } "}" ;
 statement   = pattern ":=" expr
             | pattern ":" type "=" expr
             | assignment ;
-assignment  = expr [ ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" ) expr ]
+assignment  = expr [ ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "&=" | "|=" | "^=" ) expr ]
             | "_" "=" expr ;
 
 expr        = and { "or" and } ;
@@ -3635,7 +3677,8 @@ bit_xor     = bit_and { "^" bit_and } ;
 bit_and     = shift { "&" shift } ;
 shift       = sum { ( "<<" | ">>" ) sum } ;
 sum         = product { ( "+" | "-" ) product } ;
-product     = unary { ( "*" | "/" | "%" ) unary } ;
+product     = power { ( "*" | "/" | "%" ) power } ;
+power       = unary [ "**" power ] ;
 unary       = "-" unary | tried { "as" NAME } ;
 tried       = ( "try" | "try?" | "try!" ) tried | postfix ;
 postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]

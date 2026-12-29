@@ -1,0 +1,1 @@
+fn main() { print(unchecked(2 ** -1)) } //! exponent cannot be negative

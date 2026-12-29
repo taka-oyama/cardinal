@@ -521,6 +521,7 @@ impl<'a> Checker<'a> {
             (MUL, "Mul"),
             (DIV, "Div"),
             (REM, "Rem"),
+            (POW, "Pow"),
             (NEG, "Neg"),
             (ITER, "Iter"),
         ];
