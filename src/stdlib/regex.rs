@@ -3,6 +3,50 @@
 use ::regex::{Captures, NoExpand, Regex as Raw, RegexBuilder};
 use std::cell::OnceCell;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
+const CACHE_CAP: usize = 32;
+
+/// Small bounded LRU cache for runtime `regex.new(...)` calls.
+#[derive(Default)]
+pub struct Cache {
+    /// Ordered from least recently used (`0`) to most recently used (back).
+    entries: Vec<Rc<Regex>>,
+}
+
+impl Cache {
+    pub fn get_or_compile(&mut self, pattern: &str, flags: u8) -> Result<Rc<Regex>, String> {
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .rposition(|re| re.flags == flags && re.pattern == pattern)
+        {
+            if pos + 1 < self.entries.len() {
+                let re = self.entries.remove(pos);
+                let out = Rc::clone(&re);
+                self.entries.push(re);
+                return Ok(out);
+            }
+            return Ok(Rc::clone(&self.entries[pos]));
+        }
+        let re = Rc::new(compile(pattern, flags)?);
+        if self.entries.len() == CACHE_CAP {
+            self.entries.remove(0);
+        }
+        self.entries.push(Rc::clone(&re));
+        Ok(re)
+    }
+}
+
+/// Counts `char`s, taking an `O(1)` length check for ASCII slices.
+#[inline]
+fn char_len(s: &str) -> u64 {
+    if s.is_ascii() {
+        s.len() as u64
+    } else {
+        s.chars().count() as u64
+    }
+}
 
 pub const FLAG_I: u8 = 1 << 0;
 pub const FLAG_M: u8 = 1 << 1;
@@ -156,17 +200,25 @@ impl Regex {
         }
     }
 
-    pub fn find(&self, text: &str) -> Option<MatchData> {
+    pub fn find(&self, text: &str, ascii: bool) -> Option<MatchData> {
         if self.raw.captures_len() > 1 {
             let caps = self.raw.captures(text)?;
             let m = caps.get(0)?;
-            let start = text[..m.start()].chars().count() as u64;
-            let end = start + m.as_str().chars().count() as u64;
+            let (start, end) = if ascii {
+                (m.start() as u64, m.end() as u64)
+            } else {
+                let start = char_len(&text[..m.start()]);
+                (start, start + char_len(m.as_str()))
+            };
             Some(self.capture_data(&caps, start, end))
         } else {
             let m = self.raw.find(text)?;
-            let start = text[..m.start()].chars().count() as u64;
-            let end = start + m.as_str().chars().count() as u64;
+            let (start, end) = if ascii {
+                (m.start() as u64, m.end() as u64)
+            } else {
+                let start = char_len(&text[..m.start()]);
+                (start, start + char_len(m.as_str()))
+            };
             let matched = m.as_str().to_string();
             Some(MatchData {
                 groups: vec![Some(matched.clone())],
@@ -178,13 +230,16 @@ impl Regex {
         }
     }
 
-    pub fn find_all(&self, text: &str) -> Vec<MatchData> {
+    pub fn find_all(&self, text: &str, ascii: bool) -> Vec<MatchData> {
         let mut out = Vec::new();
         let mut byte_pos = 0usize;
         let mut char_pos = 0u64;
         let mut advance = |target: usize| -> u64 {
+            if ascii {
+                return target as u64;
+            }
             if target > byte_pos {
-                char_pos += text[byte_pos..target].chars().count() as u64;
+                char_pos += char_len(&text[byte_pos..target]);
                 byte_pos = target;
             }
             char_pos
@@ -223,5 +278,56 @@ impl Regex {
 
     pub fn replace_first(&self, text: &str, with: &str) -> String {
         self.raw.replace(text, NoExpand(with)).into_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_reuses_and_distinguishes_flags() {
+        let mut cache = Cache::default();
+        let a1 = cache.get_or_compile(r"\d+", 0).unwrap();
+        let a2 = cache.get_or_compile(r"\d+", 0).unwrap();
+        assert!(Rc::ptr_eq(&a1, &a2));
+
+        let b = cache.get_or_compile(r"\d+", FLAG_I).unwrap();
+        assert!(!Rc::ptr_eq(&a1, &b));
+
+        assert!(cache.get_or_compile("(unclosed", 0).is_err());
+        assert_eq!(cache.entries.len(), 2);
+    }
+
+    #[test]
+    fn cache_evicts_lru_at_capacity() {
+        let mut cache = Cache::default();
+        let first = cache.get_or_compile("p0", 0).unwrap();
+        let second = cache.get_or_compile("p1", 0).unwrap();
+        for i in 2..CACHE_CAP {
+            cache.get_or_compile(&format!("p{i}"), 0).unwrap();
+        }
+        // Touch `p0` so `p1` becomes the least recently used entry.
+        assert!(Rc::ptr_eq(&first, &cache.get_or_compile("p0", 0).unwrap()));
+        // Adding one more evicts `p1`, keeping `p0`.
+        cache.get_or_compile("extra", 0).unwrap();
+        assert_eq!(cache.entries.len(), CACHE_CAP);
+        assert!(Rc::ptr_eq(&first, &cache.get_or_compile("p0", 0).unwrap()));
+        assert!(!Rc::ptr_eq(&second, &cache.get_or_compile("p1", 0).unwrap()));
+    }
+
+    #[test]
+    fn find_and_find_all_ascii_and_unicode_offsets() {
+        let re = compile(r"\w+", 0).unwrap();
+        let m = re.find("  abc def", true).unwrap();
+        assert_eq!((m.start, m.end, m.text.as_str()), (2, 5, "abc"));
+
+        let all = re.find_all("a 🎉 bbb café", false);
+        assert_eq!(
+            all.iter()
+                .map(|m| (m.start, m.end, m.text.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(0, 1, "a"), (4, 7, "bbb"), (8, 12, "café")]
+        );
     }
 }

@@ -340,6 +340,7 @@ impl Checker<'_> {
             (Ty::Str | Ty::Bin | Ty::Secret | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
 
             (Ty::Str, "byte_len") => get(B::ByteLen, vec![], u64_),
+            (Ty::Str | Ty::Char, "ascii?") => get(B::IsAscii, vec![], Ty::Bool),
             (Ty::Str, "to_bin") => get(B::ToBin, vec![], Ty::Bin),
             (Ty::Str, "graphemes") => get(B::Graphemes, vec![], seq(Ty::Str)),
             (Ty::Str, "push!") => change(B::Push, vec![Ty::Char], Ty::Unit),

@@ -72,7 +72,7 @@ impl Parser {
             Tok::Kw("true") => PatKind::Bool(true),
             Tok::Kw("false") => PatKind::Bool(false),
             Tok::Instant(nanos) => PatKind::Instant(nanos),
-            Tok::Regex(pattern, flags) => PatKind::Regex(pattern, flags),
+            Tok::Regex(re) => PatKind::Regex(re),
             Tok::Str(parts) => match parts.as_slice() {
                 [StrPart::Lit(s)] => PatKind::Str(s.clone()),
                 _ => return Err(Diag::new(t.span, "a pattern cannot have code in it")),

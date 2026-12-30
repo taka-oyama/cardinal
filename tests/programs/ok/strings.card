@@ -26,4 +26,8 @@ fn main() {
   print("line one"
     .to_upper()
     .contains?("ONE"))                               //> true
+  print(["", "hello", "a long ascii string!", "café", "a long string with 🎉"].map(|$x| $x.ascii?()))
+  //> [true, true, true, false, false]
+  print("Zoë".slice(0, 2).ascii?())                  //> true
+  print("Zoë".replace("ë", "e").ascii?())            //> true
 }

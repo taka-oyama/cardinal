@@ -545,6 +545,7 @@ pub enum Builtin {
     IsEmpty,
     // str
     ByteLen,
+    IsAscii,
     ToBin,
     Graphemes,
     StrContains,

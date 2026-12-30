@@ -79,6 +79,7 @@ fn main() {
   print(['a', 'Z', '5', ' ', '字', '-'].map(|$x| $x.alphabetic?()))     //> [true, true, false, false, true, false]
   print(['a', 'Z', '5', ' ', '½', '-'].map(|$x| $x.alphanumeric?()))   //> [true, true, true, false, true, false]
   print(['5', '½', 'a'].map(|$x| $x.digit?()))                         //> [true, false, false]
+  print(['a', '\u{7f}', 'é', '字'].map(|$x| $x.ascii?()))              //> [true, true, false, false]
   print([' ', '\t', '\n', 'a'].map(|$x| $x.whitespace?()))             //> [true, true, true, false]
   print($"{'a'.uppercase?()} {'A'.uppercase?()} {'a'.lowercase?()} {'1'.lowercase?()}")   //> false true true false
   print(['a', 'É', '1', 'ß'].map(|$x| $x.to_upper()))                  //> ['A', 'É', '1', 'ß']

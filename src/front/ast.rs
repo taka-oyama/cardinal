@@ -3,6 +3,7 @@
 use crate::source::Span;
 use crate::types::Ty;
 use std::fmt;
+use std::rc::Rc;
 
 #[derive(Clone, Debug)]
 pub struct Ident {
@@ -381,7 +382,7 @@ pub enum PatKind {
     Str(String),
     Bin(Vec<u8>),
     Instant(i128),
-    Regex(String, u8),
+    Regex(Rc<crate::regex::Regex>),
     Variant {
         enum_: Option<Ident>,
         /// Whether it is written `.name`.
@@ -415,8 +416,8 @@ pub enum ExprKind {
     Duration(i128),
     /// `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.
     Instant(i128),
-    /// `/\d+/i`, pattern and flag bits.
-    Regex(String, u8),
+    /// `/\d+/i`, compiled when lexed.
+    Regex(Rc<crate::regex::Regex>),
     Bool(bool),
     Char(char),
     Str(Vec<Piece>),

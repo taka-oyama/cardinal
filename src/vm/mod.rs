@@ -33,6 +33,7 @@ use crate::client::Client;
 use crate::deep::{Shared, share};
 use crate::ir::{Builtin, Pat, Program};
 use crate::reflect::KnownField;
+use crate::regex;
 use crate::server::{Answer, Server};
 use crate::signals::Signals;
 use crate::source::{Diag, Sources, Span};
@@ -132,6 +133,7 @@ fn start(module: &Module, code: &Code, args: Option<&[OsString]>, sources: &Sour
         lent: vec![],
         impls: [None; IMPLS],
         uuids: uuid::V7::default(),
+        regexes: regex::Cache::default(),
         started: Instant::now(),
         known_types: vec![None; module.prog.types.len()],
         known_fields: vec![],
@@ -234,6 +236,8 @@ pub struct Vm<'m> {
     /// The implementations of traits that were used last.
     impls: [Option<(u32, Head, &'m [u32])>; IMPLS],
     pub uuids: uuid::V7,
+    /// Bounded cache for dynamic `regex.new(...)` calls.
+    pub regexes: regex::Cache,
     /// When the program started.
     pub started: Instant,
     /// What `Type.of` has given, by its place in the types of the program.
@@ -964,7 +968,7 @@ impl<'m> Vm<'m> {
                     match (&mut *v, &by) {
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
-                        (Value::Short(_) | Value::Str(_), b) => v.append(builtins::text(b)),
+                        (Value::Short(_) | Value::Str(_), b) => v.append(builtins::text(b), b.is_ascii()),
                         (Value::Bin(a), Value::Bin(b)) => Rc::make_mut(a).extend_from_slice(b),
                         _ if matches!(op, BinOp::Shl | BinOp::Shr) => {
                             *v = builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))?;
@@ -1220,7 +1224,7 @@ impl<'m> Vm<'m> {
                         ([Value::Arr(a)], v) => unique(a).push(v),
                         ([Value::Bin(b)], v) => Rc::make_mut(b).push(v.as_byte()),
                         ([s @ (Value::Short(_) | Value::Str(_))], Value::Char(c)) => {
-                            s.append(c.encode_utf8(&mut [0; 4]));
+                            s.append(c.encode_utf8(&mut [0; 4]), c.is_ascii());
                         }
                         _ => unreachable!("checked: this has `push!`"),
                     }
@@ -1380,10 +1384,22 @@ impl<'m> Vm<'m> {
                             }
                             (copy(v), i + 1)
                         }),
-                        s @ (Value::Short(_) | Value::Str(_)) => builtins::text(s)[i..]
-                            .chars()
-                            .next()
-                            .map(|c| (Value::Char(c), i + c.len_utf8())),
+                        s @ (Value::Short(_) | Value::Str(_)) => {
+                            let bytes = builtins::text(s).as_bytes();
+                            if i < bytes.len() {
+                                let b = bytes[i];
+                                if b < 0x80 {
+                                    Some((Value::Char(b as char), i + 1))
+                                } else {
+                                    builtins::text(s)[i..]
+                                        .chars()
+                                        .next()
+                                        .map(|c| (Value::Char(c), i + c.len_utf8()))
+                                }
+                            } else {
+                                None
+                            }
+                        }
                         Value::Iter(it) => {
                             if let Iter::Call { func, at, regs: saved } = &mut *it.borrow_mut() {
                                 let f = &module.fns[*func as usize];

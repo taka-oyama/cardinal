@@ -13,7 +13,7 @@ impl<'m> Vm<'m> {
             (Value::Short(_) | Value::Str(_), y) if a == dst || a >= temps => {
                 let y = y.clone();
                 let mut v = take(&mut self.stack[a]);
-                v.append(builtins::text(&y));
+                v.append(builtins::text(&y), y.is_ascii());
                 v
             }
             (Value::Bin(_), Value::Bin(_)) if a == dst || a >= temps => {

@@ -655,10 +655,8 @@ impl<'a> Checker<'a> {
                 self.pool.push(Value::Instant(std::rc::Rc::new(*nanos)));
                 (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
             }
-            PatKind::Regex(pattern, flags) => {
-                let re = crate::regex::compile(pattern, *flags).expect("the lexer checked it");
-                let lit = self.pool.len() as u32;
-                self.pool.push(Value::Regex(std::rc::Rc::new(re)));
+            PatKind::Regex(re) => {
+                let lit = self.pooled_regex(Rc::clone(re));
                 if self.shallow(ty) == Ty::Regex {
                     (ir::Pat::Lit(lit), Cover::Literal)
                 } else {
@@ -932,10 +930,7 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Duration(nanos) => self.duration(*nanos),
             ExprKind::Instant(nanos) => (self.pooled(Value::Instant(std::rc::Rc::new(*nanos))), Ty::Instant),
-            ExprKind::Regex(pattern, flags) => {
-                let re = crate::regex::compile(pattern, *flags).expect("the lexer checked it");
-                (self.pooled(Value::Regex(std::rc::Rc::new(re))), Ty::Regex)
-            }
+            ExprKind::Regex(re) => (E::Lit(self.pooled_regex(Rc::clone(re))), Ty::Regex),
             ExprKind::Neg(inner) if matches!(inner.kind, ExprKind::Duration(_)) => {
                 let ExprKind::Duration(nanos) = &inner.kind else {
                     unreachable!()

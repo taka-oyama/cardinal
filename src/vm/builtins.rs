@@ -208,11 +208,11 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
         (Value::F64(x), Value::F64(y)) => Ok(Value::F64(float_op!(op, x, y))),
         (Value::F32(x), Value::F32(y)) => Ok(Value::F32(float_op!(op, x, y))),
         (Value::Short(_) | Value::Str(_), y) => {
-            let (x, y) = (text(a), text(y));
-            let mut s = String::with_capacity(x.len() + y.len());
+            let (x, y_text) = (text(a), text(y));
+            let mut s = String::with_capacity(x.len() + y_text.len());
             s.push_str(x);
-            s.push_str(y);
-            Ok(Value::str(s))
+            s.push_str(y_text);
+            Ok(Value::str_known(s, a.is_ascii() && y.is_ascii()))
         }
         (Value::Bin(x), Value::Bin(y)) => {
             let mut out = Vec::with_capacity(x.len() + y.len());
@@ -465,9 +465,15 @@ pub fn size(what: Size, v: &Value) -> Value {
         (_, Value::Arr(a)) => a.len(),
         (_, Value::Bin(b)) => b.len(),
         (_, Value::Map(m)) => m.len(),
-        (Size::Len, Value::Secret(s)) => s.chars().count(),
+        (Size::Len, Value::Secret(s)) => {
+            if s.is_ascii() {
+                s.len()
+            } else {
+                s.chars().count()
+            }
+        }
         (_, Value::Secret(s)) => s.len(),
-        (Size::Len, v) => text(v).chars().count(),
+        (Size::Len, v) => v.char_len(),
         (_, v) => text(v).len(),
     };
     match what {
@@ -833,8 +839,9 @@ impl Vm<'_> {
                     flags |= regex::FLAG_X;
                 }
                 result(
-                    regex::compile(text(pattern), flags)
-                        .map(|re| Value::Regex(Rc::new(re)))
+                    self.regexes
+                        .get_or_compile(text(pattern), flags)
+                        .map(Value::Regex)
                         .map_err(Value::str),
                 )
             }
@@ -844,16 +851,50 @@ impl Vm<'_> {
                 Value::Bool(re.is_match(text(s)))
             }
             (RegexIsFullMatch, [Value::Regex(re), s]) => Value::Bool(re.is_full_match(text(s))),
-            (RegexFind, [Value::Regex(re), s]) => option(re.find(text(s)).map(|m| regex_match(self.prog, m))),
-            (RegexFindAll, [Value::Regex(re), s]) => Value::arr(
-                re.find_all(text(s))
-                    .into_iter()
-                    .map(|m| regex_match(self.prog, m))
-                    .collect(),
-            ),
-            (RegexSplit, [Value::Regex(re), s]) => Value::arr(re.split(text(s)).into_iter().map(Value::str).collect()),
-            (RegexReplaceAll, [Value::Regex(re), s, with]) => Value::str(re.replace_all(text(s), text(with))),
-            (RegexReplaceFirst, [Value::Regex(re), s, with]) => Value::str(re.replace_first(text(s), text(with))),
+            (RegexFind, [Value::Regex(re), s]) => {
+                let ascii = s.is_ascii();
+                option(re.find(text(s), ascii).map(|m| regex_match(self.prog, m, ascii)))
+            }
+            (RegexFindAll, [Value::Regex(re), s]) => {
+                let ascii = s.is_ascii();
+                Value::arr(
+                    re.find_all(text(s), ascii)
+                        .into_iter()
+                        .map(|m| regex_match(self.prog, m, ascii))
+                        .collect(),
+                )
+            }
+            (RegexSplit, [Value::Regex(re), s]) => {
+                let ascii = s.is_ascii();
+                Value::arr(
+                    re.split(text(s))
+                        .into_iter()
+                        .map(|part| {
+                            if ascii {
+                                Value::str_known(part, true)
+                            } else {
+                                Value::str(part)
+                            }
+                        })
+                        .collect(),
+                )
+            }
+            (RegexReplaceAll, [Value::Regex(re), s, with]) => {
+                let replaced = re.replace_all(text(s), text(with));
+                if s.is_ascii() && with.is_ascii() {
+                    Value::str_known(replaced, true)
+                } else {
+                    Value::str(replaced)
+                }
+            }
+            (RegexReplaceFirst, [Value::Regex(re), s, with]) => {
+                let replaced = re.replace_first(text(s), text(with));
+                if s.is_ascii() && with.is_ascii() {
+                    Value::str_known(replaced, true)
+                } else {
+                    Value::str(replaced)
+                }
+            }
 
             (Pick, [r]) => picked(self.prog, rand::pick(&mut rand::System, r), r, span)?,
             (PickFrom, [r, numbers]) => {
@@ -899,24 +940,58 @@ impl Vm<'_> {
             (ToHex, [Value::Bin(b)]) => {
                 let mut s = String::new();
                 value::write_hex(b, &mut s);
-                Value::str(s)
+                Value::str_known(s, true)
             }
-            (BinToBase64, [Value::Bin(b)]) => Value::str(STANDARD.encode(b.as_slice())),
+            (BinToBase64, [Value::Bin(b)]) => Value::str_known(STANDARD.encode(b.as_slice()), true),
+            (IsAscii, [Value::Char(c)]) => Value::Bool(c.is_ascii()),
+            (IsAscii, [s]) => Value::Bool(s.is_ascii()),
             (StrContains, [s, t]) => Value::Bool(text(s).contains(text(t))),
             (StartsWith, [s, t]) => Value::Bool(text(s).starts_with(text(t))),
             (EndsWith, [s, t]) => Value::Bool(text(s).ends_with(text(t))),
-            (CharIs(kind), [Value::Char(c)]) => Value::Bool(match kind {
-                CharKind::Alphabetic => c.is_alphabetic(),
-                CharKind::Alphanumeric => c.is_alphanumeric(),
-                CharKind::Digit => c.is_ascii_digit(),
-                CharKind::Whitespace => c.is_whitespace(),
-                CharKind::Uppercase => c.is_uppercase(),
-                CharKind::Lowercase => c.is_lowercase(),
+            (CharIs(kind), [Value::Char(c)]) => Value::Bool(if c.is_ascii() {
+                match kind {
+                    CharKind::Alphabetic => c.is_ascii_alphabetic(),
+                    CharKind::Alphanumeric => c.is_ascii_alphanumeric(),
+                    CharKind::Digit => c.is_ascii_digit(),
+                    // Unicode White_Space in ASCII includes `\x0b` (VT), unlike `is_ascii_whitespace`.
+                    CharKind::Whitespace => matches!(*c as u8, b' ' | b'\t'..=b'\r'),
+                    CharKind::Uppercase => c.is_ascii_uppercase(),
+                    CharKind::Lowercase => c.is_ascii_lowercase(),
+                }
+            } else {
+                match kind {
+                    CharKind::Alphabetic => c.is_alphabetic(),
+                    CharKind::Alphanumeric => c.is_alphanumeric(),
+                    CharKind::Digit => false,
+                    CharKind::Whitespace => c.is_whitespace(),
+                    CharKind::Uppercase => c.is_uppercase(),
+                    CharKind::Lowercase => c.is_lowercase(),
+                }
             }),
-            (ToUpper, [Value::Char(c)]) => Value::Char(one(c.to_uppercase()).unwrap_or(*c)),
-            (ToLower, [Value::Char(c)]) => Value::Char(one(c.to_lowercase()).unwrap_or(*c)),
-            (ToUpper, [s]) => Value::str(text(s).to_uppercase()),
-            (ToLower, [s]) => Value::str(text(s).to_lowercase()),
+            (ToUpper, [Value::Char(c)]) => Value::Char(if c.is_ascii() {
+                c.to_ascii_uppercase()
+            } else {
+                one(c.to_uppercase()).unwrap_or(*c)
+            }),
+            (ToLower, [Value::Char(c)]) => Value::Char(if c.is_ascii() {
+                c.to_ascii_lowercase()
+            } else {
+                one(c.to_lowercase()).unwrap_or(*c)
+            }),
+            (ToUpper, [s]) => {
+                if s.is_ascii() {
+                    Value::str_known(text(s).to_ascii_uppercase(), true)
+                } else {
+                    Value::str(text(s).to_uppercase())
+                }
+            }
+            (ToLower, [s]) => {
+                if s.is_ascii() {
+                    Value::str_known(text(s).to_ascii_lowercase(), true)
+                } else {
+                    Value::str(text(s).to_lowercase())
+                }
+            }
             (Trim, [Value::Secret(s)]) => {
                 let trimmed = s.trim();
                 if trimmed.len() == s.len() {
@@ -925,26 +1000,80 @@ impl Vm<'_> {
                     Value::Secret(Rc::new(trimmed.into()))
                 }
             }
-            (Trim, [s]) => Value::str(text(s).trim()),
-            (Split, [s, t]) if text(t).is_empty() => Value::arr(
-                text(s)
-                    .chars()
-                    .map(|c| Value::str(&*c.encode_utf8(&mut [0; 4])))
-                    .collect(),
-            ),
-            (Split, [s, t]) => Value::arr(match one(text(t).chars()) {
-                // To look for a single letter is faster.
-                Some(c) => text(s).split(c).map(Value::str).collect(),
-                None => text(s).split(text(t)).map(Value::str).collect(),
-            }),
-            (Replace, [s, a, b]) => Value::str(text(s).replace(text(a), text(b))),
+            (Trim, [v]) => {
+                let raw = text(v);
+                if v.is_ascii() {
+                    let trimmed = trim_ascii_unicode_ws(raw);
+                    if trimmed.len() == raw.len() {
+                        v.clone()
+                    } else {
+                        Value::str_known(trimmed, true)
+                    }
+                } else {
+                    let trimmed = raw.trim();
+                    if trimmed.len() == raw.len() {
+                        v.clone()
+                    } else {
+                        Value::str(trimmed)
+                    }
+                }
+            }
+            (Split, [s, t]) if text(t).is_empty() => {
+                if s.is_ascii() {
+                    Value::arr(text(s).bytes().map(Value::ascii_byte).collect())
+                } else {
+                    Value::arr(
+                        text(s)
+                            .chars()
+                            .map(|c| Value::str_known(&*c.encode_utf8(&mut [0; 4]), c.is_ascii()))
+                            .collect(),
+                    )
+                }
+            }
+            (Split, [s, t]) => {
+                let ascii = s.is_ascii();
+                let make = |part: &str| {
+                    if ascii {
+                        Value::str_known(part, true)
+                    } else {
+                        Value::str(part)
+                    }
+                };
+                Value::arr(match one(text(t).chars()) {
+                    // To look for a single letter is faster.
+                    Some(c) => text(s).split(c).map(make).collect(),
+                    None => text(s).split(text(t)).map(make).collect(),
+                })
+            }
+            (Replace, [s, a, b]) => {
+                let replaced = text(s).replace(text(a), text(b));
+                if s.is_ascii() && b.is_ascii() {
+                    Value::str_known(replaced, true)
+                } else {
+                    Value::str(replaced)
+                }
+            }
             (Graphemes, [s]) => Value::Seq(share(Seq::Graphemes(s.clone()))),
-            (StrSlice, [s, a, b]) => {
-                let s = text(s);
-                let (a, b) = range(a, b, s.chars().count(), span)?;
-                let byte = |s: &str, chars| s.char_indices().nth(chars).map_or(s.len(), |(i, _)| i);
-                let rest = &s[byte(s, a)..];
-                Value::str(&rest[..byte(rest, b - a)])
+            (StrSlice, [v, a, b]) => {
+                let s = text(v);
+                if v.is_ascii() {
+                    let (a, b) = range(a, b, s.len(), span)?;
+                    if a == 0 && b == s.len() {
+                        v.clone()
+                    } else {
+                        Value::str_known(&s[a..b], true)
+                    }
+                } else {
+                    let len = s.chars().count();
+                    let (a, b) = range(a, b, len, span)?;
+                    if a == 0 && b == len {
+                        v.clone()
+                    } else {
+                        let byte = |s: &str, chars| s.char_indices().nth(chars).map_or(s.len(), |(i, _)| i);
+                        let rest = &s[byte(s, a)..];
+                        Value::str(&rest[..byte(rest, b - a)])
+                    }
+                }
             }
             (Parse(to), [s]) => parse(text(s), &self.prog.pool[to as usize]),
 
@@ -1134,26 +1263,49 @@ fn picked(prog: &Program, r: Result<Value, String>, range: &Value, span: Span) -
     r.or_else(|why| panic(span, format!("cannot pick from {}, as {why}", shown(prog, range))))
 }
 
-fn regex_match(prog: &Program, m: regex::MatchData) -> Value {
+fn regex_match(prog: &Program, m: regex::MatchData, ascii: bool) -> Value {
     debug_assert_eq!(
         prog.adts[REGEX_MATCH as usize].names,
         ["text", "start", "end", "all_groups", "named_groups"]
     );
-    let groups = Value::arr(m.groups.into_iter().map(|g| option(g.map(Value::str))).collect());
+    let make = |s: String| {
+        if ascii {
+            Value::str_known(s, true)
+        } else {
+            Value::str(s)
+        }
+    };
+    let groups = Value::arr(m.groups.into_iter().map(|g| option(g.map(&make))).collect());
     let mut named = OrdMap::default();
     for (k, v) in m.named {
-        named.insert(Value::str(k), Value::str(v));
+        named.insert(Value::str(k), make(v));
     }
     Value::Struct(
         REGEX_MATCH,
         share(vec![
-            Value::str(m.text),
+            make(m.text),
             Value::Int(IntTy::U64, m.start as i64),
             Value::Int(IntTy::U64, m.end as i64),
             groups,
             Value::Map(share(named)),
         ]),
     )
+}
+
+/// Trims Unicode `White_Space` bytes (`0x09..=0x0d`, `0x20`) from an ASCII string.
+#[inline]
+fn trim_ascii_unicode_ws(s: &str) -> &str {
+    let bytes = s.as_bytes();
+    let is_ws = |b: u8| matches!(b, b' ' | b'\t'..=b'\r');
+    let mut start = 0;
+    while start < bytes.len() && is_ws(bytes[start]) {
+        start += 1;
+    }
+    let mut end = bytes.len();
+    while end > start && is_ws(bytes[end - 1]) {
+        end -= 1;
+    }
+    &s[start..end]
 }
 
 /// Parses an even-length hex string into bytes.
@@ -1183,7 +1335,7 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
     use Builtin::*;
     match recv {
         Value::Short(_) | Value::Str(_) => match args.first() {
-            Some(Value::Char(c)) => recv.append(c.encode_utf8(&mut [0; 4])),
+            Some(Value::Char(c)) => recv.append(c.encode_utf8(&mut [0; 4]), c.is_ascii()),
             _ => unreachable!("checked: only `push!` changes a str"),
         },
         Value::Bin(buf) => match b {
@@ -1261,4 +1413,26 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
         _ => unreachable!("checked: only arr and map have such methods"),
     }
     Ok(Value::Unit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ascii_fast_paths_match_unicode_for_all_ascii_bytes() {
+        for b in 0u8..=127 {
+            let c = b as char;
+            assert_eq!(c.is_ascii_alphabetic(), c.is_alphabetic(), "byte {b:#x}");
+            assert_eq!(c.is_ascii_alphanumeric(), c.is_alphanumeric(), "byte {b:#x}");
+            assert_eq!(matches!(b, b' ' | b'\t'..=b'\r'), c.is_whitespace(), "byte {b:#x}");
+            assert_eq!(c.is_ascii_uppercase(), c.is_uppercase(), "byte {b:#x}");
+            assert_eq!(c.is_ascii_lowercase(), c.is_lowercase(), "byte {b:#x}");
+            assert_eq!(c.to_ascii_uppercase(), one(c.to_uppercase()).unwrap(), "byte {b:#x}");
+            assert_eq!(c.to_ascii_lowercase(), one(c.to_lowercase()).unwrap(), "byte {b:#x}");
+
+            let wrapped = format!("{c}x{c}");
+            assert_eq!(trim_ascii_unicode_ws(&wrapped), wrapped.trim(), "byte {b:#x}");
+        }
+    }
 }

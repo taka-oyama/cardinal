@@ -2,6 +2,9 @@
 
 use crate::source::{Diag, Span};
 use crate::types::{IntTy, Ty};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
@@ -12,8 +15,8 @@ pub enum Tok {
     Duration(i128),
     /// A point in time, as in `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.
     Instant(i128),
-    /// A compiled-and-checked regex literal, as in `/\d+/i`, with its flag bits.
-    Regex(String, u8),
+    /// A compiled-and-checked regex literal, as in `/\d+/i`.
+    Regex(Rc<crate::regex::Regex>),
     Char(char),
     Str(Vec<StrPart>),
     /// A byte literal, as in `b"\x89PNG"`.
@@ -147,6 +150,7 @@ pub fn module_header(text: &str) -> Result<Option<Vec<Token>>, Diag> {
         pos: 0,
         base: 0,
         code: None,
+        regexes: HashMap::new(),
     };
     let nl = lx.skip_space()?;
     let start = lx.pos;
@@ -214,6 +218,7 @@ pub fn lex(text: &str, base: u32) -> Result<Vec<Token>, Diag> {
         pos: 0,
         base,
         code: None,
+        regexes: HashMap::new(),
     };
     let toks = lx.tokens(0)?;
     Ok(toks)
@@ -225,6 +230,8 @@ struct Lexer<'a> {
     base: u32,
     /// Where the innermost code in a string starts, and how many braces close it.
     code: Option<(Span, usize)>,
+    /// Regex literals already compiled in this file, keyed by `(pattern, flags)`.
+    regexes: HashMap<(String, u8), Rc<crate::regex::Regex>>,
 }
 
 impl Lexer<'_> {
@@ -475,10 +482,17 @@ impl Lexer<'_> {
             }
             flags |= bit;
         }
-        if let Err(msg) = crate::regex::compile(&pattern, flags) {
-            return Err(Diag::new(self.span(start), msg));
-        }
-        Ok(Tok::Regex(pattern, flags))
+        let re = match self.regexes.entry((pattern, flags)) {
+            Entry::Occupied(e) => Rc::clone(e.get()),
+            Entry::Vacant(e) => {
+                let compiled = match crate::regex::compile(&e.key().0, e.key().1) {
+                    Ok(re) => Rc::new(re),
+                    Err(msg) => return Err(Diag::new(self.span(start), msg)),
+                };
+                Rc::clone(e.insert(compiled))
+            }
+        };
+        Ok(Tok::Regex(re))
     }
 
     /// Skips a `/* */` comment, which can hold others. Gives whether it spans lines.

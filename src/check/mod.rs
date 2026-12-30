@@ -29,6 +29,7 @@ use names::Names;
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::mem::take;
+use std::rc::Rc;
 
 type R<T> = Result<T, Diag>;
 /// Places in the list of files.
@@ -289,6 +290,8 @@ pub struct Checker<'a> {
     /// The defaults that are being checked as constants, by the function that uses them and their place.
     fixing: Vec<(u32, usize)>,
     pool: Vec<Value>,
+    /// Deduplicates compiled regex literals across files and functions.
+    regex_pool: HashMap<Rc<crate::regex::Regex>, u32>,
     new_forms: Vec<forms::NewForm>,
     shapes: Vec<ir::Shape>,
     /// Where the shape of each type is, and what needs it.
@@ -363,6 +366,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         jobs: vec![],
         fixing: vec![],
         pool: vec![],
+        regex_pool: HashMap::new(),
         new_forms: vec![],
         shapes: vec![],
         shape_ids: vec![],

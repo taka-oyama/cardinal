@@ -842,6 +842,16 @@ impl<'a> Checker<'a> {
         self.pool.push(v);
         E::Lit(self.pool.len() as u32 - 1)
     }
+
+    pub(super) fn pooled_regex(&mut self, re: Rc<crate::regex::Regex>) -> u32 {
+        if let Some(&idx) = self.regex_pool.get(&re) {
+            return idx;
+        }
+        let idx = self.pool.len() as u32;
+        self.pool.push(Value::Regex(Rc::clone(&re)));
+        self.regex_pool.insert(re, idx);
+        idx
+    }
 }
 
 fn waits_at(e: &Expr, span: Span) -> Option<&'static str> {

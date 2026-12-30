@@ -483,7 +483,7 @@ impl Parser {
             Tok::Float(f, ty) => ExprKind::Float(f, ty),
             Tok::Duration(nanos) => ExprKind::Duration(nanos),
             Tok::Instant(nanos) => ExprKind::Instant(nanos),
-            Tok::Regex(pattern, flags) => ExprKind::Regex(pattern, flags),
+            Tok::Regex(re) => ExprKind::Regex(re),
             Tok::Char(c) => ExprKind::Char(c),
             Tok::Str(parts) => {
                 let mut pieces = Vec::new();

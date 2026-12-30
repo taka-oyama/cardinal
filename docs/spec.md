@@ -2338,6 +2338,7 @@ Every number type has `MIN` and `MAX` constants (as in `i64.MAX` and `f64.MIN`),
 | --- | --- |
 | `alphabetic?()`, `alphanumeric?()`, `whitespace?()`, `uppercase?()`, `lowercase?()` | By the rules of Unicode |
 | `digit?()` | `0` to `9` only |
+| `ascii?()` | Whether it is an ASCII character (`0` to `127`) |
 | `between?($range)` | Whether it is in a [range](#ranges) of `char`s |
 | `to_upper()`, `to_lower()` | A `char`, unchanged if its other form takes several |
 
@@ -2349,7 +2350,7 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | --- | --- |
 | `len()`, `byte_len()` | |
 | `to_bin(): bin` | The text in UTF-8 |
-| `empty?()` | |
+| `empty?()`, `ascii?()` | |
 | `graphemes(): seq<str>` | The letters that a reader sees |
 | `to_seq(): seq<char>` | |
 | `contains?($s)`, `starts_with?($s)`, `ends_with?($s)` | |

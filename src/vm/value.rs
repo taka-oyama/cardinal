@@ -41,7 +41,7 @@ pub enum Value {
     /// elsewhere, as most programs have few of them and every value would need the space.
     Wide(IntTy, Rc<i128>),
     /// Any other `str`. A text is never both, so the two need not be compared.
-    Str(Rc<String>),
+    Str(Rc<Text>),
     /// A byte buffer (`bin`).
     Bin(Rc<Vec<u8>>),
     Uuid(Rc<u128>),
@@ -76,39 +76,116 @@ pub const HIDDEN: &str = "***";
 /// A text of a few bytes. The ones after its end are zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Short {
-    len: u8,
+    /// Length in the low 7 bits (`0..=Short::MAX`); top bit is set when every byte is ASCII.
+    len_ascii: u8,
     bytes: [u8; Short::MAX],
 }
 
 impl Short {
     /// What fits in a `Value`, next to its tag and the length.
     const MAX: usize = 14;
+    const ASCII_BIT: u8 = 0x80;
+    const LEN_MASK: u8 = 0x7f;
 
     #[inline]
-    fn new(s: &str) -> Option<Short> {
-        let mut short = Short {
-            len: 0,
-            bytes: [0; Short::MAX],
-        };
-        short.append(s).then_some(short)
+    fn new_known(s: &str, ascii: bool) -> Option<Short> {
+        debug_assert_eq!(ascii, s.is_ascii());
+        if s.len() > Self::MAX {
+            return None;
+        }
+        let mut bytes = [0; Self::MAX];
+        bytes[..s.len()].copy_from_slice(s.as_bytes());
+        let len_ascii = s.len() as u8 | if ascii { Self::ASCII_BIT } else { 0 };
+        Some(Short { len_ascii, bytes })
+    }
+
+    #[inline]
+    fn from_ascii_byte(b: u8) -> Short {
+        debug_assert!(b < 0x80);
+        let mut bytes = [0; Self::MAX];
+        bytes[0] = b;
+        Short {
+            len_ascii: 1 | Self::ASCII_BIT,
+            bytes,
+        }
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        (self.len_ascii & Self::LEN_MASK) as usize
+    }
+
+    #[inline]
+    fn is_ascii(&self) -> bool {
+        self.len_ascii & Self::ASCII_BIT != 0
     }
 
     #[inline]
     fn text(&self) -> &str {
-        // SAFETY: only `append` writes the bytes, and it adds whole texts.
-        unsafe { str::from_utf8_unchecked(&self.bytes[..self.len as usize]) }
+        // SAFETY: only `new_known`, `from_ascii_byte`, and `append` write valid UTF-8 bytes.
+        unsafe { str::from_utf8_unchecked(&self.bytes[..self.len()]) }
     }
 
     /// Adds the text if there is room for all of it.
     #[inline]
-    fn append(&mut self, more: &str) -> bool {
-        let start = self.len as usize;
+    fn append(&mut self, more: &str, more_ascii: bool) -> bool {
+        debug_assert_eq!(more_ascii, more.is_ascii());
+        let start = self.len();
         let Some(room) = self.bytes.get_mut(start..start + more.len()) else {
             return false;
         };
         room.copy_from_slice(more.as_bytes());
-        self.len += more.len() as u8;
+        let ascii = self.is_ascii() && more_ascii;
+        self.len_ascii = (start + more.len()) as u8 | if ascii { Self::ASCII_BIT } else { 0 };
         true
+    }
+}
+
+/// A heap-allocated `str` with a cached ASCII flag so `len`, `slice`, and case ops stay fast.
+#[derive(Clone, Debug)]
+pub struct Text {
+    text: String,
+    ascii: bool,
+}
+
+impl Text {
+    #[inline]
+    fn new(text: String, ascii: bool) -> Text {
+        debug_assert_eq!(ascii, text.is_ascii());
+        Text { text, ascii }
+    }
+
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    #[inline]
+    pub fn is_ascii(&self) -> bool {
+        self.ascii
+    }
+
+    #[inline]
+    fn push_str(&mut self, more: &str, more_ascii: bool) {
+        debug_assert_eq!(more_ascii, more.is_ascii());
+        self.text.push_str(more);
+        self.ascii &= more_ascii;
+    }
+}
+
+impl PartialEq for Text {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.ascii == other.ascii && self.text == other.text
+    }
+}
+
+impl Eq for Text {}
+
+impl Hash for Text {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.text.hash(state);
     }
 }
 
@@ -316,10 +393,23 @@ impl Value {
 
     #[inline]
     pub fn str(s: impl AsRef<str> + Into<String>) -> Value {
-        match Short::new(s.as_ref()) {
+        let ascii = s.as_ref().is_ascii();
+        Self::str_known(s, ascii)
+    }
+
+    /// Makes a `str` when whether all of its bytes are ASCII is already known.
+    #[inline]
+    pub fn str_known(s: impl AsRef<str> + Into<String>, ascii: bool) -> Value {
+        match Short::new_known(s.as_ref(), ascii) {
             Some(short) => Value::Short(short),
-            None => Value::Str(Rc::new(s.into())),
+            None => Value::Str(Rc::new(Text::new(s.into(), ascii))),
         }
+    }
+
+    /// Makes a 1-byte ASCII `str` without scanning or heap allocation.
+    #[inline]
+    pub fn ascii_byte(b: u8) -> Value {
+        Value::Short(Short::from_ascii_byte(b))
     }
 
     /// The text of a `str`.
@@ -327,22 +417,45 @@ impl Value {
     pub fn text(&self) -> Option<&str> {
         match self {
             Value::Short(s) => Some(s.text()),
-            Value::Str(s) => Some(s),
+            Value::Str(s) => Some(s.as_str()),
             _ => None,
         }
     }
 
-    /// Adds text at the end of a `str`.
-    pub fn append(&mut self, more: &str) {
+    /// Whether every byte of a `str` is ASCII.
+    #[inline]
+    pub fn is_ascii(&self) -> bool {
         match self {
-            Value::Str(s) => Rc::make_mut(s).push_str(more),
+            Value::Short(s) => s.is_ascii(),
+            Value::Str(s) => s.is_ascii(),
+            _ => unreachable!("checked: this is a str"),
+        }
+    }
+
+    /// The number of `char`s in a `str` (`O(1)` when ASCII).
+    #[inline]
+    pub fn char_len(&self) -> usize {
+        match self {
+            Value::Short(s) if s.is_ascii() => s.len(),
+            Value::Short(s) => s.text().chars().count(),
+            Value::Str(s) if s.is_ascii() => s.as_str().len(),
+            Value::Str(s) => s.as_str().chars().count(),
+            _ => unreachable!("checked: this is a str"),
+        }
+    }
+
+    /// Adds text at the end of a `str`.
+    pub fn append(&mut self, more: &str, more_ascii: bool) {
+        match self {
+            Value::Str(s) => Rc::make_mut(s).push_str(more, more_ascii),
             Value::Short(s) => {
-                if !s.append(more) {
+                if !s.append(more, more_ascii) {
                     // It may well go on growing.
+                    let ascii = s.is_ascii() && more_ascii;
                     let mut long = String::with_capacity(2 * (s.text().len() + more.len()));
                     long.push_str(s.text());
                     long.push_str(more);
-                    *self = Value::Str(Rc::new(long));
+                    *self = Value::Str(Rc::new(Text::new(long, ascii)));
                 }
             }
             _ => unreachable!("checked: this is a str"),
@@ -761,7 +874,7 @@ impl Value {
                 (Value::F32(a), Value::F32(b)) => return a == b,
                 (Value::F64(a), Value::F64(b)) => return a == b,
                 (Value::Short(a), Value::Short(b)) => return a == b,
-                (Value::Str(a), Value::Str(b)) => return a == b,
+                (Value::Str(a), Value::Str(b)) => return Rc::ptr_eq(a, b) || a == b,
                 (Value::Bin(a), Value::Bin(b)) => return Rc::ptr_eq(a, b) || a == b,
                 (Value::Uuid(a), Value::Uuid(b)) => return a == b,
                 (Value::Dur(a), Value::Dur(b)) => return a == b,
@@ -827,7 +940,7 @@ impl Hash for Value {
                 Value::Short(s) => {
                     let mut all = [0; 16];
                     all[..Short::MAX].copy_from_slice(&s.bytes);
-                    all[15] = s.len;
+                    all[15] = s.len_ascii;
                     return h.write_u128(u128::from_le_bytes(all));
                 }
                 Value::Str(s) => return s.hash(h),
@@ -987,5 +1100,34 @@ impl OrdMap {
     /// The entry at a position, which may be a gap.
     pub fn entry_mut(&mut self, i: usize) -> Option<&mut Option<(Value, Value)>> {
         self.entries.get_mut(i)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn str_ascii_flag_across_short_and_heap_transitions() {
+        let mut s = Value::str("hi");
+        assert!(matches!(s, Value::Short(_)));
+        assert!(s.is_ascii());
+        assert_eq!(s.char_len(), 2);
+
+        s.append(" there, world!", true);
+        assert!(matches!(s, Value::Str(_)));
+        assert!(s.is_ascii());
+        assert_eq!(s.char_len(), 16);
+
+        s.append(" café", false);
+        assert!(!s.is_ascii());
+        assert_eq!(s.char_len(), 21);
+
+        let mut short_uni = Value::str("a");
+        short_uni.append("é", false);
+        assert!(matches!(short_uni, Value::Short(_)));
+        assert!(!short_uni.is_ascii());
+        assert_eq!(short_uni.char_len(), 2);
+        assert_eq!(short_uni, Value::str("aé"));
     }
 }
