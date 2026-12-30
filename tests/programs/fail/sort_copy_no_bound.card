@@ -1,0 +1,2 @@
+fn sorted<T>($xs: arr<T>): arr<T> { $xs.sort() } //! `T` cannot be ordered
+fn main() { print(sorted([1])) } //! add a bound: `<T: Ord>`

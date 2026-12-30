@@ -1265,7 +1265,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | --- | --- |
 | `Eq` | `==` and `!=`, and `contains?` |
 | `Hash` | Use as the key of a `map`, and `==` |
-| `Ord` | `<` and the like, `sort!`, and `==` |
+| `Ord` | `<` and the like, `sort`, `sort!`, and `==` |
 | `Codec` | `Json.encode` and `Json.decode` |
 | `Iter<T>` | `for`, and the methods of [`Iter`](#iter) for items of type `T` |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
@@ -1339,9 +1339,9 @@ fn main() {
 }
 ```
 
-`<`, `<=`, `>`, `>=`, `sort!` and `sort_by!` all go by it. `==` does not: it still compares all fields, or uses [`Eq`](#operators). The type must have `==` as well.
+`<`, `<=`, `>`, `>=`, `sort`, `sort_by` and their forms with `!` all go by it. `==` does not: it still compares all fields, or uses [`Eq`](#operators). The type must have `==` as well.
 
-A type has one order. For another one, use `sort_by!`. As a bound, `Ord` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
+A type has one order. For another one, use `sort_by` or `sort_by!`. As a bound, `Ord` is written without a type. In generic code, `$x.order()` cannot be called, as built-in types have an order but no such method.
 
 ### `Iter`
 
@@ -2392,8 +2392,10 @@ What `reveal()` gives is a normal `str`. Use it right where it is needed, as in 
 | `last(): option<T>` | |
 | `push!($x)`, `pop!(): option<T>` | At the end |
 | `insert!($i, $x)`, `remove!($i): T` | A bad position stops the program |
-| `sort!()`, `sort_by!($key)` | The lowest first. Equal items keep their order |
-| `reverse!()`, `clear!()` | |
+| `sort(): arr<T>`, `sort_by($key): arr<T>` | A sorted copy, the lowest first. Equal items keep their order |
+| `reverse(): arr<T>` | A copy with the last item first |
+| `sort!()`, `sort_by!($key)`, `reverse!()` | The same, changing the `arr` in place |
+| `clear!()` | |
 
 ```
 fn main() {

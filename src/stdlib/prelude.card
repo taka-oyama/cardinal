@@ -547,6 +547,21 @@ extend<T> arr<T> {
     $keys := @self.map($key)
     @self.__sort_by_keys!($keys)
   }
+  fn sort_by<K: Ord>(@self, $key: fn(T): K): arr<T> {
+    @self.sort_by!($key)
+    @self
+  }
+  fn reverse(@self): arr<T> {
+    @self.reverse!()
+    @self
+  }
+}
+
+extend<T: Ord> arr<T> {
+  fn sort(@self): arr<T> {
+    @self.sort!()
+    @self
+  }
 }
 
 extend<K: Hash, V> map<K, V> {
