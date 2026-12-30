@@ -193,7 +193,7 @@ impl Parser {
                         return Err(Diag::new(p.span(), "a variant can be used wherever its enum can")
                             .help(format!("remove this, and write `pub enum {}`", name.name)));
                     }
-                    let variant = p.ident("a variant name")?;
+                    let variant = p.variant_name("a variant name")?;
                     let (types, make) = match &backing {
                         Some(ty) if p.is("(") => {
                             let msg = format!("`{}` stands for a value, so it cannot hold others", variant.name);
@@ -584,7 +584,17 @@ impl Parser {
                 break;
             }
         }
-        matches!(self.peek_at(n), Tok::Kw("fn" | "const" | "impl"))
+        let next_same_line = self.toks.get(self.pos + n + 1).is_some_and(|t| !t.nl);
+        match self.peek_at(n) {
+            Tok::Kw("fn") => {
+                n > 0 || next_same_line && matches!(self.peek_at(n + 1), Tok::Ident(_) | Tok::Kw("and" | "or" | "not"))
+            }
+            Tok::Kw("const") => n > 0 || next_same_line && matches!(self.peek_at(n + 1), Tok::Ident(_)),
+            Tok::Kw("impl") => {
+                n > 0 || next_same_line && matches!(self.peek_at(n + 1), Tok::Ident(_) | Tok::Punct("<"))
+            }
+            _ => false,
+        }
     }
 
     /// Whether the word `n` tokens from here is `over`, or `override` in its place, and not the name of a

@@ -5,6 +5,7 @@ pub mod input;
 pub mod json;
 pub mod rand;
 pub mod reflect;
+pub mod regex;
 pub mod signals;
 pub mod time;
 pub mod uuid;

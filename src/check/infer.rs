@@ -537,7 +537,7 @@ impl Checker<'_> {
             (Need::Parse, Ty::Secret) => d.help("make one with `secret.new(..)`"),
             (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or an `arr<u8>`"),
             (Need::Bound(Bound::Body), _) => match (self.codable_help(t), t) {
-                (Some(help), Ty::Adt(id, _)) if *id > JSON_CASE && !self.supports(t, Bound::Trait(CODEC)) => {
+                (Some(help), Ty::Adt(id, _)) if *id > TYPE_KIND && !self.supports(t, Bound::Trait(CODEC)) => {
                     d.help(format!("{help}, or implement `http.Body` to send it in another way"))
                 }
                 (Some(help), _) => d.help(help),
@@ -553,7 +553,7 @@ impl Checker<'_> {
     pub(super) fn iterable_help(&self, d: Diag, t: &Ty) -> Diag {
         match t {
             Ty::Adt(TASK, _) => d.help("`wait()` gives its result"),
-            Ty::Adt(id, _) if *id > JSON_CASE => d.help(format!(
+            Ty::Adt(id, _) if *id > TYPE_KIND => d.help(format!(
                 "write {} with `pub fn to_seq($self): seq<i64>`, or with another type",
                 self.impl_for(*id, "Iter<i64>", " { .. }")
             )),
@@ -701,6 +701,7 @@ impl Checker<'_> {
             Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Never => true,
             Ty::F32 | Ty::F64 => b != Bound::Hash,
             Ty::Secret => b == EQUAL || codable,
+            Ty::Regex => matches!(b, EQUAL | Bound::Hash),
             Ty::Unit => b == EQUAL || codable,
             Ty::Arr(e) => self.satisfies(e, b, seen),
             Ty::Map(k, v) => (b == EQUAL || codable && self.is_text_key(k)) && self.satisfies(v, b, seen),
@@ -744,6 +745,7 @@ impl Checker<'_> {
             Ty::Dur => "dur".into(),
             Ty::Instant => "instant".into(),
             Ty::Secret => "secret".into(),
+            Ty::Regex => "regex".into(),
             Ty::Unit => "nothing".into(),
             Ty::Never => "never".into(),
             Ty::Arr(e) => format!("arr<{}>", self.show(e)),

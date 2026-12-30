@@ -20,8 +20,8 @@ fn main() {
   for $config in [$good, $bad, $empty] {
     match port(&$config) {
       ok($n) => print($"port {$n}")
-      err(Missing($key)) => print($"{$key} is missing")
-      err(BadPort($text)) => print($"{$text} is not a port")
+      err(.Missing($key)) => print($"{$key} is missing")
+      err(.BadPort($text)) => print($"{$text} is not a port")
     }
   }
   //> port 8080

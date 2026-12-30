@@ -1,0 +1,6 @@
+fn main() {
+  $n := match "hi" {
+    /hi/ => 1
+  }
+  print($n)
+} //! this `match` does not cover `_`

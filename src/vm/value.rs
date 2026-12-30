@@ -47,6 +47,8 @@ pub enum Value {
     Instant(Rc<i128>),
     /// The text of a `secret`, which `print` hides.
     Secret(Rc<String>),
+    /// A compiled regular expression.
+    Regex(Rc<crate::regex::Regex>),
     /// Any `arr` but an `arr<u8>` with items.
     Arr(Shared<Vec<Value>>),
     /// An `arr<u8>`. An empty one can also be an `Arr`, as nothing in `[]` tells the type.
@@ -424,6 +426,7 @@ impl Value {
             Value::Dur(_) => Head::Dur,
             Value::Instant(_) => Head::Instant,
             Value::Secret(_) => Head::Secret,
+            Value::Regex(_) => Head::Regex,
             Value::Arr(_) | Value::Bytes(_) => Head::Arr,
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
@@ -517,6 +520,7 @@ impl Value {
             Value::Dur(n) => time::show_duration(**n, out),
             Value::Instant(n) => time::show_instant(**n, out),
             Value::Secret(_) => out.push_str(HIDDEN),
+            Value::Regex(re) => out.push_str(&re.show()),
             Value::Arr(items) => {
                 out.push('[');
                 list(items, out);
@@ -746,6 +750,7 @@ impl Value {
                 (Value::Secret(a), Value::Secret(b)) => {
                     return verify_slices_are_equal(a.as_bytes(), b.as_bytes()).is_ok();
                 }
+                (Value::Regex(a), Value::Regex(b)) => return a == b,
                 (Value::Session(a), Value::Session(b)) => return Rc::ptr_eq(a, b),
                 (Value::Bytes(_), _) | (_, Value::Bytes(_)) => return this.as_bytes() == other.as_bytes(),
                 _ if deep::stop() => return false,
@@ -809,6 +814,7 @@ impl Hash for Value {
                 Value::Uuid(u) => return u.hash(h),
                 Value::Dur(n) => return n.hash(h),
                 Value::Instant(n) => return n.hash(h),
+                Value::Regex(re) => return re.hash(h),
                 Value::Session(s) => return Rc::as_ptr(s).hash(h),
                 // An empty one may also be an `Arr`.
                 Value::Bytes(b) if b.is_empty() => return h.write_usize(0),

@@ -128,7 +128,7 @@ impl IntTy {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Ty {
     Int(IntTy),
     F32,
@@ -141,6 +141,7 @@ pub enum Ty {
     Instant,
     /// A text that `print` hides.
     Secret,
+    Regex,
     #[default]
     Unit,
     /// The type of an expression that never finishes, such as `return`.
@@ -172,6 +173,7 @@ pub enum Head {
     Dur,
     Instant,
     Secret,
+    Regex,
     Arr,
     Map,
     Adt(u32),
@@ -190,6 +192,7 @@ impl Ty {
             Ty::Dur => Head::Dur,
             Ty::Instant => Head::Instant,
             Ty::Secret => Head::Secret,
+            Ty::Regex => Head::Regex,
             Ty::Arr(_) => Head::Arr,
             Ty::Map(..) => Head::Map,
             Ty::Adt(id, _) => Head::Adt(*id),
@@ -211,6 +214,8 @@ pub const TASK: u32 = 7;
 pub const JSON: u32 = 8;
 pub const JSON_VALUE: u32 = 9;
 pub const JSON_CASE: u32 = 10;
+pub const REGEX_MATCH: u32 = 11;
+pub const TYPE_KIND: u32 = 12;
 /// Variants of `option`, `result`, and `Json.Value`.
 pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;

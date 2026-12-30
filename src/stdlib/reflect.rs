@@ -2,7 +2,7 @@
 
 use crate::builtins::option;
 use crate::deep::share;
-use crate::ir::TypeInfo;
+use crate::ir::{TypeInfo, TypeKindInfo};
 use crate::source::Span;
 use crate::types::*;
 use crate::value::Value;
@@ -49,6 +49,7 @@ fn plain_name(v: &Value) -> &'static str {
         Value::Dur(_) => "dur",
         Value::Instant(_) => "instant",
         Value::Secret(_) => "secret",
+        Value::Regex(_) => "regex",
         Value::Arr(_) | Value::Bytes(_) => "arr",
         Value::Map(_) => "map",
         Value::Tuple(_) => "tuple",
@@ -72,13 +73,15 @@ fn type_value(name: &str, [attributes, fields, variants]: [Vec<Value>; 3], place
     Value::Struct(TYPE, share(parts))
 }
 
-/// What `get` needs to know of a field.
+/// What `get` and `type` need to know of a field.
 pub struct KnownField {
     adt: u32,
     variant: usize,
     place: usize,
     /// Its type among those that `get` is called with.
     asked: Option<u32>,
+    /// The place of its `Type` in `Program::types`.
+    ty_place: u32,
     private: bool,
 }
 
@@ -102,20 +105,77 @@ impl Vm<'_> {
             (TypeInfo::OfValue, None) => return type_value(plain_name(value), Default::default(), place),
             _ => place,
         };
+        self.type_at(place)
+    }
+
+    fn type_at(&mut self, place: u32) -> Value {
         if let Some(known) = &self.known_types[place as usize] {
             return known.clone();
         }
-        let t = match &prog.types[place as usize] {
-            TypeInfo::Adt(id, types) => self.new_type(place, *id, types),
-            TypeInfo::Plain(name) => type_value(name, Default::default(), place),
+        let t = match &self.prog.types[place as usize] {
+            TypeInfo::Adt { id, fields, .. } => self.new_type(place, *id, fields),
+            TypeInfo::Plain { name, .. } => type_value(name, Default::default(), place),
             TypeInfo::OfValue => unreachable!("the value told its type"),
         };
         self.known_types[place as usize] = Some(t.clone());
         t
     }
 
+    /// The `Type` of a `Type.Field`.
+    pub fn field_type(&mut self, of: &Value) -> Value {
+        let ty_place = self.known_fields[to_place(&parts(of)[4])].ty_place;
+        self.type_at(ty_place)
+    }
+
+    /// The type arguments of a `Type`, as in `[T]` for `arr<T>` or `[K, V]` for `map<K, V>`.
+    pub fn type_args(&mut self, of: &Value) -> Value {
+        let place = to_place(&parts(of)[4]);
+        let arg_places: Vec<u32> = match &self.prog.types[place] {
+            TypeInfo::Plain { args, .. } | TypeInfo::Adt { args, .. } => args.clone(),
+            TypeInfo::OfValue => return self.no_items.clone(),
+        };
+        if arg_places.is_empty() {
+            return self.no_items.clone();
+        }
+        let items = arg_places.into_iter().map(|p| self.type_at(p)).collect();
+        Value::arr(items)
+    }
+
+    /// The `Type.Kind` of a `Type`.
+    pub fn type_kind(&mut self, of: &Value) -> Value {
+        debug_assert_eq!(
+            self.prog.adts[TYPE_KIND as usize].names,
+            ["primitive", "struct", "enum", "arr", "map", "tuple", "fn"]
+        );
+        let place = to_place(&parts(of)[4]);
+        match &self.prog.types[place] {
+            TypeInfo::OfValue => Value::Enum(TYPE_KIND, 0, None),
+            TypeInfo::Adt { id, .. } => {
+                let variant = if self.prog.adts[*id as usize].is_enum { 2 } else { 1 };
+                Value::Enum(TYPE_KIND, variant, None)
+            }
+            TypeInfo::Plain { kind, .. } => match kind.clone() {
+                TypeKindInfo::Primitive => Value::Enum(TYPE_KIND, 0, None),
+                TypeKindInfo::Arr(elem) => Value::Enum(TYPE_KIND, 3, Some(share(vec![self.type_at(elem)]))),
+                TypeKindInfo::Map(k, v) => {
+                    let kv = vec![self.type_at(k), self.type_at(v)];
+                    Value::Enum(TYPE_KIND, 4, Some(share(kv)))
+                }
+                TypeKindInfo::Tuple(ps) => {
+                    let items = ps.into_iter().map(|p| self.type_at(p)).collect();
+                    Value::Enum(TYPE_KIND, 5, Some(share(vec![Value::arr(items)])))
+                }
+                TypeKindInfo::Fn { params, ret } => {
+                    let ps = Value::arr(params.into_iter().map(|p| self.type_at(p)).collect());
+                    let r = self.type_at(ret);
+                    Value::Enum(TYPE_KIND, 6, Some(share(vec![ps, r])))
+                }
+            },
+        }
+    }
+
     /// Makes the `Type` of a struct or an enum, whose variants have these types and their names.
-    fn new_type(&mut self, place: u32, id: u32, types: &[Vec<(Ty, String)>]) -> Value {
+    fn new_type(&mut self, place: u32, id: u32, types: &[Vec<(Ty, String, u32)>]) -> Value {
         let prog = self.prog;
         let adt = &prog.adts[id as usize];
         let values = |attributes: &[(u32, u32)]| -> Vec<Value> {
@@ -124,12 +184,13 @@ impl Vm<'_> {
         };
         let known = &mut self.known_fields;
         let mut remember = |variant: usize, place: usize, private: bool| {
-            let t = &types[variant][place].0;
+            let (t, _, ty_place) = &types[variant][place];
             known.push(KnownField {
                 adt: id,
                 variant,
                 place,
                 asked: prog.asked.iter().position(|a| a == t).map(|i| i as u32),
+                ty_place: *ty_place,
                 private,
             });
             known.len() as u32 - 1
@@ -139,7 +200,7 @@ impl Vm<'_> {
         if adt.is_enum {
             for (v, (name, attributes)) in members() {
                 let parts = types[v].iter().enumerate();
-                let parts = parts.map(|(i, (_, t))| {
+                let parts = parts.map(|(i, (_, t, _))| {
                     let name = adt.fields[v].names.get(i).cloned().unwrap_or_else(|| i.to_string());
                     field(&name, vec![], t, true, remember(v, i, false))
                 });
@@ -214,7 +275,8 @@ impl Vm<'_> {
     /// The `Type.Variant` of a value of this type.
     pub fn variant_of(&self, of: &Value, value: &Value, span: Span) -> Result<Value, Fail> {
         let parts = parts(of);
-        let (Value::Arr(variants), TypeInfo::Adt(id, _)) = (&parts[3], &self.prog.types[to_place(&parts[4])]) else {
+        let (Value::Arr(variants), TypeInfo::Adt { id, .. }) = (&parts[3], &self.prog.types[to_place(&parts[4])])
+        else {
             return Ok(option(None));
         };
         let variant = self.variant_in(value, *id, span)?;

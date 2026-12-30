@@ -44,9 +44,9 @@ fn problems<T>($value: T): arr<str> {
   for $f in Type.of($value).fields {
     for $check in $f.attributes<Check>() {
       $fine := match $check {
-        min($n) => $f.get<i64>($value).unwrap_or($n) >= $n,
-        max($n) => $f.get<i64>($value).unwrap_or($n) <= $n,
-        filled => $f.get<str>($value) != some(""),
+        .min($n) => $f.get<i64>($value).unwrap_or($n) >= $n,
+        .max($n) => $f.get<i64>($value).unwrap_or($n) <= $n,
+        .filled => $f.get<str>($value) != some(""),
       }
       if not $fine { @out.push!($"{$f.name}: {$check}") }
     }

@@ -12,6 +12,8 @@ pub enum Tok {
     Duration(i128),
     /// A point in time, as in `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.
     Instant(i128),
+    /// A compiled-and-checked regex literal, as in `/\d+/i`, with its flag bits.
+    Regex(String, u8),
     Char(char),
     Str(Vec<StrPart>),
     Ident(String),
@@ -114,6 +116,26 @@ fn unit_help(name: &str) -> Option<&'static str> {
         "nsec" | "nanos" | "nanosecond" | "nanoseconds" => "nanoseconds are written as in `5ns`",
         _ => return None,
     })
+}
+
+/// Whether `/` at the cursor begins a regex literal rather than dividing the value before it.
+fn can_start_regex(prev: Option<&Token>, nl: bool, parens: i32) -> bool {
+    if nl && parens == 0 {
+        return true;
+    }
+    let Some(prev) = prev else {
+        return true;
+    };
+    match &prev.tok {
+        Tok::Kw(k) => !matches!(*k, "true" | "false"),
+        Tok::Punct(p) => match *p {
+            ")" | "]" => false,
+            "}" => nl,
+            _ => true,
+        },
+        Tok::Label(_) => true,
+        _ => false,
+    }
 }
 
 /// Lexes only a leading `mod a.b` line, ignoring the rest of the file.
@@ -249,6 +271,7 @@ impl Lexer<'_> {
     fn tokens(&mut self, close: usize) -> Result<Vec<Token>, Diag> {
         let mut out = Vec::new();
         let mut depth = 0;
+        let mut parens = 0i32;
         let nested = close > 0;
         let outer = self.code;
         if nested {
@@ -296,6 +319,8 @@ impl Lexer<'_> {
                 self.char_or_label()?
             } else if c == '#' && !self.rest().starts_with("#[") {
                 self.instant()?
+            } else if c == '/' && can_start_regex(out.last(), nl, parens) {
+                self.regex()?
             } else if c.is_alphabetic() || c == '_' {
                 let name = self.ident();
                 match KEYWORDS.iter().find(|k| **k == name) {
@@ -333,6 +358,7 @@ impl Lexer<'_> {
                     return Ok(out);
                 }
                 depth += (*p == "{") as i32 - (*p == "}") as i32;
+                parens = (parens + matches!(*p, "(" | "[") as i32 - matches!(*p, ")" | "]") as i32).max(0);
                 self.pos += p.len();
                 Tok::Punct(p)
             } else {
@@ -368,6 +394,85 @@ impl Lexer<'_> {
         }
         Err(Diag::new(self.span(start), "unclosed instant literal")
             .help("close it with `#`, as in `#2026-12-27T12:00:00Z#`"))
+    }
+
+    /// `/pattern/flags`, validated at compile time.
+    fn regex(&mut self) -> Result<Tok, Diag> {
+        let start = self.pos;
+        self.pos += 1;
+        let mut pattern = String::new();
+        let mut in_class = false;
+        let mut closed = false;
+        while let Some(c) = self.peek() {
+            if c == '\n' {
+                break;
+            }
+            if c == '\\' {
+                self.pos += 1;
+                match self.peek() {
+                    Some('\n') | None => break,
+                    Some('/') => {
+                        pattern.push('/');
+                        self.pos += 1;
+                    }
+                    Some(next) => {
+                        pattern.push('\\');
+                        pattern.push(next);
+                        self.pos += next.len_utf8();
+                    }
+                }
+                continue;
+            }
+            if c == '[' && !in_class {
+                in_class = true;
+                pattern.push(c);
+                self.pos += 1;
+                continue;
+            }
+            if c == ']' && in_class {
+                in_class = false;
+                pattern.push(c);
+                self.pos += 1;
+                continue;
+            }
+            if c == '/' && !in_class {
+                self.pos += 1;
+                closed = true;
+                break;
+            }
+            pattern.push(c);
+            self.pos += c.len_utf8();
+        }
+        if !closed {
+            return Err(Diag::new(self.span(start), "unclosed regex literal").help("close it with `/`, as in `/\\d+/`"));
+        }
+        let mut flags = 0u8;
+        while let Some(c) = self.peek().filter(|c| c.is_ascii_alphabetic()) {
+            let fstart = self.pos;
+            self.pos += 1;
+            let bit = match c {
+                'i' => crate::regex::FLAG_I,
+                'm' => crate::regex::FLAG_M,
+                's' => crate::regex::FLAG_S,
+                'x' => crate::regex::FLAG_X,
+                'g' => {
+                    return Err(Diag::new(self.span(fstart), "regexes do not have a `g` flag")
+                        .help("use `find_all` or `replace` to match all occurrences"));
+                }
+                _ => {
+                    return Err(Diag::new(self.span(fstart), format!("unknown regex flag `{c}`"))
+                        .help("valid flags are `i`, `m`, `s` and `x`"));
+                }
+            };
+            if flags & bit != 0 {
+                return Err(Diag::new(self.span(fstart), format!("duplicate regex flag `{c}`")));
+            }
+            flags |= bit;
+        }
+        if let Err(msg) = crate::regex::compile(&pattern, flags) {
+            return Err(Diag::new(self.span(start), msg));
+        }
+        Ok(Tok::Regex(pattern, flags))
     }
 
     /// Skips a `/* */` comment, which can hold others. Gives whether it spans lines.

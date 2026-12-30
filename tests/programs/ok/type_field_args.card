@@ -1,0 +1,167 @@
+struct Tag { name: str }
+
+#[Tag { name: "addr" }]
+struct Address {
+  city: str
+  zip: i64
+}
+
+struct Order {
+  id: i64
+  ship_to: Address
+  items: arr<Address>
+  meta: map<str, i64>
+  pair: (str, Address)
+  note: option<Address>
+}
+
+// Recursive struct
+struct Node {
+  value: i64
+  next: option<Node>
+}
+
+// Generic struct
+struct Box<T> {
+  inner: T
+}
+
+// Enum with struct payload
+enum Event {
+  created(Order)
+  empty
+}
+
+// Struct holding a function field
+struct Handler {
+  run: fn(i64, str): bool
+  noop: fn()
+}
+
+// Enum with keyword variant names (including `fn` beside a method)
+enum Token {
+  fn(i64)
+  return
+  struct(str)
+
+  fn label($self): str {
+    match $self {
+      .fn($n) => $"fn:{$n}"
+      .return => "return"
+      .struct($s) => $"struct:{$s}"
+    }
+  }
+}
+
+fn sample_fn($a: i64, $b: str): bool { $a > 0 and not $b.empty?() }
+
+fn kind_label($t: Type): str {
+  match $t.kind() {
+    .primitive => $"prim:{$t.name}"
+    .struct => $"struct:{$t.name}"
+    .enum => $"enum:{$t.name}"
+    .arr($elem) => $"arr<{$elem.name}>"
+    .map($k, $v) => $"map<{$k.name},{$v.name}>"
+    .tuple($parts) => $"tuple({$parts.map(|$p| $p.name).join(",")})"
+    .fn(params: $ps, returns: $r) => $"fn({$ps.map(|$p| $p.name).join(",")}):{$r.name}"
+  }
+}
+
+fn describe_generic<T>($x: T): arr<str> {
+  Type.of($x).fields.map(|$f| $f.type().name)
+}
+
+fn main() {
+  $order := Type.of<Order>()
+  assert($order.args().empty?())
+
+  // Nested struct field -> $field.type().fields and attributes
+  $ship := $order.fields[1].type()
+  assert($ship.name == "Address")
+  assert($ship.fields.map(|$f| $f.name) == ["city", "zip"])
+  assert($ship.fields.map(|$f| $f.type().name) == ["str", "i64"])
+  assert($ship.attribute<Tag>() == some(Tag { name: "addr" }))
+
+  // arr<Address> -> .args()
+  $items := $order.fields[2].type()
+  assert($items.name == "arr")
+  assert($items.args().len() == 1)
+  assert($items.args()[0].name == "Address")
+  assert($items.args()[0].fields.map(|$f| $f.name) == ["city", "zip"])
+
+  // map<str, i64> -> .args()
+  $meta := $order.fields[3].type()
+  assert($meta.name == "map")
+  assert($meta.args().map(|$t| $t.name) == ["str", "i64"])
+
+  // Tuple -> .args()
+  $pair := $order.fields[4].type()
+  assert($pair.name == "tuple")
+  assert($pair.args().map(|$t| $t.name) == ["str", "Address"])
+  assert($pair.args()[1].fields[0].name == "city")
+
+  // option<Address> -> .args()
+  $note := $order.fields[5].type()
+  assert($note.name == "option")
+  assert($note.args().len() == 1)
+  assert($note.args()[0].name == "Address")
+  assert($note.args()[0].fields[1].name == "zip")
+
+  // Recursive struct terminates cleanly and can be traversed lazily
+  $node := Type.of<Node>()
+  $next_opt := $node.fields[1].type()
+  assert($next_opt.name == "option")
+  $next_node := $next_opt.args()[0]
+  assert($next_node.name == "Node")
+  assert($next_node.fields[0].name == "value")
+  assert($next_node.fields[1].type().args()[0].name == "Node")
+
+  // Generic struct instantiations
+  $boxed := Type.of<Box<Address>>()
+  assert($boxed.name == "Box")
+  assert($boxed.args().map(|$t| $t.name) == ["Address"])
+  assert($boxed.fields[0].type().fields.map(|$f| $f.name) == ["city", "zip"])
+
+  // Enum variant field -> .type()
+  $ev := Type.of<Event>()
+  assert($ev.variants[0].fields[0].type().name == "Order")
+  assert($ev.variants[0].fields[0].type().fields[1].type().name == "Address")
+
+  // Top-level Type.of<arr<T>> / map / tuple / primitive
+  assert(Type.of<arr<Address>>().args()[0].name == "Address")
+  assert(Type.of<map<str, Address>>().args()[1].fields[0].name == "city")
+  assert(Type.of<(i64, str)>().args().map(|$t| $t.name) == ["i64", "str"])
+  assert(Type.of<i64>().args().empty?())
+
+  // Generic Type.of($x)
+  assert(describe_generic(Address { city: "NYC", zip: 10001 }) == ["str", "i64"])
+  assert(Type.of(42).args().empty?())
+
+  // Type.Kind and $type.kind()
+  assert(kind_label(Type.of<i64>()) == "prim:i64")
+  assert(kind_label(Type.of<str>()) == "prim:str")
+  assert(kind_label(Type.of<regex>()) == "prim:regex")
+  assert(kind_label(Type.of<Address>()) == "struct:Address")
+  assert(kind_label(Type.of<Event>()) == "enum:Event")
+  assert(kind_label(Type.of<option<Address>>()) == "enum:option")
+  assert(kind_label(Type.of<arr<Address>>()) == "arr<Address>")
+  assert(kind_label(Type.of<map<str, Address>>()) == "map<str,Address>")
+  assert(kind_label(Type.of<(i64, Address)>()) == "tuple(i64,Address)")
+  assert(kind_label(Type.of<fn(i64, str): bool>()) == "fn(i64,str):bool")
+  assert(kind_label(Type.of<fn()>()) == "fn():nothing")
+  assert(kind_label(Type.of(sample_fn)) == "fn(i64,str):bool")
+  assert(kind_label(Type.of(|$x: i64| $x + 1)) == "fn(i64):i64")
+  assert(kind_label(Type.of<Handler>().fields[0].type()) == "fn(i64,str):bool")
+  assert(kind_label(Type.of<Handler>().fields[1].type()) == "fn():nothing")
+
+  // Keyword variant names in expressions, qualified names, and patterns
+  $t1: Token = .fn(7)
+  $t2 := Token.return
+  $t3: Token = .struct("User")
+  assert($t1.label() == "fn:7")
+  assert($t2.label() == "return")
+  assert($t3.label() == "struct:User")
+  assert($t1 is .fn(7) and $t2 is Token.return and $t3 is .struct("User"))
+
+  print("ok") //> ok
+}

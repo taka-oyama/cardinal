@@ -1,0 +1,2 @@
+fn check($r: Regex) {} //! unknown type `Regex`
+//! help: write `regex`

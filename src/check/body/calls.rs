@@ -27,6 +27,7 @@ impl<'a> Checker<'a> {
             ("dur", Head::Dur),
             ("instant", Head::Instant),
             ("secret", Head::Secret),
+            ("regex", Head::Regex),
             ("arr", Head::Arr),
             ("map", Head::Map),
         ];
@@ -98,7 +99,7 @@ impl<'a> Checker<'a> {
         let s = self.instantiate(&params, span);
         let args = params.iter().map(|p| s[p].clone()).collect();
         let ty = Ty::Adt(id, args);
-        if id > JSON_CASE && !params.is_empty() {
+        if id > TYPE_KIND && !params.is_empty() {
             self.need(&ty, Need::NoTask(Holder::Type), span);
         }
         (s, ty)

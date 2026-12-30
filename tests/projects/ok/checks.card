@@ -10,7 +10,7 @@ pub fn problems<T>($value: T): arr<str> {
   for $f in Type.of($value).fields {
     for $check in $f.attributes<Check>() {
       $n := $f.get<i64>($value).unwrap()
-      $fine := match $check { min($low) => $n >= $low, max($high) => $n <= $high }
+      $fine := match $check { .min($low) => $n >= $low, .max($high) => $n <= $high }
       if not $fine { @out.push!($"{$f.name} is {$n}") }
     }
   }

@@ -199,6 +199,41 @@ pub enum Json.Value {
 // How `#[Json.case(..)]` changes field and variant names in JSON.
 pub enum Json.Case { camel, pascal, snake, upper_snake, kebab }
 
+// A match found by a `regex`. `start` and `end` count `char`s.
+pub struct regex.Match {
+  pub text: str
+  pub start: u64
+  pub end: u64
+  all_groups: arr<option<str>>
+  named_groups: map<str, str>
+
+  pub fn group($self, $n: u64): option<str> {
+    match $self.all_groups.get($n) {
+      some($v) => $v,
+      none => none,
+    }
+  }
+
+  pub fn groups($self): arr<option<str>> {
+    $self.all_groups.slice(1, $self.all_groups.len())
+  }
+
+  pub fn named($self, $name: str): option<str> {
+    $self.named_groups.get($name)
+  }
+}
+
+// What kind of type a `Type` represents.
+pub enum Type.Kind {
+  primitive
+  struct
+  enum
+  arr(Type)
+  map(Type, Type)
+  tuple(arr<Type>)
+  fn(params: arr<Type>, returns: Type)
+}
+
 // The traits must stay first and in this order too.
 //
 // They can name a type, as in `struct Player impl Ord<i64>`, and the checker knows which
@@ -432,6 +467,52 @@ extend u128 {
 extend uuid {
   const NIL: uuid = __uuid_nil
   const MAX: uuid = __uuid_max
+}
+
+extend regex {
+  pub fn new(
+    $pattern: str,
+    $ignore_case: bool = false,
+    $multiline: bool = false,
+    $dot_all: bool = false,
+    $ignore_whitespace: bool = false,
+  ): result<self, str> {
+    __regex_new($pattern, $ignore_case, $multiline, $dot_all, $ignore_whitespace)
+  }
+
+  pub fn escape($text: str): str { __regex_escape($text) }
+
+  pub fn pattern($self): str { __regex_pattern($self) }
+  pub fn matches?($self, $text: str): bool { __regex_is_match($self, $text) }
+  pub fn full_match?($self, $text: str): bool { __regex_is_full_match($self, $text) }
+  pub fn find($self, $text: str): option<regex.Match> { __regex_find($self, $text) }
+  pub fn find_all($self, $text: str): arr<regex.Match> { __regex_find_all($self, $text) }
+  pub fn split($self, $text: str): arr<str> { __regex_split($self, $text) }
+  pub fn replace($self, $text: str, $with: str): str { __regex_replace_all($self, $text, $with) }
+  pub fn replace_first($self, $text: str, $with: str): str { __regex_replace_first($self, $text, $with) }
+
+  pub fn replace_with($self, $text: str, $f: fn(regex.Match): str): str {
+    $matches := $self.find_all($text)
+    if $matches.empty?() {
+      return $text
+    }
+    @parts: arr<str> = []
+    @pos: u64 = 0
+    for $m in $matches {
+      @parts.push!($text.slice(@pos, $m.start))
+      @parts.push!($f($m))
+      @pos = $m.end
+    }
+    @parts.push!($text.slice(@pos, $text.len()))
+    @parts.join("")
+  }
+
+  pub fn replace_first_with($self, $text: str, $f: fn(regex.Match): str): str {
+    match $self.find($text) {
+      some($m) => $text.slice(0, $m.start) + $f($m) + $text.slice($m.end, $text.len()),
+      none => $text,
+    }
+  }
 }
 
 extend dur {

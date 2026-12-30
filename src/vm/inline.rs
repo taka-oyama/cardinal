@@ -421,7 +421,7 @@ impl<'a> Inliner<'a> {
 
     fn pat(&mut self, p: &mut Pat, own: &mut Own) {
         match p {
-            Pat::Wild | Pat::Lit(_) | Pat::Const(_) | Pat::Range(..) => {}
+            Pat::Wild | Pat::Lit(_) | Pat::Const(_) | Pat::Regex(_) | Pat::ConstRegex(_) | Pat::Range(..) => {}
             Pat::Bind(slot) => self.variable(slot, own, true),
             Pat::Variant(_, parts) | Pat::Tuple(parts) | Pat::Or(parts) => {
                 parts.iter_mut().for_each(|p| self.pat(p, own));

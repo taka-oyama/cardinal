@@ -22,7 +22,7 @@ extend Shape impl Codec
 // As a number, so that it can be a key too.
 enum Level { low, high }
 extend Level impl Codec<i64> {
-  pub fn encode($self): i64 { match $self { low => 1, high => 2 } }
+  pub fn encode($self): i64 { match $self { .low => 1, .high => 2 } }
   pub fn decode(@n: i64): result<self, str> {
     @n -= 1
     if @n == 0 { ok(Level.low) } else if @n == 1 { ok(Level.high) } else { err("there are only 2 levels") }

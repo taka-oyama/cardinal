@@ -20,8 +20,8 @@ enum Tree {
 
   fn walk($self): seq<i64> {
     match $self {
-      Leaf => {}
-      Node($left, $value, $right) => {
+      .Leaf => {}
+      .Node($left, $value, $right) => {
         for $x in $left.walk() { yield $x }
         yield $value
         for $x in $right.walk() { yield $x }

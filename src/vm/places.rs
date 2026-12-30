@@ -63,6 +63,10 @@ impl<'m> Vm<'m> {
             }
             Pat::Lit(i) => pool[*i as usize] == *v,
             Pat::Const(i) => self.consts[*i as usize] == *v,
+            Pat::Regex(i) => matches!(&pool[*i as usize], Value::Regex(re) if re.is_match(builtins::text(v))),
+            Pat::ConstRegex(i) => {
+                matches!(&self.consts[*i as usize], Value::Regex(re) if re.is_match(builtins::text(v)))
+            }
             Pat::Range(lo, hi, inclusive) => {
                 let end = |i: u32| v.compare(&pool[i as usize]);
                 lo.is_none_or(|i| end(i).is_some_and(|o| o.is_ge()))

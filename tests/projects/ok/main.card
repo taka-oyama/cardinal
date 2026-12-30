@@ -31,7 +31,7 @@ fn main() {
   print(cart.largest<i64>([3, 9, 4]))          //> some(9)
   print($items.map(words.label))               //> ["pear!", "fig!"]
   $size := cart.Size.big(3)
-  print(match $size { cart.Size.big($n) => $n, small => 0 })   //> 3
+  print(match $size { cart.Size.big($n) => $n, .small => 0 })   //> 3
   print($size is cart.Size.big(_))            //> true
   print(cart.Size.small)                      //> small
   print(cart.ship(10))                         //> 15 small

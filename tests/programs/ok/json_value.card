@@ -25,9 +25,9 @@ fn describe($v: Json.Value): str {
     Json.Value.bool($b) => $"bool:{$b}",
     .int($n) => $"int:{$n}",
     .float($f) => $"float:{$f}",
-    str($s) => $"str:{$s}",
-    arr($xs) => $"arr:{$xs.len()}",
-    obj($m) => $"obj:{$m.len()}",
+    .str($s) => $"str:{$s}",
+    .arr($xs) => $"arr:{$xs.len()}",
+    .obj($m) => $"obj:{$m.len()}",
   }
 }
 

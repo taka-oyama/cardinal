@@ -273,7 +273,11 @@ impl Parser {
                     };
                     continue;
                 }
-                let mut name = self.member("a field or method name")?;
+                let mut name = if is_path(&e) {
+                    self.variant_name("a field, variant or method name")?
+                } else {
+                    self.member("a field or method name")?
+                };
                 let targs = self.marked_type_args(&mut name, is_path(&e));
                 if self.continues("(") {
                     self.bump();
@@ -472,6 +476,7 @@ impl Parser {
             Tok::Float(f, ty) => ExprKind::Float(f, ty),
             Tok::Duration(nanos) => ExprKind::Duration(nanos),
             Tok::Instant(nanos) => ExprKind::Instant(nanos),
+            Tok::Regex(pattern, flags) => ExprKind::Regex(pattern, flags),
             Tok::Char(c) => ExprKind::Char(c),
             Tok::Str(parts) => {
                 let mut pieces = Vec::new();
@@ -573,8 +578,8 @@ impl Parser {
                 self.pos -= 1;
                 ExprKind::Block(self.block()?)
             }
-            Tok::Punct(".") if matches!(self.peek(), Tok::Ident(_)) => {
-                let name = self.ident("a variant name")?;
+            Tok::Punct(".") if matches!(self.peek(), Tok::Ident(_) | Tok::Kw(_)) => {
+                let name = self.variant_name("a variant name")?;
                 let args = if self.continues("(") {
                     self.bump();
                     Some(self.args()?)

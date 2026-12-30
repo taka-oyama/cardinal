@@ -1,0 +1,4 @@
+fn main() {
+  $re := /abc
+  print($re)
+} //! unclosed regex literal

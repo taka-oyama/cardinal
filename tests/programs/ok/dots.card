@@ -19,7 +19,7 @@ enum Color {
     }
   }
   fn first(): str { self.red.name() }
-  fn big?($self): bool { $self is Color.mix(9..., _) or $self is mix(_, 9) }
+  fn big?($self): bool { $self is Color.mix(9..., _) or $self is .mix(_, 9) }
 }
 
 const LIMITS: arr<i64> = [3, 5, 8]
@@ -58,7 +58,7 @@ fn main() {
   //> 3
   //> 5
   //> 8
-  match Color.red { red => print("yes"), _ => print("no") }   //> yes
+  match Color.red { .red => print("yes"), _ => print("no") }   //> yes
 
   // Over lines
   print(LIMITS

@@ -302,6 +302,7 @@ pub struct Checker<'a> {
     /// The types of what each `==` compares, where they hold others or may do so.
     equals: Vec<Ty>,
     types: Vec<ir::TypeInfo>,
+    type_places: HashMap<Ty, u32>,
     /// The types that `get` of a field is called with.
     asked: Vec<Ty>,
     /// Bounds that written types must meet, checked once all impls are known.
@@ -359,6 +360,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         fn_values: HashMap::new(),
         equals: vec![],
         types: vec![],
+        type_places: HashMap::new(),
         asked: vec![],
         type_needs: vec![],
         unnamed: None,
@@ -476,7 +478,7 @@ fn call_of(span: Span) -> ir::Call {
 }
 
 const BUILTIN_TYPES: &[&str] = &[
-    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "dur", "instant", "secret", "arr", "map", "self",
+    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "dur", "instant", "secret", "regex", "arr", "map", "self",
 ];
 
 fn is_builtin_type(n: &str) -> bool {
@@ -501,6 +503,8 @@ impl<'a> Checker<'a> {
             (JSON, "Json"),
             (JSON_VALUE, "Json.Value"),
             (JSON_CASE, "Json.Case"),
+            (REGEX_MATCH, "regex.Match"),
+            (TYPE_KIND, "Type.Kind"),
         ];
         for (id, name) in expected_adts {
             debug_assert_eq!(
@@ -967,6 +971,7 @@ impl<'a> Checker<'a> {
             "dur" => Some(Ty::Dur),
             "instant" => Some(Ty::Instant),
             "secret" => Some(Ty::Secret),
+            "regex" => Some(Ty::Regex),
             _ => None,
         };
         if let Some(ty) = simple {

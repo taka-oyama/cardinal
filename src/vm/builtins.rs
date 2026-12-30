@@ -7,6 +7,7 @@ use crate::http;
 use crate::ir::{Builtin, CharKind, Program};
 use crate::json;
 use crate::rand;
+use crate::regex;
 use crate::source::Span;
 use crate::time;
 use crate::types::*;
@@ -802,6 +803,43 @@ impl Vm<'_> {
                 }
             }
 
+            (RegexNew, [pattern, Value::Bool(i), Value::Bool(m), Value::Bool(s), Value::Bool(x)]) => {
+                let mut flags = 0u8;
+                if *i {
+                    flags |= regex::FLAG_I;
+                }
+                if *m {
+                    flags |= regex::FLAG_M;
+                }
+                if *s {
+                    flags |= regex::FLAG_S;
+                }
+                if *x {
+                    flags |= regex::FLAG_X;
+                }
+                result(
+                    regex::compile(text(pattern), flags)
+                        .map(|re| Value::Regex(Rc::new(re)))
+                        .map_err(Value::str),
+                )
+            }
+            (RegexEscape, [s]) => Value::str(regex::escape(text(s))),
+            (RegexPattern, [Value::Regex(re)]) => Value::str(re.pattern()),
+            (RegexIsMatch, [Value::Regex(re), s]) | (RegexIsMatch, [s, Value::Regex(re)]) => {
+                Value::Bool(re.is_match(text(s)))
+            }
+            (RegexIsFullMatch, [Value::Regex(re), s]) => Value::Bool(re.is_full_match(text(s))),
+            (RegexFind, [Value::Regex(re), s]) => option(re.find(text(s)).map(|m| regex_match(self.prog, m))),
+            (RegexFindAll, [Value::Regex(re), s]) => Value::arr(
+                re.find_all(text(s))
+                    .into_iter()
+                    .map(|m| regex_match(self.prog, m))
+                    .collect(),
+            ),
+            (RegexSplit, [Value::Regex(re), s]) => Value::arr(re.split(text(s)).into_iter().map(Value::str).collect()),
+            (RegexReplaceAll, [Value::Regex(re), s, with]) => Value::str(re.replace_all(text(s), text(with))),
+            (RegexReplaceFirst, [Value::Regex(re), s, with]) => Value::str(re.replace_first(text(s), text(with))),
+
             (Pick, [r]) => picked(self.prog, rand::pick(&mut rand::System, r), r, span)?,
             (PickFrom, [r, numbers]) => {
                 let mut bits = rand::Given::new(items(numbers));
@@ -888,6 +926,18 @@ impl Vm<'_> {
                 Some(v) => v,
                 None => return panic(at, "unwrap on none"),
             },
+            (FieldType, [f]) => {
+                let f = f.clone();
+                self.field_type(&f)
+            }
+            (TypeArgs, [t]) => {
+                let t = t.clone();
+                self.type_args(&t)
+            }
+            (TypeKind, [t]) => {
+                let t = t.clone();
+                self.type_kind(&t)
+            }
             (ValueOf(id), [Value::Enum(_, i, _)]) => self.prog.adts[id as usize].values[*i as usize].clone(),
             (FromValue(id), [v]) => option(self.prog.adts[id as usize].by_value.get(v).cloned()),
             (VariantOf, [t, v]) => self.variant_of(t, v, span)?,
@@ -1040,6 +1090,28 @@ fn sort(a: &mut [Value]) {
 /// What was picked from a range, or an error that shows the range.
 fn picked(prog: &Program, r: Result<Value, String>, range: &Value, span: Span) -> Result<Value, Fail> {
     r.or_else(|why| panic(span, format!("cannot pick from {}, as {why}", shown(prog, range))))
+}
+
+fn regex_match(prog: &Program, m: regex::MatchData) -> Value {
+    debug_assert_eq!(
+        prog.adts[REGEX_MATCH as usize].names,
+        ["text", "start", "end", "all_groups", "named_groups"]
+    );
+    let groups = Value::arr(m.groups.into_iter().map(|g| option(g.map(Value::str))).collect());
+    let mut named = OrdMap::default();
+    for (k, v) in m.named {
+        named.insert(Value::str(k), Value::str(v));
+    }
+    Value::Struct(
+        REGEX_MATCH,
+        share(vec![
+            Value::str(m.text),
+            Value::Int(IntTy::U64, m.start as i64),
+            Value::Int(IntTy::U64, m.end as i64),
+            groups,
+            Value::Map(share(named)),
+        ]),
+    )
 }
 
 /// Runs a built-in method that changes its receiver. It may move the arguments out.

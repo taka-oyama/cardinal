@@ -1,0 +1,2 @@
+fn main() { print(/abc/g) } //! regexes do not have a `g` flag
+//! help: use `find_all` or `replace` to match all occurrences

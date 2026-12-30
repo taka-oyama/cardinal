@@ -1,0 +1,7 @@
+fn main() {
+  $n := match 42 {
+    /\d+/ => 1
+    _ => 2
+  }
+  print($n)
+} //! expected `integer`, found `str`

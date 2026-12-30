@@ -72,6 +72,7 @@ impl Parser {
             Tok::Kw("true") => PatKind::Bool(true),
             Tok::Kw("false") => PatKind::Bool(false),
             Tok::Instant(nanos) => PatKind::Instant(nanos),
+            Tok::Regex(pattern, flags) => PatKind::Regex(pattern, flags),
             Tok::Str(parts) => match parts.as_slice() {
                 [StrPart::Lit(s)] => PatKind::Str(s.clone()),
                 _ => return Err(Diag::new(t.span, "a pattern cannot have code in it")),
@@ -81,7 +82,7 @@ impl Parser {
                 let mut enum_: Option<Ident> = None;
                 while self.continues(".") {
                     self.bump();
-                    let next = self.ident("a variant name")?;
+                    let next = self.variant_name("a variant name")?;
                     let last = std::mem::replace(&mut name, next);
                     enum_ = Some(enum_.map_or(last.clone(), |path| path.join(&last)));
                 }
@@ -89,7 +90,7 @@ impl Parser {
                 self.variant_pattern(enum_, false, name)?
             }
             Tok::Punct(".") => {
-                let name = self.ident("a variant name")?;
+                let name = self.variant_name("a variant name")?;
                 self.variant_pattern(None, true, name)?
             }
             tok => {

@@ -25,9 +25,9 @@ fn problems<T>($value: T): arr<str> {
   for $field in Type.of($value).fields {
     for $check in $field.attributes<Check>() {
       $fine := match $check {
-        filled => $field.get<str>($value) != some(""),
-        min($low) => $field.get<i64>($value).unwrap() >= $low,
-        max($high) => $field.get<i64>($value).unwrap() <= $high,
+        .filled => $field.get<str>($value) != some(""),
+        .min($low) => $field.get<i64>($value).unwrap() >= $low,
+        .max($high) => $field.get<i64>($value).unwrap() <= $high,
       }
       if not $fine { @out.push!($"{$field.name} breaks {$check}") }
     }

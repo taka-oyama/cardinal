@@ -66,8 +66,8 @@ enum Tree<T: Ord> {
 
   fn insert($self, $x: T): Tree<T> {
     match $self {
-      Leaf => Tree.Node(Tree.Leaf, $x, Tree.Leaf),
-      Node($l, $v, $r) => if $x < $v {
+      .Leaf => Tree.Node(Tree.Leaf, $x, Tree.Leaf),
+      .Node($l, $v, $r) => if $x < $v {
         Tree.Node($l.insert($x), $v, $r)
       } else {
         Tree.Node($l, $v, $r.insert($x))
@@ -81,8 +81,8 @@ enum Tree<T: Ord> {
   }
   fn collect($self, &@out: arr<T>) {
     match $self {
-      Leaf => {}
-      Node($l, $v, $r) => {
+      .Leaf => {}
+      .Node($l, $v, $r) => {
         $l.collect(&@out)
         @out.push!($v)
         $r.collect(&@out)

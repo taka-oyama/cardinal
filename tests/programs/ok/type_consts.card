@@ -64,7 +64,7 @@ fn main() {
 
   print(Level.TOP)                         //> high(9)
   print(Level.ALL)                         //> [low, high(9)]
-  print(Level.TOP is high(9))              //> true
+  print(Level.TOP is .high(9))              //> true
 
   print(Stack.LIMIT)                       //> 3
   print(Stack.SAMPLE.full?())              //> false

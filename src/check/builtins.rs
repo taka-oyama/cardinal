@@ -27,6 +27,7 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         "JsonValue" => d.help("write `Json.Value`"),
         "Duration" | "duration" => d.help("write `dur`"),
         "Instant" => d.help("write `instant`"),
+        "Regex" | "RegExp" => d.help("write `regex`"),
         "Integer" => d.help("write `Int`"),
         "Number" => d.help("write `Num`"),
         "Sortable" | "PartialOrd" | "Comparable" => d.help("write `Ord`"),
@@ -222,6 +223,46 @@ impl Checker<'_> {
             "__dur_parse" => (B::DurParse, vec![Some(Ty::Str)], result(Ty::Dur, Ty::Str)),
             "__instant_nanos" => (B::InstantNanos, vec![Some(Ty::Instant)], wide),
             "__instant_from_nanos" => (B::InstantFromNanos, vec![Some(wide)], Ty::Instant),
+            "__regex_new" => (
+                B::RegexNew,
+                vec![
+                    Some(Ty::Str),
+                    Some(Ty::Bool),
+                    Some(Ty::Bool),
+                    Some(Ty::Bool),
+                    Some(Ty::Bool),
+                ],
+                result(Ty::Regex, Ty::Str),
+            ),
+            "__regex_escape" => (B::RegexEscape, vec![Some(Ty::Str)], Ty::Str),
+            "__regex_pattern" => (B::RegexPattern, vec![Some(Ty::Regex)], Ty::Str),
+            "__regex_is_match" => (B::RegexIsMatch, vec![Some(Ty::Regex), Some(Ty::Str)], Ty::Bool),
+            "__regex_is_full_match" => (B::RegexIsFullMatch, vec![Some(Ty::Regex), Some(Ty::Str)], Ty::Bool),
+            "__regex_find" => (
+                B::RegexFind,
+                vec![Some(Ty::Regex), Some(Ty::Str)],
+                option(Ty::Adt(REGEX_MATCH, [].into())),
+            ),
+            "__regex_find_all" => (
+                B::RegexFindAll,
+                vec![Some(Ty::Regex), Some(Ty::Str)],
+                Ty::Arr(Ty::Adt(REGEX_MATCH, [].into()).into()),
+            ),
+            "__regex_split" => (
+                B::RegexSplit,
+                vec![Some(Ty::Regex), Some(Ty::Str)],
+                Ty::Arr(Ty::Str.into()),
+            ),
+            "__regex_replace_all" => (
+                B::RegexReplaceAll,
+                vec![Some(Ty::Regex), Some(Ty::Str), Some(Ty::Str)],
+                Ty::Str,
+            ),
+            "__regex_replace_first" => (
+                B::RegexReplaceFirst,
+                vec![Some(Ty::Regex), Some(Ty::Str), Some(Ty::Str)],
+                Ty::Str,
+            ),
             _ => return None,
         })
     }
@@ -249,6 +290,10 @@ impl Checker<'_> {
             ("secret", _) => Err(
                 Diag::new(name.span, format!("`secret` has no function `{}`", name.name))
                     .help("make one with `secret.new($text)`"),
+            ),
+            ("regex", _) => Err(
+                Diag::new(name.span, format!("`regex` has no function `{}`", name.name))
+                    .help("make one with `/pattern/` or `regex.new($pattern)`"),
             ),
             _ => Ok(None),
         }
@@ -287,6 +332,7 @@ impl Checker<'_> {
             (Ty::Str, "graphemes") => get(B::Graphemes, vec![], seq(Ty::Str)),
             (Ty::Str, "push!") => change(B::Push, vec![Ty::Char], Ty::Unit),
             (Ty::Str, "contains?") => get(B::StrContains, vec![Ty::Str], Ty::Bool),
+            (Ty::Str, "matches?") => get(B::RegexIsMatch, vec![Ty::Regex], Ty::Bool),
             (Ty::Str, "starts_with?") => get(B::StartsWith, vec![Ty::Str], Ty::Bool),
             (Ty::Str, "ends_with?") => get(B::EndsWith, vec![Ty::Str], Ty::Bool),
             (Ty::Str, "to_upper") => get(B::ToUpper, vec![], Ty::Str),

@@ -44,7 +44,7 @@ fn go($m: Move): str {
   match $m {
     .step($x, $y) if $x == $y => $"diagonal {$x}"
     Move.step(y: $y) => $"to {$y}"
-    jump($a, 0) => $"a {$a}"
+    .jump($a, 0) => $"a {$a}"
     .jump(_, $b) => $"b {$b}"
     .rest(until: $until) if $until > 20 => "long"
     .rest => "rest"

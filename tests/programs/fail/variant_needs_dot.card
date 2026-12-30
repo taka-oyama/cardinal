@@ -1,0 +1,8 @@
+enum Color { red, blue }
+fn main() {
+  match Color.red {
+    red => {}
+    .blue => {}
+  }
+} //! variant `red` needs a `.` or `Color.` in front
+//! help: write `.red` or `Color.red`

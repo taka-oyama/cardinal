@@ -1,0 +1,1 @@
+fn main() { print(/abc/ii) } //! duplicate regex flag `i`

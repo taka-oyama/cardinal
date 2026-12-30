@@ -4,5 +4,5 @@ mod shop
 pub enum Shape { square(i64), line }
 
 extend Shape impl Area {
-  pub fn area(&$self): i64 { match $self { square($n) => $n * $n, line => 0 } }
+  pub fn area(&$self): i64 { match $self { .square($n) => $n * $n, .line => 0 } }
 }

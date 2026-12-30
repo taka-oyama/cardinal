@@ -328,8 +328,8 @@ impl Checker<'_> {
                     let hidden = self.hidden_kind(&full, kind, Span::default()).is_some();
                     table.get(&full).filter(|_| !hidden).cloned()
                 }
-                // `Type.Field`, `Type.Variant`, and `Json.Value`
-                _ if matches!(space, "Type" | "Json") => table.get(name).cloned(),
+                // `Type.Field`, `Type.Variant`, `Json.Value`, and `regex.Match`
+                _ if matches!(space, "Type" | "Json" | "regex") => table.get(name).cloned(),
                 _ => None,
             };
         }
@@ -372,7 +372,7 @@ impl Checker<'_> {
                     let d = Diag::new(span, format!("the module `{full}` has no {what} `{item}`"));
                     self.moved(d, full, item)
                 }),
-                _ if space == "Type" => Diag::new(span, format!("unknown {what} `{name}`")),
+                _ if matches!(space, "Type" | "Json" | "regex") => Diag::new(span, format!("unknown {what} `{name}`")),
                 _ => self.not_used(Diag::new(span, format!("unknown module `{space}`")), space),
             };
         }

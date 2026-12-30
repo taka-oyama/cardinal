@@ -64,7 +64,7 @@ fn main() {
   print(Named.value(Small.some))           //> small 255
 
   $s: Status = .ok
-  print(match $s { ok => "a", .not_found => "b", Status.gone | .odd => "c" })    //> a
+  print(match $s { .ok => "a", .not_found => "b", Status.gone | .odd => "c" })    //> a
   print($s == .ok and $s is .ok)           //> true
 
   print((Small.value.value(), Small.some.value(), Small.from(255)))    //> (0, 255, some(some))

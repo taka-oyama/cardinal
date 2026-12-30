@@ -11,7 +11,7 @@ struct Player impl Ord<i64> {
 enum Size impl Ord<i64> {
   small, medium, large
 
-  pub fn order($self): i64 { match $self { small => 1, medium => 2, large => 3 } }
+  pub fn order($self): i64 { match $self { .small => 1, .medium => 2, .large => 3 } }
 }
 
 // Sorted by the number in front, and then by the whole name.

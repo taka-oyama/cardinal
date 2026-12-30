@@ -102,7 +102,7 @@ pub struct Generic {
 }
 
 /// How a parameter is passed: `$p`, `@p`, `&$p` or `&@p`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Mode {
     pub by_ref: bool,
     pub mutable: bool,
@@ -377,6 +377,7 @@ pub enum PatKind {
     Char(char),
     Str(String),
     Instant(i128),
+    Regex(String, u8),
     Variant {
         enum_: Option<Ident>,
         /// Whether it is written `.name`.
@@ -410,6 +411,8 @@ pub enum ExprKind {
     Duration(i128),
     /// `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.
     Instant(i128),
+    /// `/\d+/i`, pattern and flag bits.
+    Regex(String, u8),
     Bool(bool),
     Char(char),
     Str(Vec<Piece>),

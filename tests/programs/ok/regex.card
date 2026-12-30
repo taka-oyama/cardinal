@@ -1,0 +1,156 @@
+const DATE: regex = /^\d{4}-\d{2}-\d{2}$/
+
+fn classify($s: str): str {
+  match $s {
+    /^\d+$/ => "number"
+    DATE => "date"
+    /^[a-z]+$/i => "word"
+    /yes/i | /ok/i => {
+      "affirm"
+    }
+    /^\/api\/v\d+/ => "api"
+    _ => "other"
+  }
+}
+
+fn route($method: str, $path: str): str {
+  match ($method, $path) {
+    ("GET", /^\/users\/\d+$/) => "get_user"
+    ("POST", /^\/users$/) => "create_user"
+    _ => "not_found"
+  }
+}
+
+fn main() {
+  // Literals, flags, escaping, character classes, and display
+  $digits := /\d+/
+  $ci := /hello/i
+  $ml := /^bar/m
+  $dot := /a.b/s
+  $ws := / \d+ - \d+ /x
+  $url := /^https?:\/\/example\.com\/api/
+  $cls := /^[a/b]+$/
+
+  assert($digits.pattern() == `\d+`)
+  assert($"{$digits}" == `/\d+/`)
+  assert($"{$ci}" == `/hello/i`)
+  assert($"{/a\/b/im}" == `/a\/b/im`)
+  assert($digits == regex.new(`\d+`).unwrap())
+  assert($ci != /hello/)
+  assert($ci == regex.new("hello", ignore_case: true).unwrap())
+  assert($ml.matches?("foo\nbar"))
+  assert(not /^bar/.matches?("foo\nbar"))
+  assert($dot.matches?("a\nb"))
+  assert(not /a.b/.matches?("a\nb"))
+  assert($ws.matches?("12-34"))
+  assert($url.matches?("https://example.com/api/v1"))
+  assert($cls.matches?("a/b/a"))
+
+  // Division still works cleanly alongside regex literals
+  $a := 20
+  $b := 4
+  $xs := [12, 3]
+  assert(10 / 2 / 5 == 1)
+  assert($a / $b == 5)
+  assert(($a + $b) / 6 == 4)
+  assert($xs[0] / $xs[1] == 4)
+  assert((
+    18
+    / 3
+  ) == 6)
+  assert(if true { 10 } else { 4 } / 2 == 5)
+
+  // Map keys (Hash + Eq)
+  $labels: map<regex, str> = [/a/: "plain", /a/i: "ci"]
+  assert($labels[/a/] == "plain" and $labels[/a/i] == "ci")
+
+  // Dynamic construction & escape
+  $tag := "v1.0 (beta)"
+  $dyn := regex.new($$`^{{regex.escape($tag)}}$`).unwrap()
+  assert($dyn.matches?("v1.0 (beta)"))
+  assert(not $dyn.matches?("v1X0 (beta)"))
+  assert(regex.new("(unclosed").err?())
+
+  // match? vs full_match? and str.matches?
+  assert("hello 42".matches?(/\d+/))
+  assert(not "hello".matches?(/\d+/))
+  assert("HELLO".matches?(/hello/i))
+  assert(/foo|foobar/.full_match?("foobar"))
+  assert(/foo|foobar/.full_match?("foo"))
+  assert(not /foo|foobar/.full_match?("foobar!"))
+  assert(/^foo$/m.matches?("foo\nbar"))
+  assert(not /^foo$/m.full_match?("foo\nbar"))
+
+  // find, captures, named groups, and Unicode char offsets
+  $date_re := /(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})(?:T(\d{2}))?/
+  $s := "日付: 2026-12-29!"
+  $m := $date_re.find($s).unwrap()
+  assert($m.text == "2026-12-29")
+  assert($m.start == 4 and $m.end == 14)
+  assert($s.slice($m.start, $m.end) == $m.text)
+  assert($m.group(0) == some("2026-12-29"))
+  assert($m.group(1) == some("2026"))
+  assert($m.group(2) == some("12"))
+  assert($m.group(3) == some("29"))
+  assert($m.group(4) == none)
+  assert($m.group(99) == none)
+  assert($m.groups() == [some("2026"), some("12"), some("29"), none])
+  assert($m.named("y") == some("2026"))
+  assert($m.named("m") == some("12"))
+  assert($m.named("d") == some("29"))
+  assert($m.named("missing") == none)
+  assert($date_re.find("none here").none?())
+
+  // find_all with Unicode char offsets
+  $text := "α12 β345 γ6"
+  $all := /\d+/.find_all($text)
+  assert($all.len() == 3)
+  assert($all[0].text == "12" and $text.slice($all[0].start, $all[0].end) == "12")
+  assert($all[1].text == "345" and $text.slice($all[1].start, $all[1].end) == "345")
+  assert($all[2].text == "6" and $text.slice($all[2].start, $all[2].end) == "6")
+
+  // split, replace, replace_first, replace_with, replace_first_with
+  assert(/,\s*/.split("a, b,  c,d") == ["a", "b", "c", "d"])
+  assert(/\d+/.replace("a1 b22 c333", "$0") == "a$0 b$0 c$0")
+  assert(/\d+/.replace_first("a1 b22 c333", "X") == "aX b22 c333")
+  assert(/(\w+)=(\d+)/.replace_with("x=2 y=10", |$hit: regex.Match| {
+    $k := $hit.group(1).unwrap().to_upper()
+    $n := $hit.group(2).unwrap().parse<i64>().unwrap() * 2
+    $"{$k}:{$n}"
+  }) == "X:4 Y:20")
+  assert(/a*/.replace_with("bb", |$hit| "-") == "-b-b-")
+  assert(/\d+/.replace_first_with("a1 b22", |$hit| $"[{$hit.text}]") == "a[1] b22")
+
+  // Pattern matching with `is` and `match`
+  assert("hello 42" is /\d+/)
+  assert(not ("hello" is /\d+/))
+  assert("YES" is /yes/i)
+  assert("2026-12-29" is DATE)
+  assert(classify("12345") == "number")
+  assert(classify("2026-12-29") == "date")
+  assert(classify("Cardinal") == "word")
+  assert(classify("OK!") == "affirm")
+  assert(classify("/api/v2/items") == "api")
+  assert(classify("???") == "other")
+  assert(route("GET", "/users/42") == "get_user")
+  assert(route("POST", "/users") == "create_user")
+  assert(route("DELETE", "/users/42") == "not_found")
+
+  $opt: option<str> = some("err: timeout")
+  $msg := match $opt {
+    some(/^err:/) => "failed"
+    _ => "ok"
+  }
+  assert($msg == "failed")
+
+  // Matching a `regex` value itself compares regex equality
+  $r := /foo/i
+  $matched_re := match $r {
+    /foo/ => "plain"
+    /foo/i => "ci"
+    _ => "other"
+  }
+  assert($matched_re == "ci")
+
+  print("ok") //> ok
+}

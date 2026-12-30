@@ -21,7 +21,7 @@ enum Turn {
   left,
   right,
 
-  fn other($self): self { match $self { self.left => self.right, right => self.left } }
+  fn other($self): self { match $self { self.left => self.right, .right => self.left } }
   fn left?($self): bool { $self is self.left }
 }
 

@@ -232,6 +232,7 @@ The code is one expression of any type, and is shown as `print` shows it.
 | `str` | Text |
 | `uuid` | A UUID. See [`uuid`](#uuid) |
 | `secret` | Text that `print` hides, such as a password. See [`secret`](#secret) |
+| `regex` | A compiled regular expression, as in `/\d+/i`. See [`regex`](#regex) |
 | `dur` | A length of time, as in `5s` |
 | `instant` | A point in time, as in `#2026-12-27T12:00:00Z#`. See [`instant`](#instant) |
 | `arr<T>` | A list of items of one type |
@@ -635,17 +636,18 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `_` | Everything |
 | `$x`, `@x` | Everything, and declares the variable with a copy |
 | `5`, `-5u8`, `'a'`, `"text"`, `true` | That value |
-| `LIMIT`, `Status.NOT_FOUND` | What equals that [constant](#16-constants) |
+| `/\d+/`, `/hi/i` | A `str` that matches that [`regex`](#regex) (or a `regex` equal to it) |
+| `LIMIT`, `Status.NOT_FOUND` | What equals that [constant](#16-constants) (a `regex` constant also matches a `str`) |
 | `1...5`, `1..<5` | A range of integers, `char`s or decimal numbers |
 | `5...`, `...5`, `..<5` | A range that is open at one end |
 | `(p, q)` | A tuple whose parts fit |
-| `.name`, `.name(p, q)` | A variant whose values fit |
+| `.name`, `.name(p, q)` | A variant whose values fit (keywords work after `.`, as in `.struct` or `.fn(..)`) |
 | `.name(x: p)` | A variant whose [fields with these names](#fields-with-names) fit |
-| `name(p)` | The same, without the `.` |
 | `Shape.name(p)` | The same, with the enum written out |
+| `some(p)`, `none`, `ok(p)`, `err(p)` | Built-in `option` and `result` variants need no `.` |
 | `p \| q` | Either one. These cannot declare variables |
 
-A decimal number alone cannot be a pattern, so use a range or a guard. A duration such as `5s` needs a constant or a guard. The ends of a range are written out here, and cannot be constants. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns of their own, only constants. The type of the value is known, so the enum in front of a variant can always be left out, with or without the `.`:
+A decimal number alone cannot be a pattern, so use a range or a guard. A duration such as `5s` needs a constant or a guard. The ends of a range are written out here, and cannot be constants. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns of their own, only constants. The type of the value is known, so the enum in front of a variant can always be left out by writing `.name`:
 
 ```
 enum Shape { circle(f64), rect(f64, f64), empty }
@@ -2050,14 +2052,16 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 
 | Type | Fields | Methods |
 | --- | --- | --- |
-| `Type` | `name: str`, `fields: arr<Type.Field>`, `variants: arr<Type.Variant>` | `attribute<A>()`, `attributes<A>()`, `variant_of($value): option<Type.Variant>` |
-| `Type.Field` | `name: str`, `type_name: str`, `public: bool` | `attribute<A>()`, `attributes<A>()`, `get<T>($value): option<T>` |
+| `Type` | `name: str`, `fields: arr<Type.Field>`, `variants: arr<Type.Variant>` | `attribute<A>()`, `attributes<A>()`, `variant_of($value): option<Type.Variant>`, `args(): arr<Type>`, `kind(): Type.Kind` |
+| `Type.Field` | `name: str`, `type_name: str`, `public: bool` | `attribute<A>()`, `attributes<A>()`, `type(): Type`, `get<T>($value): option<T>` |
 | `Type.Variant` | `name: str`, `fields: arr<Type.Field>` | `attribute<A>()`, `attributes<A>()` |
 
 - `attribute<A>()` gives the first attribute of the type `A` as an `option`, and `attributes<A>()` gives all as an `arr`.
 - `get<T>` gives `none` if the field is not a `T`, or belongs to another variant than the value's.
+- `$field.type()` gives the `Type` of the field (lazily, so recursive types work), and `$type.args()` gives the `Type` of each type argument (such as `[T]` for `arr<T>` or `option<T>`, `[K, V]` for `map<K, V>`, or the element types of a tuple).
+- `$type.kind()` gives a `Type.Kind`: `.primitive`, `.struct`, `.enum`, `.arr(Type)`, `.map(Type, Type)`, `.tuple(arr<Type>)`, or `.fn(params: arr<Type>, returns: Type)`.
 - The fields of a variant are named `"0"`, `"1"` and so on, unless they have [names](#fields-with-names).
-- Types other than structs and enums only have a name, such as `"i64"`, `"arr"` or `"tuple"`.
+- Types other than structs and enums have no fields or variants, only a name (such as `"i64"`, `"arr"` or `"tuple"`) and any `args()`.
 - Reading a private field of another module with `get` stops the program.
 - `Type.of<T>()` does not work if `T` is a type parameter. `Type.of($value)` does, and then shows a field's type as it is declared, such as `arr<T>`.
 
@@ -2305,6 +2309,7 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `graphemes(): seq<str>` | The letters that a reader sees |
 | `to_seq(): seq<char>` | |
 | `contains?($s)`, `starts_with?($s)`, `ends_with?($s)` | |
+| `matches?($re: regex): bool` | Whether the text matches a [`regex`](#regex) |
 | `to_upper()`, `to_lower()`, `trim()` | |
 | `split($by: str): arr<str>` | With `""`, one `str` for each `char` |
 | `replace($old, $new)` | Replaces all of them |
@@ -2378,6 +2383,44 @@ fn main() {
 In memory, a `secret` is a text like any other. So it does not help against somebody who gets to see the memory of the program, as in a crash dump.
 
 What `reveal()` gives is a normal `str`. Use it right where it is needed, as in `with_header("X-Api-Key", $key.reveal())`, so that it does not end up in something that is printed. For headers and proxies that hold a secret, `http.Request` and `http.Client` have `with_secret_header($name, $value: secret)`, `with_added_secret_header($name, $value: secret)` (which keep custom header names redacted when printed or in errors), `with_bearer($token: secret)`, and `Client.with_proxy($proxy: secret)`.
+
+### `regex`
+
+A `regex` is a compiled regular expression with guaranteed linear-time matching (no catastrophic backtracking). Literals are written `/pattern/flags` and checked before the program runs. Inside `/.../`, `\/` is a literal `/`, while `/` inside a character class `[...]` needs no escape. Optional trailing flags are `i` (case-insensitive), `m` (multiline `^`/`$`), `s` (`.` matches `\n`), and `x` (ignore whitespace and `#` comments).
+
+```
+fn main() {
+  print("id-42" is /\d+/)                           //> true
+  $m := /(?<y>\d{4})-(\d{2})/.find("on 2026-12")
+  print($m.unwrap().named("y"))                     //> some("2026")
+  print($m.unwrap().group(2))                       //> some("12")
+  print(/\d+/.replace("a1 b22", "#"))               //> a# b#
+  $line := match "GET /users/7" {
+    /^GET \/users\/\d+$/ => "user"
+    _ => "other"
+  }
+  print($line)                                      //> user
+}
+```
+
+| Function or method | |
+| --- | --- |
+| `regex.new($pattern: str, $ignore_case: bool = false, $multiline: bool = false, $dot_all: bool = false, $ignore_whitespace: bool = false): result<regex, str>` | Compiles a pattern at run time |
+| `regex.escape($text: str): str` | Escapes all regular expression metacharacters |
+| `pattern(): str` | The pattern text |
+| `matches?($text: str): bool` | Whether the pattern matches anywhere in `$text` |
+| `full_match?($text: str): bool` | Whether the entire `$text` matches |
+| `find($text: str): option<regex.Match>` | The first match |
+| `find_all($text: str): arr<regex.Match>` | All non-overlapping matches |
+| `split($text: str): arr<str>` | Splits `$text` on every match |
+| `replace($text: str, $with: str): str` | Replaces all matches with literal `$with` |
+| `replace_first($text: str, $with: str): str` | Replaces the first match with literal `$with` |
+| `replace_with($text: str, $f: fn(regex.Match): str): str` | Replaces all matches using `$f` |
+| `replace_first_with($text: str, $f: fn(regex.Match): str): str` | Replaces the first match using `$f` |
+
+`regex.Match` has `text: str`, `start: u64`, `end: u64` (counting `char`s, so `$text.slice($m.start, $m.end) == $m.text`), `group($n: u64): option<str>` (`0` is the whole match, `1` and up are capture groups), `groups(): arr<option<str>>` (capture groups `1` and up), and `named($name: str): option<str>`.
+
+`regex` values can be compared with `==` (comparing pattern and flags) and used as `map` keys. A `regex` literal or constant can also stand as a [pattern](#8-patterns) against a `str` in `match` and `is`.
 
 ### `arr<T>`
 
@@ -3688,7 +3731,7 @@ postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
 type_args   = "<" type % "," ">" ;
 arguments   = "(" ( [ NAME ":" ] [ "&" ] expr ) % "," ")" ;
 
-primary     = NUMBER | DURATION | CHAR | STRING | "true" | "false" | VAR
+primary     = NUMBER | DURATION | INSTANT | REGEX | CHAR | STRING | "true" | "false" | VAR
             | NAME [ "!" | "?" ] [ type_args ] [ arguments ]
             | path "{" ( NAME ":" expr ) % "," "}"
             | "." NAME [ arguments ]
@@ -3709,7 +3752,7 @@ closure     = "fn" "(" param % "," ")" [ ":" type ] block
 short_param = ( [ "&" ] VAR | pattern ) [ ":" param_type ] ;
 
 pattern     = simple { "|" simple } ;
-simple      = "_" | VAR | "true" | "false" | STRING | number
+simple      = "_" | VAR | "true" | "false" | STRING | INSTANT | REGEX | number
             | end ( "..." [ end ] | "..<" end ) | ( "..." | "..<" ) end
             | ( path | "." NAME ) [ "(" ( pattern % "," | ( NAME ":" pattern ) % "," ) ")" ]
             | "(" pattern "," pattern % "," ")" ;

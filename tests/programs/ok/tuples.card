@@ -100,7 +100,7 @@ fn main() {
   print($c + $d)                      //> 8
   ($small, $big): (u8, f32) = (255, 0.5)
   print($"{$small} {$big}")           //> 255 0.5
-  (id($raw), $label) := (Id.id(9), "nine")
+  (.id($raw), $label) := (Id.id(9), "nine")
   print($"{$raw} {$label}")           //> 9 nine
   match min_max([3, 1, 2]) {
     some(($lo, $hi)) => print($"{$lo} to {$hi}"),   //> 1 to 3
@@ -114,8 +114,8 @@ fn main() {
     _ => print("other"),
   }
   match Shape.box((0, 0), (2, 3)) {
-    dot => print("dot"),
-    box(_, ($w, $h)) => print($w * $h),   //> 6
+    .dot => print("dot"),
+    .box(_, ($w, $h)) => print($w * $h),   //> 6
   }
   match run() { ok(_) => print("ran"), err($e) => print($e) }
   //> 3 fine

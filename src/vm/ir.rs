@@ -132,14 +132,33 @@ pub struct Named {
     pub optional: Vec<bool>,
 }
 
+/// What kind of non-ADT type a `TypeInfo::Plain` represents.
+#[derive(Clone)]
+pub enum TypeKindInfo {
+    Primitive,
+    Arr(u32),
+    Map(u32, u32),
+    Tuple(Vec<u32>),
+    Fn { params: Vec<u32>, ret: u32 },
+}
+
 /// What `Type.of` tells about.
 pub enum TypeInfo {
     /// The type of the value that it is called with.
     OfValue,
-    /// A type without fields or variants.
-    Plain(String),
-    /// A struct or an enum with the types in each variant. The fields of a struct are in the first.
-    Adt(u32, Vec<Vec<(Ty, String)>>),
+    /// A type without fields or variants, with its type arguments and kind.
+    Plain {
+        name: String,
+        args: Vec<u32>,
+        kind: TypeKindInfo,
+    },
+    /// A struct or an enum with its type arguments and the `(ty, type_name, type_place)` of each variant's fields.
+    /// The fields of a struct are in the first element of `fields`.
+    Adt {
+        id: u32,
+        args: Vec<u32>,
+        fields: Vec<Vec<(Ty, String, u32)>>,
+    },
 }
 
 #[derive(Clone)]
@@ -182,6 +201,10 @@ pub enum Pat {
     Lit(u32),
     /// A constant that is no literal.
     Const(u32),
+    /// A compiled regex literal in `Program::pool`, matching a `str`.
+    Regex(u32),
+    /// A compiled regex constant in `consts`, matching a `str`.
+    ConstRegex(u32),
     /// The literals at its ends, and whether the last one belongs to it.
     Range(Option<u32>, Option<u32>, bool),
     Variant(u32, Vec<Pat>),
@@ -464,6 +487,17 @@ pub enum Builtin {
     Reveal,
     SecretPrepend,
     SecretAppend,
+    // regex
+    RegexNew,
+    RegexEscape,
+    RegexPattern,
+    RegexIsMatch,
+    RegexIsFullMatch,
+    RegexFind,
+    RegexFindAll,
+    RegexSplit,
+    RegexReplaceAll,
+    RegexReplaceFirst,
     /// Anything in a range, from the numbers of the system.
     Pick,
     /// The same from the state of a `rand.Xoshiro`, which it changes. The state comes first.
@@ -489,6 +523,9 @@ pub enum Builtin {
     FieldGet(u32),
     /// `get` and then `unwrap`, without making an `option` in between. The span is that of `unwrap`.
     FieldUnwrap(u32, Span),
+    FieldType,
+    TypeArgs,
+    TypeKind,
     VariantOf,
     // The struct or enum of these is an enum with values
     /// The value of a variant.

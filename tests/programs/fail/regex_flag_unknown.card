@@ -1,0 +1,2 @@
+fn main() { print(/abc/z) } //! unknown regex flag `z`
+//! help: valid flags are `i`, `m`, `s` and `x`

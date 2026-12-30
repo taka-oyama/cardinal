@@ -634,6 +634,17 @@ impl<'a> Checker<'a> {
                 self.pool.push(Value::Instant(std::rc::Rc::new(*nanos)));
                 (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
             }
+            PatKind::Regex(pattern, flags) => {
+                let re = crate::regex::compile(pattern, *flags).expect("the lexer checked it");
+                let lit = self.pool.len() as u32;
+                self.pool.push(Value::Regex(std::rc::Rc::new(re)));
+                if self.shallow(ty) == Ty::Regex {
+                    (ir::Pat::Lit(lit), Cover::Literal)
+                } else {
+                    self.coerce(&Ty::Str, ty, p.span)?;
+                    (ir::Pat::Regex(lit), Cover::Literal)
+                }
+            }
             PatKind::Ref { .. } => {
                 return Err(Diag::new(p.span, "a pattern copies values, so it cannot have a `&`")
                     .help("use the whole value and its parts, as in `@pair.0`"));
@@ -713,6 +724,15 @@ impl<'a> Checker<'a> {
                     let d = Diag::new(name.span, format!("`{shown}` has no variant `{}`", name.name));
                     return Err(builtins::rust_name(d, &name.name));
                 };
+                if enum_.is_none() && !dot && *id > RESULT {
+                    let call = if args.is_some() { "(..)" } else { "" };
+                    let owner = &adt.shown;
+                    return Err(Diag::new(
+                        p.span,
+                        format!("variant `{}` needs a `.` or `{owner}.` in front", name.name),
+                    )
+                    .help(format!("write `.{}{call}` or `{owner}.{}{call}`", name.name, name.name)));
+                }
                 let s: Subst = adt.params.iter().copied().zip(targs.iter().cloned()).collect();
                 let payload: Vec<Ty> = variants[i].1.iter().map(|t| subst(t, &s)).collect();
                 if *id == RESULT && i as u32 == OK && args.as_ref().is_some_and(Vec::is_empty) {
@@ -782,7 +802,7 @@ impl<'a> Checker<'a> {
     /// type goes first.
     pub(super) fn const_in_pattern(&self, front: Option<&ast::Ident>, name: &ast::Ident, ty: &Ty) -> Option<u32> {
         match (front, self.shallow(ty)) {
-            (None, Ty::Adt(id, _)) if self.variant_named(id, &name.name).is_some() => None,
+            (None, Ty::Adt(id, _)) if id <= RESULT && self.variant_named(id, &name.name).is_some() => None,
             (None, _) => self.find_const(&name.name),
             (Some(front), _) => self.find_const(&front.join(name).name),
         }
@@ -807,6 +827,13 @@ impl<'a> Checker<'a> {
     pub(super) fn const_pattern(&mut self, id: u32, path: &ast::Ident, name: Span, ty: &Ty) -> R<ir::Pat> {
         self.reach_const(id, name)?;
         let (mut value, own) = self.constant(id, path.span)?;
+        if own == Ty::Regex && self.shallow(ty) == Ty::Str {
+            return Ok(match value {
+                E::Const(code) => ir::Pat::ConstRegex(code),
+                E::Lit(lit) => ir::Pat::Regex(lit),
+                _ => unreachable!("a constant is always E::Const"),
+            });
+        }
         if let Err(d) = self.coerce(&own, ty, path.span) {
             // Only the value can be converted, as a pattern cannot.
             let numbers = self.is_num(&own) && self.is_num(&self.apply(ty));
@@ -884,6 +911,10 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Duration(nanos) => self.duration(*nanos),
             ExprKind::Instant(nanos) => (self.pooled(Value::Instant(std::rc::Rc::new(*nanos))), Ty::Instant),
+            ExprKind::Regex(pattern, flags) => {
+                let re = crate::regex::compile(pattern, *flags).expect("the lexer checked it");
+                (self.pooled(Value::Regex(std::rc::Rc::new(re))), Ty::Regex)
+            }
             ExprKind::Neg(inner) if matches!(inner.kind, ExprKind::Duration(_)) => {
                 let ExprKind::Duration(nanos) = &inner.kind else {
                     unreachable!()

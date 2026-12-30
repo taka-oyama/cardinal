@@ -92,6 +92,7 @@ fn describe(t: &Tok) -> String {
         Tok::Int(..) | Tok::Float(..) => "a number".into(),
         Tok::Duration(_) => "a duration".into(),
         Tok::Instant(_) => "an instant".into(),
+        Tok::Regex(..) => "a regex".into(),
         Tok::Char(_) => "a `char`".into(),
         Tok::Str(_) => "a string".into(),
         Tok::Ident(n) | Tok::Label(n) => format!("`{n}`"),
@@ -249,6 +250,21 @@ impl Parser {
                 span: self.bump().span,
             }),
             _ => self.ident(what),
+        }
+    }
+
+    /// A variant name in an enum, after `.`, or after `Enum.`, which may also be a keyword.
+    fn variant_name(&mut self, what: &str) -> R<Ident> {
+        match self.peek().clone() {
+            Tok::Ident(name) => Ok(Ident {
+                name,
+                span: self.bump().span,
+            }),
+            Tok::Kw(k) => Ok(Ident {
+                name: k.into(),
+                span: self.bump().span,
+            }),
+            _ => Err(self.unexpected(what)),
         }
     }
 

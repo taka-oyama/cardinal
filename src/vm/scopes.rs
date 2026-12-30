@@ -115,7 +115,7 @@ fn scope(e: &mut Expr, held: &[bool], around: &mut Vec<u32>) {
 
 fn variables(pat: &Pat, f: &mut impl FnMut(u32)) {
     match pat {
-        Pat::Wild | Pat::Lit(_) | Pat::Const(_) | Pat::Range(..) => {}
+        Pat::Wild | Pat::Lit(_) | Pat::Const(_) | Pat::Regex(_) | Pat::ConstRegex(_) | Pat::Range(..) => {}
         Pat::Bind(slot) => f(*slot),
         Pat::Variant(_, parts) | Pat::Tuple(parts) | Pat::Or(parts) => parts.iter().for_each(|p| variables(p, f)),
     }

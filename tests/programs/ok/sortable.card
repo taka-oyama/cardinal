@@ -17,7 +17,7 @@ extend Version impl Ord<i64> {
 enum Size { small, medium, large, custom(i64) }
 
 extend Size impl Ord<i64> {
-  pub fn order($self): i64 { match $self { small => 1, medium => 2, large => 3, custom($n) => $n } }
+  pub fn order($self): i64 { match $self { .small => 1, .medium => 2, .large => 3, .custom($n) => $n } }
 }
 
 // By a number and then by text.
