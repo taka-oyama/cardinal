@@ -1,5 +1,5 @@
 // Days, and times in a time zone, from the built-in module `time`.
-use time.{Calendar, Date, DateTime, TimeZone, Weekday}
+use time.{Date, DateTime, TimeZone, Weekday}
 
 struct Event { on: Date, at: DateTime, zone: TimeZone, day: Weekday }
 extend Event impl Codec
@@ -113,17 +113,13 @@ fn main() {
   print(($second > $first, $second.hour() == $first.hour()))   //> (true, true)
   print(DateTime.parse($"{$second}").unwrap() == $second)   //> true
 
-  // Calendars.
-  $calendar := Calendar.new($york)
-  print($calendar)                               //> Calendar { zone: America/New_York }
-  print($calendar.date_time($winter))            //> 2026-12-27T07:00:00.123456789-05:00[America/New_York]
-  print((Calendar.new($tokyo).date($winter), Calendar.UTC.zone()))   //> (2026-12-27, UTC)
-  print($calendar.start_of_day($d))              //> 2026-12-27T00:00:00-05:00[America/New_York]
-  print(Calendar.new(zone("America/Havana")).start_of_day(try! Date.new(2026, 3, 8)))   //> 2026-03-08T01:00:00-04:00[America/Havana]
-  print($calendar.parse("2026-07-01T21:05"))     //> ok(2026-07-01T21:05:00-04:00[America/New_York])
-  print($calendar.parse("2026-07-01T21:05:00Z"))   //> err("expected a date and a time without a zone, such as 2026-12-27T12:00:00")
-  print($calendar.today().days_since($calendar.now().date()).abs() < 2)   //> true
-  print(Calendar.local().zone() == TimeZone.local())   //> true
+  // Start of day and parsing local date-times in a zone.
+  print($york.at($winter))                       //> 2026-12-27T07:00:00.123456789-05:00[America/New_York]
+  print(($tokyo.at($winter).date(), TimeZone.UTC))   //> (2026-12-27, UTC)
+  print($d.start_of_day($york))                  //> 2026-12-27T00:00:00-05:00[America/New_York]
+  print((try! Date.new(2026, 3, 8)).start_of_day(zone("America/Havana")))   //> 2026-03-08T01:00:00-04:00[America/Havana]
+  print(DateTime.parse_local("2026-07-01T21:05", $york))   //> ok(2026-07-01T21:05:00-04:00[America/New_York])
+  print(DateTime.parse_local("2026-07-01T21:05:00Z", $york))   //> err("expected a date and a time without a zone, such as 2026-12-27T12:00:00")
 
   // JSON.
   $event := Event { on: $d, at: $t, zone: $york, day: $d.weekday() }

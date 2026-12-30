@@ -2,7 +2,7 @@
 use http
 use http.{Request, Route}
 use time
-use time.{Clock, FixedClock, OffsetClock, Stopwatch, SystemClock, TimeZone, VirtualClock}
+use time.{Clock, FixedClock, OffsetClock, SystemClock, TimeZone, VirtualClock}
 
 struct CustomClock impl Clock {
   at: instant
@@ -25,11 +25,6 @@ fn expired?($clock: Clock, $until: instant): bool {
   $clock.now() >= $until
 }
 
-fn wait_steps!(&@clock: Clock, $steps: i64, $step: dur): instant {
-  for $_ in 1...$steps { @clock.sleep!($step) }
-  @clock.now()
-}
-
 #[Route.get("/trial")]
 fn trial_status(&$app: App, $req: Request): Trial {
   $is_super := $req.header("X-Super") == some($app.super_token)
@@ -45,38 +40,28 @@ fn main() {
   $start := #2026-12-27T20:00:00Z#
   $tokyo := try! TimeZone.new("Asia/Tokyo")
 
-  // `FixedClock`: constant instant + zone, `now_local`, `sleep!` is a no-op.
-  @fixed_utc := FixedClock.new($start)
-  @fixed_tokyo := FixedClock.new($start, $tokyo)
-  print(@fixed_utc.now())                                            //> 2026-12-27T20:00:00Z
-  print((@fixed_utc.zone(), @fixed_tokyo.zone()))                    //> (UTC, Asia/Tokyo)
-  print(@fixed_utc.now_local())                                      //> 2026-12-27T20:00:00Z
-  print(@fixed_tokyo.now_local())                                    //> 2026-12-28T05:00:00+09:00[Asia/Tokyo]
-  print((@fixed_utc.now_local().date(), @fixed_tokyo.now_local().date())) //> (2026-12-27, 2026-12-28)
-  $watch := Stopwatch.start()
-  @fixed_utc.sleep!(24h)
-  assert($watch.elapsed() < 5s)
-  print(@fixed_utc.now() == $start)                                  //> true
+  // `FixedClock`: constant instant + zone and `now_local`.
+  $fixed_utc := FixedClock.new($start)
+  $fixed_tokyo := FixedClock.new($start, $tokyo)
+  print($fixed_utc.now())                                            //> 2026-12-27T20:00:00Z
+  print(($fixed_utc.zone(), $fixed_tokyo.zone()))                    //> (UTC, Asia/Tokyo)
+  print($fixed_utc.now_local())                                      //> 2026-12-27T20:00:00Z
+  print($fixed_tokyo.now_local())                                    //> 2026-12-28T05:00:00+09:00[Asia/Tokyo]
+  print(($fixed_utc.now_local().date(), $fixed_tokyo.now_local().date())) //> (2026-12-27, 2026-12-28)
 
-  // `VirtualClock`: advances via `advance!`, `set!`, and positive `sleep!` without real waiting.
+  // `VirtualClock`: advances via `advance!` and `set!`.
   @virt := VirtualClock.new(#2026-12-27T12:00:00Z#, $tokyo)
   @virt.advance!(90m)
   print((@virt.now(), @virt.now_local()))                            //> (2026-12-27T13:30:00Z, 2026-12-27T22:30:00+09:00[Asia/Tokyo])
   @virt.advance!(-30m)
   print(@virt.now())                                                 //> 2026-12-27T13:00:00Z
-  @virt.set!(#2026-12-27T12:00:00Z#)
-  $vwatch := Stopwatch.start()
-  @virt.sleep!(2h)
-  @virt.sleep!(dur.ZERO)
-  @virt.sleep!(-1h)
-  assert($vwatch.elapsed() < 5s)
+  @virt.set!(#2026-12-27T14:00:00Z#)
   print(@virt.now())                                                 //> 2026-12-27T14:00:00Z
 
-  // Works generically and through `any Clock` (including `&@any Clock` mutation).
-  @dyn_clock: any Clock = VirtualClock.new(#2026-12-27T12:00:00Z#)
-  print(wait_steps!(&@dyn_clock, 3, 10m))                            //> 2026-12-27T12:30:00Z
-  print(expired?(@dyn_clock, #2026-12-27T12:20:00Z#))                //> true
-  print(expired?(@dyn_clock, #2026-12-27T12:40:00Z#))                //> false
+  // Works generically and through `any Clock`.
+  $dyn_clock: any Clock = @virt
+  print(expired?($dyn_clock, #2026-12-27T13:00:00Z#))                //> true
+  print(expired?($dyn_clock, #2026-12-27T15:00:00Z#))                //> false
 
   // `OffsetClock`: shifts system clock while ticking normally, with a zone.
   $shifted := OffsetClock.new(2h, $tokyo)
@@ -89,24 +74,22 @@ fn main() {
   $fdiff := $future.now().since(#2030-01-01T00:00:00Z#)
   assert($fdiff >= dur.ZERO and $fdiff < 5s)
 
-  // `SystemClock`: real system clock, `UTC` constant, custom zone, and real `sleep!`.
-  @sys := SystemClock.new()
-  assert(@sys.zone() == TimeZone.local())
+  // `SystemClock`: real system clock, `UTC` constant, and custom zone.
+  $sys := SystemClock.new()
+  assert($sys.zone() == TimeZone.local())
   assert(SystemClock.UTC.zone() == TimeZone.UTC)
   assert(SystemClock.new($tokyo).zone() == $tokyo)
   $before := instant.now()
-  $swatch := Stopwatch.start()
-  @sys.sleep!(5ms)
-  assert($swatch.elapsed() >= 5ms)
-  assert(@sys.now() >= $before)
+  assert($sys.now() >= $before)
 
   // Custom `Clock` only needs `now($self)` (defaults to `TimeZone.UTC`).
   $custom: any Clock = CustomClock { at: #2027-01-01T00:00:00Z# }
   print(($custom.zone(), $custom.now_local()))                       //> (UTC, 2027-01-01T00:00:00Z)
 
   // Web API with `App { clock: any Clock }`, virtual-time tests, and super-user override.
+  @test_clock := VirtualClock.new(#2026-12-01T00:00:00Z#)
   @app := App {
-    clock: VirtualClock.new(#2026-12-01T00:00:00Z#),
+    clock: @test_clock,
     expires_at: #2026-12-15T00:00:00Z#,
     super_token: "root",
   }
@@ -126,8 +109,9 @@ fn main() {
   //> {"active":false,"now":"2026-12-20T20:00:00Z","local":"2026-12-21T05:00:00+09:00[Asia/Tokyo]"}
   print(@app.clock.now())                                            //> 2026-12-01T00:00:00Z
 
-  // Advance `@app.clock` via `sleep!` to test expiration immediately.
-  @app.clock.sleep!(dur.from_days(14))
+  // Advance `@test_clock` and swap into `@app.clock` to test expiration immediately.
+  @test_clock.advance!(dur.from_days(14))
+  @app.clock = @test_clock
   print(http.handle_with(&@app, Request.new(.get, "/trial")).body)
   //> {"active":false,"now":"2026-12-15T00:00:00Z","local":"2026-12-15T00:00:00Z"}
 }

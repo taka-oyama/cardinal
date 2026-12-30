@@ -13,18 +13,16 @@ fn floor_div($a: i128, $b: i128): i64 {
 // time that has passed, there is nothing to wait for.
 pub fn sleep($duration: dur) { __sleep(__dur_nanos($duration)) }
 
-// Tells the current time in a time zone, and can wait for a duration. Pass a `Clock` or store an
-// `any Clock` so tests and tools can swap `SystemClock` for `FixedClock`, `VirtualClock` or
-// `OffsetClock`.
+// Tells the current time in a time zone. Pass a `Clock` or store an `any Clock` so tests and
+// tools can swap `SystemClock` for `FixedClock`, `VirtualClock` or `OffsetClock`.
 pub trait Clock {
   fn now($self): instant
   fn zone($self): TimeZone { TimeZone.UTC }
 
   fn now_local($self): DateTime { DateTime.from_instant($self.now(), $self.zone()) }
-  fn sleep!(&@self, $duration: dur) { sleep($duration) }
 }
 
-// The clock of the system, backed by `instant.now()` and `time.sleep`.
+// The clock of the system, backed by `instant.now()`.
 pub struct SystemClock impl Clock {
   zone: TimeZone
 
@@ -35,7 +33,7 @@ pub struct SystemClock impl Clock {
   pub over fn zone($self): TimeZone { $self.zone }
 }
 
-// Always gives the same point in time. `sleep!` neither waits nor moves the clock.
+// Always gives the same point in time.
 pub struct FixedClock impl Clock {
   at: instant
   zone: TimeZone
@@ -43,10 +41,9 @@ pub struct FixedClock impl Clock {
   pub fn new($at: instant, $zone: TimeZone = TimeZone.UTC): self { self { at: $at, zone: $zone } }
   pub fn now($self): instant { $self.at }
   pub over fn zone($self): TimeZone { $self.zone }
-  pub over fn sleep!(&@self, $duration: dur) {}
 }
 
-// Starts at a given point in time and only moves when `advance!`, `set!` or `sleep!` is called.
+// Starts at a given point in time and only moves when `advance!` or `set!` is called.
 pub struct VirtualClock impl Clock {
   at: instant
   zone: TimeZone
@@ -56,9 +53,6 @@ pub struct VirtualClock impl Clock {
   pub over fn zone($self): TimeZone { $self.zone }
   pub fn advance!(&@self, $duration: dur) { @self.at = @self.at.add($duration) }
   pub fn set!(&@self, $at: instant) { @self.at = $at }
-  pub over fn sleep!(&@self, $duration: dur) {
-    if $duration > dur.ZERO { @self.at = @self.at.add($duration) }
-  }
 }
 
 // The system clock shifted by a fixed duration, so time still moves forward at normal speed.
@@ -201,6 +195,13 @@ pub struct Date impl Ord<i64>, Codec<str> {
     $time := try __time($hour, $minute, $second, $nanosecond)
     __shown($zone.name, $self.days as i128 * DAY + $time as i128).map(|$t| DateTime.from($t))
   }
+  // Midnight, or the first time after it that the clocks of `$zone` show.
+  pub fn start_of_day($self, $zone: TimeZone = TimeZone.UTC): DateTime {
+    match $self.at(zone: $zone) {
+      ok($t) => $t,
+      err($why) => panic($why),
+    }
+  }
 
   pub fn order($self): i64 { $self.days }
 
@@ -267,6 +268,10 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
   pub fn min($zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.MIN, $zone) }
   pub fn max($zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.MAX, $zone) }
   pub fn parse($text: str): result<self, str> { __parse_zoned($text).map(|$t| self.from($t)) }
+  // Reads a date and a time that does not tell its zone, as in `2026-12-27T21:00`.
+  pub fn parse_local($text: str, $zone: TimeZone = TimeZone.UTC): result<self, str> {
+    __shown($zone.name, try __parse_local($text)).map(|$t| self.from($t))
+  }
 
   pub fn from_epoch_secs($n: i64, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_secs($n), $zone) }
   pub fn from_epoch_millis($n: i64, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_millis($n), $zone) }
@@ -351,32 +356,4 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
 
   pub fn encode($self): str { $"{$self}" }
   pub fn decode($text: str): result<self, str> { self.parse($text) }
-}
-
-// The days and times of one time zone.
-pub struct Calendar {
-  zone: TimeZone
-
-  pub const UTC: self = self { zone: TimeZone.UTC }
-
-  pub fn new($zone: TimeZone): self { self { zone: $zone } }
-  pub fn local(): self { self { zone: TimeZone.local() } }
-  pub fn zone($self): TimeZone { $self.zone }
-
-  pub fn now($self): DateTime { DateTime.now($self.zone) }
-  pub fn today($self): Date { $self.now().date() }
-
-  pub fn date_time($self, $instant: instant): DateTime { DateTime.from_instant($instant, $self.zone) }
-  pub fn date($self, $instant: instant): Date { $self.date_time($instant).date() }
-  // Reads a date and a time that does not tell its zone, as in `2026-12-27T21:00`.
-  pub fn parse($self, $text: str): result<DateTime, str> {
-    __shown($self.zone.name, try __parse_local($text)).map(|$t| DateTime.from($t))
-  }
-  // Midnight, or the first time after it that the clocks show.
-  pub fn start_of_day($self, $date: Date): DateTime {
-    match $date.at(zone: $self.zone) {
-      ok($t) => $t,
-      err($why) => panic($why),
-    }
-  }
 }

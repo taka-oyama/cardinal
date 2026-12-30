@@ -2612,13 +2612,12 @@ This module comes with the interpreter. `use time` brings it in, or `use time.Da
 | `Date` | A day, without a time zone | `2026-12-27` |
 | `DateTime` | A point in time as the clocks of a time zone show it | `2026-12-27T21:00:00+09:00[Asia/Tokyo]` |
 | `TimeZone` | The rules for the clocks in one place | `Asia/Tokyo` |
-| `Calendar` | The days and times of one time zone | |
 | `Stopwatch` | Measures elapsed time | |
-| `Clock` | A trait for telling the current time and waiting (`SystemClock`, `FixedClock`, `VirtualClock`, `OffsetClock`) | |
+| `Clock` | A trait for telling the current time (`SystemClock`, `FixedClock`, `VirtualClock`, `OffsetClock`) | |
 | `Weekday` | An enum, from `monday` to `sunday` | `sunday` |
 
 ```
-use time.{Calendar, Date, DateTime, Stopwatch, TimeZone}
+use time.{Date, DateTime, Stopwatch, TimeZone}
 
 struct Order impl Codec { id: i64, created_at: instant }
 
@@ -2637,9 +2636,8 @@ fn main() {
   print($meeting.add_days(1))                    //> 2026-03-08T09:30:00-04:00[America/New_York]
   print($meeting.add_days(1).since($meeting))    //> 23h
 
-  $calendar := Calendar.new($york)
-  print($calendar.date_time($t).hour())          //> 7
-  print($calendar.today() > $meeting.date())     //> true
+  print($york.at($t).hour())                     //> 7
+  print(DateTime.now($york).date() > $meeting.date())   //> true
 
   $born := try! Date.new(1990, 12, 28)
   print($born.weekday())                         //> friday
@@ -2699,6 +2697,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `clamp($earliest = Date.MIN, $latest = Date.MAX): Date` | As for an `instant` |
 | `days_since($other)`, `months_since($other)`, `years_since($other): i64` | How many are complete. Negative if `$other` is later |
 | `at($hour = 0, $minute = 0, $second = 0, $nanosecond = 0, $zone = TimeZone.UTC): result<DateTime, str>` | That day at a time |
+| `start_of_day($zone = TimeZone.UTC): DateTime` | Midnight, or the first time after it if the clocks of `$zone` skip midnight |
 
 | `DateTime` | |
 | --- | --- |
@@ -2710,6 +2709,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `DateTime.from_epoch_secs($n, $zone = TimeZone.UTC)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | As for an `instant`, in that zone |
 | `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | As for an `instant`. The zone makes no difference |
 | `DateTime.parse($text): result<DateTime, str>` | Reads what an `instant` does, and keeps the offset as its zone. The name of a zone can follow in brackets |
+| `DateTime.parse_local($text, $zone = TimeZone.UTC): result<DateTime, str>` | Reads a date and a time without a zone, as in `2026-12-27T21:00`. The seconds can be left out |
 | `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond(): i64`, `weekday()`, `date()` | What the clocks and calendars there show |
 | `zone(): TimeZone`, `offset(): dur` | The offset is how far the clocks are ahead of UTC at that time |
 | `instant(): instant` | |
@@ -2757,15 +2757,6 @@ A `DateTime` is ordered by its point in time, but `==` compares the zone too. Co
 
 The rules come from the time zone data of the system. If it has none, they come from a copy in the interpreter.
 
-| `Calendar` | |
-| --- | --- |
-| `Calendar.new($zone)`, `Calendar.UTC`, `Calendar.local()` | |
-| `zone(): TimeZone` | |
-| `now(): DateTime`, `today(): Date` | |
-| `date_time($instant): DateTime`, `date($instant): Date` | |
-| `start_of_day($date): DateTime` | Midnight, or the first time after it if the clocks skip midnight |
-| `parse($text): result<DateTime, str>` | Reads a date and a time without a zone as one there, as in `2026-12-27T21:00`. The seconds can be left out |
-
 A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in the finest steps that the system has, and nothing is rounded. Starting and reading it adds about 0.1 microseconds of its own. To time something as short as that, measure many runs of it at once.
 
 | `Stopwatch` | |
@@ -2784,13 +2775,12 @@ A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in
 | `now(): instant` | The current point in time (required) |
 | `zone(): TimeZone` | The clock's time zone (defaults to `TimeZone.UTC`) |
 | `now_local(): DateTime` | `now()` in the clock's time zone |
-| `sleep!($duration: dur)` | Waits or advances the clock by `$duration` |
 
 | Implementation | Behavior |
 | --- | --- |
-| `SystemClock.new($zone = TimeZone.local())` / `SystemClock.UTC` | Delegates to `instant.now()` and `time.sleep` |
-| `FixedClock.new($at: instant, $zone = TimeZone.UTC)` | Always returns `$at`; `sleep!` does nothing |
-| `VirtualClock.new($start: instant, $zone = TimeZone.UTC)` | Starts at `$start`; moves on `advance!($duration)`, `set!($at)`, or positive `sleep!($duration)` without waiting |
+| `SystemClock.new($zone = TimeZone.local())` / `SystemClock.UTC` | Delegates to `instant.now()` |
+| `FixedClock.new($at: instant, $zone = TimeZone.UTC)` | Always returns `$at` |
+| `VirtualClock.new($start: instant, $zone = TimeZone.UTC)` | Starts at `$start`; moves on `advance!($duration)` or `set!($at)` |
 | `OffsetClock.new($offset: dur, $zone = TimeZone.UTC)` / `OffsetClock.starting_at($at: instant, $zone = TimeZone.UTC)` | Shifts `instant.now()` by a fixed `offset()`, while time keeps ticking normally |
 
 ```
@@ -2799,10 +2789,10 @@ use time.{Clock, FixedClock, TimeZone, VirtualClock}
 fn expired?($clock: Clock, $until: instant): bool { $clock.now() >= $until }
 
 fn main() {
-  @clock: any Clock = VirtualClock.new(#2026-12-27T12:00:00Z#)
+  @clock := VirtualClock.new(#2026-12-27T12:00:00Z#)
   $deadline := #2026-12-27T13:00:00Z#
   print(expired?(@clock, $deadline))             //> false
-  @clock.sleep!(1h)
+  @clock.advance!(1h)
   print(expired?(@clock, $deadline))             //> true
   $tokyo := try! TimeZone.new("Asia/Tokyo")
   print(FixedClock.new(#2026-12-27T20:00:00Z#, $tokyo).now_local().date())   //> 2026-12-28

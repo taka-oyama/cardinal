@@ -1,4 +1,4 @@
-//! Time zones, for `time.DateTime` and `time.Calendar`. Their rules come from the system, or from
+//! Time zones, for `time.DateTime`, `time.Date` and `time.Clock`. Their rules come from the system, or from
 //! the copy in the interpreter where the system has none.
 //!
 //! A date and a time in a time zone is written as RFC 9557 defines it, which is RFC 3339 with the
