@@ -219,6 +219,7 @@ The C compiler is for the cryptography that HTTPS needs, for zstd, and for the m
 - Tasks on several cores, and channels between tasks
 - HTTPS for the server, uploads to it, binary answers in the client, and websockets
 - Dates in other forms than `2026-12-27`
+- Warnings from the checker, first for a value that is dropped by mistake, as in `@xs.sort()` where `@xs.sort!()` was meant
 
 ## How it works
 
