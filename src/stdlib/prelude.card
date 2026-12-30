@@ -232,6 +232,7 @@ pub enum Type.Kind {
   map(Type, Type)
   tuple(arr<Type>)
   fn(params: arr<Type>, returns: Type)
+  trait
 }
 
 // The traits must stay first and in this order too.

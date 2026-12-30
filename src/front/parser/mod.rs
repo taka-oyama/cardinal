@@ -104,6 +104,11 @@ fn describe(t: &Tok) -> String {
 
 /// Takes `Ord<i64>` apart, which stands after `impl`.
 fn trait_name(mut t: TypeExpr) -> R<TraitName> {
+    if t.any {
+        return Err(
+            Diag::new(t.span, "`any` is for a type, not a bound").help(format!("write `{}` without `any`", t.name))
+        );
+    }
     let takes_form = matches!(
         t.name.as_str(),
         "Ord" | "Codec" | "Iter" | "Add" | "Sub" | "Mul" | "Div" | "Rem" | "Pow"

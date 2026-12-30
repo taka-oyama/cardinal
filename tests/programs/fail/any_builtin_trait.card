@@ -1,0 +1,2 @@
+fn f($x: any Ord) {} //! `Ord` cannot be used with `any`
+fn main() {}

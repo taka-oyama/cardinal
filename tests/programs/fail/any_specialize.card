@@ -1,0 +1,10 @@
+trait Loader {
+  fn load<T: Codec>($self, $text: str): result<T, str>
+}
+struct JsonLoader impl Loader {
+  fn load<T: Codec>($self, $text: str): result<T, str> { Json.decode<T>($text) } //! `load` cannot decode a `T`, as it only gets the value
+}
+fn main() {
+  $l: any Loader = JsonLoader {}
+  print($l.load<i64>("1"))
+}

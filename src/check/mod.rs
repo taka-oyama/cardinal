@@ -98,6 +98,8 @@ enum Holder {
     Task,
     /// A struct or an enum.
     Type,
+    /// A trait object (`any Trait`).
+    Any,
 }
 
 struct ParamInfo {
@@ -307,6 +309,10 @@ pub struct Checker<'a> {
     asked: Vec<Ty>,
     /// Bounds that written types must meet, checked once all impls are known.
     type_needs: Vec<(Ty, Bound, Span)>,
+    /// Uses of `any Trait` whose object safety is checked once all traits are declared.
+    any_uses: Vec<(u32, Span)>,
+    /// Traits used as `any Trait` anywhere in the program.
+    used_as_any: HashSet<u32>,
     /// The type parameters for each trait in the type that is being lowered, if it can have some.
     unnamed: Option<Vec<u32>>,
     routes: routes::Routes,
@@ -363,6 +369,8 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         type_places: HashMap::new(),
         asked: vec![],
         type_needs: vec![],
+        any_uses: vec![],
+        used_as_any: HashSet::new(),
         unnamed: None,
         routes: Default::default(),
         cx: FnCx::default(),
@@ -782,6 +790,7 @@ impl<'a> Checker<'a> {
                 self.declare_extend(generics, target, members)?;
             }
         }
+        self.check_any_uses()?;
         for (ty, bound, span) in take(&mut self.type_needs) {
             self.require(&ty, Need::Bound(bound), span)?;
         }
@@ -938,6 +947,27 @@ impl<'a> Checker<'a> {
             self.unnamed = unnamed;
             return Ok(Ty::Fn(params.into(), ret.into()));
         }
+        if t.any {
+            let Some(trait_) = self.look(&self.trait_names, names::ItemKind::Trait, &t.name) else {
+                if self.look(&self.adt_names, names::ItemKind::Type, &t.name).is_some()
+                    || is_builtin_type(&t.name)
+                    || scope.contains_key(&t.name)
+                {
+                    return Err(Diag::new(t.span, format!("`{}` is a type, not a trait", t.name))
+                        .help(format!("write `{}` without `any`", t.name)));
+                }
+                return Err(self.no_such("trait", &t.name, t.span));
+            };
+            if trait_ <= ITER {
+                return Err(Diag::new(t.span, format!("`{}` cannot be used with `any`", t.name)));
+            }
+            if !t.args.is_empty() {
+                return err(t.span, "traits do not take type arguments");
+            }
+            self.any_uses.push((trait_, t.span));
+            self.used_as_any.insert(trait_);
+            return Ok(Ty::Any(trait_));
+        }
         let args = t.args.iter().map(|a| self.lower(a, scope)).collect::<R<Vec<_>>>()?;
         if t.name.is_empty() {
             return Ok(Ty::Tuple(args.into()));
@@ -1033,6 +1063,45 @@ impl<'a> Checker<'a> {
             return Ok(Ty::Param(id));
         }
         Err(self.no_such("type", &t.name, t.span))
+    }
+
+    /// Checks that all `any Trait` types seen so far use object-safe traits.
+    pub(super) fn check_any_uses(&mut self) -> R<()> {
+        for (tid, span) in take(&mut self.any_uses) {
+            self.check_any_trait(tid, span)?;
+        }
+        Ok(())
+    }
+
+    fn check_any_trait(&self, tid: u32, span: Span) -> R<()> {
+        let tr = &self.traits[tid as usize];
+        if tid <= ITER {
+            return Err(Diag::new(span, format!("`{}` cannot be used with `any`", tr.name)));
+        }
+        let self_ty = Ty::Param(tr.self_param);
+        for (sig, _) in &tr.methods {
+            if sig.name.contains('.') {
+                continue;
+            }
+            let mentions_self = sig
+                .inputs
+                .iter()
+                .skip(1)
+                .map(|(_, t)| t)
+                .chain([&sig.ret])
+                .any(|t| infer::has(t, &|ty| *ty == self_ty));
+            if mentions_self {
+                return Err(Diag::new(
+                    span,
+                    format!(
+                        "`{}` cannot be used with `any`, as `{}` uses `self` in its parameters or result",
+                        tr.name, sig.name
+                    ),
+                )
+                .help("only the receiver (`$self` or `&@self`) can be `self` in a trait used with `any`"));
+            }
+        }
+        Ok(())
     }
 
     /// Lowers a function's signature. `scope` holds the enclosing type parameters.

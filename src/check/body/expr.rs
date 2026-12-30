@@ -1022,8 +1022,13 @@ impl<'a> Checker<'a> {
                 )
             }
             ExprKind::Cast(inner, to) => {
-                let (i, t) = self.expr(inner, &Want::Any)?;
                 let to_ty = self.lower_here(to)?;
+                if let Ty::Any(_) = to_ty {
+                    let (i, t) = self.expr(inner, &Want::Any)?;
+                    self.coerce(&t, &to_ty, inner.span)?;
+                    return Ok((i, to_ty));
+                }
+                let (i, t) = self.expr(inner, &Want::Any)?;
                 let need = match to_ty {
                     _ if self.is_int(&to_ty) => Need::Code,
                     _ if self.is_num(&to_ty) => Need::Number,

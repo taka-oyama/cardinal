@@ -140,6 +140,7 @@ pub enum TypeKindInfo {
     Map(u32, u32),
     Tuple(Vec<u32>),
     Fn { params: Vec<u32>, ret: u32 },
+    Trait,
 }
 
 /// What `Type.of` tells about.

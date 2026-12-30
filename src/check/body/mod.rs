@@ -496,7 +496,7 @@ impl<'a> Checker<'a> {
             Ty::Map(k, v) => self.may_hold(&k, inner, seen) || self.may_hold(&v, inner, seen),
             Ty::Tuple(parts) => parts.iter().any(|t| self.may_hold(t, inner, seen)),
             // Nothing in the type tells what a closure has copied.
-            Ty::Fn(..) | Ty::Param(_) | Ty::Var(_) => true,
+            Ty::Fn(..) | Ty::Any(_) | Ty::Param(_) | Ty::Var(_) => true,
             _ => false,
         }
     }
@@ -800,6 +800,7 @@ impl<'a> Checker<'a> {
         let scope = std::mem::take(&mut self.cx.types);
         let ty = self.lower(t, &scope);
         self.cx.types = scope;
+        self.check_any_uses()?;
         for (t, b, span) in std::mem::take(&mut self.type_needs) {
             self.need(&t, Need::Bound(b), span);
         }

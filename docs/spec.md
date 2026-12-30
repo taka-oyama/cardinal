@@ -1319,7 +1319,41 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Int`, `Float` and `Num`](#int-float-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. A trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)`. A function that answers [requests](#http) needs types such as `i64`.
+This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Int`, `Float` and `Num`](#int-float-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `i64`.
+
+### Trait objects (`any Trait`)
+
+Write `any Trait` for a value of any type that implements the trait, chosen at runtime. Unlike a bare trait in a parameter, `any Trait` is a type of its own: it can stand in a struct field, an enum variant, a return type, a variable, a `fn(..)` type, or a collection such as `arr<any Shape>`:
+
+```
+trait Shape { fn area($self): f64 }
+
+struct Square impl Shape {
+  side: f64
+  fn area($self): f64 { $self.side * $self.side }
+}
+
+struct Circle impl Shape {
+  radius: f64
+  fn area($self): f64 { 3.0 * $self.radius * $self.radius }
+}
+
+fn make_shape($round: bool): any Shape {
+  if $round { Circle { radius: 1.0 } } else { Square { side: 2.0 } }
+}
+
+fn main() {
+  $shapes: arr<any Shape> = [Square { side: 2.0 }, Circle { radius: 1.0 }]
+  print($shapes.map(|$s| $s.area()))          //> [4.0, 3.0]
+  print(make_shape(true).area())              //> 3.0
+  $one := Square { side: 3.0 } as any Shape
+  print(Type.of($one).name)                   //> Square
+}
+```
+
+Values of any type implementing `Trait` convert to `any Trait` automatically where `any Trait` is expected, or explicitly with `as any Trait`. `any Trait` also satisfies the `Trait` bound in generic functions, and `&$x` converts when passing an immutable reference. A mutable reference `&@x` does not convert: the variable must already have type `any Trait`, because the callee could replace it with another type.
+
+A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&@self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Int`, `Float`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
 
 ### `Ord`
 
@@ -2059,7 +2093,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 - `attribute<A>()` gives the first attribute of the type `A` as an `option`, and `attributes<A>()` gives all as an `arr`.
 - `get<T>` gives `none` if the field is not a `T`, or belongs to another variant than the value's.
 - `$field.type()` gives the `Type` of the field (lazily, so recursive types work), and `$type.args()` gives the `Type` of each type argument (such as `[T]` for `arr<T>` or `option<T>`, `[K, V]` for `map<K, V>`, or the element types of a tuple).
-- `$type.kind()` gives a `Type.Kind`: `.primitive`, `.struct`, `.enum`, `.arr(Type)`, `.map(Type, Type)`, `.tuple(arr<Type>)`, or `.fn(params: arr<Type>, returns: Type)`.
+- `$type.kind()` gives a `Type.Kind`: `.primitive`, `.struct`, `.enum`, `.arr(Type)`, `.map(Type, Type)`, `.tuple(arr<Type>)`, `.fn(params: arr<Type>, returns: Type)`, or `.trait`.
 - The fields of a variant are named `"0"`, `"1"` and so on, unless they have [names](#fields-with-names).
 - Types other than structs and enums have no fields or variants, only a name (such as `"i64"`, `"arr"` or `"tuple"`) and any `args()`.
 - Reading a private field of another module with `get` stops the program.
@@ -3701,6 +3735,7 @@ param       = [ "&" ] ( "$self" | "@self" )
 param_type  = [ "deferred" ] type ;
 
 type        = path [ "<" type % "," ">" ]
+            | "any" path
             | "(" type "," type % "," ")"
             | "fn" "(" fn_param % "," ")" [ ":" type ] ;
 fn_param    = param_type | "&" ( "$" | "@" ) type ;
@@ -3724,7 +3759,7 @@ shift       = sum { ( "<<" | ">>" ) sum } ;
 sum         = product { ( "+" | "-" ) product } ;
 product     = power { ( "*" | "/" | "%" ) power } ;
 power       = unary [ "**" power ] ;
-unary       = "-" unary | tried { "as" NAME } ;
+unary       = "-" unary | tried { "as" ( NAME | "any" path ) } ;
 tried       = ( "try" | "try?" | "try!" ) tried | postfix ;
 postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
                       | "." DIGITS | "[" expr "]" | arguments } ;

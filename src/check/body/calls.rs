@@ -1057,7 +1057,11 @@ impl<'a> Checker<'a> {
                 }
                 _ => return err(span, "`&` needs a variable"),
             };
-            self.coerce(&p.ty, &ty, span)?;
+            if mode.mutable && mode.by_ref {
+                self.coerce_exact(&p.ty, &ty, span)?;
+            } else {
+                self.coerce(&p.ty, &ty, span)?;
+            }
             for (slot, path, mutable) in &refs {
                 if *slot != p.ir.slot || !(mode.mutable || *mutable) {
                     continue;
@@ -1267,6 +1271,7 @@ impl<'a> Checker<'a> {
         let key = ty.head().map(|head| (head, name.name.clone()));
         let own = key.as_ref().and_then(|k| self.methods.get(k)).copied();
         let candidates: Vec<u32> = match &ty {
+            Ty::Any(t) => vec![*t],
             Ty::Param(p) => {
                 let bounds = self.params[*p as usize].bounds.iter();
                 bounds
@@ -1432,6 +1437,9 @@ impl<'a> Checker<'a> {
     /// Whether a value of this type has such a method, declared or built in.
     pub(super) fn can_call(&mut self, ty: &Ty, name: &str, span: Span) -> R<bool> {
         let ty = self.shallow(ty);
+        if let Ty::Any(t) = &ty {
+            return Ok(self.trait_methods(*t).contains(&name));
+        }
         if let Ty::Param(p) = &ty {
             let mut bounds = self.params[*p as usize].bounds.iter();
             return Ok(bounds.any(|b| matches!(b, Bound::Trait(t) if self.trait_methods(*t).contains(&name))));

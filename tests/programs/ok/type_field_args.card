@@ -64,6 +64,7 @@ fn kind_label($t: Type): str {
     .map($k, $v) => $"map<{$k.name},{$v.name}>"
     .tuple($parts) => $"tuple({$parts.map(|$p| $p.name).join(",")})"
     .fn(params: $ps, returns: $r) => $"fn({$ps.map(|$p| $p.name).join(",")}):{$r.name}"
+    .trait => $"trait:{$t.name}"
   }
 }
 

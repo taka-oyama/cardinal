@@ -1,0 +1,7 @@
+trait Clock { fn now($self): i64 }
+struct Real impl Clock { fn now($self): i64 { 0 } }
+fn main() {
+  $a: any Clock = Real {}
+  $b: any Clock = Real {}
+  print($a == $b) //! `any Clock` cannot be compared with `==`
+}

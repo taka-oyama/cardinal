@@ -47,6 +47,8 @@ pub struct TypeExpr {
     pub args: Vec<TypeExpr>,
     /// The parameters and return type of `fn(..): ..`.
     pub func: Option<Box<FnType>>,
+    /// `any Trait`, a runtime-erased trait object.
+    pub any: bool,
     pub span: Span,
 }
 
@@ -213,10 +215,11 @@ impl fmt::Display for TypeExpr {
             write!(f, "fn({})", list(params.collect()))?;
             return func.ret.iter().try_for_each(|t| write!(f, ": {t}"));
         }
+        let prefix = if self.any { "any " } else { "" };
         match (self.name.is_empty(), self.args.is_empty()) {
             (true, _) => write!(f, "({})", args()),
-            (_, true) => write!(f, "{}", self.name),
-            _ => write!(f, "{}<{}>", self.name, args()),
+            (_, true) => write!(f, "{prefix}{}", self.name),
+            _ => write!(f, "{prefix}{}<{}>", self.name, args()),
         }
     }
 }

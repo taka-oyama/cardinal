@@ -70,7 +70,7 @@ pub(super) fn is_closed(t: &Ty) -> bool {
     !has(t, &|t| matches!(t, Ty::Param(_) | Ty::Var(_)))
 }
 
-fn has(t: &Ty, what: &dyn Fn(&Ty) -> bool) -> bool {
+pub(super) fn has(t: &Ty, what: &dyn Fn(&Ty) -> bool) -> bool {
     let mut found = what(t);
     map_args(t, &mut |a| {
         found |= has(a, what);
@@ -200,8 +200,36 @@ impl Checker<'_> {
 
     /// Requires a value of type `got` to be usable as `want`.
     pub(super) fn coerce(&mut self, got: &Ty, want: &Ty, span: Span) -> R<()> {
+        self.coerce_with(got, want, true, span)
+    }
+
+    /// Like `coerce`, but forbids upcasting to `any Trait` (required for invariant `&@` references).
+    pub(super) fn coerce_exact(&mut self, got: &Ty, want: &Ty, span: Span) -> R<()> {
+        self.coerce_with(got, want, false, span)
+    }
+
+    fn coerce_with(&mut self, got: &Ty, want: &Ty, allow_any: bool, span: Span) -> R<()> {
         if self.shallow(got) == Ty::Never || self.unify(got, want) {
             return Ok(());
+        }
+        if allow_any && let Ty::Any(tid) = self.shallow(want) {
+            let mut g = self.shallow(got);
+            if let Ty::Var(v) = g {
+                self.default_var(v);
+                g = self.shallow(&g);
+            }
+            if !matches!(g, Ty::Var(_)) {
+                if infer::is_closed(&g) {
+                    if self.supports(&g, Bound::Trait(tid)) {
+                        self.require(&g, Need::NoTask(Holder::Any), span)?;
+                        return Ok(());
+                    }
+                } else if g.head().is_none_or(|h| self.impls.contains_key(&(tid, h))) {
+                    self.need(&g, Need::Bound(Bound::Trait(tid)), span);
+                    self.need(&g, Need::NoTask(Holder::Any), span);
+                    return Ok(());
+                }
+            }
         }
         let (got, want) = (self.apply(got), self.apply(want));
         let mut d = Diag::new(
@@ -273,6 +301,15 @@ impl Checker<'_> {
             d = d.help("a `char` is written in single quotes, as in `'a'`");
         } else if let (Ty::Adt(SEQ, _), Ty::Adt(RANGE, _)) | (Ty::Adt(RANGE, _), Ty::Adt(SEQ, _)) = (&want, &got) {
             d = d.help("`to_seq()` makes a `seq` of a range");
+        } else if let Ty::Any(tid) = want {
+            let name = &self.traits[tid as usize].name;
+            if !allow_any && self.supports(&got, Bound::Trait(tid)) {
+                d = d.help(format!(
+                    "a `&@` reference must already have type `any {name}`, as the function could replace it with another `{name}`"
+                ));
+            } else {
+                d = d.help(format!("`{}` does not implement `{name}`", self.show(&got)));
+            }
         } else if let (Ty::Arr(_), Ty::Adt(SEQ | RANGE, _)) = (&want, &got) {
             d = d.help("collect the items with `to_arr()`");
         }
@@ -473,6 +510,10 @@ impl Checker<'_> {
                         "a struct or an enum cannot hold a task",
                         "the function that starts a task waits for it, so store its result instead",
                     ),
+                    Holder::Any => (
+                        "a trait object cannot hold a task",
+                        "the function that starts a task waits for it, so store its result instead",
+                    ),
                 };
                 return Err(Diag::new(span, msg).help(help));
             }
@@ -617,6 +658,13 @@ impl Checker<'_> {
     }
 
     fn satisfies_inner(&self, t: &Ty, b: Bound, seen: &mut Vec<(Ty, Bound)>) -> bool {
+        if let Ty::Any(tid) = t {
+            return match b {
+                Bound::Trait(id) => id == *tid,
+                Bound::Body => self.body_trait() == Some(*tid),
+                _ => false,
+            };
+        }
         if let Ty::Param(p) = t {
             let bounds = &self.params[*p as usize].bounds;
             // What every number type has.
@@ -706,7 +754,7 @@ impl Checker<'_> {
             Ty::Arr(e) => self.satisfies(e, b, seen),
             Ty::Map(k, v) => (b == EQUAL || codable && self.is_text_key(k)) && self.satisfies(v, b, seen),
             Ty::Tuple(parts) => parts.iter().all(|t| self.satisfies(t, b, seen)),
-            Ty::Adt(SEQ | TASK, _) | Ty::Fn(..) => false,
+            Ty::Adt(SEQ | TASK, _) | Ty::Fn(..) | Ty::Any(_) => false,
             Ty::Adt(JSON_VALUE, _) => b == EQUAL || codable,
             Ty::Adt(RESULT, _) if codable => false,
             Ty::Adt(RANGE, args) if codable => {
@@ -774,6 +822,7 @@ impl Checker<'_> {
                 };
                 format!("fn({}){ret}", params.join(", "))
             }
+            Ty::Any(id) => format!("any {}", self.traits[*id as usize].name),
             Ty::Param(p) => self.params[*p as usize].name.clone(),
             Ty::Var(v) => match self.cx.vars.get(*v as usize).map(|v| v.kind) {
                 Some(VarKind::Int) => "integer".into(),

@@ -1,0 +1,11 @@
+trait Clock { fn now($self): i64 }
+struct Fixed impl Clock { at: i64, fn now($self): i64 { $self.at } }
+struct Real impl Clock { fn now($self): i64 { 0 } }
+
+fn reset!(&@c: any Clock) { @c = Real {} }
+
+fn main() {
+  @fixed := Fixed { at: 1 }
+  reset!(&@fixed) //! expected `any Clock`, found `Fixed`
+  //! a `&@` reference must already have type `any Clock`
+}

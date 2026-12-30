@@ -731,6 +731,12 @@ impl Parser {
 
     /// A trait that a type parameter must have. Only `Iter<T>` names a type here.
     pub(super) fn bound(&mut self) -> R<TraitName> {
+        if self.any_trait() {
+            let start = self.bump().span;
+            let name = self.path("a trait name")?;
+            return Err(Diag::new(start.to(name.span), "`any` is for a type, not a bound")
+                .help(format!("write `{}` without `any`", name.name)));
+        }
         let name = self.path("a trait name")?;
         if name.name != "Iter" || !self.is("<") {
             return Ok(TraitName { name, form: None });
@@ -807,6 +813,19 @@ impl Parser {
     pub(super) fn deferred_fn(&self) -> bool {
         let next = self.toks.get(self.pos + 1).map(|t| &t.tok);
         matches!(self.peek(), Tok::Ident(n) if n == "deferred") && matches!(next, Some(Tok::Kw("fn")))
+    }
+
+    pub(super) fn any_trait(&self) -> bool {
+        let next = self.toks.get(self.pos + 1).map(|t| &t.tok);
+        matches!(self.peek(), Tok::Ident(n) if n == "any") && matches!(next, Some(Tok::Ident(_)))
+    }
+
+    pub(super) fn any_ty(&mut self, start: Span) -> R<TypeExpr> {
+        let name = self.ident("a trait")?;
+        let mut ty = self.ty_after(name)?;
+        ty.any = true;
+        ty.span = start.to(ty.span);
+        Ok(ty)
     }
 
     pub(super) fn func(&mut self, public: bool, body_optional: bool) -> R<Fn> {
@@ -901,8 +920,13 @@ impl Parser {
                 name: "fn".into(),
                 args: vec![],
                 func: Some(Box::new(FnType { params, ret })),
+                any: false,
                 span: start.to(self.prev_span()),
             });
+        }
+        if self.any_trait() {
+            let start = self.bump().span;
+            return self.any_ty(start);
         }
         if self.eat("(") {
             let start = self.prev_span();
@@ -915,6 +939,7 @@ impl Parser {
                 name: String::new(),
                 args,
                 func: None,
+                any: false,
                 span: start.to(self.prev_span()),
             });
         }
@@ -948,9 +973,16 @@ impl Parser {
                         name: "fn".into(),
                         args: vec![],
                         func: Some(Box::new(FnType { params, ret })),
+                        any: false,
                         span: start.to(self.prev_span()),
                     },
                 ))
+            }
+            Tok::Var { name, mutable } if name == "any" && matches!(self.peek_at(1), Tok::Ident(_)) => {
+                mode.mutable = mutable;
+                let start = self.bump().span;
+                self.depth += 1;
+                Ok((mode, self.any_ty(start)?))
             }
             Tok::Var { name, mutable } => {
                 mode.mutable = mutable;
@@ -984,6 +1016,7 @@ impl Parser {
             name: name.name,
             args,
             func: None,
+            any: false,
             span: name.span.to(self.prev_span()),
         })
     }
@@ -1014,6 +1047,7 @@ pub(super) fn add_value_fns(enum_: &Ident, ty: &TypeExpr, variants: &[Variant], 
         name: name.into(),
         args,
         func: None,
+        any: false,
         span: enum_.span,
     };
     let add = |name, self_mode, params, ret| Fn {

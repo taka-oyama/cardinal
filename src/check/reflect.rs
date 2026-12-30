@@ -61,6 +61,10 @@ impl<'a> Checker<'a> {
     pub(super) fn finish_types(&mut self) -> R<()> {
         for r in std::mem::take(&mut self.cx.reflected) {
             let ty = self.apply(&r.ty);
+            if matches!(ty, Ty::Any(_)) && r.has_value {
+                self.types[r.place as usize] = TypeInfo::OfValue;
+                continue;
+            }
             if let Some(p) = infer::a_param(&ty) {
                 if matches!(ty, Ty::Param(_)) && r.has_value {
                     self.types[r.place as usize] = TypeInfo::OfValue;
@@ -147,6 +151,11 @@ impl<'a> Checker<'a> {
                     kind: TypeKindInfo::Fn { params: ps, ret: r },
                 }
             }
+            Ty::Any(_) => TypeInfo::Plain {
+                name: self.show(ty),
+                args: vec![],
+                kind: TypeKindInfo::Trait,
+            },
             t => TypeInfo::Plain {
                 name: self.show(t),
                 args: vec![],

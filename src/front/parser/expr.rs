@@ -199,14 +199,21 @@ impl Parser {
         };
         while self.continues("as") {
             self.bump();
-            let name = self.ident("a number type or `char`")?;
-            let ty = TypeExpr {
-                name: name.name,
-                args: vec![],
-                func: None,
-                span: name.span,
+            let ty = if self.any_trait() {
+                let start = self.bump().span;
+                self.depth += 1;
+                self.any_ty(start)?
+            } else {
+                let name = self.ident("a number type, `char` or `any Trait`")?;
+                TypeExpr {
+                    name: name.name,
+                    args: vec![],
+                    func: None,
+                    any: false,
+                    span: name.span,
+                }
             };
-            let span = start.to(name.span);
+            let span = start.to(ty.span);
             e = Expr {
                 kind: ExprKind::Cast(Box::new(e), ty),
                 span,

@@ -145,7 +145,7 @@ impl Vm<'_> {
     pub fn type_kind(&mut self, of: &Value) -> Value {
         debug_assert_eq!(
             self.prog.adts[TYPE_KIND as usize].names,
-            ["primitive", "struct", "enum", "arr", "map", "tuple", "fn"]
+            ["primitive", "struct", "enum", "arr", "map", "tuple", "fn", "trait"]
         );
         let place = to_place(&parts(of)[4]);
         match &self.prog.types[place] {
@@ -170,6 +170,7 @@ impl Vm<'_> {
                     let r = self.type_at(ret);
                     Value::Enum(TYPE_KIND, 6, Some(share(vec![ps, r])))
                 }
+                TypeKindInfo::Trait => Value::Enum(TYPE_KIND, 7, None),
             },
         }
     }

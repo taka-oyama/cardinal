@@ -1,0 +1,5 @@
+use http.Route
+trait Clock { fn now($self): i64 }
+#[Route.post("/")]
+fn bad($c: any Clock): i64 { $c.now() } //! a request cannot give a `any Clock`
+fn main() {}

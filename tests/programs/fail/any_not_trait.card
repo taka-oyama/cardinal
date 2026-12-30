@@ -1,0 +1,4 @@
+struct User { id: i64 }
+fn f($x: any User) {} //! `User` is a type, not a trait
+//! write `User` without `any`
+fn main() {}

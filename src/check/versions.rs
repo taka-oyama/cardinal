@@ -296,12 +296,21 @@ impl Versions<'_, '_> {
     /// Refuses versions of what the run calls by itself, as it only has the value to go by.
     fn check_natives(&self) -> R<()> {
         let body = self.c.body_trait();
-        let fns = self.c.impl_fns.iter().flat_map(|((t, _), fns)| match *t {
+        let any = &self.c.used_as_any;
+        let impl_fns = self.c.impl_fns.iter().flat_map(|((t, _), fns)| match *t {
             ORD | CODEC | EQ => &fns[..1],
-            t if Some(t) == body => &fns[..],
+            t if Some(t) == body || any.contains(&t) => &fns[..],
             _ => &[],
         });
-        let found = fns.filter_map(|f| Some((*f, self.needs[*f as usize].as_ref()?)));
+        let default_fns = any.iter().flat_map(|t| {
+            self.c.traits[*t as usize]
+                .methods
+                .iter()
+                .filter_map(|(_, default)| default.as_ref())
+        });
+        let found = impl_fns
+            .chain(default_fns)
+            .filter_map(|f| Some((*f, self.needs[*f as usize].as_ref()?)));
         let Some((f, Reason { ty, span, verb })) = found.min_by_key(|(_, r)| r.span.start) else {
             return Ok(());
         };

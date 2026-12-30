@@ -352,7 +352,8 @@ impl<'a> Checker<'a> {
             | Ty::Regex
             | Ty::Unit
             | Ty::Never
-            | Ty::Fn(..) => {}
+            | Ty::Fn(..)
+            | Ty::Any(_) => {}
         }
     }
 }
