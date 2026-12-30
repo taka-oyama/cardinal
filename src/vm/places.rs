@@ -9,11 +9,19 @@ impl<'m> Vm<'m> {
         let [dst, a, b] = regs.map(|r| base + r as usize);
         let temps = base + code.slots as usize;
         let v = match (&self.stack[a], &self.stack[b]) {
-            // Text that nobody else needs grows in place.
+            // Text or bytes that nobody else needs grow in place.
             (Value::Short(_) | Value::Str(_), y) if a == dst || a >= temps => {
                 let y = y.clone();
                 let mut v = take(&mut self.stack[a]);
                 v.append(builtins::text(&y));
+                v
+            }
+            (Value::Bin(_), Value::Bin(_)) if a == dst || a >= temps => {
+                let y = self.stack[b].clone();
+                let mut v = take(&mut self.stack[a]);
+                if let (Value::Bin(buf), Value::Bin(more)) = (&mut v, &y) {
+                    Rc::make_mut(buf).extend_from_slice(more);
+                }
                 v
             }
             (x, y) => builtins::binary(op, x, y).or_else(|m| panic(span, m))?,
@@ -102,16 +110,11 @@ impl<'m> Vm<'m> {
     // ---- places ----
 
     /// What is at a place, to be changed.
-    pub(super) fn slot(&mut self, base: usize, path: &Path) -> R<Slot<'_>> {
+    pub(super) fn place(&mut self, base: usize, path: &Path) -> R<&mut Value> {
         self.walk(base, path.root, &path.steps)
     }
 
-    /// The same where it cannot be an item of an `arr<u8>`.
-    pub(super) fn place(&mut self, base: usize, path: &Path) -> R<&mut Value> {
-        Ok(self.slot(base, path)?.value())
-    }
-
-    pub(super) fn walk(&mut self, base: usize, root: Reg, steps: &[Step]) -> R<Slot<'_>> {
+    pub(super) fn walk(&mut self, base: usize, root: Reg, steps: &[Step]) -> R<&mut Value> {
         let prog = self.prog;
         let (vars, rest) = self.stack[base..].split_at_mut(root as usize + 1);
         // An index is in another register than the root, before or after it.
@@ -132,11 +135,6 @@ impl<'m> Vm<'m> {
                             let i = index(i, a.len(), *span)?;
                             &mut unique(a)[i]
                         }
-                        // A `u8` has no parts, so this is the last step.
-                        Value::Bytes(a) => {
-                            let i = index(i, a.len(), *span)?;
-                            return Ok(Slot::Byte(&mut Rc::make_mut(a)[i]));
-                        }
                         Value::Map(m) => match Rc::make_mut(m).get_mut(i) {
                             Some(v) => v,
                             None => return no_key(prog, i, *span),
@@ -147,7 +145,7 @@ impl<'m> Vm<'m> {
                 _ => unreachable!("checked: the step fits the value"),
             };
         }
-        Ok(Slot::Value(v))
+        Ok(v)
     }
 
     #[inline(never)]
@@ -155,15 +153,11 @@ impl<'m> Vm<'m> {
         // Assigning to a new map key adds it, so the last step is not a lookup.
         if let Some((Step::Index(r, span), steps)) = path.steps.split_last() {
             let k = self.stack[base + *r as usize].clone();
-            match self.walk(base, path.root, steps)?.value() {
+            match self.walk(base, path.root, steps)? {
                 Value::Map(m) => insert(m, k, v, *span)?,
                 Value::Arr(a) => {
                     let i = index(&k, a.len(), *span)?;
                     unique(a)[i] = v;
-                }
-                Value::Bytes(a) => {
-                    let i = index(&k, a.len(), *span)?;
-                    set_byte(a, i, v);
                 }
                 _ => unreachable!("checked: only arr and map are indexed"),
             }
@@ -302,22 +296,6 @@ pub(super) fn with_int(op: BinOp, a: &Value, n: i32, span: Span) -> R<Value> {
     builtins::binary(op, a, &Value::Int(t, n as i64)).or_else(|m| panic(span, m))
 }
 
-/// A place that can be changed.
-pub(super) enum Slot<'v> {
-    Value(&'v mut Value),
-    /// An item of an `arr<u8>`.
-    Byte(&'v mut u8),
-}
-
-impl<'v> Slot<'v> {
-    pub(super) fn value(self) -> &'v mut Value {
-        match self {
-            Slot::Value(v) => v,
-            Slot::Byte(_) => unreachable!("checked: this is no u8"),
-        }
-    }
-}
-
 /// The items of an arr or the parts of a value, to be changed. They are copied first if
 /// others share them.
 #[inline(always)]
@@ -325,37 +303,11 @@ pub(super) fn unique(v: &mut Shared<Vec<Value>>) -> &mut Vec<Value> {
     &mut *Rc::make_mut(v)
 }
 
-// These two are not part of the main loop, as that is slower with more in it.
-
-/// `op=` for an item of an `arr<u8>`.
-#[inline(never)]
-pub(super) fn update_byte(op: BinOp, wraps: bool, b: &mut u8, by: &Value) -> Result<(), String> {
-    let v = match op {
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow if wraps => {
-            builtins::wrapping(op, IntTy::U8, *b as i128, by.as_byte() as i128)?
-        }
-        _ => builtins::binary(op, byte_item(*b), by)?,
-    };
-    *b = v.as_byte();
-    Ok(())
-}
-
-#[inline(never)]
-pub(super) fn set_byte(a: &mut Rc<Vec<u8>>, i: usize, v: Value) {
-    Rc::make_mut(a)[i] = v.as_byte();
-}
-
 /// Gives an item back that a loop had taken.
 #[inline(always)]
 pub(super) fn put_item(over: &mut Value, n: usize, item: Value) {
     match over {
         Value::Arr(a) => unique(a)[n] = item,
-        Value::Bytes(a) => {
-            // After an error, it can be with a function that has not given it back.
-            if let Value::Int(_, b) = item {
-                Rc::make_mut(a)[n] = b as u8;
-            }
-        }
         Value::Map(m) => *entry(m, n).expect("the item came from here") = item,
         _ => unreachable!("checked: this can be looped over"),
     }
@@ -385,7 +337,6 @@ pub(super) fn item<'v>(prog: &Program, v: &'v Value, i: &Value, span: Span) -> R
             }
             Ok(&a[index(i, a.len(), span)?])
         }
-        (Value::Bytes(a), i) => Ok(byte_item(a[index(i, a.len(), span)?])),
         (Value::Map(m), k) => match m.get(k) {
             Some(v) => Ok(v),
             None => no_key(prog, k, span),

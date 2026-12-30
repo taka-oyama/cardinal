@@ -1,0 +1,87 @@
+// `time.Timer`: monotonic countdown timer for deadlines, pacing, and triggers.
+use time
+use time.{Stopwatch, Timer}
+
+fn main() {
+  // Basic countdown and waiting.
+  $watch := Stopwatch.start()
+  $t := Timer.start(30ms)
+  print($t.duration())                           //> 30ms
+  print($t.elapsed() >= dur.ZERO)                //> true
+  print($t.remaining() <= 30ms)                  //> true
+  print(not $t.expired?())                       //> true
+
+  // Copies share the same deadline.
+  $copy := $t
+  time.sleep(10ms)
+  $t.wait()
+  print($t.expired?() and $copy.expired?())      //> true
+  print($t.remaining())                          //> 0s
+  print($t.elapsed() >= 30ms)                    //> true
+  print($watch.elapsed() >= 30ms and $watch.elapsed() < 20s)   //> true
+
+  // Waiting again on an expired timer returns right away.
+  $after := Stopwatch.start()
+  $t.wait()
+  print($after.elapsed() < 5s)                   //> true
+
+  // Zero and negative durations are clamped to `0s` and expire immediately.
+  for $d in [dur.ZERO, -5s, dur.from_days(-1)] {
+    $z := Timer.start($d)
+    assert($z.duration() == dur.ZERO)
+    assert($z.remaining() == dur.ZERO)
+    assert($z.expired?())
+    $z.wait()
+    assert($z.wait_or_stop())
+  }
+  print("clamped")                               //> clamped
+
+  // Very large durations beyond `i64` nanoseconds do not overflow.
+  $huge := dur.from_days(200_000_000_000_000)
+  $far := Timer.start($huge)
+  print($far.duration() == $huge)                //> true
+  print(not $far.expired?())                     //> true
+  print($far.remaining() > dur.from_days(100_000_000_000_000))   //> true
+
+  // `wait_or_stop` returns `true` when the timer finishes without a stop signal.
+  $ok_timer := Timer.start(10ms)
+  print($ok_timer.wait_or_stop())                //> true
+  print($ok_timer.expired?())                    //> true
+
+  // Concurrent tasks waiting on timers run side by side.
+  $par := Stopwatch.start()
+  $tasks := [1, 2, 3].map(|$n| spawn {
+    $step := Timer.start(25ms)
+    $step.wait()
+    $n * 10
+  })
+  print($tasks.map(|$task| $task.wait()))        //> [10, 20, 30]
+  print($par.elapsed() >= 25ms and $par.elapsed() < 5s)   //> true
+
+  // Re-arming trigger pattern.
+  @ticks := 0
+  @trigger := Timer.start(5ms)
+  while @ticks < 3 {
+    @trigger.wait()
+    if @trigger.expired?() {
+      @ticks += 1
+      @trigger = Timer.start(5ms)
+    }
+  }
+  print(@ticks)                                  //> 3
+
+  // Fire-once trigger with `option<Timer>`.
+  @alarm := some(Timer.start(5ms))
+  @fired := 0
+  while @alarm.some?() {
+    match @alarm {
+      some($a) if $a.expired?() => {
+        @fired += 1
+        @alarm = none
+      }
+      some($a) => $a.wait()
+      none => {}
+    }
+  }
+  print((@fired, @alarm.none?()))                //> (1, true)
+}

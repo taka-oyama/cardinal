@@ -441,6 +441,26 @@ extend<K: Hash, V> map<K, V> impl Iter<(K, V)> {
   pub over fn count($self): u64 { $self.len() }
 }
 
+extend bin impl Iter<u8> {
+  pub fn to_seq($self): seq<u8> { $self.to_seq() }
+  pub over fn first($self): option<u8> { $self.get(0) }
+  pub over fn count($self): u64 { $self.len() }
+  pub over fn fold<A>($self, $start: A, $f: fn(A, u8): A): A {
+    @acc := $start
+    for $x in $self { @acc = $f(@acc, $x) }
+    @acc
+  }
+  pub over fn find($self, $f: fn(u8): bool): option<u8> {
+    for $x in $self { if $f($x) { return some($x) } }
+    none
+  }
+  pub over fn any?($self, $f: fn(u8): bool): bool { $self.find($f).some?() }
+  pub over fn all?($self, $f: fn(u8): bool): bool {
+    for $x in $self { if not $f($x) { return false } }
+    true
+  }
+}
+
 // Only here can an `extend` stand without a trait, as nothing declares these types.
 extend f64 {
   const INF: self = __f64_inf

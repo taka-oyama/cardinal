@@ -1,4 +1,4 @@
-// The interpreter keeps the items of an `arr<u8>` as plain bytes. Programs must not see a difference.
+// Operations on `arr<u8>`.
 use rand.{Generator, Xoshiro}
 
 struct File impl Codec { name: str, data: arr<u8> }
@@ -33,7 +33,7 @@ fn main() {
   print((@b.remove!(0), @b.pop!(), @b))                 //> (9, some(255), [7, 200])
   @b.clear!()
   @b.push!(1)
-  print((@b, wrap(5u8), none_of(@b), "é".bytes()))      //> ([1], [5], [], [195, 169])
+  print((@b, wrap(5u8), none_of(@b), "é".to_bin().to_arr()))      //> ([1], [5], [], [195, 169])
 
   // Places
   $before := @a

@@ -1,0 +1,4 @@
+fn main() {
+  $b := b"hi"
+  $b[0] = 65 //! cannot change `$b` because it is immutable
+}

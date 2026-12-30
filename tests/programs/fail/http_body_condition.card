@@ -4,7 +4,7 @@ trait Prints { fn show($self): str }
 struct Lines<T: Codec> impl Codec { items: arr<T> }
 extend<T: Prints + Codec> Lines<T> impl Body {
   pub fn content_type($self): str { "text/plain" }
-  pub fn bytes($self): arr<u8> { $self.items.map(|$i| $i.show()).join("\n").bytes() }
+  pub fn to_bin($self): bin { $self.items.map(|$i| $i.show()).join("\n").to_bin() }
 }
 fn main() {
   print(Request.new(.post, "/").with_body(Lines { items: [1] })) //! `Lines<i64>` cannot be sent as a body

@@ -1,0 +1,3 @@
+fn main() {
+  print(h"abc") //! a hex literal needs an even number of digits, found 3
+}

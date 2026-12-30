@@ -38,7 +38,7 @@ use crate::signals::Signals;
 use crate::source::{Diag, Sources, Span};
 use crate::types::*;
 use crate::uuid;
-use crate::value::{Equality, FnVal, InFull, Iter, OrdMap, Range, Seq, Value, byte_item};
+use crate::value::{Equality, FnVal, InFull, Iter, OrdMap, Range, Seq, Value};
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
@@ -901,12 +901,18 @@ impl<'m> Vm<'m> {
                     set!(dst, v);
                 }
                 Op::Index { dst, src, i } => {
-                    let v = copy(item(self.prog, get!(src), get!(i), span!())?);
+                    let v = match get!(src) {
+                        Value::Bin(b) => Value::Int(IntTy::U8, b[index(get!(i), b.len(), span!())?] as i64),
+                        src => copy(item(self.prog, src, get!(i), span!())?),
+                    };
                     set!(dst, v);
                 }
                 Op::IndexTwo { dst, src, i, j } => {
                     let row = item(self.prog, get!(src), get!(i), span!())?;
-                    let v = copy(item(self.prog, row, get!(j), code.spans[pc!()])?);
+                    let v = match row {
+                        Value::Bin(b) => Value::Int(IntTy::U8, b[index(get!(j), b.len(), code.spans[pc!()])?] as i64),
+                        row => copy(item(self.prog, row, get!(j), code.spans[pc!()])?),
+                    };
                     set!(dst, v);
                     ip = op_at!(pc!() + 1);
                 }
@@ -931,10 +937,7 @@ impl<'m> Vm<'m> {
                     set!(dst, copy(v));
                 }
                 Op::TakeFrom { dst, path } => {
-                    let v = match self.slot(base, &code.paths[path as usize])? {
-                        Slot::Value(v) => take(v),
-                        Slot::Byte(b) => byte_item(*b).clone(),
-                    };
+                    let v = take(self.place(base, &code.paths[path as usize])?);
                     set!(dst, v);
                 }
                 Op::SetIndex { root, i, val } => {
@@ -947,10 +950,6 @@ impl<'m> Vm<'m> {
                             // SAFETY: `v` is not in the arr, so writing it leaves the arr intact.
                             unsafe { put(&mut unique(a)[i], v) }
                         }
-                        (Value::Bytes(a), i) => {
-                            let i = index(i, a.len(), span!())?;
-                            set_byte(a, i, v);
-                        }
                         (Value::Map(m), k) => insert(m, k.clone(), v, span!())?,
                         _ => unreachable!("checked: only arr and map are indexed"),
                     }
@@ -961,22 +960,12 @@ impl<'m> Vm<'m> {
                 }
                 Op::Update { op, wraps, path, val } => {
                     let by = copy(get!(val));
-                    let v = match self.slot(base, &code.paths[path as usize])? {
-                        Slot::Value(v) => v,
-                        Slot::Byte(b) => {
-                            let r = update_byte(op, wraps, b, &by).or_else(|m| panic(span!(), m));
-                            if matches!(op, BinOp::Shl | BinOp::Shr) {
-                                r?;
-                            } else {
-                                fits!(r);
-                            }
-                            continue;
-                        }
-                    };
+                    let v = self.place(base, &code.paths[path as usize])?;
                     match (&mut *v, &by) {
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
                         (Value::Short(_) | Value::Str(_), b) => v.append(builtins::text(b)),
+                        (Value::Bin(a), Value::Bin(b)) => Rc::make_mut(a).extend_from_slice(b),
                         _ if matches!(op, BinOp::Shl | BinOp::Shr) => {
                             *v = builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))?;
                         }
@@ -1228,8 +1217,8 @@ impl<'m> Vm<'m> {
                 Op::Push { arr, val } => {
                     let v = grab!(val);
                     match (window!(arr, 1), v) {
-                        ([Value::Arr(a)], v) if !matches!(v, Value::Int(IntTy::U8, _)) => unique(a).push(v),
-                        ([a @ (Value::Arr(_) | Value::Bytes(_))], v) => a.push(v),
+                        ([Value::Arr(a)], v) => unique(a).push(v),
+                        ([Value::Bin(b)], v) => Rc::make_mut(b).push(v.as_byte()),
                         ([s @ (Value::Short(_) | Value::Str(_))], Value::Char(c)) => {
                             s.append(c.encode_utf8(&mut [0; 4]));
                         }
@@ -1374,12 +1363,10 @@ impl<'m> Vm<'m> {
                         }
                         continue;
                     }
-                    if let Value::Bytes(a) = get!(at) {
-                        if let Some(b) = a.get(i) {
-                            // Taken as a whole, which is much faster to read again than one written in parts.
-                            let v = copy(byte_item(*b));
+                    if let Value::Bin(b) = get!(at) {
+                        if let Some(&byte) = b.get(i) {
                             set!(at + 1, Value::Int(IntTy::I64, i as i64 + 1));
-                            set!(var, v);
+                            set!(var, Value::Int(IntTy::U8, byte as i64));
                             ip = op_at!(to);
                         } else {
                             set!(at, Value::Unit);
@@ -1428,7 +1415,6 @@ impl<'m> Vm<'m> {
                     };
                     let next = match over {
                         Value::Arr(a) => unique(a).get_mut(*i as usize).map(take),
-                        Value::Bytes(a) => a.get(*i as usize).map(|b| copy(byte_item(*b))),
                         Value::Map(m) => m.entry_from(*i as usize).map(|(i, k, _)| (i, copy(k))).map(|(n, k)| {
                             *i = n as i64;
                             if key != NO_REG {
@@ -1474,7 +1460,7 @@ impl<'m> Vm<'m> {
                     return Err(Box::new(Panic { span, msg, notes }));
                 }
                 Op::Reach { path } => {
-                    self.slot(base, &code.paths[path as usize])?;
+                    self.place(base, &code.paths[path as usize])?;
                 }
                 Op::Lend { at, var, path } => self.lend(at, var, path),
                 Op::Unlend => self.unlend(),

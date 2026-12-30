@@ -291,6 +291,10 @@ impl Checker<'_> {
             d = d.help("`reveal()` gives its text");
         } else if (&want, &got) == (&Ty::Secret, &Ty::Str) {
             d = d.help("make one with `secret.new(..)`");
+        } else if (&want, &got) == (&Ty::Bin, &Ty::Str) {
+            d = d.help("convert it with `.to_bin()`, or use a byte literal `b\"..\"`");
+        } else if (&want, &got) == (&Ty::Str, &Ty::Bin) {
+            d = d.help("decode UTF-8 with `.to_str()`, which gives a `result`");
         } else if matches!(&want, Ty::Dur) && (is_num(&got) || bound_of(&got).is_some()) {
             d = d.help("say which unit it is in, as in `5s`, `250ms` or `dur.from_secs($n)`");
         } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
@@ -464,7 +468,7 @@ impl Checker<'_> {
                 };
                 (self.satisfies(t, b, &mut vec![]), name)
             }
-            Need::Arith(BinOp::Add) => (is_num || matches!(t, Ty::Str | Ty::Dur), "be added"),
+            Need::Arith(BinOp::Add) => (is_num || matches!(t, Ty::Str | Ty::Bin | Ty::Dur), "be added"),
             Need::Arith(BinOp::Sub) => (is_num || *t == Ty::Dur, "be used in arithmetic"),
             Need::Arith(BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Pow) => (is_num, "be used in arithmetic"),
             Need::Arith(_) => (is_int, "be used with bit operators"),
@@ -576,7 +580,7 @@ impl Checker<'_> {
             (Need::Bound(Bound::Text), Ty::Secret) => d.help("`reveal()` gives its text"),
             (Need::Bound(Bound::Text), _) => d.help(TEXT_TYPES),
             (Need::Parse, Ty::Secret) => d.help("make one with `secret.new(..)`"),
-            (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or an `arr<u8>`"),
+            (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or a `bin`"),
             (Need::Bound(Bound::Body), _) => match (self.codable_help(t), t) {
                 (Some(help), Ty::Adt(id, _)) if *id > LAZY && !self.supports(t, Bound::Trait(CODEC)) => {
                     d.help(format!("{help}, or implement `http.Body` to send it in another way"))
@@ -691,7 +695,7 @@ impl Checker<'_> {
             ANY_NUM => return self.is_num(t),
             Bound::Count => return self.is_int(t) || *t == Ty::Char,
             Bound::Text => return self.is_text(t),
-            Bound::Bytes => return *t == Ty::Str || matches!(t, Ty::Arr(e) if **e == Ty::Int(IntTy::U8)),
+            Bound::Bytes => return matches!(t, Ty::Str | Ty::Bin),
             Bound::Body => {
                 // One that has the trait is always sent by it, so its bounds must be met.
                 let own = self
@@ -708,7 +712,7 @@ impl Checker<'_> {
             return match t {
                 Ty::Int(i) => tid != NEG || i.signed(),
                 Ty::F32 | Ty::F64 => true,
-                Ty::Str => tid == ADD,
+                Ty::Str | Ty::Bin => tid == ADD,
                 Ty::Dur => matches!(tid, ADD | SUB),
                 _ => false,
             };
@@ -747,7 +751,7 @@ impl Checker<'_> {
                 });
         }
         match t {
-            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Never => true,
+            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Bin | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Never => true,
             Ty::F32 | Ty::F64 => b != Bound::Hash,
             Ty::Secret => b == EQUAL || codable,
             Ty::Regex => matches!(b, EQUAL | Bound::Hash),
@@ -790,6 +794,7 @@ impl Checker<'_> {
             Ty::Bool => "bool".into(),
             Ty::Char => "char".into(),
             Ty::Str => "str".into(),
+            Ty::Bin => "bin".into(),
             Ty::Uuid => "uuid".into(),
             Ty::Dur => "dur".into(),
             Ty::Instant => "instant".into(),

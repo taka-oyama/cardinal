@@ -220,6 +220,7 @@ impl<'a> Checker<'a> {
             Ty::F64 => Shape::F64,
             Ty::Char => Shape::Char,
             Ty::Str => Shape::Str,
+            Ty::Bin => Shape::Bin,
             Ty::Uuid => Shape::Uuid,
             Ty::Dur => Shape::Dur,
             Ty::Instant => Shape::Instant,

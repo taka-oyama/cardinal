@@ -49,6 +49,7 @@ pub enum Shape {
     F64,
     Char,
     Str,
+    Bin,
     Uuid,
     Dur,
     Instant,
@@ -456,7 +457,7 @@ pub enum Builtin {
     HttpSend,
     /// The `Content-Type` of a value that is sent, and its content as `HttpContent` gives it.
     HttpBody,
-    /// A `str` or an `arr<u8>` as the text it holds, or as `""` and its bytes if it is no text.
+    /// A `str` or a `bin` as the text it holds, or as `""` and its bytes if it is no text.
     HttpContent,
     /// The bytes of many of these, one behind the other.
     HttpJoined,
@@ -478,10 +479,10 @@ pub enum Builtin {
     UuidV4,
     UuidV7,
     UuidParse,
-    UuidFromBytes,
+    UuidFromBin,
     UuidFromU128,
     UuidIsNil,
-    UuidToBytes,
+    UuidToBin,
     UuidToU128,
     UuidVersion,
     UuidTimestamp,
@@ -544,7 +545,7 @@ pub enum Builtin {
     IsEmpty,
     // str
     ByteLen,
-    Bytes,
+    ToBin,
     Graphemes,
     StrContains,
     StartsWith,
@@ -557,6 +558,21 @@ pub enum Builtin {
     StrSlice,
     /// The literal is a zero of the target type.
     Parse(u32),
+    // bin
+    BinNew,
+    BinFromArr,
+    BinFromHex,
+    BinFromBase64,
+    BinGet,
+    BinSet,
+    BinSlice,
+    BinContains,
+    BinStartsWith,
+    BinEndsWith,
+    BinToStr,
+    BinToArr,
+    BinToBase64,
+    BinAppend,
     // char
     CharIs(CharKind),
     // arr

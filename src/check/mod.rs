@@ -48,7 +48,7 @@ enum Bound {
     /// Is written as text or as a number, so it can stand in an address. Only the built-in modules can
     /// ask for it, as `__Text`.
     Text,
-    /// Is a `str` or an `arr<u8>`, for the same modules, as `__Bytes`.
+    /// Is a `str` or a `bin`, for the same modules, as `__Bytes`.
     Bytes,
     /// Can be a body: it implements `http.Body` or is `Codec`. This is `__Body`.
     Body,
@@ -495,7 +495,8 @@ fn call_of(span: Span) -> ir::Call {
 }
 
 const BUILTIN_TYPES: &[&str] = &[
-    "nothing", "bool", "char", "f32", "f64", "str", "uuid", "dur", "instant", "secret", "regex", "arr", "map", "self",
+    "nothing", "bool", "char", "f32", "f64", "str", "bin", "uuid", "dur", "instant", "secret", "regex", "arr", "map",
+    "self",
 ];
 
 fn is_builtin_type(n: &str) -> bool {
@@ -1016,6 +1017,7 @@ impl<'a> Checker<'a> {
             "f32" => Some(Ty::F32),
             "f64" => Some(Ty::F64),
             "str" => Some(Ty::Str),
+            "bin" => Some(Ty::Bin),
             "uuid" => Some(Ty::Uuid),
             "dur" => Some(Ty::Dur),
             "instant" => Some(Ty::Instant),

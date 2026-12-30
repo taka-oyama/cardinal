@@ -645,6 +645,11 @@ impl<'a> Checker<'a> {
                 self.pool.push(Value::str(s.as_str()));
                 (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
             }
+            PatKind::Bin(bytes) => {
+                self.coerce(&Ty::Bin, ty, p.span)?;
+                self.pool.push(Value::bin(bytes.clone()));
+                (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
+            }
             PatKind::Instant(nanos) => {
                 self.coerce(&Ty::Instant, ty, p.span)?;
                 self.pool.push(Value::Instant(std::rc::Rc::new(*nanos)));
@@ -952,6 +957,7 @@ impl<'a> Checker<'a> {
                 }
                 (E::Interp(out), Ty::Str)
             }
+            ExprKind::Bin(bytes) => (self.pooled(Value::bin(bytes.clone())), Ty::Bin),
             ExprKind::Var { .. } => {
                 let o = self.operand(e)?;
                 self.by_value(o, span)?
@@ -1439,7 +1445,42 @@ impl<'a> Checker<'a> {
             let (v, _) = self.expr(value, &Want::Ty(t))?;
             return Ok((E::AssignParts(dest, Box::new(v)), Ty::Unit));
         }
-        let p = self.mutable_place(target, "change")?;
+        let p = if let ExprKind::Index(base, idx) = &target.kind {
+            let base_op = if Self::is_place(base) {
+                self.place_in(base)?
+            } else {
+                let (ir, ty) = self.expr(base, &Want::Any)?;
+                Operand::Value(ir, ty, self.constant_in(base))
+            };
+            if let Operand::Place(ref p) = base_op
+                && self.shallow(&p.ty) == Ty::Bin
+            {
+                let (idx_ir, item) = self.index(&p.ty, idx, base.span)?;
+                if item.is_none() {
+                    return Err(Diag::new(target.span, "cannot change a slice, which is a copy")
+                        .help("change the items by their index, or store the slice in a mutable variable"));
+                }
+                if op.is_some() {
+                    return Err(
+                        Diag::new(span, "compound assignment is not supported on a byte of a `bin`")
+                            .help("assign the byte directly, as in `@b[i] = @b[i] + 1`"),
+                    );
+                }
+                let p = self.mutable(base_op, "change", base.span)?;
+                let (v, _) = self.expr(value, &Want::Ty(Ty::Int(IntTy::U8)))?;
+                return Ok((
+                    E::BuiltinMut(ir::Builtin::BinSet, p.ir, vec![idx_ir, v], span),
+                    Ty::Unit,
+                ));
+            }
+            let o = self.index_in(base_op, idx, base.span, target.span)?;
+            if let Operand::Place(ref p) = o {
+                self.note_use(p, false);
+            }
+            self.mutable(o, "change", target.span)?
+        } else {
+            self.mutable_place(target, "change")?
+        };
         if let Some(op) = op {
             if self.shallow(&p.ty) == Ty::Instant && op == BinOp::Add {
                 let (v, _) = self.expr(value, &Want::Ty(Ty::Dur))?;
@@ -1616,7 +1657,10 @@ impl<'a> Checker<'a> {
         let mut over = self.known(&over, over_span)?;
         let mut source = source;
         if let (Ok(ir), Iter::Value(_)) = (&mut source, iter)
-            && !matches!(over, Ty::Arr(_) | Ty::Map(..) | Ty::Str | Ty::Adt(SEQ | RANGE, _))
+            && !matches!(
+                over,
+                Ty::Arr(_) | Ty::Map(..) | Ty::Str | Ty::Bin | Ty::Adt(SEQ | RANGE, _)
+            )
             && self.item_of(&over).is_some()
         {
             (*ir, over) = self.items_of(std::mem::take(ir), &over, over_span)?;
@@ -1634,6 +1678,7 @@ impl<'a> Checker<'a> {
             }
             (Ty::Arr(t), _) => (None, (pat, (**t).clone())),
             (Ty::Str, _) if source.is_ok() => (None, (pat, Ty::Char)),
+            (Ty::Bin, _) if source.is_ok() => (None, (pat, Ty::Int(IntTy::U8))),
             (Ty::Adt(SEQ, t), _) if source.is_ok() => (None, (pat, t[0].clone())),
             (Ty::Adt(RANGE, t), _) if source.is_ok() => {
                 self.need(&t[0], Need::Count, over_span);

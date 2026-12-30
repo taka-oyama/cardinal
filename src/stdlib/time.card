@@ -100,6 +100,35 @@ pub struct Stopwatch {
   }
 }
 
+// Counts down a duration by a clock that never goes back.
+pub struct Timer {
+  started: i64
+  duration: dur
+
+  pub fn start($duration: dur): self {
+    $clamped := if $duration < dur.ZERO { dur.ZERO } else { $duration }
+    self { started: __clock(), duration: $clamped }
+  }
+
+  pub fn duration($self): dur { $self.duration }
+  pub fn elapsed($self): dur { dur.from_nanos(__clock() - $self.started) }
+  pub fn remaining($self): dur {
+    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as i128
+    if $left > 0 { __dur_from_nanos($left) } else { dur.ZERO }
+  }
+  pub fn expired?($self): bool {
+    (__clock() - $self.started) as i128 >= __dur_nanos($self.duration)
+  }
+  pub fn wait($self) {
+    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as i128
+    __sleep($left)
+  }
+  pub fn wait_or_stop($self): bool {
+    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as i128
+    not __stop_requested($left)
+  }
+}
+
 pub enum Weekday impl Codec {
   monday, tuesday, wednesday, thursday, friday, saturday, sunday
 }

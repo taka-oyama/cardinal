@@ -131,8 +131,7 @@ impl Checker<'_> {
                 (B::HttpSend, inputs.map(Some).collect(), answer)
             }
             "__body" | "__content" | "__joined" => {
-                let bytes = Ty::Arr(Ty::Int(IntTy::U8).into());
-                let content = vec![Ty::Str, option(bytes.clone())];
+                let content = vec![Ty::Str, option(Ty::Bin)];
                 match name {
                     "__body" => {
                         let kind = std::iter::once(Ty::Str);
@@ -141,7 +140,7 @@ impl Checker<'_> {
                     "__content" => (B::HttpContent, vec![None], Ty::Tuple(content.into())),
                     _ => {
                         let parts = Ty::Arr(Ty::Tuple(content.into()).into());
-                        (B::HttpJoined, vec![Some(parts)], bytes)
+                        (B::HttpJoined, vec![Some(parts)], Ty::Bin)
                     }
                 }
             }
@@ -278,14 +277,22 @@ impl Checker<'_> {
             ("uuid", "v4") => Ok(Some((B::UuidV4, vec![], Ty::Uuid))),
             ("uuid", "v7") => Ok(Some((B::UuidV7, vec![], Ty::Uuid))),
             ("uuid", "parse") => Ok(Some((B::UuidParse, vec![Ty::Str], result(Ty::Uuid, Ty::Str)))),
-            ("uuid", "from_bytes") => Ok(Some((
-                B::UuidFromBytes,
-                vec![Ty::Arr(Ty::Int(IntTy::U8).into())],
-                result(Ty::Uuid, Ty::Str),
-            ))),
+            ("uuid", "from_bin") => Ok(Some((B::UuidFromBin, vec![Ty::Bin], result(Ty::Uuid, Ty::Str)))),
             ("uuid", "from_u128") => Ok(Some((B::UuidFromU128, vec![Ty::Int(IntTy::U128)], Ty::Uuid))),
             ("uuid", _) => Err(Diag::new(name.span, format!("`uuid` has no function `{}`", name.name)).help(
-                "make one with `uuid.v4()`, `uuid.v7()`, `uuid.parse(..)`, `uuid.from_bytes(..)` or `uuid.from_u128(..)`",
+                "make one with `uuid.v4()`, `uuid.v7()`, `uuid.parse(..)`, `uuid.from_bin(..)` or `uuid.from_u128(..)`",
+            )),
+            ("bin", "new") => Ok(Some((B::BinNew, vec![], Ty::Bin))),
+            ("bin", "from_arr") => Ok(Some((
+                B::BinFromArr,
+                vec![Ty::Arr(Ty::Int(IntTy::U8).into())],
+                Ty::Bin,
+            ))),
+            ("bin", "from_str") => Ok(Some((B::ToBin, vec![Ty::Str], Ty::Bin))),
+            ("bin", "from_hex") => Ok(Some((B::BinFromHex, vec![Ty::Str], result(Ty::Bin, Ty::Str)))),
+            ("bin", "from_base64") => Ok(Some((B::BinFromBase64, vec![Ty::Str], result(Ty::Bin, Ty::Str)))),
+            ("bin", _) => Err(Diag::new(name.span, format!("`bin` has no function `{}`", name.name)).help(
+                "make one with `b\"..\"`, `bin.new()`, `bin.from_arr(..)`, `bin.from_str(..)`, `bin.from_hex(..)` or `bin.from_base64(..)`",
             )),
             ("dur", _) => Err(Diag::new(name.span, format!("`dur` has no function `{}`", name.name))
                 .help("make one with `5s`, `dur.from_secs($n)` or `dur.parse($text)`")),
@@ -329,11 +336,11 @@ impl Checker<'_> {
             return Ok(None);
         }
         let m = match (recv, name) {
-            (Ty::Str | Ty::Secret | Ty::Arr(_) | Ty::Map(..), "len") => get(B::Len, vec![], u64_),
-            (Ty::Str | Ty::Secret | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
+            (Ty::Str | Ty::Bin | Ty::Secret | Ty::Arr(_) | Ty::Map(..), "len") => get(B::Len, vec![], u64_),
+            (Ty::Str | Ty::Bin | Ty::Secret | Ty::Arr(_) | Ty::Map(..), "empty?") => get(B::IsEmpty, vec![], Ty::Bool),
 
             (Ty::Str, "byte_len") => get(B::ByteLen, vec![], u64_),
-            (Ty::Str, "bytes") => get(B::Bytes, vec![], Ty::Arr(Ty::Int(IntTy::U8).into())),
+            (Ty::Str, "to_bin") => get(B::ToBin, vec![], Ty::Bin),
             (Ty::Str, "graphemes") => get(B::Graphemes, vec![], seq(Ty::Str)),
             (Ty::Str, "push!") => change(B::Push, vec![Ty::Char], Ty::Unit),
             (Ty::Str, "contains?") => get(B::StrContains, vec![Ty::Str], Ty::Bool),
@@ -358,8 +365,22 @@ impl Checker<'_> {
                 get(B::Parse(zero), vec![], result(t, Ty::Str))
             }
 
+            (Ty::Bin, "get") => get(B::BinGet, vec![int(self)], option(Ty::Int(IntTy::U8))),
+            (Ty::Bin, "slice") => get(B::BinSlice, vec![int(self), int(self)], Ty::Bin),
+            (Ty::Bin, "contains?") => get(B::BinContains, vec![Ty::Bin], Ty::Bool),
+            (Ty::Bin, "starts_with?") => get(B::BinStartsWith, vec![Ty::Bin], Ty::Bool),
+            (Ty::Bin, "ends_with?") => get(B::BinEndsWith, vec![Ty::Bin], Ty::Bool),
+            (Ty::Bin, "to_str") => get(B::BinToStr, vec![], result(Ty::Str, Ty::Str)),
+            (Ty::Bin, "to_arr") => get(B::BinToArr, vec![], Ty::Arr(Ty::Int(IntTy::U8).into())),
+            (Ty::Bin, "to_seq") => get(B::ToSeq, vec![], seq(Ty::Int(IntTy::U8))),
+            (Ty::Bin, "to_hex") => get(B::ToHex, vec![], Ty::Str),
+            (Ty::Bin, "to_base64") => get(B::BinToBase64, vec![], Ty::Str),
+            (Ty::Bin, "push!") => change(B::Push, vec![Ty::Int(IntTy::U8)], Ty::Unit),
+            (Ty::Bin, "append!") => change(B::BinAppend, vec![Ty::Bin], Ty::Unit),
+            (Ty::Bin, "clear!") => change(B::Clear, vec![], Ty::Unit),
+
             (Ty::Uuid, "nil?") => get(B::UuidIsNil, vec![], Ty::Bool),
-            (Ty::Uuid, "to_bytes") => get(B::UuidToBytes, vec![], Ty::Arr(Ty::Int(IntTy::U8).into())),
+            (Ty::Uuid, "to_bin") => get(B::UuidToBin, vec![], Ty::Bin),
             (Ty::Uuid, "to_u128") => get(B::UuidToU128, vec![], Ty::Int(IntTy::U128)),
             (Ty::Uuid, "version") => get(B::UuidVersion, vec![], option(Ty::Int(IntTy::U8))),
             (Ty::Uuid, "timestamp") => get(B::UuidTimestamp, vec![], option(Ty::Instant)),

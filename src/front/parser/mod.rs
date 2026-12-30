@@ -95,6 +95,7 @@ fn describe(t: &Tok) -> String {
         Tok::Regex(..) => "a regex".into(),
         Tok::Char(_) => "a `char`".into(),
         Tok::Str(_) => "a string".into(),
+        Tok::Bin(_) => "a byte literal".into(),
         Tok::Ident(n) | Tok::Label(n) => format!("`{n}`"),
         Tok::Var { name, mutable } => format!("`{}{name}`", if *mutable { '@' } else { '$' }),
         Tok::Kw(k) | Tok::Punct(k) => format!("`{k}`"),

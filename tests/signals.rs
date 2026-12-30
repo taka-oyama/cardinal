@@ -552,3 +552,29 @@ fn a_signal_ends_the_program_after_its_server_was_cancelled() {
     p.signal(libc::SIGTERM);
     assert_eq!(p.end(), (Some(1), String::new()));
 }
+
+#[test]
+fn timer_wait_or_stop_ends_on_signal() {
+    let mut p = Program::start(
+        "timer_stop",
+        r#"
+        use time.{Stopwatch, Timer}
+        fn main() {
+          $long := Timer.start(24h)
+          $ready := spawn { print("ready") }
+          print($long.wait_or_stop())
+          print(not $long.expired?())
+          // Already-expired timer also reports `false` once stop was requested.
+          print(Timer.start(0s).wait_or_stop())
+          // `wait` is not cut short by the signal.
+          $watch := Stopwatch.start()
+          Timer.start(100ms).wait()
+          print($watch.elapsed() >= 100ms)
+        }"#,
+    );
+    p.prints("ready");
+    let start = Instant::now();
+    p.signal(libc::SIGTERM);
+    assert_eq!(p.end(), (Some(0), "false\ntrue\nfalse\ntrue\n".into()));
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+}

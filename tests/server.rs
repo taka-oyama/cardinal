@@ -522,7 +522,7 @@ use http.{Raw, Request, Response, Route}
 
 #[Route.get("/image")]
 fn image($request: Request): Response {
-  $bytes: arr<u8> = [137, 80, 0, 255]
+  $bytes := b"\x89P\0\xff"
   Response.new($request).with_body(Raw.new($bytes, content_type: "image/png"))
 }
 

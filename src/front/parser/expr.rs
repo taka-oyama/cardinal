@@ -506,6 +506,7 @@ impl Parser {
                 }
                 ExprKind::Str(pieces)
             }
+            Tok::Bin(bytes) => ExprKind::Bin(bytes),
             Tok::Var { name, mutable } => ExprKind::Var { name, mutable },
             Tok::Label(name) => {
                 self.expect(":")?;

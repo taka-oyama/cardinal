@@ -1,0 +1,3 @@
+fn main() {
+  print(h"89zz") //! expected a hex digit
+}

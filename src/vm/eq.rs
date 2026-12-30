@@ -37,10 +37,6 @@ impl<'m> Vm<'m> {
                     found
                 })
             }
-            // No program decides what is equal here.
-            (Builtin::ArrContains(_), Value::Bytes(items)) => {
-                Value::Bool(items.contains(&self.stack[args + 1].as_byte()))
-            }
             (Builtin::HttpReply, _) => {
                 let request = self.stack[args + 1].clone();
                 self.http_reply(&v, &request, span)?

@@ -8,20 +8,20 @@ struct User impl Codec { id: i64, name: str }
 struct Csv impl Body {
   rows: arr<arr<str>>
   pub fn content_type($self): str { "text/csv" }
-  pub fn bytes($self): arr<u8> { $self.rows.map(|$r| $r.join(",")).join("\n").bytes() }
+  pub fn to_bin($self): bin { $self.rows.map(|$r| $r.join(",")).join("\n").to_bin() }
 }
 
 // Its own way goes before JSON, but not inside of another value.
 enum Level impl Body, Codec {
   low, high
   pub fn content_type($self): str { "text/plain" }
-  pub fn bytes($self): arr<u8> { $"level {$self}".bytes() }
+  pub fn to_bin($self): bin { $"level {$self}".to_bin() }
 }
 
 struct Lines<T: Prints> impl Body {
   items: arr<T>
   pub fn content_type($self): str { "text/plain" }
-  pub fn bytes($self): arr<u8> { $self.items.map(|$i| $i.show()).join(";").bytes() }
+  pub fn to_bin($self): bin { $self.items.map(|$i| $i.show()).join(";").to_bin() }
 }
 trait Prints { fn show($self): str }
 extend i64 impl Prints { fn show($self): str { $"<{$self}>" } }
@@ -68,12 +68,12 @@ fn main() {
 
   // `Raw`
   show(Request.new(.post, "/").with_body(Raw.new("a \"b\"", content_type: "text/plain")))    //> text/plain: a "b"
-  show(Request.new(.post, "/").with_body(Raw.new([104, 0x69], content_type: "text/plain")))  //> text/plain: hi
-  print(Raw.new("é", content_type: "a/b").bytes())                           //> [195, 169]
-  $png := Raw.new([137, 80, 0], content_type: "image/png")
-  print(($png.content_type(), $png.bytes()))    //> ("image/png", [137, 80, 0])
+  show(Request.new(.post, "/").with_body(Raw.new(b"h\x69", content_type: "text/plain")))     //> text/plain: hi
+  print(Raw.new("é", content_type: "a/b").to_bin())                          //> bin(c3a9)
+  $png := Raw.new(b"\x89P\0", content_type: "image/png")
+  print(($png.content_type(), $png.to_bin()))   //> ("image/png", bin(895000))
   show(Request.new(.post, "/").with_body($png))                 //> image/png: 
-  print(Raw.new("", content_type: "a/b").bytes().empty?())   //> true
+  print(Raw.new("", content_type: "a/b").to_bin().empty?())  //> true
 
   // `Form`
   $form := Form.new().with_field("name", "Ana & é=").with_field("a[]", 1).with_field("a[]", 2.5)
@@ -86,7 +86,7 @@ fn main() {
     .with_field("name", "Ana\r\nM")
     .with_field("n", 5)
     .with_file("photo", "hi", filename: "é.txt", content_type: "text/plain")
-    .with_file("a\"\r\nb", [65, 66], filename: "c\"d")
+    .with_file("a\"\r\nb", b"AB", filename: "c\"d")
   $request := Request.new(.post, "/").with_body($parts)
   $kind := $request.header("Content-Type").unwrap()
   print($kind.starts_with?("multipart/form-data; boundary="))    //> true
@@ -94,7 +94,7 @@ fn main() {
   print($boundary.len())                        //> 32
   print($request.body.replace($boundary, "B").split("\r\n").join("|"))
   //> --B|Content-Disposition: form-data; name="name"||Ana|M|--B|Content-Disposition: form-data; name="n"||5|--B|Content-Disposition: form-data; name="photo"; filename="é.txt"|Content-Type: text/plain||hi|--B|Content-Disposition: form-data; name="a%22%0D%0Ab"; filename="c%22d"|Content-Type: application/octet-stream||AB|--B--|
-  print($parts.content_type() == $kind and $parts.bytes() == $request.body.bytes())   //> true
+  print($parts.content_type() == $kind and $parts.to_bin() == $request.body.to_bin())   //> true
   print(Multipart.new().content_type() == Multipart.new().content_type())             //> false
 
   // The last body counts.

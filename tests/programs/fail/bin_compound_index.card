@@ -1,0 +1,4 @@
+fn main() {
+  @b := b"hi"
+  @b[0] += 1 //! compound assignment is not supported on a byte of a `bin`
+}

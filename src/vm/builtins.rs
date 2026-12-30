@@ -13,10 +13,11 @@ use crate::time;
 use crate::types::*;
 use crate::uri::{self, Uri};
 use crate::uuid;
-use crate::value::{self, OnceCell, OrdMap, Seq, Value, byte_item};
+use crate::value::{self, OnceCell, OrdMap, Seq, Value};
 use crate::vm::{Fail, Vm, index, panic, shown};
 use crate::zone;
-use std::borrow::Cow;
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD as STANDARD;
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::Write;
@@ -212,6 +213,12 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
             s.push_str(x);
             s.push_str(y);
             Ok(Value::str(s))
+        }
+        (Value::Bin(x), Value::Bin(y)) => {
+            let mut out = Vec::with_capacity(x.len() + y.len());
+            out.extend_from_slice(x);
+            out.extend_from_slice(y);
+            Ok(Value::bin(out))
         }
         (Value::Dur(x), Value::Dur(y)) => {
             let r = match op {
@@ -425,7 +432,7 @@ pub fn text(v: &Value) -> &str {
     v.text().expect("checked: this is a str")
 }
 
-/// The items of an arr that is no `arr<u8>`.
+/// The items of an arr.
 pub fn items(v: &Value) -> &[Value] {
     match v {
         Value::Arr(items) => items,
@@ -433,28 +440,20 @@ pub fn items(v: &Value) -> &[Value] {
     }
 }
 
-/// The items of any arr.
-fn all_items(v: &Value) -> Cow<'_, [Value]> {
+fn seq_len(v: &Value) -> usize {
     match v {
-        Value::Bytes(b) => b.iter().map(|b| byte_item(*b).clone()).collect(),
-        v => items(v).into(),
-    }
-}
-
-fn arr_len(v: &Value) -> usize {
-    match v {
-        Value::Bytes(b) => b.len(),
+        Value::Bin(b) => b.len(),
         v => items(v).len(),
     }
 }
 
-/// Some of the items of an arr.
+/// Some of the items of an arr or bytes of a bin.
 fn part(v: &Value, places: Range<usize>) -> Value {
-    if places == (0..arr_len(v)) {
+    if places == (0..seq_len(v)) {
         return v.clone();
     }
     match v {
-        Value::Bytes(b) => Value::bytes(b[places].to_vec()),
+        Value::Bin(b) => Value::bin(b[places].to_vec()),
         v => Value::arr(items(v)[places].to_vec()),
     }
 }
@@ -464,7 +463,7 @@ fn part(v: &Value, places: Range<usize>) -> Value {
 pub fn size(what: Size, v: &Value) -> Value {
     let n = match (what, v) {
         (_, Value::Arr(a)) => a.len(),
-        (_, Value::Bytes(b)) => b.len(),
+        (_, Value::Bin(b)) => b.len(),
         (_, Value::Map(m)) => m.len(),
         (Size::Len, Value::Secret(s)) => s.chars().count(),
         (_, Value::Secret(s)) => s.len(),
@@ -607,7 +606,7 @@ macro_rules! float_fn2 {
 impl Vm<'_> {
     /// The items at the positions in a range, all of which must be there.
     fn slice(&self, arr: &Value, (lo, hi, inclusive): Ends, span: Span) -> Result<Value, Fail> {
-        let len = arr_len(arr);
+        let len = seq_len(arr);
         let within = |v: &Value| index(v, len, span).ok();
         let r = value::Range::new(lo, hi, inclusive);
         let found = match (hi, r.last()) {
@@ -773,14 +772,14 @@ impl Vm<'_> {
                         .ok_or_else(|| Value::str(format!("{s:?} is not a valid uuid"))),
                 )
             }
-            (UuidFromBytes, [b]) => result(
+            (UuidFromBin, [b]) => result(
                 uuid::from_bytes(b.as_bytes())
                     .map(|u| Value::Uuid(Rc::new(u)))
                     .map_err(Value::str),
             ),
             (UuidFromU128, [Value::Wide(_, n)]) => Value::Uuid(Rc::new(**n as u128)),
             (UuidIsNil, [Value::Uuid(u)]) => Value::Bool(**u == 0),
-            (UuidToBytes, [Value::Uuid(u)]) => Value::bytes(uuid::to_bytes(**u)),
+            (UuidToBin, [Value::Uuid(u)]) => Value::bin(uuid::to_bytes(**u)),
             (UuidToU128, [Value::Uuid(u)]) => Value::int(IntTy::U128, **u as i128),
             (UuidVersion, [Value::Uuid(u)]) => option(uuid::version(**u).map(|v| Value::Int(IntTy::U8, v as i64))),
             (UuidTimestamp, [Value::Uuid(u)]) => option(uuid::timestamp_nanos(**u).map(|n| Value::Instant(Rc::new(n)))),
@@ -869,7 +868,40 @@ impl Vm<'_> {
             (Seeded, [Value::Int(_, seed)]) => Value::arr(rand::Seeded::new(*seed as u64).store().into()),
             (Token, [Value::Int(_, n)]) => Value::str(rand::token(*n as u64).or_else(|m| panic(span, m))?),
 
-            (Bytes, [s]) => Value::bytes(text(s).into()),
+            (ToBin, [s]) => Value::bin(text(s).as_bytes().to_vec()),
+            (BinNew, _) => Value::bin(Vec::new()),
+            (BinFromArr, [Value::Arr(a)]) => Value::bin(a.iter().map(Value::as_byte).collect()),
+            (BinFromHex, [s]) => result(from_hex(text(s)).map(Value::bin).map_err(Value::str)),
+            (BinFromBase64, [s]) => result(
+                STANDARD
+                    .decode(text(s))
+                    .map(Value::bin)
+                    .map_err(|_| Value::str("not valid base64")),
+            ),
+            (BinGet, [Value::Bin(b), i]) => {
+                option(index(i, b.len(), span).ok().map(|i| Value::Int(IntTy::U8, b[i] as i64)))
+            }
+            (BinSlice, [v @ Value::Bin(b), a, end]) => {
+                let (a, end) = range(a, end, b.len(), span)?;
+                part(v, a..end)
+            }
+            (BinContains, [Value::Bin(a), Value::Bin(b)]) => {
+                Value::Bool(b.is_empty() || a.windows(b.len()).any(|w| w == b.as_slice()))
+            }
+            (BinStartsWith, [Value::Bin(a), Value::Bin(b)]) => Value::Bool(a.starts_with(b)),
+            (BinEndsWith, [Value::Bin(a), Value::Bin(b)]) => Value::Bool(a.ends_with(b)),
+            (BinToStr, [Value::Bin(b)]) => result(
+                str::from_utf8(b)
+                    .map(Value::str)
+                    .map_err(|_| Value::str("not valid UTF-8")),
+            ),
+            (BinToArr, [Value::Bin(b)]) => Value::arr(b.iter().map(|&x| Value::Int(IntTy::U8, x as i64)).collect()),
+            (ToHex, [Value::Bin(b)]) => {
+                let mut s = String::new();
+                value::write_hex(b, &mut s);
+                Value::str(s)
+            }
+            (BinToBase64, [Value::Bin(b)]) => Value::str(STANDARD.encode(b.as_slice())),
             (StrContains, [s, t]) => Value::Bool(text(s).contains(text(t))),
             (StartsWith, [s, t]) => Value::Bool(text(s).starts_with(text(t))),
             (EndsWith, [s, t]) => Value::Bool(text(s).ends_with(text(t))),
@@ -917,11 +949,9 @@ impl Vm<'_> {
             (Parse(to), [s]) => parse(text(s), &self.prog.pool[to as usize]),
 
             (ArrGet, [Value::Arr(a), i]) => option(index(i, a.len(), span).ok().map(|i| a[i].clone())),
-            (ArrGet, [Value::Bytes(a), i]) => option(index(i, a.len(), span).ok().map(|i| byte_item(a[i]).clone())),
             (ArrContains(_), [Value::Arr(a), v]) => Value::Bool(a.contains(v)),
-            (ArrContains(_), [Value::Bytes(a), v]) => Value::Bool(a.contains(&v.as_byte())),
             (ArrSlice, [v, a, b]) => {
-                let (a, b) = range(a, b, arr_len(v), span)?;
+                let (a, b) = range(a, b, seq_len(v), span)?;
                 part(v, a..b)
             }
             (SliceRange, [v, r]) => self.slice(v, ends(r), span)?,
@@ -958,10 +988,6 @@ impl Vm<'_> {
             (FromValue(id), [v]) => option(self.prog.adts[id as usize].by_value.get(v).cloned()),
             (VariantOf, [t, v]) => self.variant_of(t, v, span)?,
 
-            // Each is an `arr<u8>` then.
-            (Merge, arrs) if arrs.iter().any(|a| matches!(a, Value::Bytes(_))) => {
-                Value::bytes(arrs.iter().map(Value::as_bytes).collect::<Vec<_>>().concat())
-            }
             (Merge, arrs) => {
                 let mut out = Vec::with_capacity(arrs.iter().map(|a| items(a).len()).sum());
                 arrs.iter().for_each(|a| out.extend_from_slice(items(a)));
@@ -1130,19 +1156,50 @@ fn regex_match(prog: &Program, m: regex::MatchData) -> Value {
     )
 }
 
+/// Parses an even-length hex string into bytes.
+fn from_hex(s: &str) -> Result<Vec<u8>, String> {
+    let (pairs, rest) = s.as_bytes().as_chunks::<2>();
+    if !rest.is_empty() {
+        return Err(format!("hex text must have an even length, found {}", s.len()));
+    }
+    let nibble = |b: u8| match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    };
+    let mut out = Vec::with_capacity(pairs.len());
+    for &[hi, lo] in pairs {
+        match (nibble(hi), nibble(lo)) {
+            (Some(hi), Some(lo)) => out.push((hi << 4) | lo),
+            _ => return Err("not valid hex".into()),
+        }
+    }
+    Ok(out)
+}
+
 /// Runs a built-in method that changes its receiver. It may move the arguments out.
 pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], span: Span) -> Result<Value, Fail> {
     use Builtin::*;
     match recv {
-        Value::Arr(_) | Value::Bytes(_) if b == Push => recv.push(take(&mut args[0])),
-        // It may be an `arr<u8>` from now on.
-        Value::Arr(a) if b == Insert && a.is_empty() => {
-            index(&args[0], 1, span)?;
-            recv.push(take(&mut args[1]));
-        }
         Value::Short(_) | Value::Str(_) => match args.first() {
             Some(Value::Char(c)) => recv.append(c.encode_utf8(&mut [0; 4])),
             _ => unreachable!("checked: only `push!` changes a str"),
+        },
+        Value::Bin(buf) => match b {
+            Push => Rc::make_mut(buf).push(args[0].as_byte()),
+            BinAppend => {
+                let more = args[0].as_bytes();
+                if !more.is_empty() {
+                    Rc::make_mut(buf).extend_from_slice(more);
+                }
+            }
+            BinSet => {
+                let i = index(&args[0], buf.len(), span)?;
+                Rc::make_mut(buf)[i] = args[1].as_byte();
+            }
+            Clear => Rc::make_mut(buf).clear(),
+            _ => unreachable!("checked: {b:?} belongs to bin"),
         },
         Value::Secret(s) => {
             let p = text(&args[0]);
@@ -1158,6 +1215,7 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
         Value::Arr(a) => {
             let a = &mut **Rc::make_mut(a);
             match b {
+                Push => a.push(take(&mut args[0])),
                 Pop => return Ok(option(a.pop())),
                 Insert => {
                     let i = index(&args[0], a.len() + 1, span)?;
@@ -1166,7 +1224,7 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
                 RemoveAt => return Ok(a.remove(index(&args[0], a.len(), span)?)),
                 Sort => sort(a),
                 SortByKeys => {
-                    let keys = all_items(&args[0]);
+                    let keys = items(&args[0]);
                     let mut pairs: Vec<(&Value, Value)> = keys.iter().zip(a.drain(..)).collect();
                     pairs.sort_by(|x, y| x.0.sort_order(y.0));
                     a.extend(pairs.into_iter().map(|(_, v)| v));
@@ -1186,34 +1244,6 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
                 }
                 Clear => a.clear(),
                 _ => unreachable!("checked: {b:?} belongs to arr"),
-            }
-        }
-        Value::Bytes(a) => {
-            let a = Rc::make_mut(a);
-            let item = |b: u8| byte_item(b).clone();
-            match b {
-                Pop => return Ok(option(a.pop().map(item))),
-                Insert => {
-                    let i = index(&args[0], a.len() + 1, span)?;
-                    a.insert(i, args[1].as_byte());
-                }
-                RemoveAt => return Ok(item(a.remove(index(&args[0], a.len(), span)?))),
-                Sort => a.sort_unstable(),
-                SortByKeys => {
-                    let keys = all_items(&args[0]);
-                    let mut pairs: Vec<(&Value, u8)> = keys.iter().zip(a.drain(..)).collect();
-                    pairs.sort_by(|x, y| x.0.sort_order(y.0));
-                    a.extend(pairs.into_iter().map(|(_, b)| b));
-                }
-                Reverse => a.reverse(),
-                Shuffle => rand::shuffle(&mut rand::System, a).or_else(|m| panic(span, m))?,
-                ShuffleBy => {
-                    let mut bits = rand::Seeded::load(items(&args[0]));
-                    rand::shuffle(&mut bits, a).or_else(|m| panic(span, m))?;
-                    return Ok(Value::arr(bits.store().into()));
-                }
-                Clear => a.clear(),
-                _ => unreachable!("checked: {b:?} belongs to arr<u8>"),
             }
         }
         Value::Map(m) => {

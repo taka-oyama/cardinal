@@ -151,7 +151,7 @@ fn mark_secret_header($secrets: arr<str>, $name: str, $is_secret: bool, $replace
 // What can say how it is sent as a body. Any other `Codec` value is sent as JSON.
 pub trait Body {
   fn content_type($self): str
-  fn bytes($self): arr<u8>
+  fn to_bin($self): bin
 }
 
 // Exactly this text or these bytes. The interpreter knows the order of the fields.
@@ -159,14 +159,14 @@ pub struct Raw impl Body {
   kind: str
   // Bytes that are not UTF-8 are in `binary`, and `text` is empty then. It is the same in a `Request`.
   text: str
-  binary: option<arr<u8>>
+  binary: option<bin>
 
   pub fn new<T: __Bytes>($content: T, $content_type: str): self {
     ($text, $binary) := __content($content)
     self { kind: $content_type, text: $text, binary: $binary }
   }
   pub fn content_type($self): str { $self.kind }
-  pub fn bytes($self): arr<u8> { $self.binary.unwrap_or($self.text.bytes()) }
+  pub fn to_bin($self): bin { $self.binary.unwrap_or($self.text.to_bin()) }
 }
 
 // `a=1&b=2`, as a form on a website without files sends it.
@@ -180,14 +180,14 @@ pub struct Form impl Body {
     @self
   }
   pub fn content_type($self): str { "application/x-www-form-urlencoded" }
-  pub fn bytes($self): arr<u8> { $self.text.bytes() }
+  pub fn to_bin($self): bin { $self.text.to_bin() }
 }
 
 // A form that can have files, as RFC 7578 defines it.
 pub struct Multipart impl Body {
   // Stands between the parts. Nobody can guess it, so no part can hold it.
   boundary: str
-  parts: arr<(str, option<arr<u8>>)>
+  parts: arr<(str, option<bin>)>
 
   pub fn new(): self { self { boundary: __token(16), parts: [] } }
   // Both go beside others with the same name.
@@ -211,7 +211,7 @@ pub struct Multipart impl Body {
     @self
   }
   pub fn content_type($self): str { $"multipart/form-data; boundary={$self.boundary}" }
-  pub fn bytes($self): arr<u8> { __joined([..$self.parts, ($"--{$self.boundary}--\r\n", none)]) }
+  pub fn to_bin($self): bin { __joined([..$self.parts, ($"--{$self.boundary}--\r\n", none)]) }
 }
 
 fn disposition($name: str): str { $"Content-Disposition: form-data; name=\"{quoted($name)}\"" }
@@ -323,7 +323,7 @@ pub struct Request {
   pub headers: arr<(str, str)>
   pub body: str
   // Only counts while `body` is empty, see `Raw`.
-  binary: option<arr<u8>>
+  binary: option<bin>
   // These go before the options of the client that sends it.
   timeout: option<dur>
   max_redirects: option<u32>
@@ -420,7 +420,7 @@ pub struct Response {
   pub headers: arr<(str, str)>
   pub body: str
   // Only counts while `body` is empty, see `Raw`.
-  binary: option<arr<u8>>
+  binary: option<bin>
   // What it answers. For the response of another server, this is the last request after all redirects. It is
   // never sent.
   pub request: Request

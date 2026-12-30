@@ -23,6 +23,7 @@ impl<'a> Checker<'a> {
             ("f32", Head::F32),
             ("f64", Head::F64),
             ("str", Head::Str),
+            ("bin", Head::Bin),
             ("uuid", Head::Uuid),
             ("dur", Head::Dur),
             ("instant", Head::Instant),
@@ -1694,8 +1695,10 @@ impl<'a> Checker<'a> {
     /// The name of a method that differs only by its `!` or `?`, or by an `is_` in place of the `?`.
     pub(super) fn marked_method(&mut self, ty: &Ty, name: &str) -> R<Option<String>> {
         let other = match (ty, name) {
-            (Ty::Str | Ty::Arr(_) | Ty::Map(..), "length" | "size") | (Ty::Str, "count") => "len",
+            (Ty::Str | Ty::Bin | Ty::Arr(_) | Ty::Map(..), "length" | "size") | (Ty::Str, "count") => "len",
             (Ty::Str, "chars") => "to_seq",
+            (Ty::Str, "bytes") => "to_bin",
+            (Ty::Uuid, "to_bytes") => "to_bin",
             _ => "",
         };
         if !other.is_empty() {

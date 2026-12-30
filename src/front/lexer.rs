@@ -16,6 +16,8 @@ pub enum Tok {
     Regex(String, u8),
     Char(char),
     Str(Vec<StrPart>),
+    /// A byte literal, as in `b"\x89PNG"`.
+    Bin(Vec<u8>),
     Ident(String),
     /// `$name` or `@name`.
     Var {
@@ -321,6 +323,10 @@ impl Lexer<'_> {
                 self.instant()?
             } else if c == '/' && can_start_regex(out.last(), nl, parens) {
                 self.regex()?
+            } else if self.rest().starts_with("b\"") {
+                self.byte_lit()?
+            } else if self.rest().starts_with("h\"") {
+                self.hex_lit()?
             } else if c.is_alphabetic() || c == '_' {
                 let name = self.ident();
                 match KEYWORDS.iter().find(|k| **k == name) {
@@ -855,6 +861,131 @@ impl Lexer<'_> {
             }
             _ => return Err(Diag::new(self.span(at), "unknown escape")),
         })
+    }
+
+    /// A byte literal, as in `b"hello"` or `b"\x89PNG"`.
+    fn byte_lit(&mut self) -> Result<Tok, Diag> {
+        let start = self.pos;
+        self.pos += 2;
+        let open = self.span(start);
+        let mut bytes = Vec::new();
+        loop {
+            match self.peek() {
+                Some('"') => {
+                    self.pos += 1;
+                    return Ok(Tok::Bin(bytes));
+                }
+                None | Some('\n') => {
+                    if self.code.is_some() {
+                        return Err(self.unclosed(open));
+                    }
+                    return Err(Diag::new(open, "this byte literal is not closed on its line"));
+                }
+                Some('\\') => {
+                    let at = self.pos;
+                    self.pos += 1;
+                    bytes.push(self.byte_escape(at)?);
+                }
+                Some(c) if c.is_ascii() => {
+                    self.pos += 1;
+                    bytes.push(c as u8);
+                }
+                Some(c) => {
+                    let at = self.pos;
+                    self.pos += c.len_utf8();
+                    return Err(
+                        Diag::new(self.span(at), "a byte literal can only contain ASCII characters")
+                            .help("use `\\xNN` for raw bytes, or `\"...\".to_bin()` for UTF-8 text"),
+                    );
+                }
+            }
+        }
+    }
+
+    /// The byte for an escape in a byte literal whose `\` is at `at`.
+    fn byte_escape(&mut self, at: usize) -> Result<u8, Diag> {
+        let e = self.peek();
+        self.pos += e.map_or(0, char::len_utf8);
+        Ok(match e {
+            Some('n') => b'\n',
+            Some('t') => b'\t',
+            Some('r') => b'\r',
+            Some('0') => b'\0',
+            Some('\\') => b'\\',
+            Some('"') => b'"',
+            Some('\'') => b'\'',
+            Some('x') => {
+                let rest = self.rest();
+                if rest.len() >= 2 && rest.as_bytes()[..2].iter().all(u8::is_ascii_hexdigit) {
+                    let byte = u8::from_str_radix(&rest[..2], 16).expect("two ASCII hex digits");
+                    self.pos += 2;
+                    byte
+                } else {
+                    let mut n = 0;
+                    while n < 2 && self.peek().is_some_and(|c| c.is_ascii_hexdigit()) {
+                        self.pos += 1;
+                        n += 1;
+                    }
+                    return Err(Diag::new(self.span(at), "invalid byte escape")
+                        .help("write two hex digits after `\\x`, as in `\\x89`"));
+                }
+            }
+            Some('u') => {
+                return Err(
+                    Diag::new(self.span(at), "Unicode escapes are not allowed in a byte literal")
+                        .help("use `\\xNN` for raw bytes, or `\"...\".to_bin()` for UTF-8 text"),
+                );
+            }
+            _ => return Err(Diag::new(self.span(at), "unknown escape")),
+        })
+    }
+
+    /// A hex literal, as in `h"89504e47"` or `h"dead beef"`.
+    fn hex_lit(&mut self) -> Result<Tok, Diag> {
+        let start = self.pos;
+        self.pos += 2;
+        let open = self.span(start);
+        let mut bytes = Vec::new();
+        let mut hi: Option<u8> = None;
+        let mut digits = 0usize;
+        loop {
+            match self.peek() {
+                Some('"') => {
+                    self.pos += 1;
+                    if hi.is_some() {
+                        return Err(Diag::new(
+                            self.span(start),
+                            format!("a hex literal needs an even number of digits, found {digits}"),
+                        ));
+                    }
+                    return Ok(Tok::Bin(bytes));
+                }
+                None | Some('\n') => {
+                    if self.code.is_some() {
+                        return Err(self.unclosed(open));
+                    }
+                    return Err(Diag::new(open, "this hex literal is not closed on its line"));
+                }
+                Some(' ' | '\t' | '_') => {
+                    self.pos += 1;
+                }
+                Some(c) if c.is_ascii_hexdigit() => {
+                    self.pos += 1;
+                    let nibble = c.to_digit(16).expect("ASCII hex digit") as u8;
+                    digits += 1;
+                    match hi.take() {
+                        Some(h) => bytes.push((h << 4) | nibble),
+                        None => hi = Some(nibble),
+                    }
+                }
+                Some(c) => {
+                    let at = self.pos;
+                    self.pos += c.len_utf8();
+                    return Err(Diag::new(self.span(at), "expected a hex digit")
+                        .help("a hex literal can only contain 0-9, a-f, A-F, spaces and `_`"));
+                }
+            }
+        }
     }
 }
 

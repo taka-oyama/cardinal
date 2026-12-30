@@ -119,8 +119,15 @@ impl<'a> Checker<'a> {
             let fid = self.fn_names[&format!("__{}", method(tid))];
             let ints = IntTy::ALL.into_iter().filter(|t| tid != NEG || t.signed());
             let text = (tid == ADD).then_some(Head::Str);
+            let bin = (tid == ADD).then_some(Head::Bin);
             let dur = matches!(tid, ADD | SUB).then_some(Head::Dur);
-            for head in ints.map(Head::Int).chain([Head::F32, Head::F64]).chain(text).chain(dur) {
+            for head in ints
+                .map(Head::Int)
+                .chain([Head::F32, Head::F64])
+                .chain(text)
+                .chain(bin)
+                .chain(dur)
+            {
                 self.impl_fns.insert((tid, head), vec![fid]);
             }
         }
@@ -345,6 +352,7 @@ impl<'a> Checker<'a> {
             | Ty::Bool
             | Ty::Char
             | Ty::Str
+            | Ty::Bin
             | Ty::Uuid
             | Ty::Dur
             | Ty::Instant

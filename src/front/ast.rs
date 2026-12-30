@@ -379,6 +379,7 @@ pub enum PatKind {
     Bool(bool),
     Char(char),
     Str(String),
+    Bin(Vec<u8>),
     Instant(i128),
     Regex(String, u8),
     Variant {
@@ -419,6 +420,7 @@ pub enum ExprKind {
     Bool(bool),
     Char(char),
     Str(Vec<Piece>),
+    Bin(Vec<u8>),
     Var {
         name: String,
         mutable: bool,

@@ -1,6 +1,7 @@
 fn main() {
-  print("é a".bytes())                 //> [195, 169, 32, 97]
-  print("".bytes().empty?())           //> true
-  $b: u8 = "A".bytes()[0]
-  print($b)                            //> 65
+  print("é a".to_bin())                 //> bin(c3a92061)
+  print("é a".to_bin().to_arr())        //> [195, 169, 32, 97]
+  print("".to_bin().empty?())           //> true
+  $b: u8 = "A".to_bin()[0]
+  print($b)                             //> 65
 }

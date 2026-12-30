@@ -344,7 +344,7 @@ fn bodies_that_are_no_text() {
         r#"
         use http.{Multipart, Raw}
         fn main() {
-          $all := (0...255).to_arr().map(|$n| $n as u8)
+          $all := bin.from_arr((0...255).to_arr().map(|$n| $n as u8))
           $at := $"http://{proc.args()[0]}/"
           print(Client.new().post($at, Raw.new($all, content_type: "image/png")).unwrap().body)
           $form := Multipart.new().with_field("a", "é").with_file("f", $all, filename: "x.png", content_type: "image/png")

@@ -754,14 +754,6 @@ impl<'a> Checker<'a> {
 
     /// Settles what inference left open once the whole body is known.
     fn finish(&mut self) -> R<()> {
-        // The numbers in `Raw.new([137, 80], ..)` are bytes.
-        for i in 0..self.cx.needs.len() {
-            if let (t, Need::Bound(Bound::Bytes), _) = &self.cx.needs[i]
-                && let Ty::Arr(item) = self.shallow(t)
-            {
-                self.unify(&item, &Ty::Int(IntTy::U8));
-            }
-        }
         self.link_items(None)?;
         for v in 0..self.cx.vars.len() as u32 {
             self.default_var(v);

@@ -219,6 +219,15 @@ print($$`{"name": "{{$name}}"}`)    //> {"name": "Ana"}
 
 The code is one expression of any type, and is shown as `print` shows it.
 
+### Bytes
+
+A [`bin`](#bin) literal is written with `b` or `h` in front of double quotes:
+
+- `b"hello"`, `b"\x89PNG\r\n\x1a\n"`: ASCII characters and the escapes `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'` and `\xNN` (two hex digits for one byte).
+- `h"89504e47"`, `h"89 50 4e 47"`, `h"dead_beef"`: hex digits in either case, with optional spaces, tabs or `_` ignored.
+
+Both are checked before the program runs and work in constants and patterns.
+
 ## 3. Types
 
 | Type | Values |
@@ -230,6 +239,7 @@ The code is one expression of any type, and is shown as `print` shows it.
 | `f32` `f64` | IEEE 754 decimal numbers |
 | `char` | One Unicode scalar value |
 | `str` | Text |
+| `bin` | Raw bytes, as in `b"\x89PNG"` or `h"89504e47"`. See [`bin`](#bin) |
 | `uuid` | A UUID. See [`uuid`](#uuid) |
 | `secret` | Text that `print` hides, such as a password. See [`secret`](#secret) |
 | `regex` | A compiled regular expression, as in `/\d+/i`. See [`regex`](#regex) |
@@ -255,7 +265,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 
 | Type | `==` | `<` and `sort!` | Key of a `map` |
 | --- | --- | --- | --- |
-| Integers, `bool`, `char`, `str`, `uuid`, `dur`, `instant` | yes | yes | yes |
+| Integers, `bool`, `char`, `str`, `bin`, `uuid`, `dur`, `instant` | yes | yes | yes |
 | `f32`, `f64` | yes | yes | no |
 | `nothing`, `secret` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
@@ -2338,7 +2348,7 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | Method | |
 | --- | --- |
 | `len()`, `byte_len()` | |
-| `bytes(): arr<u8>` | The text in UTF-8 |
+| `to_bin(): bin` | The text in UTF-8 |
 | `empty?()` | |
 | `graphemes(): seq<str>` | The letters that a reader sees |
 | `to_seq(): seq<char>` | |
@@ -2351,6 +2361,38 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `parse<T>(): result<T, str>` | Reads a number, `bool`, `char`, `uuid`, `dur` or `instant`. The whole text must fit |
 | `push!($c: char)` | |
 
+### `bin`
+
+A `bin` holds raw bytes. It can be indexed with `$b[i]` (giving a `u8`), sliced with `$b[1..<3]`, joined with `+` and `+=`, compared, sorted, used as a key of a `map`, looped over (`for $byte in $b`), and written to JSON as a base64 string. `print` shows it in hex as `bin(89504e47)`, and buffers longer than 32 bytes show the first 8 bytes and total length.
+
+```
+fn main() {
+  $png := b"\x89PNG"
+  print(($png, $png.len(), $png[0], $png.to_hex()))   //> (bin(89504e47), 4, 137, "89504e47")
+  print(bin.from_hex("6869").unwrap().to_str())       //> ok("hi")
+  print(Json.encode($png))                            //> "iVBORw=="
+  print(Json.decode<bin>("\"iVBORw==\""))             //> ok(bin(89504e47))
+}
+```
+
+| Function or method | |
+| --- | --- |
+| `bin.new(): bin` | An empty `bin`, like `b""` |
+| `bin.from_arr($bytes: arr<u8>): bin` | From a list of bytes |
+| `bin.from_str($text: str): bin` | The text in UTF-8, like `$text.to_bin()` |
+| `bin.from_hex($text: str): result<bin, str>` | Reads hex in either case |
+| `bin.from_base64($text: str): result<bin, str>` | Reads standard base64 |
+| `len()`, `empty?()` | |
+| `get($i): option<u8>` | |
+| `slice($start, $end): bin` | Leaves out the byte at `$end` |
+| `contains?($other: bin)`, `starts_with?($other: bin)`, `ends_with?($other: bin)` | |
+| `to_str(): result<str, str>` | Decodes UTF-8 |
+| `to_arr(): arr<u8>` | |
+| `to_hex(): str`, `to_base64(): str` | Lowercase hex or standard base64 |
+| All methods of [`Iter`](#iter) | The items are `u8` |
+| `push!($byte: u8)`, `append!($other: bin)`, `clear!()` | |
+| `@b[$i] = $byte` | Replaces one byte |
+
 ### `uuid`
 
 A `uuid` is a 128-bit identifier as RFC 9562 defines it. It can be compared, sorted, used as a key of a `map`, written to JSON, and taken in a route, query or form.
@@ -2359,8 +2401,8 @@ A `uuid` is a 128-bit identifier as RFC 9562 defines it. It can be compared, sor
 fn main() {
   $id := try! uuid.parse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6")
   print($id.version())                          //> some(1)
-  print($id.to_bytes().len())                   //> 16
-  print(uuid.from_bytes($id.to_bytes()) == ok($id))   //> true
+  print($id.to_bin().len())                     //> 16
+  print(uuid.from_bin($id.to_bin()) == ok($id))   //> true
   print(uuid.NIL.nil?())                        //> true
   print(uuid.v7().version())                    //> some(7)
 }
@@ -2372,10 +2414,10 @@ fn main() {
 | `uuid.v4(): uuid` | A random UUID |
 | `uuid.v7(): uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
 | `uuid.parse($text: str): result<uuid, str>` | Reads the hyphenated form in either case, as `$text.parse<uuid>()` does |
-| `uuid.from_bytes($bytes: arr<u8>): result<uuid, str>` | Reads 16 bytes in big-endian order |
+| `uuid.from_bin($bytes: bin): result<uuid, str>` | Reads 16 bytes in big-endian order |
 | `uuid.from_u128($n: u128): uuid` | Makes one from its 128 bits |
 | `nil?(): bool` | Whether it is `uuid.NIL` |
-| `to_bytes(): arr<u8>` | Its 16 bytes in big-endian order |
+| `to_bin(): bin` | Its 16 bytes in big-endian order |
 | `to_u128(): u128` | Its 128 bits |
 | `version(): option<u8>` | The RFC 9562 version, or `none` for `uuid.NIL`, `uuid.MAX` and non-RFC variants |
 | `timestamp(): option<instant>` | The timestamp of a version 7 UUID, `none` for any other |
@@ -2669,6 +2711,7 @@ This module comes with the interpreter. `use time` brings it in, or `use time.Da
 | `DateTime` | A point in time as the clocks of a time zone show it | `2026-12-27T21:00:00+09:00[Asia/Tokyo]` |
 | `TimeZone` | The rules for the clocks in one place | `Asia/Tokyo` |
 | `Stopwatch` | Measures elapsed time | |
+| `Timer` | Counts down a duration | |
 | `Clock` | A trait for telling the current time (`SystemClock`, `FixedClock`, `VirtualClock`, `OffsetClock`) | |
 | `Weekday` | An enum, from `monday` to `sunday` | `sunday` |
 
@@ -2823,6 +2866,31 @@ A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in
 | `stop!(): dur` | Stops it, and gives what it has measured |
 | `resume!()` | Goes on after a `stop!` |
 | `restart!(): dur` | Starts from zero again, and gives what it had measured. No time is lost in between, so laps add up |
+
+A `Timer` counts down a `dur` by the same monotonic clock. It is immutable; start a new one to change or restart the duration, or wrap it in `option<Timer>` when a trigger can be cleared.
+
+| `Timer` | |
+| --- | --- |
+| `Timer.start($duration: dur)` | Starts a countdown. Negative durations are clamped to `0s` |
+| `duration(): dur` | The duration it was started with |
+| `elapsed(): dur` | Time elapsed since `start` |
+| `remaining(): dur` | Time left until it expires, or `0s` once expired |
+| `expired?(): bool` | `true` once `remaining()` reaches `0s` |
+| `wait()` | Sleeps for `remaining()` (same task behavior as `time.sleep`) |
+| `wait_or_stop(): bool` | Sleeps for `remaining()`, returning `false` early if Ctrl+C or `SIGTERM` is requested (`true` if the timer finished). Counts as a call of [`proc.stop_requested?`](#stopping-cleanly) |
+
+```
+use time.Timer
+
+fn main() {
+  $timer := Timer.start(20ms)
+  print($timer.duration())                       //> 20ms
+  print($timer.remaining() <= 20ms)              //> true
+  $timer.wait()
+  print($timer.expired?())                       //> true
+  print($timer.remaining())                      //> 0s
+}
+```
 
 `Clock` is a trait for code that should work with a real clock in production and a controlled clock in tests or tools. Store `any Clock` in application state or pass `Clock` as a parameter:
 
@@ -3272,7 +3340,7 @@ fn show($r: Request) { print($"{$r.header("Content-Type").unwrap()}: {$r.body}")
 fn main() {
   show(Request.new(.post, "/users").with_body(User { name: "Ana" }))    //> application/json: {"name":"Ana"}
 
-  // Exactly this text, or the bytes in an `arr<u8>`.
+  // Exactly this text, or the bytes in a `bin`.
   show(Request.new(.post, "/import").with_body(Raw.new("a,b", content_type: "text/csv")))    //> text/csv: a,b
 
   // What a form on a website sends, as many APIs for logins and payments want it.
@@ -3281,7 +3349,7 @@ fn main() {
   //> application/x-www-form-urlencoded: grant_type=password&name=Ana%20%26%20Bo
 
   // A form with files.
-  $photo: arr<u8> = [137, 80, 78, 71]
+  $photo := b"\x89PNG"
   $parts := Multipart.new()
     .with_field("name", "Ana")
     .with_file("photo", $photo, filename: "ana.png", content_type: "image/png")
@@ -3292,13 +3360,13 @@ fn main() {
 
 | Type | Made with | Methods |
 | --- | --- | --- |
-| `Raw` | `new($content, $content_type)`. The content is a `str` or an `arr<u8>` | |
+| `Raw` | `new($content, $content_type)`. The content is a `str` or a `bin` | |
 | `Form` | `new()` | `with_field($name, $value)` |
-| `Multipart` | `new()` | `with_field($name, $value)`, `with_file($name, $content, $filename, $content_type = "application/octet-stream")`. The content is a `str` or an `arr<u8>`, `$name` is the name of the field and `$filename` that of the file |
+| `Multipart` | `new()` | `with_field($name, $value)`, `with_file($name, $content, $filename, $content_type = "application/octet-stream")`. The content is a `str` or a `bin`, `$name` is the name of the field and `$filename` that of the file |
 
 - A `str` is sent as JSON too, so in quotes. Text as it is needs `Raw`.
 - `with_field` and `with_file` give a new form, with this at its end. Fields with the same name are all sent. The value of a field can be of any [type that is text](#routes), such as a number or a `uuid`.
-- The whole body is in memory. An `arr<u8>` takes one byte for each of its items.
+- The whole body is in memory. A `bin` takes one byte for each of its bytes.
 
 All three have the trait `http.Body`, and a type of a program can have it too:
 
@@ -3309,7 +3377,7 @@ struct Csv impl Body {
   rows: arr<arr<str>>
 
   pub fn content_type($self): str { "text/csv" }
-  pub fn bytes($self): arr<u8> { $self.rows.map(|$r| $r.join(",")).join("\n").bytes() }
+  pub fn to_bin($self): bin { $self.rows.map(|$r| $r.join(",")).join("\n").to_bin() }
 }
 
 fn main() {

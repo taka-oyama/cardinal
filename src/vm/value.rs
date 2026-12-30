@@ -19,7 +19,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::hash::{Hash, Hasher};
-use std::mem::{forget, replace, take};
+use std::mem::take;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, Default)]
@@ -42,6 +42,8 @@ pub enum Value {
     Wide(IntTy, Rc<i128>),
     /// Any other `str`. A text is never both, so the two need not be compared.
     Str(Rc<String>),
+    /// A byte buffer (`bin`).
+    Bin(Rc<Vec<u8>>),
     Uuid(Rc<u128>),
     Dur(Rc<i128>),
     Instant(Rc<i128>),
@@ -49,10 +51,7 @@ pub enum Value {
     Secret(Rc<String>),
     /// A compiled regular expression.
     Regex(Rc<crate::regex::Regex>),
-    /// Any `arr` but an `arr<u8>` with items.
     Arr(Shared<Vec<Value>>),
-    /// An `arr<u8>`. An empty one can also be an `Arr`, as nothing in `[]` tells the type.
-    Bytes(Rc<Vec<u8>>),
     Tuple(Shared<Vec<Value>>),
     Map(Shared<OrdMap>),
     Struct(u32, Shared<Vec<Value>>),
@@ -73,24 +72,6 @@ const _: () = assert!(size_of::<Value>() == 16);
 
 /// How `print` and JSON show every `secret`.
 pub const HIDDEN: &str = "***";
-
-/// The items that an `arr<u8>` can have, for those who want a reference to one.
-const BYTES: &[Value; 256] = &{
-    let mut all = [const { Value::Int(IntTy::U8, 0) }; 256];
-    let mut i = 0;
-    while i < all.len() {
-        // `Value` cannot be dropped in a constant.
-        forget(replace(&mut all[i], Value::Int(IntTy::U8, i as i64)));
-        i += 1;
-    }
-    all
-};
-
-/// An item of an `arr<u8>`.
-#[inline(always)]
-pub fn byte_item(b: u8) -> &'static Value {
-    &BYTES[b as usize]
-}
 
 /// A text of a few bytes. The ones after its end are zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -390,25 +371,20 @@ impl Value {
     }
 
     pub fn arr(v: Vec<Value>) -> Value {
-        // All items have one type.
-        match v.first() {
-            Some(Value::Int(IntTy::U8, _)) => Value::bytes(v.iter().map(Value::as_byte).collect()),
-            _ => Value::Arr(share(v)),
-        }
+        Value::Arr(share(v))
     }
 
-    /// An `arr<u8>`.
-    pub fn bytes(v: Vec<u8>) -> Value {
-        Value::Bytes(Rc::new(v))
+    /// A `bin`.
+    pub fn bin(v: Vec<u8>) -> Value {
+        Value::Bin(Rc::new(v))
     }
 
-    /// The items of an `arr<u8>`.
+    /// The bytes of a `bin`.
     #[inline]
     pub fn as_bytes(&self) -> &[u8] {
         match self {
-            Value::Bytes(b) => b,
-            Value::Arr(a) if a.is_empty() => &[],
-            _ => unreachable!("checked: this is an arr<u8>"),
+            Value::Bin(b) => b,
+            _ => unreachable!("checked: this is a bin"),
         }
     }
 
@@ -421,15 +397,13 @@ impl Value {
         }
     }
 
-    /// Adds an item at the end of an arr.
+    /// Adds an item at the end of an arr or a byte at the end of a bin.
     #[inline(never)]
     pub fn push(&mut self, item: Value) {
         match (&mut *self, item) {
-            (Value::Bytes(b), item) => Rc::make_mut(b).push(item.as_byte()),
-            // This was empty.
-            (Value::Arr(_), Value::Int(IntTy::U8, n)) => *self = Value::bytes(vec![n as u8]),
+            (Value::Bin(b), item) => Rc::make_mut(b).push(item.as_byte()),
             (Value::Arr(a), item) => Rc::make_mut(a).push(item),
-            _ => unreachable!("checked: this is an arr"),
+            _ => unreachable!("checked: this is an arr or a bin"),
         }
     }
 
@@ -444,12 +418,13 @@ impl Value {
             Value::F32(_) => Head::F32,
             Value::F64(_) => Head::F64,
             Value::Short(_) | Value::Str(_) => Head::Str,
+            Value::Bin(_) => Head::Bin,
             Value::Uuid(_) => Head::Uuid,
             Value::Dur(_) => Head::Dur,
             Value::Instant(_) => Head::Instant,
             Value::Secret(_) => Head::Secret,
             Value::Regex(_) => Head::Regex,
-            Value::Arr(_) | Value::Bytes(_) => Head::Arr,
+            Value::Arr(_) => Head::Arr,
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
             Value::Seq(_) => Head::Adt(SEQ),
@@ -467,6 +442,7 @@ impl Value {
             (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
             (Value::Short(_) | Value::Str(_), _) => Some(self.text().cmp(&other.text())),
+            (Value::Bin(a), Value::Bin(b)) => Some(a.cmp(b)),
             (Value::Uuid(a), Value::Uuid(b)) => Some(a.cmp(b)),
             (Value::Dur(a), Value::Dur(b)) => Some(a.cmp(b)),
             (Value::Instant(a), Value::Instant(b)) => Some(a.cmp(b)),
@@ -481,7 +457,6 @@ impl Value {
                 }
                 Some(a.len().cmp(&b.len()))
             }
-            (Value::Bytes(_), _) | (_, Value::Bytes(_)) => Some(self.as_bytes().cmp(other.as_bytes())),
             _ => unreachable!("checked: values are ordered"),
         }
     }
@@ -539,6 +514,7 @@ impl Value {
                 s if top => out.push_str(s),
                 s => write!(out, "{s:?}").unwrap(),
             },
+            Value::Bin(b) => show_bin(b, out),
             Value::Uuid(u) => out.push_str(&uuid::show(**u)),
             Value::Dur(n) => time::show_duration(**n, out),
             Value::Instant(n) => time::show_instant(**n, out),
@@ -549,7 +525,6 @@ impl Value {
                 list(items, out);
                 out.push(']');
             }
-            Value::Bytes(b) => show_bytes(b, ", ", out),
             Value::Tuple(parts) => {
                 out.push('(');
                 list(parts, out);
@@ -680,16 +655,30 @@ fn inside(v: &Value) -> Option<&Value> {
     }
 }
 
-/// Writes an `arr<u8>`.
-pub fn show_bytes(bytes: &[u8], between: &str, out: &mut String) {
-    out.push('[');
-    for (i, b) in bytes.iter().enumerate() {
-        if i > 0 {
-            out.push_str(between);
-        }
-        show_int(*b as i64, out);
+/// Up to this many bytes, `print` shows all of a `bin` in hex. Longer ones show a short prefix.
+const MAX_SHOWN_BIN: usize = 32;
+const TRUNCATED_BIN_PREFIX: usize = 8;
+
+/// Writes bytes as lowercase hex.
+pub fn write_hex(bytes: &[u8], out: &mut String) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    out.reserve(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0xf) as usize] as char);
     }
-    out.push(']');
+}
+
+/// Writes a `bin` as `bin(hex)` or `bin(hex... (N bytes))` when longer than 32 bytes.
+fn show_bin(bytes: &[u8], out: &mut String) {
+    out.push_str("bin(");
+    if bytes.len() <= MAX_SHOWN_BIN {
+        write_hex(bytes, out);
+    } else {
+        write_hex(&bytes[..TRUNCATED_BIN_PREFIX], out);
+        write!(out, "... ({} bytes)", bytes.len()).unwrap();
+    }
+    out.push(')');
 }
 
 /// Like `write!`, but several times as fast.
@@ -773,6 +762,7 @@ impl Value {
                 (Value::F64(a), Value::F64(b)) => return a == b,
                 (Value::Short(a), Value::Short(b)) => return a == b,
                 (Value::Str(a), Value::Str(b)) => return a == b,
+                (Value::Bin(a), Value::Bin(b)) => return Rc::ptr_eq(a, b) || a == b,
                 (Value::Uuid(a), Value::Uuid(b)) => return a == b,
                 (Value::Dur(a), Value::Dur(b)) => return a == b,
                 (Value::Instant(a), Value::Instant(b)) => return a == b,
@@ -783,7 +773,6 @@ impl Value {
                 }
                 (Value::Regex(a), Value::Regex(b)) => return a == b,
                 (Value::Session(a), Value::Session(b)) => return Rc::ptr_eq(a, b),
-                (Value::Bytes(_), _) | (_, Value::Bytes(_)) => return this.as_bytes() == other.as_bytes(),
                 _ if deep::stop() => return false,
                 (Value::Map(a), Value::Map(b)) => {
                     if E::SHARED && Rc::ptr_eq(a, b) {
@@ -842,14 +831,12 @@ impl Hash for Value {
                     return h.write_u128(u128::from_le_bytes(all));
                 }
                 Value::Str(s) => return s.hash(h),
+                Value::Bin(b) => return b.hash(h),
                 Value::Uuid(u) => return u.hash(h),
                 Value::Dur(n) => return n.hash(h),
                 Value::Instant(n) => return n.hash(h),
                 Value::Regex(re) => return re.hash(h),
                 Value::Session(s) => return Rc::as_ptr(s).hash(h),
-                // An empty one may also be an `Arr`.
-                Value::Bytes(b) if b.is_empty() => return h.write_usize(0),
-                Value::Bytes(b) => return b.hash(h),
                 _ if deep::stop() => return,
                 Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v,
                 Value::Enum(_, i, v) => {

@@ -77,6 +77,7 @@ impl Parser {
                 [StrPart::Lit(s)] => PatKind::Str(s.clone()),
                 _ => return Err(Diag::new(t.span, "a pattern cannot have code in it")),
             },
+            Tok::Bin(bytes) => PatKind::Bin(bytes),
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: t.span };
                 let mut enum_: Option<Ident> = None;

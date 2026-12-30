@@ -3,9 +3,9 @@ struct Text<T: Codec> impl Body {
   text: str
   empty: arr<T>
   pub fn content_type($self): str { "text/plain" }
-  pub fn bytes($self): arr<u8> {
-    $value := Json.decode<T>($self.text).unwrap() //! `bytes` cannot decode a `T`, as it only gets the value
-    Json.encode($value).bytes()
+  pub fn to_bin($self): bin {
+    $value := Json.decode<T>($self.text).unwrap() //! `to_bin` cannot decode a `T`, as it only gets the value
+    Json.encode($value).to_bin()
   }
 }
 fn main() {

@@ -233,7 +233,7 @@ fn fields(v: &Value) -> &[Value] {
     }
 }
 
-/// A `str` or an `arr<u8>` as the text it holds and `none`, or as `""` and its bytes if it is no text.
+/// A `str` or a `bin` as the text it holds and `none`, or as `""` and its bytes if it is no text.
 pub fn content(v: &Value) -> [Value; 2] {
     if v.text().is_some() {
         return [v.clone(), option(None)];
@@ -252,13 +252,13 @@ fn content_bytes<'v>(s: &'v Value, bytes: &'v Value) -> &'v [u8] {
     }
 }
 
-/// The bytes of many of these as one `arr<u8>`.
+/// The bytes of many of these as one `bin`.
 pub fn joined(parts: &Value) -> Value {
     let parts = items(parts).iter().map(|p| match p {
         Value::Tuple(p) => content_bytes(&p[0], &p[1]),
         _ => unreachable!("checked: these are tuples"),
     });
-    Value::bytes(parts.collect::<Vec<_>>().concat())
+    Value::bin(parts.collect::<Vec<_>>().concat())
 }
 
 /// Reads `%C3%A9` and the like. What is not UTF-8 then becomes `�`.

@@ -9,8 +9,10 @@ use crate::ir::Shape;
 use crate::source::Span;
 use crate::types::*;
 use crate::uuid;
-use crate::value::{HIDDEN, OrdMap, Value, show_bytes};
+use crate::value::{HIDDEN, OrdMap, Value};
 use crate::vm::{Fail, Vm};
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD as STANDARD;
 use std::fmt::Write;
 use std::rc::Rc;
 use std::slice::from_ref;
@@ -57,6 +59,7 @@ impl Vm<'_> {
             }
             Value::Char(c) => write_text(c.encode_utf8(&mut [0; 4]), out),
             Value::Short(_) | Value::Str(_) => write_text(builtins::text(v), out),
+            Value::Bin(b) => write_text(&STANDARD.encode(b.as_slice()), out),
             Value::Uuid(u) => write_text(&uuid::show(**u), out),
             Value::Dur(n) => {
                 let mut s = String::new();
@@ -73,7 +76,6 @@ impl Vm<'_> {
             Value::Enum(JSON_VALUE, JSON_NULL, _) => out.push_str("null"),
             Value::Enum(JSON_VALUE, JSON_BOOL..=JSON_OBJ, Some(x)) => self.write_json(&x[0], out, span)?,
             Value::Arr(items) | Value::Tuple(items) => self.write_list(items, out, span)?,
-            Value::Bytes(b) => show_bytes(b, ",", out),
             Value::Map(m) => {
                 out.push('{');
                 for (i, (k, v)) in m.iter().enumerate() {
@@ -505,7 +507,7 @@ impl Vm<'_> {
             Shape::Str => Value::str(r.string()?),
             Shape::Secret => Value::Secret(r.string()?.into()),
             Shape::JsonValue => self.read_value(r, span)?,
-            shape @ (Shape::Char | Shape::Uuid | Shape::Dur | Shape::Instant) => {
+            shape @ (Shape::Char | Shape::Bin | Shape::Uuid | Shape::Dur | Shape::Instant) => {
                 let s = r.string()?;
                 self.read_text(shape, s, start, span)?
             }
@@ -695,6 +697,10 @@ impl Vm<'_> {
             Shape::Char => match s.parse() {
                 Ok(c) => Value::Char(c),
                 _ => return found("one character"),
+            },
+            Shape::Bin => match STANDARD.decode(&s) {
+                Ok(b) => Value::bin(b),
+                Err(_) => return found("base64"),
             },
             Shape::Uuid => match uuid::parse(&s) {
                 Some(u) => Value::Uuid(Rc::new(u)),

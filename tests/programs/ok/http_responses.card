@@ -7,7 +7,7 @@ const AT: str = "http://localhost:28376"
 
 #[Route.get("/image")]
 fn image($r: Request): Response {
-  $bytes: arr<u8> = [137, 80, 78, 71]
+  $bytes := b"\x89PNG"
   Response.new($r).with_body(Raw.new($bytes, content_type: "image/png"))
 }
 

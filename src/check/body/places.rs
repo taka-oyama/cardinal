@@ -263,6 +263,15 @@ impl<'a> Checker<'a> {
             self.check_free(&p, at)?;
             return Ok(Operand::Value(self.slice(E::Load(p.ir), index, span), p.ty, None));
         };
+        if self.shallow(&p.ty) == Ty::Bin {
+            self.note_use(&p, false);
+            self.check_free(&p, at)?;
+            return Ok(Operand::Value(
+                E::Index(Box::new(E::Load(p.ir)), Box::new(index), span),
+                ty,
+                None,
+            ));
+        }
         p.ir.steps.push(ir::Step::Index(index, span));
         p.path.push(None);
         p.ty = ty;
@@ -432,6 +441,15 @@ impl<'a> Checker<'a> {
                 self.need(&t, Need::Int, i.span);
                 Ok((e, Some((*elem).clone())))
             }
+            Ty::Bin => {
+                let (e, t) = self.expr(i, &Want::Any)?;
+                if let Ty::Adt(RANGE, item) = self.shallow(&t) {
+                    self.need(&item[0], Need::Int, i.span);
+                    return Ok((e, None));
+                }
+                self.need(&t, Need::Int, i.span);
+                Ok((e, Some(Ty::Int(IntTy::U8))))
+            }
             Ty::Map(k, v) => {
                 let (e, _) = self.expr(i, &Want::Ty((*k).clone()))?;
                 Ok((e, Some((*v).clone())))
@@ -440,7 +458,7 @@ impl<'a> Checker<'a> {
                 let d = Diag::new(span, format!("`{}` cannot be indexed", self.show(&self.apply(&t))));
                 Err(if t == Ty::Str {
                     d.help("use `slice(start, end)`, or loop over its characters")
-                } else if let Some(inner @ (Ty::Arr(_) | Ty::Map(..))) = self.inside(&t) {
+                } else if let Some(inner @ (Ty::Arr(_) | Ty::Bin | Ty::Map(..))) = self.inside(&t) {
                     self.needs_try(d, &inner)
                 } else {
                     d
