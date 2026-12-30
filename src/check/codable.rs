@@ -94,6 +94,7 @@ impl<'a> Checker<'a> {
             Ty::Param(p) => self.bound_help(*p, "Codec"),
             Ty::Adt(TASK, _) => Some("`wait()` gives its result".into()),
             Ty::Adt(SEQ, _) => Some("collect the items with `to_arr()`".into()),
+            Ty::Adt(ONCE | LAZY, _) => None,
             Ty::Adt(id, args) => {
                 if *id > RANGE && !self.impls.contains_key(&(CODEC, Head::Adt(*id))) {
                     let adt = &self.adts[*id as usize];

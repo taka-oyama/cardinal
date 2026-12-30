@@ -4,12 +4,20 @@ impl<'a> Checker<'a> {
     // ---- expressions ----
 
     pub(in crate::check) fn expr(&mut self, e: &'a Expr, want: &Want) -> R<(E, Ty)> {
+        let allow_once_new = std::mem::take(&mut self.cx.allow_once_new);
         match &e.kind {
             // These pass `want` on to their branches.
             ExprKind::Block(b) => return self.block(b, want),
             ExprKind::If(cond, then, other) => return self.if_expr(cond, then, other.as_deref(), want, e.span),
             ExprKind::Match(value, arms) => return self.match_expr(value, arms, want, e.span),
             _ => {}
+        }
+        if allow_once_new
+            && let ExprKind::Method { recv, name, .. } = &e.kind
+            && name.name == "new"
+            && self.path_in_front(recv).is_some_and(|p| p.name == "once")
+        {
+            self.cx.allow_once_new = true;
         }
         let (ir, ty) = match &e.kind {
             ExprKind::Closure(c) => self.closure(c, want, e.span)?,
@@ -402,12 +410,20 @@ impl<'a> Checker<'a> {
                 targs,
                 args,
             } if self.path_in_front(recv).is_none() => {
-                let o = self.try_chain(recv, chain)?;
+                let once_recv = self.is_self_field(recv);
+                if once_recv {
+                    self.cx.allow_once_recv = true;
+                }
+                let o = self.try_chain(recv, chain);
+                self.cx.allow_once_recv = false;
+                let once_field = self.cx.once_field.take();
+                let o = o?;
                 let o = self.go_inside(o, Some(&name.name), chain, recv.span)?;
                 if let Operand::Place(p) = &o {
                     self.note_use(p, false);
                 }
                 let (e, t) = self.method_of(o, recv.span, name, targs, args, span)?;
+                self.check_once_method(once_field, name, args, &e, span)?;
                 Ok(Operand::Value(e, t, None))
             }
             ExprKind::CallValue(callee, args) => {

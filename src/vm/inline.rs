@@ -540,7 +540,7 @@ impl Facts {
 }
 
 /// Goes through the places that an expression names itself, and whether each is an argument.
-fn places(e: &mut Expr, f: &mut dyn FnMut(&mut Place, bool)) {
+pub fn places(e: &mut Expr, f: &mut dyn FnMut(&mut Place, bool)) {
     fn dest(d: &mut Dest, f: &mut dyn FnMut(&mut Place, bool)) {
         match d {
             Dest::Place(p) => f(p, false),

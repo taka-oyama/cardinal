@@ -32,6 +32,7 @@ fn adt_of(v: &Value) -> Option<(u32, usize)> {
         Value::Enum(id, variant, _) => Some((*id, *variant as usize)),
         Value::Seq(_) => Some((SEQ, 0)),
         Value::Task(_) => Some((TASK, 0)),
+        Value::Once(_) => Some((ONCE, 0)),
         _ => None,
     }
 }
@@ -55,6 +56,7 @@ fn plain_name(v: &Value) -> &'static str {
         Value::Tuple(_) => "tuple",
         Value::Fn(_) => "fn",
         Value::Task(_) => "task",
+        Value::Once(_) => "once",
         Value::Session(_) => "session",
         Value::Seq(_) | Value::Iter(_) => "seq",
         Value::Struct(..) | Value::Enum(..) => unreachable!("these have a type of their own"),

@@ -1,0 +1,7 @@
+struct S {
+  c: once<i64>
+  fn peek($self, $other: S): option<i64> {
+    $other.c.get() //! the `once` field `c` can only be accessed via `$self.c.get()`, `.get_or_init(..)` or `.get_or_try_init(..)`
+  }
+}
+fn main() {}

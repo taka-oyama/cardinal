@@ -89,7 +89,7 @@ impl<'a> Checker<'a> {
         let Head::Adt(id @ JSON..) = owner.head else {
             return err(span, format!("only your own structs and enums can implement `{name}`"));
         };
-        if id <= TYPE_KIND || !self.in_built_in() && self.is_built_in(&self.adts[id as usize].module) {
+        if id <= LAZY || !self.in_built_in() && self.is_built_in(&self.adts[id as usize].module) {
             return err(span, format!("only your own structs and enums can implement `{name}`"));
         }
         if self.impls.contains_key(&(tid, owner.head)) {
@@ -231,7 +231,7 @@ impl<'a> Checker<'a> {
     /// Tells how a type gets an operator that it lacks.
     pub(super) fn operator_help(&self, d: Diag, tid: u32, t: &Ty) -> Diag {
         let Ty::Adt(id, _) = t else { return d };
-        if *id <= TYPE_KIND || self.is_built_in(&self.adts[*id as usize].module) {
+        if *id <= LAZY || self.is_built_in(&self.adts[*id as usize].module) {
             return d;
         }
         if let Some(right) = self.form(tid, t) {

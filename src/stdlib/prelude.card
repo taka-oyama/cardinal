@@ -235,6 +235,47 @@ pub enum Type.Kind {
   trait
 }
 
+// A write-once cache slot, allowed only as a private field of a struct.
+pub enum once<T> {
+  pub fn new(): self { __once_new() }
+  pub fn get($self): option<T> { $self.__once_get() }
+  pub fn get_or_init($self, $init: fn(): T): T {
+    match $self.__once_acquire() {
+      some($v) => $v
+      none => {
+        $v := $init()
+        $self.__once_set($v)
+        $v
+      }
+    }
+  }
+  pub fn get_or_try_init<E>($self, $init: fn(): result<T, E>): result<T, E> {
+    match $self.__once_acquire() {
+      some($v) => ok($v)
+      none => match $init() {
+        ok($v) => {
+          $self.__once_set($v)
+          ok($v)
+        }
+        err($e) => {
+          $self.__once_abort()
+          err($e)
+        }
+      }
+    }
+  }
+}
+
+// A value computed at most once, on first `get()`.
+pub struct lazy<T> {
+  cell: once<T>
+  init: fn(): T
+
+  pub fn new($init: deferred fn(): T): self { self { cell: once.new(), init: $init } }
+  pub fn get($self): T { $self.cell.get_or_init($self.init) }
+  pub fn loaded?($self): bool { $self.cell.get().some?() }
+}
+
 // The traits must stay first and in this order too.
 //
 // They can name a type, as in `struct Player impl Ord<i64>`, and the checker knows which

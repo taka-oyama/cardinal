@@ -13,10 +13,11 @@ use crate::time;
 use crate::types::*;
 use crate::uri::{self, Uri};
 use crate::uuid;
-use crate::value::{self, OrdMap, Seq, Value, byte_item};
+use crate::value::{self, OnceCell, OrdMap, Seq, Value, byte_item};
 use crate::vm::{Fail, Vm, index, panic, shown};
 use crate::zone;
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::Write;
 use std::mem::take;
@@ -672,6 +673,21 @@ impl Vm<'_> {
                 self.spawn(&tasks, &code, span)?
             }
             (Clock, _) => int(self.started.elapsed().as_nanos() as i64),
+            (OnceNew, _) => Value::Once(share(RefCell::new(OnceCell::Empty))),
+            (OnceGet, [Value::Once(cell)]) => match &*cell.borrow() {
+                OnceCell::Ready(v) => option(Some(v.clone())),
+                _ => option(None),
+            },
+            (OnceSet, [Value::Once(cell), v]) => {
+                let (cell, v) = (Rc::clone(cell), v.clone());
+                self.once_set(&cell, v);
+                Value::Unit
+            }
+            (OnceAbort, [Value::Once(cell)]) => {
+                let cell = Rc::clone(cell);
+                self.once_abort(&cell);
+                Value::Unit
+            }
             (ParseInstant, [s]) => result(time::parse_instant(text(s)).map(wide).map_err(Value::str)),
             (ParseDate, [s]) => result(time::parse_date(text(s)).map(int).map_err(Value::str)),
             (ParseLocal, [s]) => result(time::parse_local(text(s)).map(wide).map_err(Value::str)),

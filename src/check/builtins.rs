@@ -91,7 +91,7 @@ pub(super) fn result(t: Ty, e: Ty) -> Ty {
 
 impl Checker<'_> {
     /// Parameters and return type of a built-in function. `None` takes any type.
-    pub(super) fn builtin_fn(&self, name: &str) -> Option<(B, Vec<Option<Ty>>, Ty)> {
+    pub(super) fn builtin_fn(&mut self, name: &str, span: Span) -> Option<(B, Vec<Option<Ty>>, Ty)> {
         let (int, wide) = (Ty::Int(IntTy::I64), Ty::Int(IntTy::I128));
         let zoned = Ty::Tuple(vec![wide.clone(), int.clone(), Ty::Str].into());
         Some(match name {
@@ -262,6 +262,11 @@ impl Checker<'_> {
                 B::RegexReplaceFirst,
                 vec![Some(Ty::Regex), Some(Ty::Str), Some(Ty::Str)],
                 Ty::Str,
+            ),
+            "__once_new" => (
+                B::OnceNew,
+                vec![],
+                Ty::Adt(ONCE, [self.fresh(VarKind::Any, span)].into()),
             ),
             _ => return None,
         })
@@ -471,6 +476,12 @@ impl Checker<'_> {
             (Ty::Adt(TASK, t), "wait") => get(B::Wait, vec![], t[0].clone()),
             (Ty::Adt(TASK, t), "wait_for") => get(B::WaitFor, vec![Ty::Dur], option(t[0].clone())),
             (Ty::Adt(TASK, t), "wait_or_stop") => get(B::WaitOrStop, vec![], option(t[0].clone())),
+            (Ty::Adt(ONCE, t), "__once_get") if self.in_built_in() => get(B::OnceGet, vec![], option(t[0].clone())),
+            (Ty::Adt(ONCE, t), "__once_acquire") if self.in_built_in() => {
+                get(B::OnceAcquire, vec![], option(t[0].clone()))
+            }
+            (Ty::Adt(ONCE, t), "__once_set") if self.in_built_in() => get(B::OnceSet, vec![t[0].clone()], Ty::Unit),
+            (Ty::Adt(ONCE, _), "__once_abort") if self.in_built_in() => get(B::OnceAbort, vec![], Ty::Unit),
 
             (t, "between?") if self.is_num(t) => get(B::Between, vec![range(recv.clone())], Ty::Bool),
             (t, "min") if self.is_num(t) => get(B::Min, vec![recv.clone()], recv.clone()),

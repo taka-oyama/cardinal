@@ -1,0 +1,8 @@
+struct S {
+  c: once<i64>
+  fn load($self, $x: i64): result<i64, str> {
+    $v := try $self.c.get_or_try_init(|| ok($x)) //! a `once` initializer can only use `self`, not other variables or parameters
+    ok($v)
+  }
+}
+fn main() {}

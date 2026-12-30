@@ -1,0 +1,4 @@
+struct S {
+  pub c: once<i64> //! a `once` field must be private
+}
+fn main() {}

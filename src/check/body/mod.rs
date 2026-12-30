@@ -33,6 +33,14 @@ pub(super) struct FnCx {
     /// What each `==` compares: the place in `Checker::equals`, and where it is.
     pub equals: Vec<(u32, Span)>,
     in_test: bool,
+    /// The struct whose method is being checked, if this is a method of a struct (including trait impls and extends).
+    owner_adt: Option<u32>,
+    /// Whether `Once.new()` is allowed for the direct expression currently being checked (struct literal field).
+    allow_once_new: bool,
+    /// Whether reading a `Once` field on `$self` is allowed right now (method receiver).
+    allow_once_recv: bool,
+    /// The `(struct_id, field_index, field_name, self_slot)` of a `$self.<once_field>` receiver just read.
+    once_field: Option<(u32, u32, String, u32)>,
     /// Variables of `is` patterns that can no longer be used.
     gone: Vec<String>,
     /// The parameters that the default being checked cannot use, as they come after it.
@@ -375,9 +383,18 @@ impl<'a> Checker<'a> {
     pub(super) fn check_fn(&mut self, job: &Job<'a>) -> R<ir::Func> {
         let sig = self.fns[job.fid as usize].clone();
         self.file = job.file;
+        let owner_adt = if job.func.self_mode.is_some()
+            && let Some((_, Ty::Adt(id, _))) = sig.inputs.first()
+            && matches!(self.adts[*id as usize].kind, AdtKind::Struct(_))
+        {
+            Some(*id)
+        } else {
+            None
+        };
         self.cx = FnCx {
             types: job.scope.clone(),
             in_test: self.tests.iter().any(|t| t.func == job.fid),
+            owner_adt,
             ..FnCx::default()
         };
         self.cx.f.ret = sig.ret.clone();

@@ -1,0 +1,3 @@
+fn main() {
+  $x := once.new() //! `once.new()` can only be used to initialize a private struct field
+}

@@ -9,7 +9,7 @@ use crate::hash::Keyed;
 use crate::http;
 use crate::ir::{Look, Program};
 use crate::time;
-use crate::types::{FIELD, Head, IntTy, RANGE, SEQ, TASK, TYPE};
+use crate::types::{FIELD, Head, IntTy, ONCE, RANGE, SEQ, TASK, TYPE};
 use crate::uri::{self, Uri};
 use crate::uuid;
 use crate::zone;
@@ -60,6 +60,8 @@ pub enum Value {
     Seq(Shared<Seq>),
     Fn(Shared<FnVal>),
     Task(Shared<RefCell<Task>>),
+    /// A write-once cache slot (`Once<T>`).
+    Once(Shared<RefCell<OnceCell>>),
     /// What an `http.Session` holds. Programs never see it.
     Session(Rc<Session>),
     /// The state of a loop over a `seq`. Programs never see it.
@@ -201,6 +203,26 @@ impl Holds for Seq {
             Seq::Call { args, .. } => args.empty(out),
             Seq::Items(v) | Seq::Graphemes(v) => out.push(take(v)),
             Seq::Range(_) => {}
+        }
+    }
+}
+
+/// State of a `Once<T>` cache slot.
+#[derive(Debug, Default)]
+pub enum OnceCell {
+    #[default]
+    Empty,
+    Running {
+        owner: usize,
+        waiting: Vec<Waiter>,
+    },
+    Ready(Value),
+}
+
+impl Holds for OnceCell {
+    fn empty(&mut self, out: &mut Vec<Value>) {
+        if let OnceCell::Ready(v) = take(self) {
+            out.push(v);
         }
     }
 }
@@ -432,6 +454,7 @@ impl Value {
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
             Value::Seq(_) => Head::Adt(SEQ),
             Value::Task(_) => Head::Adt(TASK),
+            Value::Once(_) => Head::Adt(ONCE),
         })
     }
 
@@ -619,6 +642,14 @@ impl Value {
             },
             Value::Fn(_) => out.push_str("fn(..)"),
             Value::Task(_) => out.push_str("task(..)"),
+            Value::Once(cell) => match &*cell.borrow() {
+                OnceCell::Ready(v) => {
+                    out.push_str("once(");
+                    v.show(prog, false, out);
+                    out.push(')');
+                }
+                _ => out.push_str("once"),
+            },
             Value::Session(_) => unreachable!("only a struct has these, which is shown without it"),
             Value::Iter(_) => unreachable!("only loops have these"),
             Value::Enum(id, variant, payload) => {
@@ -833,6 +864,7 @@ impl Hash for Value {
                 | Value::Seq(_)
                 | Value::Fn(_)
                 | Value::Task(_)
+                | Value::Once(_)
                 | Value::Iter(_) => {
                     unreachable!("checked: this type is not a key")
                 }

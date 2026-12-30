@@ -1,0 +1,214 @@
+// `once<T>` and `lazy<T>` for safe lazy initialization.
+use http
+use http.{Request, Route}
+use time
+
+pub trait Provider {
+  fn value($self): str
+}
+
+pub trait FallibleProvider {
+  fn load($self): result<str, str>
+}
+
+// 1. Inherent methods + `once.get()` + `once.get_or_init()`.
+struct Config {
+  prefix: str
+  id: once<uuid>
+
+  pub fn new($prefix: str): self {
+    self { prefix: $prefix, id: once.new() }
+  }
+
+  pub fn cached($self): option<uuid> {
+    $self.id.get()
+  }
+
+  pub fn get_id($self): uuid {
+    $self.id.get_or_init(|| {
+      time.sleep(20ms)
+      uuid.v4()
+    })
+  }
+}
+
+// 2. Trait implementation inline (`struct ... impl Trait`).
+struct Service impl Provider {
+  label: str
+  cached: once<str>
+
+  pub fn new($label: str): self {
+    self { label: $label, cached: once.new() }
+  }
+
+  pub fn value($self): str {
+    $self.cached.get_or_init(|| $"svc:{$self.label}")
+  }
+}
+
+// 3. Trait implementation via `extend ... impl Trait` + `try $self.<once>.get_or_try_init(..)`.
+struct Remote {
+  ready_at: instant
+  data: once<str>
+
+  pub fn new($ready_at: instant): self {
+    self { ready_at: $ready_at, data: once.new() }
+  }
+
+  pub fn peek($self): option<str> {
+    $self.data.get()
+  }
+}
+
+extend Remote impl FallibleProvider {
+  pub fn load($self): result<str, str> {
+    $v := try $self.data.get_or_try_init(|| {
+      if instant.now() < $self.ready_at {
+        err("not ready")
+      } else {
+        ok($"loaded:{uuid.v4()}")
+      }
+    })
+    ok($v)
+  }
+}
+
+// 4. Re-entrancy guard and panic recovery.
+struct Reentrant {
+  cutoff: instant
+  cell: once<i64>
+
+  pub fn new($cutoff: instant): self {
+    self { cutoff: $cutoff, cell: once.new() }
+  }
+
+  pub fn get($self): i64 {
+    $self.cell.get_or_init(|| {
+      if instant.now() < $self.cutoff {
+        $self.get()
+      } else {
+        42
+      }
+    })
+  }
+}
+
+// 5. Cancellation wakes waiting tasks to retry.
+struct Cancelable {
+  cutoff: instant
+  cell: once<str>
+
+  pub fn new($cutoff: instant): self {
+    self { cutoff: $cutoff, cell: once.new() }
+  }
+
+  pub fn get($self): str {
+    $self.cell.get_or_init(|| {
+      if instant.now() < $self.cutoff {
+        time.sleep(500ms)
+        "first"
+      } else {
+        "recovered"
+      }
+    })
+  }
+}
+
+// 6. Immutable `&$app` HTTP route with lazy `once` + `lazy`.
+struct App {
+  name: str
+  greeting: once<str>
+  tag: lazy<str>
+
+  pub fn new($name: str): self {
+    self {
+      name: $name,
+      greeting: once.new(),
+      tag: lazy.new(|| $"tag:{$name}"),
+    }
+  }
+
+  pub fn greeting($self): str {
+    $self.greeting.get_or_init(|| $"hello {$self.name}")
+  }
+}
+
+#[Route.get("/hello")]
+fn hello_route(&$app: App): str {
+  $"{$app.greeting()} [{$app.tag.get()}]"
+}
+
+fn make_lazy($x: i64): lazy<i64> {
+  lazy.new(|| $x * 10)
+}
+
+fn main() {
+  // Basic `once`: empty -> init -> cached across copies and concurrent tasks.
+  $cfg := Config.new("prod")
+  $cfg_copy := $cfg
+  print($cfg.cached())                                               //> none
+  $t1 := spawn { $cfg.get_id() }
+  $t2 := spawn { $cfg_copy.get_id() }
+  $t3 := spawn { $cfg.get_id() }
+  $id1 := $t1.wait()
+  $id2 := $t2.wait()
+  $id3 := $t3.wait()
+  assert($id1 == $id2 and $id2 == $id3)
+  assert($cfg.cached() == some($id1))
+  assert($cfg_copy.cached() == some($id1))
+
+  // Trait impl inline (`struct ... impl Provider`) and through `any Provider`.
+  $svc := Service.new("auth")
+  $dyn_p: any Provider = $svc
+  print($dyn_p.value())                                              //> svc:auth
+  print($svc.value())                                                //> svc:auth
+
+  // `extend ... impl FallibleProvider` + `get_or_try_init` transient failure then cached success.
+  $remote := Remote.new(instant.now() + 25ms)
+  print($remote.peek())                                              //> none
+  print($remote.load())                                              //> err("not ready")
+  print($remote.peek())                                              //> none
+  time.sleep(35ms)
+  $dyn_f: any FallibleProvider = $remote
+  $first := try! $dyn_f.load()
+  $second := try! $remote.load()
+  assert($first == $second)
+  assert($remote.peek() == some($first))
+
+  // Cancelling the initializing task wakes waiting tasks to retry.
+  $canc := Cancelable.new(instant.now() + 40ms)
+  $slow := spawn { $canc.get() }
+  time.sleep(15ms)
+  $waiter := spawn { $canc.get() }
+  assert($slow.wait_for(50ms).none?())
+  print($waiter.wait())                                              //> recovered
+
+  // Immutable `&$app` HTTP route populates both `once` and `lazy`.
+  @app := App.new("cardinal")
+  assert(not @app.tag.loaded?())
+  print(http.handle_with(&@app, Request.new(.get, "/hello")).body)   //> "hello cardinal [tag:cardinal]"
+  assert(@app.tag.loaded?())
+
+  // `lazy<T>` as a first-class value: returned from functions, shared across copies and tasks.
+  $lazy := make_lazy(7)
+  $lazy_copy := $lazy
+  print($lazy.loaded?())                                             //> false
+  print($lazy.get())                                                 //> 70
+  print($lazy_copy.loaded?())                                        //> true
+  print($lazy_copy.get())                                            //> 70
+
+  $slow_lazy := lazy.new(|| {
+    time.sleep(20ms)
+    uuid.v4()
+  })
+  $l1 := spawn { $slow_lazy.get() }
+  $l2 := spawn { $slow_lazy.get() }
+  assert($l1.wait() == $l2.wait())
+}
+
+test("once recovers after re-entrancy panic") {
+  $re := Reentrant.new(instant.now() + 25ms)
+  assert(panics?($re.get(), "a `once` initializer cannot read itself"))
+  time.sleep(35ms)
+  assert($re.get() == 42)
+}

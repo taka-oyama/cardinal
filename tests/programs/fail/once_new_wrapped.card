@@ -1,0 +1,6 @@
+struct S {
+  c: once<i64>
+}
+fn main() {
+  $s := S { c: { once.new() } } //! `once.new()` can only be used to initialize a private struct field
+}

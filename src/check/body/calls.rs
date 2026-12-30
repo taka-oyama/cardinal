@@ -219,7 +219,14 @@ impl<'a> Checker<'a> {
             if out.iter().any(|(j, _)| *j == i as u32) {
                 return err(f.span, format!("field `{}` is given twice", f.name));
             }
-            let (e, _) = self.expr(value, &Want::Ty(subst(&decl[i].1, &s)))?;
+            let field_ty = subst(&decl[i].1, &s);
+            let is_once = matches!(self.shallow(&field_ty), Ty::Adt(ONCE, _));
+            if is_once {
+                self.cx.allow_once_new = true;
+            }
+            let res = self.expr(value, &Want::Ty(field_ty));
+            self.cx.allow_once_new = false;
+            let (e, _) = res?;
             out.push((i as u32, e));
         }
         let missing: Vec<String> = (0..decl.len())
@@ -543,6 +550,14 @@ impl<'a> Checker<'a> {
                 return Err(Diag::new(name.span, format!("`{}` is a method", name.name))
                     .help(format!("call it on a value: `{value}.{}(..)`", name.name)));
             }
+            if id == ONCE && name.name == "new" && self.file != PRELUDE && !self.cx.allow_once_new {
+                return Err(Diag::new(
+                    span,
+                    "`once.new()` can only be used to initialize a private struct field",
+                )
+                .help("write `once.new()` directly in the struct literal, or use `lazy.new(..)`"));
+            }
+            self.cx.allow_once_new = false;
             return self.call_fn(fid, name, targs, args, span);
         }
         let variant = match name.name.as_str() {
@@ -634,7 +649,7 @@ impl<'a> Checker<'a> {
             no_type_args(name, targs)?;
             return self.checked(name, args, want, span);
         }
-        if let Some((b, inputs, ret)) = self.builtin_fn(&name.name) {
+        if let Some((b, inputs, ret)) = self.builtin_fn(&name.name, span) {
             no_type_args(name, targs)?;
             let named = builtins::param_names(&name.name);
             let (given, _) = self.match_args(&name.name, &named, inputs.len(), args, span)?;
@@ -1150,8 +1165,75 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<(E, Ty)> {
         self.not_in_const(span)?;
-        let o = self.operand(recv)?;
-        self.method_of(o, recv.span, name, targs, args, span)
+        let once_recv = self.is_self_field(recv);
+        if once_recv {
+            self.cx.allow_once_recv = true;
+        }
+        let o = self.operand(recv);
+        self.cx.allow_once_recv = false;
+        let once_field = self.cx.once_field.take();
+        let o = o?;
+        let (e, ty) = self.method_of(o, recv.span, name, targs, args, span)?;
+        self.check_once_method(once_field, name, args, &e, span)?;
+        Ok((e, ty))
+    }
+
+    /// Whether `e` is `$self.<field>` or `@self.<field>`.
+    pub(super) fn is_self_field(&self, e: &Expr) -> bool {
+        matches!(
+            &e.kind,
+            ExprKind::Field(base, _) if matches!(&base.kind, ExprKind::Var { name, .. } if name == "self")
+        )
+    }
+
+    /// Enforces single-initialization and self-only capture on `$self.<once_field>.get_or_[try_]init(..)`.
+    pub(super) fn check_once_method(
+        &mut self,
+        once_field: Option<(u32, u32, String, u32)>,
+        name: &ast::Ident,
+        args: &[ast::Arg],
+        ir: &E,
+        span: Span,
+    ) -> R<()> {
+        let Some((adt_id, field_idx, field_name, self_slot)) = once_field else {
+            return Ok(());
+        };
+        if !matches!(name.name.as_str(), "get" | "get_or_init" | "get_or_try_init") {
+            return Err(Diag::new(
+                name.span,
+                format!(
+                    "the `once` field `{field_name}` can only be accessed via `$self.{field_name}.get()`, `.get_or_init(..)` or `.get_or_try_init(..)`"
+                ),
+            ));
+        }
+        if name.name == "get" {
+            return Ok(());
+        }
+        if self.once_inits.insert((adt_id, field_idx), span).is_some() {
+            let struct_name = &self.adts[adt_id as usize].name;
+            return Err(Diag::new(
+                span,
+                format!("the `once` field `{field_name}` of `{struct_name}` can only be initialized in one place"),
+            )
+            .help("call the method that initializes it, or use `.get()` to read it without initializing"));
+        }
+        if let E::Call(_, call) = ir {
+            let ok = call.args.iter().all(|a| match a {
+                ir::Arg::Value(e) => expr_uses_only_slot(e, self_slot),
+                ir::Arg::Ref { place, .. } => place.slot == self_slot,
+            });
+            if !ok {
+                let at = args.first().map_or(span, |a| a.expr.span);
+                return Err(Diag::new(
+                    at,
+                    "a `once` initializer can only use `self`, not other variables or parameters",
+                )
+                .help(
+                    "store what it needs in a field of the struct so the cached value never depends on who calls first",
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Calls a method of `recv`, which stands at `recv_span`.
@@ -1630,4 +1712,28 @@ impl<'a> Checker<'a> {
         }
         Ok(None)
     }
+}
+
+/// Whether `e` only references local slot `allowed` (i.e. `self`) and no other locals or parameters.
+fn expr_uses_only_slot(e: &E, allowed: u32) -> bool {
+    fn walk(e: &mut E, allowed: u32, ok: &mut bool) {
+        if !*ok {
+            return;
+        }
+        if let E::Closure(_, captures) = e {
+            if captures.iter().any(|c| c.from != allowed) {
+                *ok = false;
+            }
+            return;
+        }
+        crate::inline::places(e, &mut |p, _| {
+            if p.slot != allowed {
+                *ok = false;
+            }
+        });
+        crate::inline::children(e, &mut |c| walk(c, allowed, ok));
+    }
+    let mut ok = true;
+    walk(&mut e.clone(), allowed, &mut ok);
+    ok
 }

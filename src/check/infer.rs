@@ -578,7 +578,7 @@ impl Checker<'_> {
             (Need::Parse, Ty::Secret) => d.help("make one with `secret.new(..)`"),
             (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or an `arr<u8>`"),
             (Need::Bound(Bound::Body), _) => match (self.codable_help(t), t) {
-                (Some(help), Ty::Adt(id, _)) if *id > TYPE_KIND && !self.supports(t, Bound::Trait(CODEC)) => {
+                (Some(help), Ty::Adt(id, _)) if *id > LAZY && !self.supports(t, Bound::Trait(CODEC)) => {
                     d.help(format!("{help}, or implement `http.Body` to send it in another way"))
                 }
                 (Some(help), _) => d.help(help),
@@ -594,7 +594,7 @@ impl Checker<'_> {
     pub(super) fn iterable_help(&self, d: Diag, t: &Ty) -> Diag {
         match t {
             Ty::Adt(TASK, _) => d.help("`wait()` gives its result"),
-            Ty::Adt(id, _) if *id > TYPE_KIND => d.help(format!(
+            Ty::Adt(id, _) if *id > LAZY => d.help(format!(
                 "write {} with `pub fn to_seq($self): seq<i64>`, or with another type",
                 self.impl_for(*id, "Iter<i64>", " { .. }")
             )),
@@ -610,6 +610,7 @@ impl Checker<'_> {
             Ty::Tuple(parts) => self.order_help(parts.iter().find(|t| !ordered(t))?),
             Ty::Param(p) => self.bound_help(*p, "Ord"),
             Ty::Adt(TASK, _) => Some("`wait()` gives its result".into()),
+            Ty::Adt(ONCE | LAZY, _) => None,
             Ty::Adt(id, args) if *id > RANGE => {
                 if !self.impls.contains_key(&(ORD, Head::Adt(*id))) {
                     return Some(format!(
@@ -754,7 +755,7 @@ impl Checker<'_> {
             Ty::Arr(e) => self.satisfies(e, b, seen),
             Ty::Map(k, v) => (b == EQUAL || codable && self.is_text_key(k)) && self.satisfies(v, b, seen),
             Ty::Tuple(parts) => parts.iter().all(|t| self.satisfies(t, b, seen)),
-            Ty::Adt(SEQ | TASK, _) | Ty::Fn(..) | Ty::Any(_) => false,
+            Ty::Adt(SEQ | TASK | ONCE, _) | Ty::Fn(..) | Ty::Any(_) => false,
             Ty::Adt(JSON_VALUE, _) => b == EQUAL || codable,
             Ty::Adt(RESULT, _) if codable => false,
             Ty::Adt(RANGE, args) if codable => {

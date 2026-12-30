@@ -185,6 +185,33 @@ impl<'a> Checker<'a> {
         Ok(match o {
             Operand::Place(mut p) => {
                 let (i, ty) = self.field(&p.ty, f, at)?;
+                if matches!(self.shallow(&ty), Ty::Adt(ONCE, _)) && self.file != PRELUDE {
+                    if !self.cx.allow_once_recv {
+                        return Err(Diag::new(
+                            f.span,
+                            format!(
+                                "the `once` field `{}` can only be accessed via `$self.{}.get()`, `.get_or_init(..)` or `.get_or_try_init(..)`",
+                                f.name, f.name
+                            ),
+                        ));
+                    }
+                    if p.ir.steps.is_empty()
+                        && matches!(p.root.as_str(), "$self" | "@self")
+                        && let Ty::Adt(adt_id, _) = self.shallow(&p.ty)
+                        && self.cx.owner_adt == Some(adt_id)
+                        && self.is_method_self(p.ir.slot)
+                    {
+                        self.cx.once_field = Some((adt_id, i, f.name.clone(), p.ir.slot));
+                    } else {
+                        return Err(Diag::new(
+                            f.span,
+                            format!(
+                                "the `once` field `{}` can only be accessed on `$self` inside a method of its struct",
+                                f.name
+                            ),
+                        ));
+                    }
+                }
                 p.ir.steps.push(ir::Step::Field(i));
                 p.path.push(Some(i));
                 p.ty = ty;
@@ -192,9 +219,33 @@ impl<'a> Checker<'a> {
             }
             Operand::Value(v, t, constant) => {
                 let (i, t) = self.field(&t, f, at)?;
+                if matches!(self.shallow(&t), Ty::Adt(ONCE, _)) && self.file != PRELUDE {
+                    return Err(Diag::new(
+                        f.span,
+                        format!(
+                            "the `once` field `{}` can only be accessed on `$self` inside a method of its struct",
+                            f.name
+                        ),
+                    ));
+                }
                 Operand::Value(E::Field(Box::new(v), i), t, constant)
             }
         })
+    }
+
+    /// Whether `slot` in the current frame refers to the enclosing method's `self` parameter (slot 0 of the outermost frame).
+    fn is_method_self(&self, mut slot: u32) -> bool {
+        let root = self.cx.outer.first().unwrap_or(&self.cx.f);
+        for frame in std::iter::once(&self.cx.f).chain(self.cx.outer.iter().rev()) {
+            if std::ptr::eq(frame, root) {
+                return slot == 0;
+            }
+            let Some((outer, _)) = frame.captures.iter().find(|&&(_, inner)| inner == slot) else {
+                return false;
+            };
+            slot = *outer;
+        }
+        false
     }
 
     /// What is at an index of `o`, which stands at `at`. All of it stands at `span`.

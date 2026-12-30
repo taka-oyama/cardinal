@@ -19,7 +19,7 @@ use crate::input::input;
 use crate::server::Received;
 use crate::signals;
 use crate::time;
-use crate::value::{Task, Waiter};
+use crate::value::{OnceCell, Task, Waiter};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 use std::time::Duration;
@@ -65,6 +65,8 @@ struct Own {
     lock: Option<bool>,
     /// Where the answer to the request goes that it was started for.
     answer: Option<oneshot::Sender<Answer>>,
+    /// `Once` cells currently being initialized by this task.
+    initializing: Vec<Shared<RefCell<OnceCell>>>,
 }
 
 /// The tasks of an `ir::Expr::Tasks`. Its variable has their place in `Tasks::groups`.
@@ -151,6 +153,11 @@ impl Tasks<'_> {
     /// How many groups the current task has, which are those of the code that runs.
     pub fn groups(&self) -> usize {
         self.groups.len()
+    }
+
+    /// How many `Once` cells the current task is currently initializing.
+    pub fn initializing(&self) -> usize {
+        self.own.initializing.len()
     }
 
     /// Has the current task wait. What wakes it needs the result.
@@ -472,6 +479,7 @@ impl<'m> Vm<'m> {
                 Err(e) => p = e,
             }
             let own = take(&mut self.tasks.own);
+            self.abort_cells(self.tasks.current, own.initializing);
             let Some((owner, group)) = own.owner else {
                 return Err(p);
             };
@@ -538,6 +546,9 @@ impl<'m> Vm<'m> {
     fn drop_task(&mut self, task: usize) -> Box<Stopped<'m>> {
         let t = self.tasks.others[task].take().expect("it has not ended");
         self.tasks.free.push(task);
+        let mut t = t;
+        let initializing = take(&mut t.own.initializing);
+        self.abort_cells(task, initializing);
         let shared = t.own.shared.as_ref().expect("only the main task has none");
         let waiting = {
             let mut s = shared.borrow_mut();
@@ -738,6 +749,36 @@ impl<'m> Vm<'m> {
                 let w = self.tasks.wait();
                 self.tasks.groups[group].waiting = Some(w);
             }
+            Builtin::OnceAcquire => {
+                let Value::Once(cell) = &self.stack[args] else {
+                    unreachable!("checked: this is a `Once`")
+                };
+                let cell = Rc::clone(cell);
+                let mut state = cell.borrow_mut();
+                match &mut *state {
+                    OnceCell::Ready(v) => return Ok(Some(builtins::option(Some(v.clone())))),
+                    OnceCell::Empty => {
+                        *state = OnceCell::Running {
+                            owner: self.tasks.current,
+                            waiting: vec![],
+                        };
+                        drop(state);
+                        self.tasks.own.initializing.push(cell);
+                        return Ok(Some(builtins::option(None)));
+                    }
+                    OnceCell::Running { owner, .. } => {
+                        if *owner == self.tasks.current {
+                            return panic(span, "a `once` initializer cannot read itself");
+                        }
+                        drop(state);
+                        self.can_wait(span)?;
+                        let w = self.tasks.wait();
+                        if let OnceCell::Running { waiting, .. } = &mut *cell.borrow_mut() {
+                            waiting.push(w);
+                        }
+                    }
+                }
+            }
             Builtin::HttpNext => {
                 if let Some(r) = self.tasks.received.take() {
                     let request = r.map(|r| self.http_request(r));
@@ -873,6 +914,49 @@ impl<'m> Vm<'m> {
             );
         }
         Ok(())
+    }
+
+    /// Stores `value` in a `Once` cell that the current task is initializing, and wakes waiters.
+    pub(super) fn once_set(&mut self, cell: &Shared<RefCell<OnceCell>>, value: Value) {
+        self.remove_initializing(cell);
+        let waiting = match replace(&mut *cell.borrow_mut(), OnceCell::Ready(value)) {
+            OnceCell::Running { waiting, .. } => waiting,
+            _ => vec![],
+        };
+        self.tasks.wake(waiting);
+    }
+
+    /// Resets a `Once` cell that the current task failed to initialize, and wakes waiters to retry.
+    pub(super) fn once_abort(&mut self, cell: &Shared<RefCell<OnceCell>>) {
+        self.remove_initializing(cell);
+        let waiting = match replace(&mut *cell.borrow_mut(), OnceCell::Empty) {
+            OnceCell::Running { waiting, .. } => waiting,
+            _ => vec![],
+        };
+        self.tasks.wake(waiting);
+    }
+
+    /// Aborts any `Once` cells that the current task started initializing from index `from` on.
+    pub(super) fn abort_onces(&mut self, from: usize) {
+        let cells: Vec<_> = self.tasks.own.initializing.drain(from..).collect();
+        self.abort_cells(self.tasks.current, cells);
+    }
+
+    fn abort_cells(&mut self, owner: usize, cells: Vec<Shared<RefCell<OnceCell>>>) {
+        for cell in cells {
+            let waiting = match &mut *cell.borrow_mut() {
+                OnceCell::Running { owner: o, waiting } if *o == owner => take(waiting),
+                _ => continue,
+            };
+            *cell.borrow_mut() = OnceCell::Empty;
+            self.tasks.wake(waiting);
+        }
+    }
+
+    fn remove_initializing(&mut self, cell: &Shared<RefCell<OnceCell>>) {
+        if let Some(i) = self.tasks.own.initializing.iter().rposition(|c| Rc::ptr_eq(c, cell)) {
+            self.tasks.own.initializing.remove(i);
+        }
     }
 
     // ---- requests ----

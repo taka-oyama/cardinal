@@ -34,13 +34,13 @@ impl<'a> Checker<'a> {
         if sorts && !matches!(head, Head::Adt(_) | Head::Map) {
             return err(span, format!("`{name}` has an order already"));
         }
-        if sorts && matches!(head, Head::Adt(SEQ | TASK)) {
+        if sorts && matches!(head, Head::Adt(SEQ | TASK | ONCE)) {
             return err(span, "only structs and enums can implement `Ord`");
         }
         if !sorts && (!matches!(head, Head::Adt(_)) || head == Head::Adt(JSON_VALUE)) {
             return err(span, format!("`{name}` is `Codec` already"));
         }
-        if !sorts && matches!(head, Head::Adt(id) if id <= RANGE || id == TASK) {
+        if !sorts && matches!(head, Head::Adt(id) if id <= RANGE || id == TASK || id == ONCE) {
             return err(span, "only structs and enums can implement `Codec`");
         }
         if self.impls.contains_key(&(tid, head)) {

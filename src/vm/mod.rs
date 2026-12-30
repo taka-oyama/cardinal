@@ -186,6 +186,8 @@ struct Handler {
     lent: usize,
     /// How many groups of tasks there were.
     tasks: usize,
+    /// How many `Once` cells this task was initializing.
+    initializing: usize,
     dst: Reg,
     to: usize,
     text: Value,
@@ -382,6 +384,7 @@ impl<'m> Vm<'m> {
                     self.stack[temps].fill_with(Value::default);
                 }
                 self.drop_tasks(h.tasks);
+                self.abort_onces(h.initializing);
                 let f = self.frames.last_mut().expect("the function with the handler runs");
                 f.pc = h.to;
                 let at = f.base + h.dst as usize;
@@ -1169,6 +1172,7 @@ impl<'m> Vm<'m> {
                         | Builtin::WaitFor
                         | Builtin::WaitOrStop
                         | Builtin::WaitAll
+                        | Builtin::OnceAcquire
                         | Builtin::HttpNext
                         | Builtin::HttpLock
                         | Builtin::HttpSend
@@ -1481,6 +1485,7 @@ impl<'m> Vm<'m> {
                         stack: (!keeps).then(|| self.stack[..base + code.regs].to_vec()),
                         lent: self.lent.len(),
                         tasks: self.tasks.groups(),
+                        initializing: self.tasks.initializing(),
                         dst,
                         to: to as usize,
                         text,

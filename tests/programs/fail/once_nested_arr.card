@@ -1,0 +1,4 @@
+struct S {
+  xs: arr<once<i64>> //! `once` can only be a private field of a struct
+}
+fn main() {}

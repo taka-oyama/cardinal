@@ -263,7 +263,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 | Structs, enums | if all they hold have it, or with [`Eq`](#operators) | with [`Ord`](#ord) | if all they hold have it, but not with `Eq` |
 | `option`, `result` | if what they hold has it | no | if what they hold has it |
 | `range` | yes | no | if its numbers can be one |
-| Functions, `seq`, `task` | no | no | no |
+| Functions, `seq`, `task`, `once`, `lazy` | no | no | no |
 
 `arr`s and tuples are ordered part by part, and a shorter `arr` comes before a longer one that starts with it. `char` and `str` go by the numbers of their characters. `false` comes before `true`. Two `map`s are equal if they have the same keys and values, in any order.
 
@@ -2544,6 +2544,62 @@ These go before those of [`Iter`](#iter), which would give an `arr`.
 | `unwrap_or($x)`, `unwrap_or_else($f)` | `$f` takes the error |
 | `map($f)`, `map_err($f)`, `and_then($f)` | |
 | `ok(): option<T>`, `err(): option<E>` | |
+
+### `once<T>`
+
+A cell initialized at most once, even through an immutable `$self` (for example in an `http` handler taking `&$app`). Copies of the enclosing struct share the same cell. If several [tasks](#15-tasks) call `get_or_init` or `get_or_try_init` while the first is still running, the others wait for it instead of running the initializer again. If the initializer returns `err`, panics or is cancelled, the cell stays empty and a waiting task retries. Reading the same cell from inside its own initializer stops the program.
+
+`once<T>` is restricted at compile time so a cached value always comes from one predictable source:
+
+- It can only appear directly as a private field of a struct (no `pub`, not in parameters, results, locals or nested types).
+- `once.new()` can only appear directly as the initializer of that field in a struct literal.
+- The field can only be accessed as `$self.<field>.get()`, `.get_or_init(..)` or `.get_or_try_init(..)` inside methods of its struct (including trait implementations).
+- Each `once` field can have at most one `get_or_init` or `get_or_try_init` call across the struct, and its initializer can only use `self` (no method parameters or other outer locals).
+
+| Function | |
+| --- | --- |
+| `once.new(): once<T>` | An empty cell (only directly inside a struct literal field) |
+
+| Method | |
+| --- | --- |
+| `get(): option<T>` | The cached value, or `none` if it has not been initialized yet |
+| `get_or_init($init: fn(): T): T` | Returns the cached value, or runs `$init` once to compute and cache it |
+| `get_or_try_init<E>($init: fn(): result<T, E>): result<T, E>` | Like `get_or_init`, caching only `ok` and leaving the cell empty on `err` |
+
+```
+struct Config {
+  name: str
+  banner: once<str>
+
+  pub fn new($name: str): self { self { name: $name, banner: once.new() } }
+  pub fn banner($self): str { $self.banner.get_or_init(|| $"hello {$self.name}") }
+}
+
+fn main() {
+  $cfg := Config.new("cardinal")
+  print($cfg.banner())    //> hello cardinal
+}
+```
+
+### `lazy<T>`
+
+A value computed at most once, on the first `get()`. Unlike `once<T>`, `lazy<T>` is a normal struct that can be stored anywhere, returned from functions and shared across copies and tasks.
+
+| Function | |
+| --- | --- |
+| `lazy.new($init: deferred fn(): T): lazy<T>` | Stores `$init` without running it |
+
+| Method | |
+| --- | --- |
+| `get(): T` | Returns the cached value, running the initializer on the first call |
+| `loaded?(): bool` | Whether the value has already been computed |
+
+```
+$answer := lazy.new(|| 6 * 7)
+print($answer.loaded?())    //> false
+print($answer.get())        //> 42
+print($answer.loaded?())    //> true
+```
 
 ### `dur`
 

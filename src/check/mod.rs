@@ -313,6 +313,12 @@ pub struct Checker<'a> {
     any_uses: Vec<(u32, Span)>,
     /// Traits used as `any Trait` anywhere in the program.
     used_as_any: HashSet<u32>,
+    /// Whether `Once<T>` is allowed at the top level of the type currently being lowered.
+    allow_once_ty: bool,
+    /// Whether a `pub` struct field is currently being lowered (for clearer `Once` errors).
+    in_pub_field: bool,
+    /// The single initialization site of each `(struct_id, field_index)` `Once` field.
+    once_inits: HashMap<(u32, u32), Span>,
     /// The type parameters for each trait in the type that is being lowered, if it can have some.
     unnamed: Option<Vec<u32>>,
     routes: routes::Routes,
@@ -371,6 +377,9 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         type_needs: vec![],
         any_uses: vec![],
         used_as_any: HashSet::new(),
+        allow_once_ty: false,
+        in_pub_field: false,
+        once_inits: HashMap::new(),
         unnamed: None,
         routes: Default::default(),
         cx: FnCx::default(),
@@ -513,6 +522,8 @@ impl<'a> Checker<'a> {
             (JSON_CASE, "Json.Case"),
             (REGEX_MATCH, "regex.Match"),
             (TYPE_KIND, "Type.Kind"),
+            (ONCE, "once"),
+            (LAZY, "lazy"),
         ];
         for (id, name) in expected_adts {
             debug_assert_eq!(
@@ -659,7 +670,11 @@ impl<'a> Checker<'a> {
                         if out.iter().any(|(other, _)| *other == n.name) {
                             return err(n.span, format!("field `{}` is declared twice", n.name));
                         }
-                        let ty = self.lower(&f.ty, &scopes[&id])?;
+                        self.allow_once_ty = !f.public;
+                        self.in_pub_field = f.public;
+                        let ty = self.lower(&f.ty, &scopes[&id]);
+                        (self.allow_once_ty, self.in_pub_field) = (false, false);
+                        let ty = ty?;
                         self.require(&ty, Need::NoTask(Holder::Type), f.ty.span)?;
                         out.push((n.name.clone(), ty));
                     }
@@ -938,15 +953,19 @@ impl<'a> Checker<'a> {
         if let Some(f) = &t.func {
             // The function would have to take every type with the trait, so a trait is no type here.
             let unnamed = self.unnamed.take();
+            let (allow_once, in_pub) = (take(&mut self.allow_once_ty), take(&mut self.in_pub_field));
             let params = f.params.iter().map(|(m, t)| Ok((*m, self.lower(t, scope)?)));
             let params = params.collect::<R<Vec<_>>>()?;
             let ret = match &f.ret {
                 Some(t) => self.lower(t, scope)?,
                 None => Ty::Unit,
             };
+            (self.allow_once_ty, self.in_pub_field) = (allow_once, in_pub);
             self.unnamed = unnamed;
             return Ok(Ty::Fn(params.into(), ret.into()));
         }
+        let allow_once = take(&mut self.allow_once_ty);
+        let in_pub = take(&mut self.in_pub_field);
         if t.any {
             let Some(trait_) = self.look(&self.trait_names, names::ItemKind::Trait, &t.name) else {
                 if self.look(&self.adt_names, names::ItemKind::Type, &t.name).is_some()
@@ -1018,6 +1037,15 @@ impl<'a> Checker<'a> {
             return Ok(Ty::Map(args[0].clone().into(), args[1].clone().into()));
         }
         if let Some(id) = self.look(&self.adt_names, names::ItemKind::Type, &t.name) {
+            if id == ONCE && self.file != PRELUDE && !allow_once {
+                return Err(if in_pub {
+                    Diag::new(t.span, "a `once` field must be private")
+                        .help("remove `pub` and expose a method on the struct that reads it")
+                } else {
+                    Diag::new(t.span, "`once` can only be a private field of a struct")
+                        .help("store `once<T>` directly as a private struct field, or use `lazy<T>`")
+                });
+            }
             let params = self.adts[id as usize].params.clone();
             count(params.len())?;
             let given: Subst = params.iter().copied().zip(args.iter().cloned()).collect();

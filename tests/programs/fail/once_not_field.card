@@ -1,0 +1,2 @@
+fn take($x: once<i64>) {} //! `once` can only be a private field of a struct
+fn main() {}

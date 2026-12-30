@@ -1,0 +1,8 @@
+struct S {
+  c: once<i64>
+}
+fn main() {
+  $a := S { c: once.new() }
+  $b := S { c: once.new() }
+  print($a == $b) //! cannot be compared with `==`
+}

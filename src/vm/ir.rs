@@ -426,6 +426,12 @@ pub enum Builtin {
     ZonedShown,
     /// A clock that never goes back, in nanoseconds since the program started.
     Clock,
+    /// `Once<T>` operations, used by `prelude.card`.
+    OnceNew,
+    OnceGet,
+    OnceAcquire,
+    OnceSet,
+    OnceAbort,
     /// Finds the function for a request and its arguments, and makes a response of what it gives and the request.
     HttpRoute,
     HttpReply,
@@ -651,6 +657,7 @@ impl Builtin {
                 | WaitFor
                 | WaitOrStop
                 | WaitAll
+                | OnceAcquire
                 | HttpNext
                 | HttpLock
                 | HttpSend

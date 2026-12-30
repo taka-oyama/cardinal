@@ -293,4 +293,7 @@ fn test_command() {
         run_tests(&["tests/suites/untested.card"]),
         ("no tests found\n".into(), String::new(), true)
     );
+
+    let (out, errors, ok) = run_tests(&["tests/programs/ok/once.card"]);
+    assert!(ok, "{out}{errors}");
 }
