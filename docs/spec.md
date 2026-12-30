@@ -2614,6 +2614,7 @@ This module comes with the interpreter. `use time` brings it in, or `use time.Da
 | `TimeZone` | The rules for the clocks in one place | `Asia/Tokyo` |
 | `Calendar` | The days and times of one time zone | |
 | `Stopwatch` | Measures elapsed time | |
+| `Clock` | A trait for telling the current time and waiting (`SystemClock`, `FixedClock`, `VirtualClock`, `OffsetClock`) | |
 | `Weekday` | An enum, from `monday` to `sunday` | `sunday` |
 
 ```
@@ -2775,6 +2776,38 @@ A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in
 | `stop!(): dur` | Stops it, and gives what it has measured |
 | `resume!()` | Goes on after a `stop!` |
 | `restart!(): dur` | Starts from zero again, and gives what it had measured. No time is lost in between, so laps add up |
+
+`Clock` is a trait for code that should work with a real clock in production and a controlled clock in tests or tools. Store `any Clock` in application state or pass `Clock` as a parameter:
+
+| `Clock` | |
+| --- | --- |
+| `now(): instant` | The current point in time (required) |
+| `zone(): TimeZone` | The clock's time zone (defaults to `TimeZone.UTC`) |
+| `now_local(): DateTime` | `now()` in the clock's time zone |
+| `sleep!($duration: dur)` | Waits or advances the clock by `$duration` |
+
+| Implementation | Behavior |
+| --- | --- |
+| `SystemClock.new($zone = TimeZone.local())` / `SystemClock.UTC` | Delegates to `instant.now()` and `time.sleep` |
+| `FixedClock.new($at: instant, $zone = TimeZone.UTC)` | Always returns `$at`; `sleep!` does nothing |
+| `VirtualClock.new($start: instant, $zone = TimeZone.UTC)` | Starts at `$start`; moves on `advance!($duration)`, `set!($at)`, or positive `sleep!($duration)` without waiting |
+| `OffsetClock.new($offset: dur, $zone = TimeZone.UTC)` / `OffsetClock.starting_at($at: instant, $zone = TimeZone.UTC)` | Shifts `instant.now()` by a fixed `offset()`, while time keeps ticking normally |
+
+```
+use time.{Clock, FixedClock, TimeZone, VirtualClock}
+
+fn expired?($clock: Clock, $until: instant): bool { $clock.now() >= $until }
+
+fn main() {
+  @clock: any Clock = VirtualClock.new(#2026-12-27T12:00:00Z#)
+  $deadline := #2026-12-27T13:00:00Z#
+  print(expired?(@clock, $deadline))             //> false
+  @clock.sleep!(1h)
+  print(expired?(@clock, $deadline))             //> true
+  $tokyo := try! TimeZone.new("Asia/Tokyo")
+  print(FixedClock.new(#2026-12-27T20:00:00Z#, $tokyo).now_local().date())   //> 2026-12-28
+}
+```
 
 `Date` and `DateTime` have an order, and can be keys of a `map`. They have no `+` or `-`, but methods for it, as in `$now.add(2h)`. Times are shown with 0, 3, 6 or 9 decimals.
 

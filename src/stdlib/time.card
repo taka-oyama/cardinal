@@ -13,6 +13,68 @@ fn floor_div($a: i128, $b: i128): i64 {
 // time that has passed, there is nothing to wait for.
 pub fn sleep($duration: dur) { __sleep(__dur_nanos($duration)) }
 
+// Tells the current time in a time zone, and can wait for a duration. Pass a `Clock` or store an
+// `any Clock` so tests and tools can swap `SystemClock` for `FixedClock`, `VirtualClock` or
+// `OffsetClock`.
+pub trait Clock {
+  fn now($self): instant
+  fn zone($self): TimeZone { TimeZone.UTC }
+
+  fn now_local($self): DateTime { DateTime.from_instant($self.now(), $self.zone()) }
+  fn sleep!(&@self, $duration: dur) { sleep($duration) }
+}
+
+// The clock of the system, backed by `instant.now()` and `time.sleep`.
+pub struct SystemClock impl Clock {
+  zone: TimeZone
+
+  pub const UTC: self = self { zone: TimeZone.UTC }
+
+  pub fn new($zone: TimeZone = TimeZone.local()): self { self { zone: $zone } }
+  pub fn now($self): instant { instant.now() }
+  pub over fn zone($self): TimeZone { $self.zone }
+}
+
+// Always gives the same point in time. `sleep!` neither waits nor moves the clock.
+pub struct FixedClock impl Clock {
+  at: instant
+  zone: TimeZone
+
+  pub fn new($at: instant, $zone: TimeZone = TimeZone.UTC): self { self { at: $at, zone: $zone } }
+  pub fn now($self): instant { $self.at }
+  pub over fn zone($self): TimeZone { $self.zone }
+  pub over fn sleep!(&@self, $duration: dur) {}
+}
+
+// Starts at a given point in time and only moves when `advance!`, `set!` or `sleep!` is called.
+pub struct VirtualClock impl Clock {
+  at: instant
+  zone: TimeZone
+
+  pub fn new($start: instant, $zone: TimeZone = TimeZone.UTC): self { self { at: $start, zone: $zone } }
+  pub fn now($self): instant { $self.at }
+  pub over fn zone($self): TimeZone { $self.zone }
+  pub fn advance!(&@self, $duration: dur) { @self.at = @self.at.add($duration) }
+  pub fn set!(&@self, $at: instant) { @self.at = $at }
+  pub over fn sleep!(&@self, $duration: dur) {
+    if $duration > dur.ZERO { @self.at = @self.at.add($duration) }
+  }
+}
+
+// The system clock shifted by a fixed duration, so time still moves forward at normal speed.
+pub struct OffsetClock impl Clock {
+  offset: dur
+  zone: TimeZone
+
+  pub fn new($offset: dur, $zone: TimeZone = TimeZone.UTC): self { self { offset: $offset, zone: $zone } }
+  pub fn starting_at($at: instant, $zone: TimeZone = TimeZone.UTC): self {
+    self { offset: $at.since(instant.now()), zone: $zone }
+  }
+  pub fn offset($self): dur { $self.offset }
+  pub fn now($self): instant { instant.now().add($self.offset) }
+  pub over fn zone($self): TimeZone { $self.zone }
+}
+
 // Measures how long something takes, in nanoseconds of a clock that never goes back. While it runs,
 // `base` is what that clock showed when the watch was at zero, and otherwise what it has measured.
 // Every method reads the clock as close to its caller as it can, so that little of its own time is
