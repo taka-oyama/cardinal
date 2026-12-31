@@ -6,7 +6,7 @@ mod http;
 mod stdlib;
 mod vm;
 
-pub(crate) use front::{ast, lexer, load, parser, source};
+pub(crate) use front::{ast, format, lexer, load, parser, source};
 pub(crate) use http::{cache, client, cookies, packed, server, uri};
 pub(crate) use stdlib::{bell, input, json, rand, reflect, regex, signals, time, uuid, zone};
 pub(crate) use vm::{builtins, bytecode, compile, deep, hash, inline, ir, scopes, types, value};
@@ -30,6 +30,8 @@ const USAGE: &str = "Usage:
   cardinal test [path ..]             run the tests in files and folders, or in this folder
     --only <text>                     only those with the text in their name
     --quiet                           show only the tests that fail
+  cardinal fmt [path ..]              lay out files and folders, or this folder, in the one style
+    --check                           change nothing, and list the files that would change
   cardinal --version                  show the version";
 
 const DENY_WARNINGS: &str = "--deny-warnings";
@@ -41,6 +43,33 @@ enum Task {
     /// The files and folders, and whether a warning makes it fail.
     Check(Vec<String>, bool),
     Test(Tests),
+    Format(Format),
+}
+
+/// Which files to format.
+#[derive(Default)]
+struct Format {
+    paths: Vec<String>,
+    /// Only lists the files that would change.
+    check: bool,
+}
+
+impl Format {
+    /// Reads what follows `cardinal fmt`. Gives nothing if it makes no sense.
+    fn parse(words: &[&str]) -> Option<Format> {
+        let mut format = Format::default();
+        for &word in words {
+            match word {
+                "--check" => format.check = true,
+                _ if word.starts_with('-') => return None,
+                _ => format.paths.push(word.into()),
+            }
+        }
+        if format.paths.is_empty() {
+            format.paths.push(".".into());
+        }
+        Some(format)
+    }
 }
 
 /// Which tests to run, and how to show them.
@@ -103,6 +132,10 @@ pub fn cli() -> ExitCode {
             Some(tests) => Task::Test(tests),
             None => return usage(),
         },
+        ["fmt", rest @ ..] => match Format::parse(rest) {
+            Some(format) => Task::Format(format),
+            None => return usage(),
+        },
         // All that follows the file is for the program, also what looks like an option of this command.
         ["run", path, rest @ ..] if !path.starts_with('-') => {
             Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
@@ -124,6 +157,7 @@ pub fn cli() -> ExitCode {
             }),
             Task::Check(paths, deny) => u8::from(!check_all(&paths, deny)),
             Task::Test(tests) => u8::from(!test(&tests)),
+            Task::Format(format) => u8::from(!format_files(&format)),
         });
     // Without a result, the interpreter itself has crashed.
     let code = thread.expect("a thread can be started").join();
@@ -376,6 +410,50 @@ fn find_all(paths: &[String]) -> (Vec<PathBuf>, usize) {
         }
     }
     (files, unread)
+}
+
+/// Formats files and folders, and shows the names of those that change. Gives whether all is well, which
+/// with `check` means that none would change. A file with an error in its syntax stays as it is.
+fn format_files(task: &Format) -> bool {
+    let (files, unread) = find_all(&task.paths);
+    let mut errors = Vec::new();
+    let mut out = io::stdout().lock();
+    let mut changes = false;
+    for path in files {
+        let path = path.strip_prefix(".").unwrap_or(&path);
+        let shown = path.display();
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) => {
+                errors.push(format!("error: cannot read {shown}: {e}\n"));
+                continue;
+            }
+        };
+        let new = match format::format(&text) {
+            Ok(new) => new,
+            Err(d) => {
+                let mut sources = source::Sources::default();
+                sources.add(&shown.to_string(), &text);
+                errors.push(sources.render("error", &d));
+                continue;
+            }
+        };
+        if new == text {
+            continue;
+        }
+        if !task.check
+            && let Err(e) = std::fs::write(path, new)
+        {
+            errors.push(format!("error: cannot write {shown}: {e}\n"));
+            continue;
+        }
+        changes = true;
+        if writeln!(out, "{shown}").is_err() {
+            return false;
+        }
+    }
+    let result = if errors.is_empty() { Ok(()) } else { Err(errors) };
+    report(result) && unread == 0 && !(task.check && changes)
 }
 
 /// Adds the file, or all `.card` files in the folder and those inside it, in the order of their names.

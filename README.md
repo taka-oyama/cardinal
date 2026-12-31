@@ -209,6 +209,7 @@ cargo build --release
 target/release/cardinal examples/players.card         # run a program
 target/release/cardinal check examples                # only check a file or folder, with warnings
 target/release/cardinal test examples                 # run the tests in a file or folder
+target/release/cardinal fmt examples                  # give files their one style, as `go fmt` does
 target/release/cardinal examples/api.card             # start a web API on port 8080
 ```
 

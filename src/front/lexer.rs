@@ -148,6 +148,7 @@ pub fn module_header(text: &str) -> Result<Option<Vec<Token>>, Diag> {
         base: 0,
         code: None,
         regexes: HashMap::new(),
+        comments: Vec::new(),
     };
     let nl = lx.skip_space()?;
     let start = lx.pos;
@@ -210,15 +211,21 @@ pub fn module_header(text: &str) -> Result<Option<Vec<Token>>, Diag> {
 }
 
 pub fn lex(text: &str, base: u32) -> Result<Vec<Token>, Diag> {
+    lex_with_comments(text, base).map(|(toks, _)| toks)
+}
+
+/// Also gives where the comments are, in their order, with those in the code of strings.
+pub fn lex_with_comments(text: &str, base: u32) -> Result<(Vec<Token>, Vec<Span>), Diag> {
     let mut lx = Lexer {
         text,
         pos: 0,
         base,
         code: None,
         regexes: HashMap::new(),
+        comments: Vec::new(),
     };
     let toks = lx.tokens(0)?;
-    Ok(toks)
+    Ok((toks, lx.comments))
 }
 
 struct Lexer<'a> {
@@ -229,6 +236,8 @@ struct Lexer<'a> {
     code: Option<(Span, usize)>,
     /// Regex literals already compiled in this file, keyed by `(pattern, flags)`.
     regexes: HashMap<(String, u8), Rc<crate::regex::Regex>>,
+    /// Where the comments are, for the formatter.
+    comments: Vec<Span>,
 }
 
 impl Lexer<'_> {
@@ -265,9 +274,15 @@ impl Lexer<'_> {
                     self.pos += c.len_utf8();
                 }
                 Some('/') if self.rest().starts_with("//") => {
+                    let start = self.pos;
                     self.take_while(|c| c != '\n');
+                    self.comments.push(self.span(start));
                 }
-                Some('/') if self.rest().starts_with("/*") => nl |= self.block_comment()?,
+                Some('/') if self.rest().starts_with("/*") => {
+                    let start = self.pos;
+                    nl |= self.block_comment()?;
+                    self.comments.push(self.span(start));
+                }
                 _ => return Ok(nl),
             }
         }
@@ -313,10 +328,7 @@ impl Lexer<'_> {
                     // `fn(&$(i64, str))` takes a tuple by reference.
                     Tok::Punct("$")
                 } else {
-                    return Err(Diag::new(
-                        self.span(start),
-                        "expected a variable name after `$`",
-                    ));
+                    return Err(Diag::new(self.span(start), "expected a variable name after `$`"));
                 }
             } else if c == '\'' {
                 self.char_or_label()?

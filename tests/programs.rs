@@ -2,7 +2,7 @@
 //!
 //! `//> text` is a line the program must print, in order. `//! text` is part of what it must write
 //! to standard error, which is the error it stops with or comes from `eprint`. `//= exit code 2` is
-//! the exit code it must end with, where that does not follow from the rest.
+//! the exit code it must end with, where that does not follow from the rest. A `//>` alone is an empty line.
 //!
 //! Set `CARDINAL_TEST=<substring>` to run only matching `.card` files or Markdown blocks.
 
@@ -54,8 +54,11 @@ fn run_parallel<T: Send + Sync, F: Fn(&T) -> Option<String> + Sync>(items: &[T],
 fn check_output(text: &str, status_code: Option<i32>, status_text: &str, stdout: &str, stderr: &str) -> Option<String> {
     let marked = |mark: &str| -> Vec<String> {
         text.lines()
-            .filter_map(|l| l.split_once(mark))
-            .map(|(_, s)| s.to_string())
+            .filter_map(|l| {
+                let text = l.split_once(mark).map(|(_, s)| s);
+                text.or_else(|| l.ends_with(mark.trim_end()).then_some(""))
+            })
+            .map(str::to_string)
             .collect()
     };
     let (want, errors) = (marked("//> "), marked("//! "));

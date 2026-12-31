@@ -64,6 +64,8 @@ The module [`proc`](#proc) has names for these numbers.
 | `cardinal test [path ..]` | Runs the [tests](#20-tests) in files and folders, by default in the current folder |
 | `cardinal test --only "text"` | Runs only the tests with that text in their name |
 | `cardinal test --quiet` | Shows only the tests that fail, and the totals |
+| `cardinal fmt [path ..]` | [Formats](#formatting) files and folders, by default the current folder |
+| `cardinal fmt --check` | Changes nothing, and lists the files that would change |
 | `cardinal --version` | Shows the version |
 
 `cardinal check` goes through folders as [`cardinal test`](#20-tests) does. It checks each file with the modules it uses, and shows what is wrong with a file once, even if several others use it. Its exit code is 1 if there is an error. In a folder, or among several paths, a file needs no `main`. A file that is checked alone needs one, unless it has a `mod` line or tests.
@@ -88,6 +90,33 @@ There is a warning for:
 - a name from a `use` that the file does not need. A module that has a route or an `extend`, or uses one that does, is left out if this `use` is the only one for it in the file, as reading it has an effect.
 
 `_ = value` drops a value without a warning. A name that starts with `_`, such as `$_x`, turns off the one for a variable or an import, and `_` can stand in the place of a parameter or in a pattern.
+
+### Formatting
+
+`cardinal fmt` gives source text its one style, which has no settings. It never changes what a program does, and it keeps all comments.
+
+```cardinal
+struct Player{name:str,mut hp:i32}
+fn weaken!(&$p:Player){$p.hp-=10}
+```
+
+becomes
+
+```cardinal
+struct Player { name: str, mut hp: i32 }
+fn weaken!(&$p: Player) { $p.hp -= 10 }
+```
+
+- The writer breaks the lines, and `cardinal fmt` keeps the breaks, also in long lines. Only the `{` of a block goes up to the line it belongs to, and `else` to a line with only the `}` before it.
+- Each block or list indents its lines by two spaces, and so does a line that goes on with the one above, such as `.map(..)`.
+- There is one space around operators, after `,` and `:` and inside `{ }`, and none in ranges such as `0..<5`.
+- A list whose `)`, `]`, `}` or `>` stands on a line of its own has a `,` after its last item, and other lists have none. Fields, variants and arms on lines of their own can do without any `,`, so the last one follows the one before it.
+- A `;` at the end of a line goes away.
+- At most one empty line stays in a row, and none right after a `{` or before a `}`.
+- Comments at the ends of lines that follow each other are lined up.
+- The text in strings and comments stays as it is. Only the lines of a `"""` text move along with the code around it.
+
+It shows the names of the files that it changes. A file with an error in its syntax stays as it is, and the error is shown. The exit code is 1 if there was an error, or if `--check` found a file that would change. In folders, it goes through the same files as [`cardinal test`](#20-tests).
 
 ## 2. Lexical structure
 

@@ -332,6 +332,7 @@ impl Parser {
         while self.is("#[") {
             let start = self.bump().span;
             let new = self.context(true, false, |p| p.list("]", Self::expr))?;
+            self.starts();
             if new.is_empty() {
                 return Err(Diag::new(start.to(self.prev_span()), "`#[]` holds no attribute"));
             }
@@ -560,9 +561,11 @@ impl Parser {
         for (i, t) in traits.iter().enumerate() {
             head += &format!("{} {t}", if i == 0 { " impl" } else { "," });
         }
+        self.note(mark::BLOCK);
         self.expect("{")?;
         let mut parts = Vec::new();
         while !self.is("}") && !self.at_member() {
+            self.starts();
             let attributes = self.attributes()?;
             if let Some(first) = attributes.first().filter(|_| self.at_member()) {
                 return Err(no_attributes(first.span));
@@ -571,6 +574,9 @@ impl Parser {
             if !self.eat(",") && !self.toks[self.pos].nl && !self.is("}") && !self.at_member() {
                 return Err(self.unexpected("`,`, a new line or `}`"));
             }
+        }
+        if self.is("}") {
+            self.note(mark::PARTS_END);
         }
         let members = self.rest_of_members(&Owner::Type {
             parts: what,
@@ -634,6 +640,7 @@ impl Parser {
     }
 
     pub(super) fn members(&mut self, of: &Owner) -> R<Members> {
+        self.note(mark::BLOCK);
         self.expect("{")?;
         self.rest_of_members(of)
     }
@@ -642,6 +649,7 @@ impl Parser {
     pub(super) fn rest_of_members(&mut self, of: &Owner) -> R<Members> {
         let mut out = Members::default();
         while !self.eat("}") {
+            self.starts();
             let attributes = self.attributes()?;
             if !self.at_member() && matches!(self.peek(), Tok::Ident(_)) {
                 match of {
@@ -711,9 +719,11 @@ impl Parser {
     }
 
     pub(super) fn generics(&mut self) -> R<Vec<Generic>> {
-        if !self.eat("<") {
+        if !self.is("<") {
             return Ok(vec![]);
         }
+        self.note(mark::OPEN);
+        self.bump();
         let start = self.prev_span();
         let params = self.list(">", |p| {
             let name = p.ident("a type parameter")?;
@@ -1001,7 +1011,9 @@ impl Parser {
 
     pub(super) fn ty_after(&mut self, name: Ident) -> R<TypeExpr> {
         let name = self.rest_of_path(name)?;
-        let args = if self.eat("<") {
+        let args = if self.is("<") {
+            self.note(mark::OPEN);
+            self.bump();
             let start = self.prev_span();
             let args = self.list(">", Self::ty)?;
             if args.is_empty() {

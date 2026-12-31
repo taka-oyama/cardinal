@@ -374,7 +374,7 @@ impl Parser {
     /// Reads the `!` or `?` of a function's name, then its type arguments.
     /// `as_value` allows keeping `!`/`?` when referencing a function without calling it.
     pub(super) fn marked_type_args(&mut self, name: &mut Ident, as_value: bool) -> Vec<TypeExpr> {
-        let (pos, plain) = (self.pos, name.clone());
+        let (pos, plain, marks) = (self.pos, name.clone(), self.marks.len());
         let marked = self.mark(name);
         let targs = self.call_type_args();
         let ternary = name.name.ends_with('?') && {
@@ -388,6 +388,7 @@ impl Parser {
         };
         if marked && !self.continues("(") && (!as_value || ternary) {
             self.pos = pos;
+            self.marks.truncate(marks);
             *name = plain;
         }
         targs
@@ -398,7 +399,8 @@ impl Parser {
         if !self.continues("<") {
             return vec![];
         }
-        let (pos, depth) = (self.pos, self.depth);
+        let (pos, depth, marks) = (self.pos, self.depth, self.marks.len());
+        self.note(mark::OPEN);
         self.bump();
         if let Ok(tys) = self.list(">", Self::ty)
             && !tys.is_empty()
@@ -407,6 +409,7 @@ impl Parser {
             return tys;
         }
         (self.pos, self.depth) = (pos, depth);
+        self.marks.truncate(marks);
         vec![]
     }
 
@@ -446,10 +449,11 @@ impl Parser {
     /// Whether the `.` at the cursor begins an arm of a `match`, as in `.open => 1`, and not a
     /// call or a field.
     pub(super) fn begins_arm(&mut self) -> bool {
-        let (pos, depth) = (self.pos, self.depth);
+        let (pos, depth, marks) = (self.pos, self.depth, self.marks.len());
         let fits = self.pattern().is_ok();
         let end = self.pos;
         (self.pos, self.depth) = (pos, depth);
+        self.marks.truncate(marks);
         // This is an error, which says more as the one of an arm.
         if !fits && self.toks[end].tok == Tok::Punct("{") {
             return true;
@@ -641,6 +645,7 @@ impl Parser {
             }
             Tok::Kw("match") => {
                 let value = self.head()?;
+                self.note(mark::BLOCK);
                 self.expect("{")?;
                 ExprKind::Match(value, self.context(false, false, Self::arms)?)
             }
@@ -650,7 +655,10 @@ impl Parser {
                 self.expect("(")?;
                 self.closure(")")?
             }
-            Tok::Punct("|") => self.closure("|")?,
+            Tok::Punct("|") => {
+                self.marks.push((self.pos - 1, mark::OPEN));
+                self.closure("|")?
+            }
             Tok::Punct("||") => self.closure("")?,
             Tok::Kw("yield") => {
                 self.yields = true;
@@ -787,6 +795,7 @@ impl Parser {
         if self.eat("]") {
             return Ok(ExprKind::Arr(vec![]));
         }
+        self.starts();
         let first = self.arr_item()?;
         if !first.spread && self.eat(":") {
             let first = first.expr;

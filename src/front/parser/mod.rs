@@ -5,7 +5,7 @@
 //! it begins the next arm of a `match` or follows a statement such as `if .. { .. }`.
 
 use crate::ast::*;
-use crate::lexer::{StrPart, Tok, Token, lex};
+use crate::lexer::{StrPart, Tok, Token, lex, lex_with_comments};
 use crate::source::{Diag, Span};
 use crate::types::IntTy;
 mod expr;
@@ -27,18 +27,47 @@ const FOREIGN: [(&str, &str); 4] = [("&&", "and"), ("||", "or"), ("..", "..<"), 
 
 pub fn parse(text: &str, base: u32) -> R<File> {
     let mut p = Parser::new(lex(text, base)?);
-    let mut file = File {
-        module: p.module()?,
-        ..File::default()
-    };
-    while p.is_word("use") {
-        p.uses(&mut file.uses)?;
-    }
-    while p.peek() != &Tok::Eof {
-        file.items.push(p.item()?);
-    }
+    let mut file = p.file()?;
     file.dot_lines = p.dot_lines;
     Ok(file)
+}
+
+/// What the formatter has to know of a token that the token itself does not say. A token can have several.
+pub mod mark {
+    /// It begins an item, a member, a statement, an arm of a `match` or an item of a list.
+    pub const START: u8 = 1;
+    /// A `<` or `|` that opens a list, and compares or joins nothing.
+    pub const OPEN: u8 = 2;
+    /// The `>` or `|` at the end of such a list.
+    pub const CLOSE: u8 = 4;
+    /// It ends a list that can have a `,` after its last item.
+    pub const LIST_END: u8 = 8;
+    /// The `}` after fields, variants or arms, which a new line can separate in place of a `,`.
+    pub const PARTS_END: u8 = 16;
+    /// The `{` of a block, or of what a type or a `match` holds.
+    pub const BLOCK: u8 = 32;
+    /// A keyword that is used as a name, as in `$a.or($b)`.
+    pub const NAME: u8 = 64;
+}
+
+/// The tokens of a file as the formatter needs them.
+pub struct Marked {
+    pub toks: Vec<Token>,
+    /// The marks of each token, see `mark`.
+    pub marks: Vec<u8>,
+    pub comments: Vec<Span>,
+}
+
+/// Parses a file only to learn what its tokens are for.
+pub fn parse_marked(text: &str) -> R<Marked> {
+    let (toks, comments) = lex_with_comments(text, 0)?;
+    let mut marks = vec![0; toks.len()];
+    let mut p = Parser::new(toks.clone());
+    p.file()?;
+    for (pos, mark) in p.marks {
+        marks[pos] |= mark;
+    }
+    Ok(Marked { toks, marks, comments })
 }
 
 /// Only reads the module of a file, so that the rest may have errors.
@@ -63,6 +92,8 @@ struct Parser {
     stmt_start: usize,
     /// See `File::dot_lines`.
     dot_lines: Vec<u32>,
+    /// Which tokens have which `mark`, for the formatter.
+    marks: Vec<(usize, u8)>,
 }
 
 /// Where the methods stand that are being parsed.
@@ -177,7 +208,25 @@ impl Parser {
             depth: 0,
             stmt_start: usize::MAX,
             dot_lines: vec![],
+            marks: vec![],
         }
+    }
+
+    fn file(&mut self) -> R<File> {
+        self.starts();
+        let mut file = File {
+            module: self.module()?,
+            ..File::default()
+        };
+        while self.is_word("use") {
+            self.starts();
+            self.uses(&mut file.uses)?;
+        }
+        while self.peek() != &Tok::Eof {
+            self.starts();
+            file.items.push(self.item()?);
+        }
+        Ok(file)
     }
 
     // ---- token helpers ----
@@ -213,6 +262,16 @@ impl Parser {
     /// Like `is`, but only when the token continues the current expression.
     fn continues(&self, p: &str) -> bool {
         self.is(p) && (self.in_parens || !self.toks[self.pos].nl)
+    }
+
+    /// Marks the token at the cursor.
+    fn note(&mut self, mark: u8) {
+        self.marks.push((self.pos, mark));
+    }
+
+    /// Marks the token at the cursor as the first one of something.
+    fn starts(&mut self) {
+        self.note(mark::START);
     }
 
     fn eat(&mut self, p: &str) -> bool {
@@ -251,10 +310,13 @@ impl Parser {
     /// A name after `.` or of a method, which may also be `and`, `or` or `not`, as in `$a.or($b)`.
     fn member(&mut self, what: &str) -> R<Ident> {
         match *self.peek() {
-            Tok::Kw(k @ ("and" | "or" | "not")) => Ok(Ident {
-                name: k.into(),
-                span: self.bump().span,
-            }),
+            Tok::Kw(k @ ("and" | "or" | "not")) => {
+                self.note(mark::NAME);
+                Ok(Ident {
+                    name: k.into(),
+                    span: self.bump().span,
+                })
+            }
             _ => self.ident(what),
         }
     }
@@ -266,10 +328,13 @@ impl Parser {
                 name,
                 span: self.bump().span,
             }),
-            Tok::Kw(k) => Ok(Ident {
-                name: k.into(),
-                span: self.bump().span,
-            }),
+            Tok::Kw(k) => {
+                self.note(mark::NAME);
+                Ok(Ident {
+                    name: k.into(),
+                    span: self.bump().span,
+                })
+            }
             _ => Err(self.unexpected(what)),
         }
     }
@@ -278,11 +343,13 @@ impl Parser {
     fn list<T>(&mut self, close: &str, mut item: impl FnMut(&mut Self) -> R<T>) -> R<Vec<T>> {
         let mut out = Vec::new();
         while !self.is(close) {
+            self.starts();
             out.push(item(self)?);
             if !self.eat(",") && !self.is(close) {
                 return Err(self.unexpected(&format!("`,` or `{close}`")));
             }
         }
+        self.note(mark::LIST_END | if matches!(close, ">" | "|") { mark::CLOSE } else { 0 });
         self.bump();
         Ok(out)
     }
@@ -297,6 +364,10 @@ impl Parser {
         }
         if parts.len() == 1 && matches!(self.toks[self.pos - 2].tok, Tok::Punct(",")) {
             return Err(Diag::new(span, "a tuple has at least two parts").help("remove the comma"));
+        }
+        if parts.len() == 1 {
+            // The mark of the `)`, as no comma can stand there.
+            self.marks.pop();
         }
         Ok(parts)
     }

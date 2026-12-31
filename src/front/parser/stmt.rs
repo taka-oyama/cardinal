@@ -4,10 +4,12 @@ impl Parser {
     // ---- statements ----
 
     pub(super) fn block(&mut self) -> R<Block> {
+        self.note(mark::BLOCK);
         let start = self.expect("{")?;
         self.context(false, false, |p| {
             let mut stmts = Vec::new();
             while !p.is("}") {
+                p.starts();
                 stmts.push(p.stmt()?);
                 p.end_of_stmt()?;
             }

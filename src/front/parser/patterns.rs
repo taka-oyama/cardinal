@@ -5,7 +5,8 @@ impl Parser {
 
     pub(super) fn arms(&mut self) -> R<Vec<Arm>> {
         let mut arms = Vec::new();
-        while !self.eat("}") {
+        while !self.is("}") {
+            self.starts();
             let pat = self.pattern()?;
             let guard = if self.eat("if") { Some(self.expr()?) } else { None };
             self.expect("=>")?;
@@ -15,6 +16,8 @@ impl Parser {
                 return Err(self.unexpected("`,` or a new line"));
             }
         }
+        self.note(mark::PARTS_END);
+        self.bump();
         Ok(arms)
     }
 
