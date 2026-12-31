@@ -770,10 +770,10 @@ The defaults of a trait's method are written in the trait, and [every type gets 
 
 | Name | Meaning | Checked |
 | --- | --- | --- |
-| `sort!` | Changes something it is given | It must have a `&$ ` parameter, and every method taking `&$self` must end in `!` |
+| `sort!` | Changes something it is given | It must have a `&$` parameter, and every method taking `&$self` must end in `!` |
 | `empty?` | Answers a question | It must return `bool` |
 
-The mark is part of the name and is written in calls as well. For free functions, `!` is optional: a function that takes a `&$ ` parameter may leave out the `!`. For methods taking `&$self`, `!` is required.
+The mark is part of the name and is written in calls as well. For free functions, `!` is optional: a function that takes a `&$` parameter may leave out the `!`. For methods taking `&$self`, `!` is required.
 
 ## 10. Closures
 
@@ -1893,7 +1893,7 @@ An operator after the call is not part of the task, so `spawn load(1) + 1` tries
 
 ### What a task can use
 
-A task gets its own copy of the variables that it uses, made when it starts, so what one task does never changes the variables of another. It cannot change the variables around it, and it cannot use a parameter that is a reference (`&$x` or `&$x`). Copy what it needs into a variable first.
+A task gets its own copy of the variables that it uses, made when it starts, so what one task does never changes the variables of another. It cannot change the variables around it, and it cannot use a parameter that is a reference (`&$x`). Copy what it needs into a variable first.
 
 ```
 fn main() {
@@ -2602,7 +2602,7 @@ These go before those of [`Iter`](#iter), which would give an `arr`.
 
 ### `once<T>`
 
-A cell initialized at most once, even through an immutable `$self` (for example in an `http` handler taking `&$app`). Copies of the enclosing struct share the same cell. If several [tasks](#15-tasks) call `get_or_init` or `get_or_try_init` while the first is still running, the others wait for it instead of running the initializer again. If the initializer returns `err`, panics or is cancelled, the cell stays empty and a waiting task retries. Reading the same cell from inside its own initializer stops the program.
+A cell initialized at most once, even through a plain `$self` (for example in an `http` handler taking `&$app`). Copies of the enclosing struct share the same cell. If several [tasks](#15-tasks) call `get_or_init` or `get_or_try_init` while the first is still running, the others wait for it instead of running the initializer again. If the initializer returns `err`, panics or is cancelled, the cell stays empty and a waiting task retries. Reading the same cell from inside its own initializer stops the program.
 
 `once<T>` is restricted at compile time so a cached value always comes from one predictable source:
 
