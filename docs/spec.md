@@ -3867,8 +3867,12 @@ fn main() {
 | `child($name: str): result<Path, Error>` | The same for a [name from someone else](#paths-from-others) |
 | `name(): str` | The last part |
 | `stem(): str`, `extension(): option<str>` | The name up to its last `.`, and what follows that. `.env` has no extension |
-| `with_extension($extension: str): Path` | The path with another extension, given without the `.`, or with none for `""`. A path without a name, such as `..`, stops the program |
+| `parts(): arr<str>` | All names in it, as in `["photos", "cat.png"]`. A path that starts with `/` has that as its first part |
+| `with_name($name: str): Path` | The path with another last part, which has to be one name |
+| `with_extension($extension: str): Path` | The path with another extension, given without the `.`, or with none for `""` |
 | `parent(): option<Path>` | The folder that it is in, which is `.` for `cat.png`. There is `none` for `/`, `.` and what ends in `..`, as the path does not say |
+| `within?($folder: Path): bool` | Whether it is [in that folder](#paths-in-a-folder), or that folder itself |
+| `relative_to($folder: Path): option<Path>` | The way there from that folder, or `none` if it is not in it |
 | `absolute?(): bool` | Whether it starts with `/`. All others start from the folder in which the program was started, not from the one of its file |
 | `to_str(): str` | The path as text, as `print` shows it |
 
@@ -3876,6 +3880,7 @@ fn main() {
 - Paths are ordered as their text is.
 - In JSON, a `Path` is text, so a type with `Codec` can have one as a field.
 - A `~` has no meaning.
+- A path without a name, such as `..`, stops the program in `with_name` and `with_extension`.
 - To add one path to another, write `$a / $b.to_str()`.
 - A constant cannot be a `Path`, as it can call no function. Write a function in its place, such as `fn photos(): Path { Path.of("photos") }`.
 
@@ -3886,6 +3891,31 @@ use fs
 
 fn main() { print(fs.exists?("notes.txt")) }    //! expected `Path`, found `str`
 ```
+
+##### Paths in a folder
+
+`within?` and `relative_to` compare the parts of two paths:
+
+```
+use fs.Path
+
+fn main() {
+  $photos := Path.of("photos")
+  $cat := $photos / "2026/cat.png"
+  print($cat.within?($photos))                          //> true
+  print($cat.relative_to($photos))                      //> some(2026/cat.png)
+  print($photos.relative_to($photos))                   //> some(.)
+
+  print(Path.of("photos2/cat.png").within?($photos))    //> false
+  print(($photos / "../key.pem").within?($photos))      //> false
+  print(($photos / "a/../cat.png").within?($photos))    //> false
+}
+```
+
+A `..` after the folder always gives `false` and `none`, also where it might not lead out, as `a` can be a link. Both go by the text alone and do not look at the disk:
+
+- A symbolic link in the folder can lead somewhere else, and the path is still `within?` the folder.
+- A path that starts with `/` is never in one that does not, and the other way round, even if both lead to the same place.
 
 #### Replacing a file
 

@@ -30,6 +30,28 @@ fn main() {
   print([$cat.with_extension("jpg"), $cat.with_extension(""), $cat.with_extension("tar.gz")]) //> [a.b/é.jpg, a.b/é, a.b/é.tar.gz]
   print([Path.of("cat").with_extension("png"), Path.of("/.env").with_extension("old")])       //> [cat.png, /.env.old]
 
+  print($all.map(|$p| $p.parts()))                                                              //> [["a", "cat.png"], ["a.b", "cat"], ["x.tar.gz"], [".env"], ["a", ".env.txt"], ["end."], ["..a"], ["/"], [], [".."], ["a", ".."], []]
+  print([$cat.with_name("a.txt"), Path.of("/é").with_name("..a"), Path.of("a").with_name("b")]) //> [a.b/a.txt, /..a, b]
+
+  // The folder that it is in.
+  $inside := |$path: str, $folder: str| (Path.of($path).within?(Path.of($folder)), Path.of($path).relative_to(Path.of($folder)))
+  for $path in ["photos/a/b", "photos/", "photos2/a", "photo", "photos/../a", "photos/a/../b", "x/photos/a", "/photos/a", "..", ""] {
+    print($inside($path, "./photos"))
+  }
+  //> (true, some(a/b))
+  //> (true, some(.))
+  //> (false, none)
+  //> (false, none)
+  //> (false, none)
+  //> (false, none)
+  //> (false, none)
+  //> (false, none)
+  //> (false, none)
+  //> (false, none)
+  print([$inside("a/b", "."), $inside("../a", "."), $inside("/a", "."), $inside("a", ""), $inside("", "")])               //> [(true, some(a/b)), (false, none), (false, none), (false, none), (false, none)]
+  print([$inside("/a/b", "/"), $inside("/", "/"), $inside("a", "/"), $inside("/a/b/c", "/a/b"), $inside("a/b", "a/b/c")]) //> [(true, some(a/b)), (true, some(.)), (false, none), (true, some(c)), (false, none)]
+  print([$inside("../a/b", "../a"), $inside("a/../b/c", "a/../b"), $inside("a", "..")])                                   //> [(true, some(b)), (true, some(c)), (false, none)]
+
   // Names from others.
   print(why($dir.child("cat.png")))                                             //> fine
   print($dir.child("a//b"))                                                     //> ok(photos/2026/a/b)
