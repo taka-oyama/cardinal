@@ -1,5 +1,5 @@
 trait Shape { fn area($self): f64 }
-extend i64 impl Shape {
+extend int impl Shape {
   fn area($self): f64 { 1.0 }
   fn side($self): f64 { 1.0 } //! the trait `Shape` has no method `side`
 }

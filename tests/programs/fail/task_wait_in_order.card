@@ -1,6 +1,6 @@
-struct Card impl Ord<i64> {
-  n: i64
-  pub fn order($self): i64 {
+struct Card impl Ord<int> {
+  n: int
+  pub fn order($self): int {
     $t := spawn { $self.n }
     $t.wait() //! runtime error: a function that compares, orders or converts values cannot wait for a task
   }

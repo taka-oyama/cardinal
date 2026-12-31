@@ -11,22 +11,22 @@ use http
 use http.{Request, Response, Route}
 use time
 
-struct App { mut count: i64 }
-struct Add { by: i64 }
+struct App { mut count: int }
+struct Add { by: int }
 extend Add impl Codec
 
 #[Route.post("/add")]
-fn add(&$app: App, $a: Add): i64 {
+fn add(&$app: App, $a: Add): int {
   print($"adding {$a.by}")
   $app.count += $a.by
   $app.count
 }
 
 #[Route.get("/count")]
-fn count(&$app: App): i64 { $app.count }
+fn count(&$app: App): int { $app.count }
 
 #[Route.get("/fail")]
-fn fail(&$app: App): i64 { [1][$app.count] }
+fn fail(&$app: App): int { [1][$app.count] }
 
 #[Route.get("/slow")]
 fn slow(): str {
@@ -42,14 +42,14 @@ fn sleep(): str {
 }
 
 #[Route.get("/look")]
-fn look(&$app: App): i64 {
+fn look(&$app: App): int {
   $before := $app.count
   time.sleep(dur.from_millis(500))
   $app.count - $before
 }
 
 #[Route.get("/hold")]
-fn hold(&$app: App): i64 {
+fn hold(&$app: App): int {
   $before := $app.count
   time.sleep(dur.from_millis(500))
   $app.count = $before + 1
@@ -57,13 +57,13 @@ fn hold(&$app: App): i64 {
 }
 
 #[Route.get("/parts")]
-fn parts(): result<i64, http.Error> {
+fn parts(): result<int, http.Error> {
   $parts := [1, 2, 3].map(|$n| spawn { time.sleep(dur.from_millis(300)); $n })
   ok($parts.map(|$t| $t.wait()).fold(0, |$a, $b| $a + $b))
 }
 
 #[Route.get("/broken")]
-fn broken(&$app: App): i64 {
+fn broken(&$app: App): int {
   $app.count += 1
   spawn { time.sleep(dur.from_days(1)) }
   $n := $app.count
@@ -450,7 +450,7 @@ use http
 use http.{Header, Request, Response, Route}
 
 #[Route.get("/{n}")]
-fn text($n: i64, $request: Request): Response {
+fn text($n: int, $request: Request): Response {
   $r := Response.new($request).with_text((1...$n).to_arr().map(|$_| "Ana ").join(""))
   match $request.query("kind") {
     some("own") => $r.with_header(Header.CONTENT_ENCODING, "own")

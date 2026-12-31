@@ -1,7 +1,7 @@
-struct Pos { mut x: i64, mut y: i64 }
+struct Pos { mut x: int, mut y: int }
 struct World {
   mut pos: Pos,
-  mut enemies: arr<i64>,
+  mut enemies: arr<int>,
   mut log: arr<str>,
 
   fn tick!(&$self) {
@@ -12,18 +12,18 @@ struct World {
 }
 
 struct Button<S> { label: str, on_click: fn(&$S) }
-struct App { mut count: i64, buttons: arr<Button<App>> }
+struct App { mut count: int, buttons: arr<Button<App>> }
 
 fn each<T>($xs: arr<T>, $f: fn(T)) { for $x in $xs { $f($x) } }
-fn pass_on($f: fn(i64)) { $f(1); each([2, 3], $f); each([4], |$x| $f($x * 10)) }
-fn with(&$n: i64, $f: fn(&$i64)) { $f(&$n); $f(&$n) }
-fn nest($n: i64, $f: fn(i64)) { if $n > 0 { $f($n); nest($n - 1, $f) } }
-fn hand($f: fn(fn(i64))) { $seen := 0; $f(|$x| $seen += $x); print($"seen {$seen}") }
-fn numbers(): seq<i64> { yield 1; yield 2; yield 3 }
-fn keep($f: deferred fn(): i64): fn(): i64 { $f }
-fn maybe($f: fn(): i64): i64 { $f() }
+fn pass_on($f: fn(int)) { $f(1); each([2, 3], $f); each([4], |$x| $f($x * 10)) }
+fn with(&$n: int, $f: fn(&$int)) { $f(&$n); $f(&$n) }
+fn nest($n: int, $f: fn(int)) { if $n > 0 { $f($n); nest($n - 1, $f) } }
+fn hand($f: fn(fn(int))) { $seen := 0; $f(|$x| $seen += $x); print($"seen {$seen}") }
+fn numbers(): seq<int> { yield 1; yield 2; yield 3 }
+fn keep($f: deferred fn(): int): fn(): int { $f }
+fn maybe($f: fn(): int): int { $f() }
 
-fn early($xs: arr<i64>): i64 {
+fn early($xs: arr<int>): int {
   $n := 0
   each($xs, |$x| { if $x < 0 { return }; $n += $x })
   $n
@@ -38,11 +38,11 @@ fn main() {
   with(&$sum, |&$n| $n *= 2)
   print($sum) //> 208
 
-  $names: map<str, i64> = [:]
+  $names: map<str, int> = [:]
   each(["a", "b", "a"], |$s| $names[$s] = $names.get($s).unwrap_or(0) + 1)
   print($names) //> ["a": 2, "b": 1]
 
-  $order: arr<i64> = []
+  $order: arr<int> = []
   nest(3, |$n| $order.push!($n))
   print($order) //> [3, 2, 1]
 
@@ -77,7 +77,7 @@ fn main() {
   print(early([1, 2, -5, 4])) //> 7
 
   // A deferred closure inside an immediate one copies.
-  $fs: arr<fn(): i64> = []
+  $fs: arr<fn(): int> = []
   $i := 0
   each([1, 2], |$x| { $i += $x; $fs.push!(keep(|| $i)) })
   $i = 100

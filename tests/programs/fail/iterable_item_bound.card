@@ -1,13 +1,13 @@
-trait Sum { fn total($self): i64 }
+trait Sum { fn total($self): int }
 struct Bag<C> { c: C }
-extend<C: Iter<i64>> Bag<C> impl Sum {
-  fn total($self): i64 {
+extend<C: Iter<int>> Bag<C> impl Sum {
+  fn total($self): int {
     $s := 0
     for $x in $self.c { $s += $x }
     $s
   }
 }
-fn run<T: Sum>($x: T): i64 { $x.total() }
+fn run<T: Sum>($x: T): int { $x.total() }
 fn main() {
   print(run(Bag { c: ["a"] })) //! `Bag<arr<str>>` does not implement `Sum`
 }

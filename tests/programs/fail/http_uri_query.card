@@ -1,6 +1,6 @@
 use http.Uri
 fn main() {
   $u := Uri.new("example.com")
-  print($u.with_query("ids", [1, 2])) //! `arr<i64>` cannot stand in an address
+  print($u.with_query("ids", [1, 2])) //! `arr<int>` cannot stand in an address
   //! use `str`, a number, `uuid` or another type that is text
 }

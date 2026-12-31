@@ -1,4 +1,4 @@
-fn less($a: i64, $x: i64): i64 {
+fn less($a: int, $x: int): int {
   return $a
     - $x   //! a line that starts with `-` does not go on with the line before
 }

@@ -1,4 +1,4 @@
 fn main() {
   $n := 64
-  print(1 << $n) //! cannot shift an `i64` by 64
+  print(1 << $n) //! cannot shift an `int` by 64
 }

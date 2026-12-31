@@ -1,4 +1,4 @@
-struct C { n: i64 }
+struct C { n: int }
 extend C impl Codec<str> {
   pub fn encode($self): str { "" }
   pub fn decode($s: str): C { C { n: 1 } } //! `decode` does not match `Codec`

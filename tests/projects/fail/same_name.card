@@ -1,4 +1,4 @@
 use shop.Item //! `Item` already exists in this file
 //! as in `use shop.Item as ..`
-struct Item { a: i64 }
+struct Item { a: int }
 fn main() {}

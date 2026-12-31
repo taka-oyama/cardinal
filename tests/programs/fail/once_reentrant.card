@@ -1,6 +1,6 @@
 struct Reentrant {
-  cell: once<i64>
-  fn get($self): i64 {
+  cell: once<int>
+  fn get($self): int {
     $self.cell.get_or_init(|| $self.get()) //! a `once` initializer cannot read itself
   }
 }

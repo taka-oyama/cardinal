@@ -4,7 +4,7 @@ const CAMEL: Json.Case = .camel
 
 #[Json.case(CAMEL)]
 struct User {
-  #[Json.key(ID)] id: i64,
+  #[Json.key(ID)] id: int,
   first_name: str,
   last_login_at: option<str>,
   #[Json.skip] password_hash: option<str>,
@@ -14,37 +14,37 @@ struct User {
 extend User impl Codec
 
 #[Json.case(.upper_snake)]
-enum State { signed_up, in_trial(i64), #[Json.key("gone")] deleted }
+enum State { signed_up, in_trial(int), #[Json.key("gone")] deleted }
 extend State impl Codec
 
 // What is left out does not have to be `Codec`, or an `option` if the type is only written.
 struct Job {
   name: str,
-  #[Json.skip] run: fn(): i64,
+  #[Json.skip] run: fn(): int,
 }
 extend Job impl Codec
 
 struct Cache {
-  n: i64,
-  #[Json.skip] build: option<fn(): i64>,
+  n: int,
+  #[Json.skip] build: option<fn(): int>,
 }
 extend Cache impl Codec
 
-#[Json.case(.pascal)] struct Pascal { first_name: i64, x: i64, line_2: i64, url: i64 }
+#[Json.case(.pascal)] struct Pascal { first_name: int, x: int, line_2: int, url: int }
 extend Pascal impl Codec
-#[Json.case(Json.Case.kebab)] struct Kebab { first_name: i64, lineTwo: i64, HTTPPort: i64, _id: i64 }
+#[Json.case(Json.Case.kebab)] struct Kebab { first_name: int, lineTwo: int, HTTPPort: int, _id: int }
 extend Kebab impl Codec
-#[Json.case(.snake)] struct Snake { firstName: i64, parseHTTPBody: i64, x2: i64 }
+#[Json.case(.snake)] struct Snake { firstName: int, parseHTTPBody: int, x2: int }
 extend Snake impl Codec
-#[Json.case(.camel)] struct Camel { FirstName: i64, second_name_: i64, url2_path: i64 }
+#[Json.case(.camel)] struct Camel { FirstName: int, second_name_: int, url2_path: int }
 extend Camel impl Codec
 
 // A key can swap names, or be the name of a field that is left out.
 struct Swapped {
-  #[Json.key("b")] a: i64,
-  #[Json.key("a")] b: i64,
-  #[Json.skip] c: option<i64>,
-  #[Json.key("c")] d: i64,
+  #[Json.key("b")] a: int,
+  #[Json.key("a")] b: int,
+  #[Json.skip] c: option<int>,
+  #[Json.key("c")] d: int,
 }
 extend Swapped impl Codec
 

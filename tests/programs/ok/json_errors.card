@@ -1,14 +1,14 @@
 // What `Json.decode` says about text that does not fit.
-struct Player { name: str, score: u8, tags: arr<str>, at: option<(i64, i64)> }
+struct Player { name: str, score: u64, tags: arr<str>, at: option<(int, int)> }
 extend Player impl Codec
 
-enum Shape { point, line, circle(f64), box(i64, i64) }
+enum Shape { point, line, circle(f64), box(int, int) }
 extend Shape impl Codec
 
-struct Even { n: i64 }
-extend Even impl Codec<i64> {
-  pub fn encode($self): i64 { $self.n }
-  pub fn decode($n: i64): result<self, str> { if $n % 2 == 0 { ok(Even { n: $n }) } else { err($"{$n} is odd") } }
+struct Even { n: int }
+extend Even impl Codec<int> {
+  pub fn encode($self): int { $self.n }
+  pub fn decode($n: int): result<self, str> { if $n % 2 == 0 { ok(Even { n: $n }) } else { err($"{$n} is odd") } }
 }
 
 fn player($text: str) { match Json.decode<Player>($text) { ok($p) => print($p), err($e) => print($e) } }
@@ -17,29 +17,29 @@ fn shape($text: str) { match Json.decode<Shape>($text) { ok($s) => print($s), er
 fn even($text: str) { match Json.decode<arr<Even>>($text) { ok($s) => print($s), err($e) => print($e) } }
 
 fn main() {
-  player(`{"score": 1, "tags": []}`) //> the field `name` is missing (line 1, column 1)
-  player(`[]`)                       //> expected an object, found an array (line 1, column 1)
-  player(``)                         //> expected an object, found the end of the text (line 1, column 1)
-  player(`{"name": null}`)           //> name: expected a string, found `null` (line 1, column 10)
-  player(`{"score": "é", "a": x}`)   //> score: expected a number, found a string (line 1, column 11)
-  player(`{"a": "é", "b": x}`)       //> expected a value, found `x` (line 1, column 17)
-  player(`{"score": 256}`)           //> score: 256 does not fit in `u8` (line 1, column 11)
-  player(`{"score": -1}`)            //> score: -1 does not fit in `u8` (line 1, column 11)
-  player(`{"score": 1.5}`)           //> score: expected a whole number, found 1.5 (line 1, column 11)
-  player(`{"score": 01}`)            //> score: this is not a valid number (line 1, column 11)
-  player(`{"score": 1.}`)            //> score: this is not a valid number (line 1, column 11)
-  player(`{"tags": ["a", 2]}`)       //> tags[1]: expected a string, found a number (line 1, column 16)
-  player(`{"at": [1]}`)              //> at: expected 2 items, found 1 (line 1, column 8)
-  player(`{"at": [1, 2, 3]}`)        //> at: expected 2 items, found more (line 1, column 15)
-  player(`{"at": [1, true]}`)        //> at[1]: expected a number, found `true` (line 1, column 12)
-  player(`{"tags": [] "at": null}`)  //> expected `,` or `}`, found a string (line 1, column 13)
-  player(`{"tags": [],}`)            //> expected a key in quotes, found `}` (line 1, column 13)
-  player(`{tags: []}`)               //> expected a key in quotes, found `t` (line 1, column 2)
-  player(`{"tags" []}`)              //> expected `:`, found an array (line 1, column 9)
-  player(`{"name": "a`)              //> name: this string has no end (line 1, column 10)
-  player(`{"name": "\x"}`)           //> name: unknown escape in a string (line 1, column 11)
-  player(`{"name": "\u12"}`)         //> name: `\u` needs four hex digits (line 1, column 11)
-  player(`{"name": "\ud83d"}`)       //> name: this escape is only half of a character (line 1, column 11)
+  player(`{"score": 1, "tags": []}`)        //> the field `name` is missing (line 1, column 1)
+  player(`[]`)                              //> expected an object, found an array (line 1, column 1)
+  player(``)                                //> expected an object, found the end of the text (line 1, column 1)
+  player(`{"name": null}`)                  //> name: expected a string, found `null` (line 1, column 10)
+  player(`{"score": "é", "a": x}`)          //> score: expected a number, found a string (line 1, column 11)
+  player(`{"a": "é", "b": x}`)              //> expected a value, found `x` (line 1, column 17)
+  player(`{"score": 18446744073709551616}`) //> score: 18446744073709551616 does not fit in `u64` (line 1, column 11)
+  player(`{"score": -1}`)                   //> score: -1 does not fit in `u64` (line 1, column 11)
+  player(`{"score": 1.5}`)                  //> score: expected a whole number, found 1.5 (line 1, column 11)
+  player(`{"score": 01}`)                   //> score: this is not a valid number (line 1, column 11)
+  player(`{"score": 1.}`)                   //> score: this is not a valid number (line 1, column 11)
+  player(`{"tags": ["a", 2]}`)              //> tags[1]: expected a string, found a number (line 1, column 16)
+  player(`{"at": [1]}`)                     //> at: expected 2 items, found 1 (line 1, column 8)
+  player(`{"at": [1, 2, 3]}`)               //> at: expected 2 items, found more (line 1, column 15)
+  player(`{"at": [1, true]}`)               //> at[1]: expected a number, found `true` (line 1, column 12)
+  player(`{"tags": [] "at": null}`)         //> expected `,` or `}`, found a string (line 1, column 13)
+  player(`{"tags": [],}`)                   //> expected a key in quotes, found `}` (line 1, column 13)
+  player(`{tags: []}`)                      //> expected a key in quotes, found `t` (line 1, column 2)
+  player(`{"tags" []}`)                     //> expected `:`, found an array (line 1, column 9)
+  player(`{"name": "a`)                     //> name: this string has no end (line 1, column 10)
+  player(`{"name": "\x"}`)                  //> name: unknown escape in a string (line 1, column 11)
+  player(`{"name": "\u12"}`)                //> name: `\u` needs four hex digits (line 1, column 11)
+  player(`{"name": "\ud83d"}`)              //> name: this escape is only half of a character (line 1, column 11)
   players(```
   {
     "red": [],
@@ -62,10 +62,10 @@ fn main() {
   even("[2, 4, 5]")                     //> [2]: 5 is odd (line 1, column 8)
 
   $deep := (0..<100000).map(|_| "[").to_arr().join("")
-  print(Json.decode<arr<i64>>($deep))            //> err("[0]: expected a number, found an array (line 1, column 2)")
+  print(Json.decode<arr<int>>($deep))            //> err("[0]: expected a number, found an array (line 1, column 2)")
   shape($"\{\"x\": {$deep}")                     //> expected `point`, `line`, `circle` or `box`, found "x" (line 1, column 2)
   player($"\{\"x\": {$deep}")                    //> this is nested too deeply (line 1, column 1006)
-  print(Json.decode<map<uuid, i64>>(`{"a": 1}`)) //> err("expected a uuid, found \"a\" (line 1, column 2)")
-  print(Json.decode<map<u8, i64>>(`{"300": 1}`)) //> err("expected a number that fits in `u8`, found \"300\" (line 1, column 2)")
+  print(Json.decode<map<uuid, int>>(`{"a": 1}`)) //> err("expected a uuid, found \"a\" (line 1, column 2)")
+  print(Json.decode<map<int, int>>(`{"3x": 1}`)) //> err("expected a number that fits in `int`, found \"3x\" (line 1, column 2)")
   print(Json.decode<char>(`"ab"`))               //> err("expected one character, found \"ab\" (line 1, column 1)")
 }

@@ -5,14 +5,9 @@ use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IntTy {
-    I8,
-    I16,
-    I32,
-    I64,
+    /// The usual one, with 64 bits and a sign.
+    Int,
     I128,
-    U8,
-    U16,
-    U32,
     U64,
     U128,
 }
@@ -20,18 +15,12 @@ pub enum IntTy {
 use IntTy::*;
 
 impl IntTy {
-    pub const ALL: [IntTy; 10] = [I8, I16, I32, I64, I128, U8, U16, U32, U64, U128];
+    pub const ALL: [IntTy; 4] = [Int, I128, U64, U128];
 
     pub fn name(self) -> &'static str {
         match self {
-            I8 => "i8",
-            I16 => "i16",
-            I32 => "i32",
-            I64 => "i64",
+            Int => "int",
             I128 => "i128",
-            U8 => "u8",
-            U16 => "u16",
-            U32 => "u32",
             U64 => "u64",
             U128 => "u128",
         }
@@ -39,10 +28,7 @@ impl IntTy {
 
     pub fn bits(self) -> u32 {
         match self {
-            I8 | U8 => 8,
-            I16 | U16 => 16,
-            I32 | U32 => 32,
-            I64 | U64 => 64,
+            Int | U64 => 64,
             I128 | U128 => 128,
         }
     }
@@ -57,46 +43,15 @@ impl IntTy {
     }
 
     pub fn signed(self) -> bool {
-        matches!(self, I8 | I16 | I32 | I64 | I128)
+        matches!(self, Int | I128)
     }
 
     /// Cuts `v` down to this type's bits. A `u128` is kept as the `i128` with the same bits.
     pub fn wrap(self, v: i128) -> i128 {
         match self {
-            I8 => v as i8 as i128,
-            I16 => v as i16 as i128,
-            I32 => v as i32 as i128,
-            I64 => v as i64 as i128,
-            U8 => v as u8 as i128,
-            U16 => v as u16 as i128,
-            U32 => v as u32 as i128,
+            Int => v as i64 as i128,
             U64 => v as u64 as i128,
             I128 | U128 => v,
-        }
-    }
-
-    /// The same for a type of up to 64 bits. A `u64` is kept as the `i64` with the same bits.
-    #[inline(always)]
-    pub fn cut(self, v: i64) -> i64 {
-        match self {
-            I8 => v as i8 as i64,
-            I16 => v as i16 as i64,
-            I32 => v as i32 as i64,
-            U8 => v as u8 as i64,
-            U16 => v as u16 as i64,
-            U32 => v as u32 as i64,
-            I64 | U64 | I128 | U128 => v,
-        }
-    }
-
-    /// Whether `v` is a number of this type, which has up to 64 bits and is not `u64`.
-    #[inline]
-    pub fn holds(self, v: i64) -> bool {
-        let bits = self.bits();
-        if self.signed() {
-            v << (64 - bits) >> (64 - bits) == v
-        } else {
-            v as u64 >> bits == 0
         }
     }
 
@@ -126,6 +81,14 @@ impl IntTy {
             (v < 0, v.unsigned_abs())
         }
     }
+}
+
+/// What to write instead of a number type that other languages have.
+pub fn other_number_type(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "usize" | "integer" => "int",
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -235,7 +198,7 @@ pub const JSON_FLOAT: u16 = 3;
 pub const JSON_STR: u16 = 4;
 pub const JSON_ARR: u16 = 5;
 pub const JSON_OBJ: u16 = 6;
-/// The traits `Ord`, `Codec`, `Int`, `Float` and `Num`, which come first too, and then
+/// The traits `Ord`, `Codec`, `Integer`, `Float` and `Num`, which come first too, and then
 /// those for operators.
 pub const ORD: u32 = 0;
 pub const CODEC: u32 = 1;
@@ -252,5 +215,5 @@ pub const POW: u32 = 11;
 pub const NEG: u32 = 12;
 /// What a `for` can go through.
 pub const ITER: u32 = 13;
-/// `i8` to `i128`. Only the prelude names it, for its `native` methods.
+/// `int` and `i128`. Only the prelude names it, for its `native` methods.
 pub const SIGNED: u32 = 14;

@@ -159,7 +159,7 @@ pub enum Item {
         public: bool,
         name: Ident,
         generics: Vec<Generic>,
-        /// The type of the values that its variants stand for, as in `enum Status: i64`. Its members
+        /// The type of the values that its variants stand for, as in `enum Status: int`. Its members
         /// then hold `value` and `from`, which have no body.
         backing: Option<TypeExpr>,
         variants: Vec<Variant>,
@@ -194,7 +194,7 @@ pub struct Members {
     pub fns: Vec<Fn>,
 }
 
-/// A trait after `impl`, as in `struct Player impl Ord<i64> { .. }`, or as a bound.
+/// A trait after `impl`, as in `struct Player impl Ord<int> { .. }`, or as a bound.
 #[derive(Clone, Debug)]
 pub struct TraitName {
     /// Its span covers the form too.

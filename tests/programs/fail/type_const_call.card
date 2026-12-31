@@ -1,5 +1,5 @@
 struct P {
-  const A: i64 = self.f() //! a constant cannot call functions
-  fn f(): i64 { 1 }
+  const A: int = self.f() //! a constant cannot call functions
+  fn f(): int { 1 }
 }
 fn main() {}

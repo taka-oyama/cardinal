@@ -1,14 +1,14 @@
 struct Stack {
-  mut items: arr<i64>,
-  most: i64,
+  mut items: arr<int>,
+  most: int,
 
-  fn push!(&$self, $x: i64) {
+  fn push!(&$self, $x: int) {
     $self.items.push!($x)
-    if $self.items.len() as i64 > $self.most { panic($"more than {$self.most} items") }
+    if $self.items.len() > $self.most { panic($"more than {$self.most} items") }
   }
 }
 
-fn count_down($n: i64): seq<i64> {
+fn count_down($n: int): seq<int> {
   $n := $n
   loop {
     yield 10 / $n
@@ -16,19 +16,19 @@ fn count_down($n: i64): seq<i64> {
   }
 }
 
-fn each_part(&$parts: arr<i64>, $f: fn(i64): i64) {
+fn each_part(&$parts: arr<int>, $f: fn(int): int) {
   for &$p in &$parts { $p = $f($p) }
 }
 
-fn forever($n: i64): i64 { 1 + forever($n + 1) }
+fn forever($n: int): int { 1 + forever($n + 1) }
 
 test("built-in errors") {
   $xs := [1, 2, 3]
-  $zero := $xs.len() as i64 - 3
+  $zero := $xs.len() - 3
   assert(panics?($xs[9]))
   assert(panics?($xs[9], "index 9 is out of range for length 3"))
   assert(panics?(1 / $zero, "division by zero"))
-  assert(panics?(255u8 + $xs.len() as u8))
+  assert(panics?(int.MAX + $xs.len()))
   assert(panics?(["a": 1]["b"], "the map has no key \"b\""))
   assert(panics?(try! "me".parse<uuid>(), "unwrap on err(\"me\" is not a valid uuid)"))
   assert(panics?(panic("stop"), "stop"))
@@ -58,9 +58,9 @@ test("variables are as they were") {
   assert($parts == [5, 3, 1, 2] and $seen == 4)
 }
 
-struct Seat { row: i64 }
-extend Seat impl Ord<i64> {
-  pub fn order($self): i64 { if $self.row == 13 { panic("there is no row 13") } else { $self.row } }
+struct Seat { row: int }
+extend Seat impl Ord<int> {
+  pub fn order($self): int { if $self.row == 13 { panic("there is no row 13") } else { $self.row } }
 }
 
 test("a sort that stops leaves the `arr` as it was") {
@@ -69,14 +69,14 @@ test("a sort that stops leaves the `arr` as it was") {
   assert($seats.map(|$s| $s.row) == [3, 1, 13, 2])
 }
 
-struct Half { n: i64 }
-extend Half impl Codec<i64> {
+struct Half { n: int }
+extend Half impl Codec<int> {
   // Goes deep enough to need more room for variables.
-  pub fn encode($self): i64 { if $self.n > 5000 { panic("too much") } else { count($self.n) / 2 } }
-  pub fn decode($n: i64): result<self, str> { if $n < 0 { panic("below zero") } else { ok(Half { n: count($n) * 2 }) } }
+  pub fn encode($self): int { if $self.n > 5000 { panic("too much") } else { count($self.n) / 2 } }
+  pub fn decode($n: int): result<self, str> { if $n < 0 { panic("below zero") } else { ok(Half { n: count($n) * 2 }) } }
 }
 
-fn count($n: i64): i64 { if $n == 0 { 0 } else { 1 + count($n - 1) } }
+fn count($n: int): int { if $n == 0 { 0 } else { 1 + count($n - 1) } }
 
 test("code of a type stops while it is written or read") {
   $halves := [Half { n: 2 }, Half { n: 5000 }]
@@ -97,7 +97,7 @@ test("is a `bool` like any other") {
 }
 
 test("in the middle of loops") {
-  $sums: arr<i64> = []
+  $sums: arr<int> = []
   for $n in 1...3 {
     $sum := 0
     assert(panics?({ for $x in count_down($n) { $sum += $x } }, "division by zero"))
@@ -133,9 +133,9 @@ test("shows values with an order of their own") {
 }
 
 test("checked and panics?") {
-  $big := 255u8
-  assert(panics?(checked($big / ($big - 255)), "division by zero"))
-  assert(checked { $p := panics?($big + 1); if $p { 1u8 } else { $big + 1 } } == some(1))
+  $big := int.MAX
+  assert(panics?(checked($big / ($big - int.MAX)), "division by zero"))
+  assert(checked { $p := panics?($big + 1); if $p { 1 } else { $big + 1 } } == some(1))
   assert(checked($big + 1) == none)
   assert(panics?($big + checked($big + 1).unwrap_or(1)))
 }

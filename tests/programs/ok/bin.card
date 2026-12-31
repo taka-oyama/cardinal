@@ -81,13 +81,13 @@ fn main() {
   $m := [b"k1": 1, b"k2": 2, b"": 0]
   print(($m.get(b"k1"), $m.get(b""), $m.get(b"k3"))) //> (some(1), some(0), none)
 
-  // Loops and Iter<u8>
-  $sum: u64 = 0
-  for $byte in b"\x01\x02\x03" { $sum += $byte as u64 }
+  // Loops and Iter<int>
+  $sum: int = 0
+  for $byte in b"\x01\x02\x03" { $sum += $byte }
   print($sum) //> 6
   print((b"\x01\x02\x03".map(|$b| $b * 2), b"\x01\x02\x03".filter(|$b| $b > 1)))
   //> ([2, 4, 6], [2, 3])
-  print((b"\x01\x02\x03".fold(0u64, |$a, $b| $a + $b as u64), b"\x01\x02".first(), b"\x01\x02".count()))
+  print((b"\x01\x02\x03".fold(0, |$a, $b| $a + $b), b"\x01\x02".first(), b"\x01\x02".count()))
   //> (6, some(1), 2)
   print((b"\x01\x02\x03".any?(|$b| $b == 2), b"\x01\x02\x03".all?(|$b| $b < 10)))
   //> (true, true)
@@ -95,7 +95,7 @@ fn main() {
 
   // Print truncation (32 bytes exact vs 33+ bytes truncated)
   $exact32 := bin.new()
-  for $i in 0u8..<32 { $exact32.push!($i) }
+  for $i in 0..<32 { $exact32.push!($i) }
   print($exact32)
   //> bin(000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f)
   $over32 := $exact32 + b"\x20\x21"

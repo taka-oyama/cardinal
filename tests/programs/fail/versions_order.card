@@ -1,4 +1,4 @@
 trait Shop { fn order($self): str }
-struct Cart impl Shop { n: i64, fn order($self): str { "a" } }
-extend Cart impl Ord<i64> { pub fn order($self): i64 { $self.n } }
+struct Cart impl Shop { n: int, fn order($self): str { "a" } }
+extend Cart impl Ord<int> { pub fn order($self): int { $self.n } }
 fn main() { print(Cart { n: 1 }.order()) } //! say which one, with `Shop.order(..)` or `Ord.order(..)`

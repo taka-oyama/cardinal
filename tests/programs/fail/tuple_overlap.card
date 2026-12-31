@@ -1,4 +1,4 @@
-fn f(&$a: (i64, i64), &$b: i64) { $a.0 = $b }
+fn f(&$a: (int, int), &$b: int) { $a.0 = $b }
 fn main() {
   $t := (1, 2)
   f(&$t, &$t.1) //! overlap

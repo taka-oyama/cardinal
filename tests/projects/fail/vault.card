@@ -2,26 +2,26 @@ mod vault
 
 pub struct Safe {
   pub mut label: str,
-  mut count: i64,
-  mut xs: arr<i64>,
+  mut count: int,
+  mut xs: arr<int>,
 
-  pub const TOP: i64 = 5
-  const MAX: i64 = 9
+  pub const TOP: int = 5
+  const MAX: int = 9
   pub fn open($label: str): self { self { label: $label, count: 0, xs: [] } }
   pub fn new(): self { self.open("") }
-  pub fn size($self): i64 { $self.count }
+  pub fn size($self): int { $self.count }
   fn reset!(&$self) { $self.count = 0 }
   fn bare(): self { self.new() }
 }
 
-pub struct Sealed { pub n: i64, seal: i64 }
-struct Secret { pub n: i64 }
+pub struct Sealed { pub n: int, seal: int }
+struct Secret { pub n: int }
 pub fn secret(): Secret { Secret { n: 1 } }
 
 enum Kind { a, b }
 pub fn pick($k: Kind): Kind { $k }
-const LIMIT: i64 = 3
-fn helper(): i64 { LIMIT }
+const LIMIT: int = 3
+fn helper(): int { LIMIT }
 
-trait Peek { fn peek($self): i64 }
-extend Safe impl Peek { fn peek($self): i64 { helper() } }
+trait Peek { fn peek($self): int }
+extend Safe impl Peek { fn peek($self): int { helper() } }

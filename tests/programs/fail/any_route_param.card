@@ -1,5 +1,5 @@
 use http.Route
-trait Clock { fn now($self): i64 }
+trait Clock { fn now($self): int }
 #[Route.post("/")]
-fn bad($c: any Clock): i64 { $c.now() } //! a request cannot give a `any Clock`
+fn bad($c: any Clock): int { $c.now() } //! a request cannot give a `any Clock`
 fn main() {}

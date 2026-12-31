@@ -1,14 +1,14 @@
 // Operations on every type of number, up to the edges of its range.
 fn main() {
-  $a: i8 = 100
+  $a := 9223372036854775780
   $a += 27
-  print($a) //> 127
-  $a = $a - 127 - 127 - 1
-  print(($a, $a / 2, $a % 100, $a % -1)) //> (-128, -64, -28, 0)
-  $b: u8 = 255
+  print($a) //> 9223372036854775807
+  $a = 0 - $a - 1
+  print(($a, $a / 2, $a % 100, $a % -1)) //> (-9223372036854775808, -4611686018427387904, -8, 0)
+  $b: u64 = 255
   $b -= 255
   print($b) //> 0
-  $c: u32 = 4294967295
+  $c := int.MAX
   print($c / 2 * 2 + 1 == $c) //> true
   $d: u64 = 9223372036854775807
   $d += 1
@@ -21,5 +21,5 @@ fn main() {
   // The sizes of values, which are numbers too.
   $xs := [1, 2, 3]
   print(($xs.len() + 1, $xs.empty?(), [1: 2].len(), "é".len(), "é".byte_len(), "".empty?())) //> (4, false, 1, 1, 2, true)
-  print([[1], [2, 3]].map(|$x| $x.len()).fold(0, |$n: u64, $x| $n + $x))                     //> 3
+  print([[1], [2, 3]].map(|$x| $x.len()).fold(0, |$n: int, $x| $n + $x))                     //> 3
 }

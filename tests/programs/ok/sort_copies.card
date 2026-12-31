@@ -1,11 +1,11 @@
 // `sort`, `sort_by` and `reverse` give a new `arr`, and the one they are called on stays the same.
-struct Player impl Ord<i64> {
+struct Player impl Ord<int> {
   name: str
-  score: i64
+  score: int
 
-  pub fn order($self): i64 { -$self.score }
+  pub fn order($self): int { -$self.score }
 }
-struct Point { x: i64, y: i64 } // no order
+struct Point { x: int, y: int } // no order
 
 fn lowest<T: Ord>($xs: arr<T>): option<T> { $xs.sort().first() }
 fn backwards<T>($xs: arr<T>): arr<T> { $xs.reverse() }
@@ -28,10 +28,10 @@ fn main() {
   print(["pear", "fig", "apple"].sort_by(|$w| $w.len())) //> ["fig", "pear", "apple"]
 
   // Bytes are kept in another way.
-  $bytes: arr<u8> = [3, 1, 2]
-  print(($bytes.sort(), $bytes.sort_by(|$b| -($b as i64)), $bytes.reverse(), $bytes)) //> ([1, 2, 3], [3, 2, 1], [2, 1, 3], [3, 1, 2])
+  $bytes: arr<int> = [3, 1, 2]
+  print(($bytes.sort(), $bytes.sort_by(|$b| -$b), $bytes.reverse(), $bytes)) //> ([1, 2, 3], [3, 2, 1], [2, 1, 3], [3, 1, 2])
 
-  $none: arr<i64> = []
+  $none: arr<int> = []
   print(($none.sort(), $none.sort_by(|$x| $x), $none.reverse())) //> ([], [], [])
 
   // By `Ord`, and equal ones keep their order.

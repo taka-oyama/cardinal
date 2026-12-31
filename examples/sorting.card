@@ -1,29 +1,29 @@
 // `Ord<T>` gives a type an order: `order` returns what to sort by, and the lowest comes first.
 // Numbers, text and tuples of them have an order already.
 
-struct Player impl Ord<i64> {
+struct Player impl Ord<int> {
   name: str
-  score: i64
+  score: int
 
-  pub fn order($self): i64 { -$self.score } // the best score first
+  pub fn order($self): int { -$self.score } // the best score first
 }
 
-enum Size impl Ord<i64> {
+enum Size impl Ord<int> {
   small, medium, large
 
-  pub fn order($self): i64 { match $self { .small => 1, .medium => 2, .large => 3 } }
+  pub fn order($self): int { match $self { .small => 1, .medium => 2, .large => 3 } }
 }
 
 // Sorted by the number in front, and then by the whole name.
-struct File impl Ord<(u64, str)> {
+struct File impl Ord<(int, str)> {
   name: str
 
-  fn number($self): u64 { $self.name.split(".")[0].parse<u64>().unwrap_or(0) }
+  fn number($self): int { $self.name.split(".")[0].parse<int>().unwrap_or(0) }
 
-  pub fn order($self): (u64, str) { ($self.number(), $self.name) }
+  pub fn order($self): (int, str) { ($self.number(), $self.name) }
 }
 
-struct Version { major: u64, minor: u64 }
+struct Version { major: int, minor: int }
 
 // Takes everything with an order.
 fn first<T: Ord>($xs: arr<T>): option<T> {

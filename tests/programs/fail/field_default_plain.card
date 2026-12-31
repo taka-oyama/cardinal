@@ -1,2 +1,2 @@
-enum Block { card(i64 = 1) } //! only a field with a name can have a default
+enum Block { card(int = 1) } //! only a field with a name can have a default
 fn main() {}

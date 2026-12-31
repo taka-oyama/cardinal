@@ -1,7 +1,7 @@
 // The names of the fields of variants in JSON, reflection and attributes.
 #[Json.case(.camel)]
 enum Block impl Codec {
-  card(title: str, page_number: i64 = 1, after: i64 = $page_number + 1)
+  card(title: str, page_number: int = 1, after: int = $page_number + 1)
   #[Json.key("img")] image(file_name: str)
   note(text: option<str>)
   filters(map<str, str>)
@@ -10,7 +10,7 @@ enum Block impl Codec {
 
 enum Page<T: Codec + Num> impl Codec { of(items: arr<T>, last: T = 7) }
 
-enum Label { text(value: str, size: i64 = 12) }
+enum Label { text(value: str, size: int = 12) }
 
 #[Label.text(value: "A shape")]
 enum Shape {
@@ -49,7 +49,7 @@ fn main() {
   print(Json.decode<Block>(`{"card": ["A", 1]}`))
   //> err("card: expected an object, found an array (line 1, column 10)")
 
-  print(Json.decode<Page<u8>>(`{"of": {"items": [1]}}`))  //> ok(of(items: [1], last: 7))
+  print(Json.decode<Page<int>>(`{"of": {"items": [1]}}`)) //> ok(of(items: [1], last: 7))
   print(Json.decode<Page<f64>>(`{"of": {"items": [1]}}`)) //> ok(of(items: [1.0], last: 7.0))
   print(read(`{"of": {"items": []}}`, 1.5f32))            //> ok(of(items: [], last: 7.0))
 

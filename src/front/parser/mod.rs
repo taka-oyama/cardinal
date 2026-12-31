@@ -134,7 +134,7 @@ fn describe(t: &Tok) -> String {
     }
 }
 
-/// Takes `Ord<i64>` apart, which stands after `impl`.
+/// Takes `Ord<int>` apart, which stands after `impl`.
 fn trait_name(mut t: TypeExpr) -> R<TraitName> {
     if t.any {
         return Err(

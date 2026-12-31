@@ -290,7 +290,7 @@ pub(super) fn after_overflow(error: Fail, next: &Op) -> R<u32> {
 pub(super) fn with_int(op: BinOp, a: &Value, n: i32, span: Span) -> R<Value> {
     let t = match a {
         Value::Int(t, _) => *t,
-        Value::Dur(_) => IntTy::I64,
+        Value::Dur(_) => IntTy::Int,
         _ => unreachable!("only integers of up to 64 bits and dur have small literals"),
     };
     builtins::binary(op, a, &Value::Int(t, n as i64)).or_else(|m| panic(span, m))

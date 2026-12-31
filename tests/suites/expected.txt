@@ -1,5 +1,5 @@
 tests/suites/bytes.card
-  ✓ an error in the middle of an `arr<u8>`
+  ✓ an error in the middle of an `arr<int>`
 
 tests/suites/deep_values.card
   ✓ showing, comparing and looking up

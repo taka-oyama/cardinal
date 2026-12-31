@@ -1,2 +1,2 @@
-struct P { n: i64 }
+struct P { n: int }
 fn main() { print(P { n: 1 }.order()) } //! `P` has no method `order`

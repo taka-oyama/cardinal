@@ -1,4 +1,4 @@
-fn half($n: i64): i64 {
+fn half($n: int): int {
   if $n % 2 == 1 { panic($"{$n} is odd") } //! 3 is odd
   $n / 2
 }

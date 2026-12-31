@@ -1,2 +1,2 @@
-fn half($n: i64 = spawn { 1 }.wait()): i64 { $n / 2 } //! the default of a parameter cannot start a task
+fn half($n: int = spawn { 1 }.wait()): int { $n / 2 } //! the default of a parameter cannot start a task
 fn main() { print(half()) }

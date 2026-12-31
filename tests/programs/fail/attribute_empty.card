@@ -1,2 +1,2 @@
-#[] struct P { n: i64 } //! `#[]` holds no attribute
+#[] struct P { n: int } //! `#[]` holds no attribute
 fn main() {}

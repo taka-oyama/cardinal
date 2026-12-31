@@ -1,11 +1,11 @@
 mod shop.cart
 
-pub const LIMIT: i64 = 10
+pub const LIMIT: int = 10
 
-pub trait Priced { fn price($self): i64 }
+pub trait Priced { fn price($self): int }
 
 pub struct Cart impl Priced {
   pub fn new(): self { self {} }
-  pub fn price($self): i64 { 0 }
+  pub fn price($self): int { 0 }
 }
-extend i64 impl Priced { pub fn price($self): i64 { $self } }
+extend int impl Priced { pub fn price($self): int { $self } }

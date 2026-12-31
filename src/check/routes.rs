@@ -130,7 +130,7 @@ impl<'a> Checker<'a> {
         if let Some((p, _)) = f.params.iter().zip(&sig.inputs).find(|(_, (_, t))| unnamed(t)) {
             return Err(
                 Diag::new(p.ty.span, "a function with a route needs to know the type of this")
-                    .help("write a type such as `i64`, not a trait"),
+                    .help("write a type such as `int`, not a trait"),
             );
         }
         let mut params = Vec::new();
@@ -402,7 +402,7 @@ impl<'a> Checker<'a> {
                 let state = Place { slot: 0, steps: vec![] };
                 answer = E::Block(vec![E::Assign(state, lock.into()), answer]);
             }
-            self.pool.push(Value::int(IntTy::I64, n as i128));
+            self.pool.push(Value::int(IntTy::Int, n as i128));
             arms.push((Pat::Lit(self.pool.len() as u32 - 1), None, answer));
         }
         let at = found[0].at;
@@ -432,7 +432,7 @@ fn parse_path(path: &str) -> Result<(Vec<Segment>, Vec<String>), Wrong> {
     if path.contains(['?', '#']) {
         return wrong(
             "a path ends before the `?`".into(),
-            "take what follows it as parameters of the function, as in `$page: i64 = 1`",
+            "take what follows it as parameters of the function, as in `$page: int = 1`",
         );
     }
     let (mut segments, mut names) = (Vec::new(), Vec::new());

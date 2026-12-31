@@ -1,18 +1,18 @@
 // The order in which things run, and references to nested places. The output is what the
 // first interpreter, which walked the syntax tree, printed.
-struct P { mut n: i64, mut xs: arr<i64>, mut m: map<str, i64> }
-enum E { one(i64, str), two((i64, i64)), none_ }
-trait Area { fn area($self): i64
-  fn grow!(&$self, $by: i64) }
-extend P impl Area { fn area($self): i64 { $self.n } fn grow!(&$self, $by: i64) { $self.n += $by } }
-extend i64 impl Area { fn area($self): i64 { $self * 2 } fn grow!(&$self, $by: i64) { $self = $self + $by } }
+struct P { mut n: int, mut xs: arr<int>, mut m: map<str, int> }
+enum E { one(int, str), two((int, int)), none_ }
+trait Area { fn area($self): int
+  fn grow!(&$self, $by: int) }
+extend P impl Area { fn area($self): int { $self.n } fn grow!(&$self, $by: int) { $self.n += $by } }
+extend int impl Area { fn area($self): int { $self * 2 } fn grow!(&$self, $by: int) { $self = $self + $by } }
 
-fn bump(&$x: i64): i64 { $x += 1
+fn bump(&$x: int): int { $x += 1
   $x }
-fn two(&$a: i64, &$b: i64): i64 { $a += 10
+fn two(&$a: int, &$b: int): int { $a += 10
   $b += 100
   $a + $b }
-fn find_neg(&$ps: arr<P>): option<i64> {
+fn find_neg(&$ps: arr<P>): option<int> {
   for &$p in &$ps {
     $p.n += 1
     for &$x in &$p.xs {
@@ -22,22 +22,22 @@ fn find_neg(&$ps: arr<P>): option<i64> {
   }
   none
 }
-fn tries(&$xs: arr<i64>, $o: option<i64>): option<i64> {
+fn tries(&$xs: arr<int>, $o: option<int>): option<int> {
   $sum := 0
   for &$x in &$xs { $x += 1
     if $x == 3 { $sum += try $o } }
   some($sum)
 }
-fn gen($n: i64): seq<i64> { for $i in 0..<$n { yield $i
+fn gen($n: int): seq<int> { for $i in 0..<$n { yield $i
   if $i == 5 { return } } }
-fn tree($d: i64): seq<str> {
+fn tree($d: int): seq<str> {
   if $d == 0 { yield "leaf" } else { for $x in tree($d - 1) { yield $"{$d}{$x}" }
     yield "|" }
 }
-fn apply(&$x: i64, $f: fn(i64): i64): i64 { $x = $f($x)
+fn apply(&$x: int, $f: fn(int): int): int { $x = $f($x)
   $x }
-fn deep($n: i64): i64 { if $n == 0 { 0 } else { 1 + deep($n - 1) } }
-fn grow<T: Area>(&$t: T): i64 { $t.grow!(5)
+fn deep($n: int): int { if $n == 0 { 0 } else { 1 + deep($n - 1) } }
+fn grow<T: Area>(&$t: T): int { $t.grow!(5)
   $t.area() }
 fn show($e: E): str {
   match $e { E.one(1, $s) => $"one! {$s}", E.one($n, _) if $n > 5 => $"big {$n}", E.one($n, $s) => $"{$n}{$s}", E.two(($a, 3)) => $"three {$a}", E.two(($a, $b)) => $"{$a},{$b}", E.none_ => "-" }
@@ -99,12 +99,12 @@ fn main() {
   for $i in 18446744073709551613u64...18446744073709551615u64 { print($i) }
   for $i in 9223372036854775805...9223372036854775807 { print($i) }
   for $i in 340282366920938463463374607431768211454u128...340282366920938463463374607431768211455u128 { print($i) }
-  for $i in -3i8..<-1i8 { print($i) }
+  for $i in -3..<-1 { print($i) }
   for $i in 5..<5 { print("never") }
   for $i in 5...4 { print("never") }
   print(-9223372036854775807 - 1)
   print(0)
-  print(200u8 as i64 + 1)
+  print(200u64 as int + 1)
   $w := 170141183460469231731687303715884105727i128
   print($w)
   $w -= 1
@@ -138,7 +138,7 @@ fn main() {
   print($b)
   $b = $b and $x > 1000000 or $x == 3
   print($b)
-  $fs := [|$q: i64| $q + 1]
+  $fs := [|$q: int| $q + 1]
   $fs.push!(|$q| $q * 2)
   for $f in $fs { print($f(10)) }
   if some(5) is some($n) and $n > 4 { print($n) }

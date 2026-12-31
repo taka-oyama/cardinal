@@ -1,4 +1,4 @@
 fn main() {
-  $small: seq<i8> = 126...
-  print($small.count()) //! but `i8` stops at 127
+  $last: seq<u64> = 18446744073709551614...
+  print($last.count()) //! but `u64` stops at 18446744073709551615
 }

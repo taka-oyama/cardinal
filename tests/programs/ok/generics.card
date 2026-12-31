@@ -17,7 +17,7 @@ struct Set<T: Hash> {
     for $i in $items { $s.items[$i] = true }
     $s
   }
-  fn len($self): u64 { $self.items.len() }
+  fn len($self): int { $self.items.len() }
 }
 
 fn largest<T: Ord>(&$items: arr<T>): option<T> {
@@ -36,7 +36,7 @@ trait Loud {
   fn shout($self): str
 }
 
-extend i64 impl Named { fn name($self): str { $"i64 {$self}" } }
+extend int impl Named { fn name($self): str { $"int {$self}" } }
 extend str impl Named { fn name($self): str { $"str {$self}" } }
 extend<T: Named> arr<T> impl Named {
   fn name($self): str {
@@ -56,7 +56,7 @@ trait Counter {
   fn twice!(&$self) { $self.bump!(); $self.bump!() }
 }
 
-struct Clicks { mut n: i32 }
+struct Clicks { mut n: int }
 extend Clicks impl Counter { fn bump!(&$self) { $self.n += 1 } }
 fn click<T: Counter>(&$c: T) { $c.twice!() }
 
@@ -96,7 +96,7 @@ fn main() {
   $s.push!(1)
   $s.push!(2)
   print($s.pop!())                                    //> some(2)
-  print(intro($s))                                    //> I am stack of [i64 1]
+  print(intro($s))                                    //> I am stack of [int 1]
   print($s.swap_with(Stack { items: ["q"] }).a.items) //> ["q"]
   print(Set.of([1, 2, 2, 3]).len())                   //> 3
   $nums := [3, 9, 4]
@@ -109,7 +109,7 @@ fn main() {
   click(&$c)
   $c.twice!()
   print($c.n) //> 4
-  $t: Tree<i64> = Tree.Leaf
+  $t: Tree<int> = Tree.Leaf
   for $x in [5, 2, 8, 1] { $t = $t.insert($x) }
   print($t.list()) //> [1, 2, 5, 8]
 }

@@ -1,2 +1,2 @@
 fn f() {}
-fn main() { $x: i64 = f() } //! expected `i64`, found `nothing`
+fn main() { $x: int = f() } //! expected `int`, found `nothing`

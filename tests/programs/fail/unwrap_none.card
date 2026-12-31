@@ -1,5 +1,5 @@
 fn main() {
-  $xs: arr<i64> = []
+  $xs: arr<int> = []
   $xs.get(0).unwrap() //! unwrap on none
   //! unwrap_none.card:3
 }

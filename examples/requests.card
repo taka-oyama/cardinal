@@ -5,7 +5,7 @@ use http
 use http.{Client, Error, Route}
 use time
 
-struct Price impl Codec { shop: str, cents: i64 }
+struct Price impl Codec { shop: str, cents: int }
 
 #[Route.get("/{shop}/price")]
 fn price($shop: str): result<Price, Error> {
@@ -14,7 +14,7 @@ fn price($shop: str): result<Price, Error> {
     "closed" => { return err(Error.not_found()) }
     _ => {}
   }
-  ok(Price { shop: $shop, cents: $shop.len() as i64 * 100 })
+  ok(Price { shop: $shop, cents: $shop.len() * 100 })
 }
 
 fn ask($api: Client, $shop: str): result<Price, Error> {

@@ -1,4 +1,4 @@
-enum Status: i64 { open = 1 }
+enum Status: int { open = 1 }
 fn main() {
   $s := Status.open
   print($s == 1) //! `Status.from(..)` finds the variant for a value

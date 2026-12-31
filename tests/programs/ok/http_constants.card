@@ -1,7 +1,7 @@
 use http
 use http.{Header, Request, Response, Status}
 
-fn kind($status: u16): str {
+fn kind($status: int): str {
   match $status {
     Status.NOT_FOUND => "not found"
     http.Status.OK => "ok"

@@ -1,4 +1,4 @@
 fn main() {
-  $x: i64 = 5
+  $x: int = 5
   match $x { ..<0 => 1, 0... if $x > 3 => 2 } //! does not cover `0...`
 }

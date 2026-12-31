@@ -6,7 +6,7 @@ use vault.Safe
 trait Extra { fn start($self): str }
 extend Safe impl Extra { fn start($self): str { $"{$self.label}?" } }
 
-fn start(): i64 { 7 }
+fn start(): int { 7 }
 
 fn main() {
   $s := Safe.new("a")

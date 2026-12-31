@@ -13,17 +13,17 @@ struct Loud impl Greets {
   over fn greet($self, $name: str): str { "HELLO" }
   fn part($self, $name: str): str { "BYE" }
   fn plain($self, $name: str): str { "." } //? `$name` is never used
-  pub fn make($name: str, $_age: i64): self { self { name: $name } }
+  pub fn make($name: str, $_age: int): self { self { name: $name } }
 }
 
 // So does a route.
 #[Route.get("/users/{id}")]
-fn user($id: i64, $page: i64 = 1): str { "user" }
+fn user($id: int, $page: int = 1): str { "user" }
 
-fn first($a: i64, $b: i64): i64 { $a }           //? `$b` is never used
-fn one(_: i64, ($a, $b): (i64, i64)): i64 { $a } //? `$b` is never used
-fn twice($a: i64, $b: i64 = $a * 2): i64 { $b }
-fn fill!(&$xs: arr<i64>, &$n: i64) {
+fn first($a: int, $b: int): int { $a }           //? `$b` is never used
+fn one(_: int, ($a, $b): (int, int)): int { $a } //? `$b` is never used
+fn twice($a: int, $b: int = $a * 2): int { $b }
+fn fill!(&$xs: arr<int>, &$n: int) {
   $xs[0] = 1
   $n = 2
 }
@@ -31,7 +31,7 @@ fn fill!(&$xs: arr<i64>, &$n: i64) {
 fn main() {
   $unused := 1 //? `$unused` is never used
   $_kept := 1
-  $typed: i64 = 1    //? `$typed` is never used
+  $typed: int = 1    //? `$typed` is never used
   ($a, $b) := (1, 2) //? `$a` is never used
   print($b)
   (_, $c) := (1, 2)

@@ -45,12 +45,12 @@ A file holds, in this order:
 
 Items can stand in any order and refer to each other freely.
 
-A program starts at `main`, which takes no parameters. It returns nothing, a `u8`, or a `result` with one of them, and that decides the exit code of the program:
+A program starts at `main`, which takes no parameters. It returns nothing, an `int`, or a `result` with one of them, and that decides the exit code of the program:
 
 | What happens | Exit code |
 | --- | --- |
 | `main` returns nothing or `ok()` | 0 |
-| It returns a `u8`, or `ok(..)` with one | That number |
+| It returns an `int`, or `ok(..)` with one | That number, which must be from 0 to 255. Any other [stops the program](#errors-that-stop-the-program) |
 | It returns `err(..)`, which is written to standard error | 1 |
 | [An error stops the program](#errors-that-stop-the-program), and is written to standard error | 101 |
 | The program has an error that the check finds, so it does not run | 1 |
@@ -96,14 +96,14 @@ There is a warning for:
 `cardinal fmt` gives source text its one style, which has no settings. It never changes what a program does, and it keeps all comments.
 
 ```cardinal
-struct Player{name:str,mut hp:i32}
+struct Player{name:str,mut hp:int}
 fn weaken!(&$p:Player){$p.hp-=10}
 ```
 
 becomes
 
 ```cardinal
-struct Player { name: str, mut hp: i32 }
+struct Player { name: str, mut hp: int }
 fn weaken!(&$p: Player) { $p.hp -= 10 }
 ```
 
@@ -147,7 +147,7 @@ A line that starts with `.` is new in two places. One is the next arm of a `matc
 ```
 enum Status { open, closed }
 
-fn status($n: i64): Status {
+fn status($n: int): Status {
   if $n > 5 { return .closed }
   .open
 }
@@ -194,12 +194,12 @@ Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`,
 | Decimal integer | `42`, `1_000_000` |
 | Hex, binary, octal | `0xff`, `0b1010`, `0o17` |
 | Decimal number | `1.5`, `1e3`, `2.5e-3` |
-| With its type | `5u8`, `0xffu8`, `2.5f32`, `5f32` |
+| With its type | `5u64`, `0xffu128`, `2.5f32`, `5f32` |
 | [dur](#durations) | `5s`, `250ms`, `0.5h` |
 
 `_` groups digits and has no meaning. A decimal number needs a digit on both sides of the point.
 
-An integer literal without a type takes the integer type that its surroundings ask for, or `i64` if nothing decides. A decimal literal does the same with `f32` and `f64`, and defaults to `f64`. An integer literal is never a decimal number: `$x: f64 = 1` is an error, and `1.0` or `1f64` is right. A literal that does not fit its type is an error.
+An integer literal without a type takes the integer type that its surroundings ask for, or `int` if nothing decides. A decimal literal does the same with `f32` and `f64`, and defaults to `f64`. An integer literal is never a decimal number: `$x: f64 = 1` is an error, and `1.0` or `1f64` is right. A literal that does not fit its type is an error.
 
 ### Durations
 
@@ -299,8 +299,9 @@ Both are checked before the program runs and work in constants and patterns.
 | --- | --- |
 | `nothing` | Only `nothing`, what a function without a result gives |
 | `bool` | `true` and `false` |
-| `i8` `i16` `i32` `i64` `i128` | Signed integers |
-| `u8` `u16` `u32` `u64` `u128` | Unsigned integers |
+| `int` | A whole number of 64 bits with a sign, from -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 |
+| `i128` | A whole number of 128 bits with a sign |
+| `u64` `u128` | Whole numbers of 64 and 128 bits without a sign |
 | `f32` `f64` | IEEE 754 decimal numbers |
 | `char` | One Unicode scalar value |
 | `str` | Text |
@@ -322,9 +323,11 @@ Both are checked before the program runs and work in constants and patterns.
 
 Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type can contain itself, as in `enum Tree { leaf, node(Tree, Tree) }`.
 
-Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<i64> = []`.
+Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<int> = []`.
 
-There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Int`](#int-float-and-num), both decimal types with `Float`, and all of them with `Num`.
+`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. The other three are for what does not fit, such as a [hash](#hash), a very large id or the `u128` of a [`uuid`](#uuid). There are no smaller integer types, as they would take the same room in memory and not be faster.
+
+There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Integer`](#integer-float-and-num), both decimal types with `Float`, and all of them with `Num`.
 
 ### Equality, order and keys
 
@@ -392,7 +395,7 @@ Reading a missing key with `[..]` stops the program, also in `$m["x"] += 1`. Cha
 
 ### Tuples
 
-`(1, "a")` has the type `(i64, str)`. Its parts are `$t.0`, `$t.1` and so on. A tuple has at least two parts: `(1)` is just `1`, and `(1,)` is an error. Tuples have no methods and cannot implement traits.
+`(1, "a")` has the type `(int, str)`. Its parts are `$t.0`, `$t.1` and so on. A tuple has at least two parts: `(1)` is just `1`, and `(1,)` is an error. Tuples have no methods and cannot implement traits.
 
 ## 4. Variables
 
@@ -400,7 +403,7 @@ Reading a missing key with `[..]` stops the program, also in `$m["x"] += 1`. Cha
 
 ```
 $limit := 10
-$count: u8 = 0
+$count: int = 0
 $count += 1
 ($low, $high) := (1, 9)   // takes a value apart
 $high = $limit
@@ -454,7 +457,7 @@ The interpreter shares the memory of copies until one of them changes, so copyin
 | `&$x: T` | `&$v` | read and change the caller's value |
 
 ```
-fn double!(&$n: i64) { $n *= 2 }
+fn double!(&$n: int) { $n *= 2 }
 
 fn main() {
   $xs := [1, 2]
@@ -501,7 +504,7 @@ From loosest to tightest:
 | `try` `try?` `try!` | |
 | `f(..)` `.name` `[..]` | |
 
-Binary operators group to the left, except `**` which groups to the right. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u8` is an error, as it negates a `u8`.
+Binary operators group to the left, except `**` which groups to the right. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u64` is an error, as it negates a `u64`.
 
 ### Arithmetic
 
@@ -516,8 +519,8 @@ print((7 / 2, -7 / 2, -7 % 3))   //> (3, -3, -1)
 Integer math only wraps in an [`unchecked`](#unchecked). A result that does not fit its type stops the program, and so does a division by zero or a negative integer exponent in `**`:
 
 ```
-$x: i32 = 2147483647
-print($x + 1)   //! the result does not fit in `i32`
+$x := int.MAX
+print($x + 1)   //! the result does not fit in `int`
 ```
 
 Decimal math follows IEEE 754, and gives `inf` and `NaN` rather than an error.
@@ -529,17 +532,17 @@ Decimal math follows IEEE 754, and gives `inf` and `NaN` rather than an error.
 `checked(..)` gives an `option`: `none` if math in it overflows, and otherwise `some` with the value. `checked { .. }` does the same for a block.
 
 ```
-fn total($prices: arr<u32>): option<u32> {
+fn total($prices: arr<int>): option<int> {
   checked {
-    $sum := 0u32
+    $sum := 0
     for $p in $prices { $sum += $p }
     $sum
   }
 }
 
 fn main() {
-  print(total([1, 2]))                 //> some(3)
-  print(total([4_000_000_000, 1_000_000_000]))   //> none
+  print(total([1, 2]))         //> some(3)
+  print(total([int.MAX, 1]))   //> none
 }
 ```
 
@@ -555,15 +558,14 @@ What the code changed before the overflow stays changed. A `checked` without any
 `unchecked(..)` and `unchecked { .. }` make integer math wrap instead: bits that do not fit are dropped. They give the value itself, not an `option`.
 
 ```
-$max := 255u8
-print(unchecked($max + 1))      //> 0
-print(unchecked(300 as u8))     //> 44
-$hash := 5381u32
-unchecked { for $c in "cardinal" { $hash = $hash * 33 + $c as u32 } }
-print($hash)                    //> 355647715
+print(unchecked(int.MAX + 1))      //> -9223372036854775808
+print(unchecked((2 - 3) as u64))   //> 18446744073709551615
+$hash := 0xcbf29ce484222325u64
+unchecked { for $c in "cardinal" { $hash = ($hash ^ $c as u64) * 0x100000001b3 } }
+print($hash)                       //> 11242619932552866857
 ```
 
-It covers `+`, `-`, `*`, `/`, `**`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, a negative integer exponent, and a decimal number or `char` that does not fit in an `as`, still stop the program.
+It covers `+`, `-`, `*`, `/`, `**`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, a negative integer exponent, and a decimal number that does not fit in an `as`, still stop the program.
 
 If a `checked` and an `unchecked` are inside each other, the inner one counts. An `unchecked` without any math that could overflow is an error. Neither can be used in a constant.
 
@@ -577,12 +579,12 @@ If a `checked` and an `unchecked` are inside each other, the inner one counts. A
 | Integer | `f32`, `f64` | Rounds to the nearest |
 | `f32`, `f64` | Integer | Drops the fraction, and the rest must fit |
 | `f32`, `f64` | `f32`, `f64` | Rounds to the nearest, or to `inf` if it is too large for an `f32` |
-| `char` | Integer | The number of the character, which must fit |
+| `char` | Integer | The number of the character |
 | Integer | `char` | Must be the number of a character |
 
 ```
-print((3.99 as i64, 'a' as u8, 98 as char))   //> (3, 97, 'b')
-print(300 as u8)                              //! 300 does not fit in `u8`
+print((3.99 as int, 'a' as int, 98 as char))   //> (3, 97, 'b')
+print((2 - 3) as u64)                          //! -1 does not fit in `u64`
 ```
 
 To turn a value into text, put it in a string: `$"{$n}"`. To read text, use [`parse`](#str-1).
@@ -706,7 +708,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | --- | --- |
 | `_` | Everything |
 | `$x` | Everything, and declares the variable with a copy |
-| `5`, `-5u8`, `'a'`, `"text"`, `true` | That value |
+| `5`, `-5`, `'a'`, `"text"`, `true` | That value |
 | `/\d+/`, `/hi/i` | A `str` that matches that [`regex`](#regex) (or a `regex` equal to it) |
 | `LIMIT`, `Status.NOT_FOUND` | What equals that [constant](#16-constants) (a `regex` constant also matches a `str`) |
 | `1...5`, `1..<5` | A range of integers, `char`s or decimal numbers |
@@ -741,15 +743,15 @@ A constant works as a pattern wherever another value does, also inside `some(..)
 ```
 use http
 
-const LIMIT: u16 = 400 + 29
+const LIMIT: int = 400 + 29
 
 struct Point {
-  x: i64, y: i64
+  x: int, y: int
 
   const ORIGIN: self = self { x: 0, y: 0 }
 }
 
-fn describe($status: u16): str {
+fn describe($status: int): str {
   match $status {
     http.Status.OK | http.Status.CREATED => "fine"
     LIMIT => "too many"
@@ -774,11 +776,11 @@ In `:=`, `for` and parameters the pattern must fit every value of its type.
 ## 9. Functions
 
 ```
-fn add($a: i64, $b: i64): i64 { $a + $b }
+fn add($a: int, $b: int): int { $a + $b }
 
 fn greet($name: str) { print($"hi {$name}") }
 
-fn sum(($a, $b): (i64, i64)): i64 { $a + $b }   // takes a tuple apart
+fn sum(($a, $b): (int, int)): int { $a + $b }   // takes a tuple apart
 
 fn main() {
   greet("Ana")          //> hi Ana
@@ -791,7 +793,7 @@ The value of the body is the result, and `return` leaves early. The type of the 
 
 The type of a parameter is always written, and a parameter can be [a value or a reference](#5-values-and-references). There are no overloads.
 
-A function is a value too, of a type such as `fn(i64, i64): i64`. Built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&$Player)`, `fn(&$arr<i64>): u64`.
+A function is a value too, of a type such as `fn(int, int): int`. Built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&$Player)`, `fn(&$arr<int>): int`.
 
 Calls that are nested too deeply stop the program with a stack overflow error. So does showing, comparing or looking up a value that is nested millions of levels deep, but a linked list whose next node comes last can be compared at any length.
 
@@ -800,11 +802,11 @@ Calls that are nested too deeply stop the program with a stack overflow error. S
 A parameter can have a default, which it gets if a call leaves it out:
 
 ```
-fn get($path: str, $timeout: i64 = 30, $retries: i64 = 3): str {
+fn get($path: str, $timeout: int = 30, $retries: int = 3): str {
   $"{$path}, {$timeout} s, {$retries} times"
 }
 
-fn slice($text: str, $from: u64 = 0, $to: u64 = $text.len()): str {
+fn slice($text: str, $from: int = 0, $to: int = $text.len()): str {
   $text.slice($from, $to)
 }
 
@@ -845,14 +847,14 @@ The mark is part of the name and is written in calls as well. For free functions
 A closure is a function without a name. It has a short and a full form:
 
 ```
-$double := fn($x: i64): i64 { $x * 2 }
-$triple := |$x: i64| $x * 3
+$double := fn($x: int): int { $x * 2 }
+$triple := |$x: int| $x * 3
 print(($double(2), $triple(2)))                       //> (4, 6)
 print([1, 2].map(|$x| $x + 1))                        //> [2, 3]
 print([(1, "a")].map(|($n, $s)| $"{$s}{$n}"))         //> ["a1"]
 ```
 
-The short form infers its types, or takes them after a `:`. `|| ..` has no parameters. With a type for its result, as in `|$x|: i64 { .. }`, its body must be a block. `return` and `try` leave the closure, not the function around it.
+The short form infers its types, or takes them after a `:`. `|| ..` has no parameters. With a type for its result, as in `|$x|: int { .. }`, its body must be a block. `return` and `try` leave the closure, not the function around it.
 
 A function in a field needs parentheses to be called: `($route.handler)("x")`.
 
@@ -866,7 +868,7 @@ What a closure can do with the variables around it depends on where it goes.
 - **Deferred.** In all other places, and always if it uses `yield`, it may run later. It gets its own copy of the variables when it is made, and cannot change them.
 
 ```
-fn each($xs: arr<i64>, $f: fn(i64)) { for $x in $xs { $f($x) } }
+fn each($xs: arr<int>, $f: fn(int)) { for $x in $xs { $f($x) } }
 
 fn main() {
   $sum := 0
@@ -882,7 +884,7 @@ fn main() {
 A function that receives an immediate closure can only call it or pass it on in the same way. To store or return it, or to use it in a `seq`, the parameter is marked `deferred`:
 
 ```
-fn twice($f: deferred fn(i64): i64): fn(i64): i64 { |$x| $f($f($x)) }
+fn twice($f: deferred fn(int): int): fn(int): int { |$x| $f($f($x)) }
 
 fn main() {
   print(twice(|$x| $x * 3)(2))   //> 18
@@ -896,8 +898,8 @@ In one call, an immediate closure and a reference cannot use the same variable i
 An argument that comes after the closure cannot change a variable that the closure uses either. What comes before it can, such as the receiver in `$xs.pop!().map(|$x| $x + $xs.len())`:
 
 ```
-fn beside($f: fn(): i64, $n: i64): (i64, i64) { ($f(), $n) }
-fn next!(&$i: i64): i64 { $i += 1; $i }
+fn beside($f: fn(): int, $n: int): (int, int) { ($f(), $n) }
+fn next!(&$i: int): int { $i += 1; $i }
 
 fn main() {
   $i := 1
@@ -910,16 +912,16 @@ fn main() {
 ```
 struct Player {
   name: str
-  mut hp: i64
+  mut hp: int
 
-  const MAX_HP: i64 = 100
+  const MAX_HP: int = 100
 
   fn new($name: str): self { self { name: $name, hp: self.MAX_HP } }
-  fn hurt!(&$self, $by: i64) { $self.hp -= $by }
+  fn hurt!(&$self, $by: int) { $self.hp -= $by }
   fn dead?($self): bool { $self.hp <= 0 }
 }
 
-enum Event { quit, moved(i64, i64), said(str) }
+enum Event { quit, moved(int, int), said(str) }
 
 fn main() {
   $ana := Player.new("Ana")
@@ -935,7 +937,7 @@ Struct fields are read-only by default. Mark a field `mut` (or `pub mut`) to all
 To make a copy of a struct with some fields changed, use `with`:
 
 ```
-struct Config { host: str, port: u16 }
+struct Config { host: str, port: int }
 
 fn main() {
   $base := Config { host: "localhost", port: 8080 }
@@ -982,7 +984,7 @@ A variant can name what it holds, and give defaults:
 
 ```
 enum Block {
-  card(title: str, page: i64 = 1)
+  card(title: str, page: int = 1)
   divider
 }
 
@@ -997,7 +999,7 @@ It names all of its fields or none. Making one follows the rules for [defaults a
 A pattern goes by position or by name:
 
 ```
-enum Move { step(x: i64, y: i64), jump(height: i64), stay }
+enum Move { step(x: int, y: int), jump(height: int), stay }
 
 fn describe($m: Move): str {
   match $m {
@@ -1033,7 +1035,7 @@ Where a value of an enum is expected, `.name` stands for its variant:
 ```
 enum Status { open, sent(str), closed }
 
-struct Order { id: i64, mut status: Status }
+struct Order { id: int, mut status: Status }
 
 fn next($s: Status): Status {
   match $s {
@@ -1077,7 +1079,7 @@ Only variants can be this short, not constants or functions of the type. `.some(
 An enum can give each of its variants a value, such as the number that a database or another program uses for it. The type of the values stands after the name, and is `str` or any integer type:
 
 ```
-enum Status: i64 {
+enum Status: int {
   ok = 200
   not_found = 404
 
@@ -1100,12 +1102,12 @@ fn main() {
 - `value()` gives the value of a variant. `from(..)` is called on the type and gives an `option` with the variant for a value.
 - Every variant has a value of its own, which is a literal or a constant that is one. No two can have the same.
 - The variants cannot hold anything, as `card(str)` does in other enums.
-- The type can have traits after it, as in `enum Status: i64 impl Codec`, which makes [JSON](#19-json) use the values.
+- The type can have traits after it, as in `enum Status: int impl Codec`, which makes [JSON](#19-json) use the values.
 
 A variant is never turned into its value, or the other way round, unless the program says so:
 
 ```
-enum Status: i64 { ok = 200, not_found = 404 }
+enum Status: int { ok = 200, not_found = 404 }
 
 fn main() {
   $status := Status.ok
@@ -1231,7 +1233,7 @@ trait Greets {
   fn hello($self): str { $"hello from {$self}" }
 }
 
-extend i64 impl Greets
+extend int impl Greets
 
 fn main() {
   print(7.hello())    //> hello from 7
@@ -1246,7 +1248,7 @@ trait Short {
 }
 
 extend str impl Short {
-  const LIMIT: u64 = 5
+  const LIMIT: int = 5
   fn short($self): str { $self.slice(0, $self.len().min(self.LIMIT)) }
 }
 
@@ -1346,7 +1348,7 @@ fn main() {
 }
 ```
 
-Type arguments are inferred, or written in the call: `index<u8, str>(..)`.
+Type arguments are inferred, or written in the call: `index<int, str>(..)`.
 
 Generic code is checked once, and can only do what its bounds allow. The bounds of a type, as in `struct Bag<T: Hash>`, hold in all of its methods. What needs more than them is a function of its own, `fn largest<T: Ord>($stack: Stack<T>)`, or an `extend`. Besides traits, these can be bounds:
 
@@ -1358,13 +1360,13 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Codec` | `Json.encode` and `Json.decode` |
 | `Iter<T>` | `for`, and the methods of [`Iter`](#iter) for items of type `T` |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
-| `Int` | Everything that all integer types can do, see [below](#int-float-and-num) |
+| `Integer` | Everything that all integer types can do, see [below](#integer-float-and-num) |
 | `Float` | Everything that `f32` and `f64` can do |
 | `Num` | Everything that all number types can do |
 
 [The table above](#equality-order-and-keys) says which types have `Eq` and `Hash`. `Hash` is not implemented by hand, and `Eq` only to [replace](#operators) the `==` that a type has.
 
-An `extend` has type parameters of its own, right after the word. It covers every version of a generic type, so `extend arr<i64> impl Shape` is not possible, but `extend<T: Shape> arr<T> impl Shape` is. In the same way, this makes only those pages `Codec` whose `T` is:
+An `extend` has type parameters of its own, right after the word. It covers every version of a generic type, so `extend arr<int> impl Shape` is not possible, but `extend<T: Shape> arr<T> impl Shape` is. In the same way, this makes only those pages `Codec` whose `T` is:
 
 ```
 struct Page<T> { items: arr<T> }
@@ -1406,7 +1408,7 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Int`, `Float` and `Num`](#int-float-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `i64`.
+This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Integer`, `Float` and `Num`](#integer-float-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
 
 ### Trait objects (`any Trait`)
 
@@ -1440,18 +1442,18 @@ fn main() {
 
 Values of any type implementing `Trait` convert to `any Trait` automatically where `any Trait` is expected, or explicitly with `as any Trait`. `any Trait` also satisfies the `Trait` bound in generic functions. A reference `&$x` does not convert: the variable must already have type `any Trait`, because the callee could replace it with another type.
 
-A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Int`, `Float`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
+A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Integer`, `Float`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
 
 ### `Ord`
 
 `impl Ord<T>` gives a struct or enum an order. Its one method, `order`, returns what to go by, and the lowest comes first. `T` is any type that has an order.
 
 ```
-struct Player impl Ord<(i64, str)> {
+struct Player impl Ord<(int, str)> {
   name: str
-  score: i64
+  score: int
 
-  pub fn order($self): (i64, str) { (-$self.score, $self.name) }   // the best score first
+  pub fn order($self): (int, str) { (-$self.score, $self.name) }   // the best score first
 }
 
 fn main() {
@@ -1471,7 +1473,7 @@ A type has one order. For another one, use `sort_by` or `sort_by!`. As a bound, 
 An `arr`, a `map`, a `seq`, a range of integers or `char`s, and each type with `impl Iter<T>` can be gone through item by item. Such a type only says how, with a `to_seq` that gives a [`seq<T>`](#14-sequences). Then `for` takes it, and it has all methods below:
 
 ```
-struct Song { title: str, secs: i64 }
+struct Song { title: str, secs: int }
 
 struct Playlist impl Iter<Song> {
   songs: arr<Song>
@@ -1494,16 +1496,16 @@ fn main() {
 | `to_seq(): seq<T>` | The only one that a type must have |
 | `map($f)`, `filter($f)` | An `arr` |
 | `flat_map($f)` | `$f` gives an `arr` for each item, and all are joined into one |
-| `take($n)`, `skip($n)` | An `arr` of the first `$n` items, or of all but these |
+| `take($n)`, `skip($n)` | An `arr` of the first `$n` items, or of all but these. A negative `$n` stops the program |
 | `take_while($f)` | An `arr` of the items before the first that does not fit |
 | `first(): option<T>` | |
-| `count(): u64` | |
+| `count(): int` | |
 | `fold($start, $f)` | `$f` takes the value so far and an item |
 | `find($f): option<T>` | The first item that fits |
 | `any?($f)`, `all?($f)` | |
-| `enumerate(): seq<(u64, T)>` | Each item with its position, counted from 0 |
+| `enumerate(): seq<(int, T)>` | Each item with its position, counted from 0 |
 
-A type can [replace](#over) all but the first, as in `pub over fn count($self): u64 { $self.songs.len() }`.
+A type can [replace](#over) all but the first, as in `pub over fn count($self): int { $self.songs.len() }`.
 
 The items of a `map` are pairs, `(K, V)`, which a closure takes apart with `|($key, $value)|`:
 
@@ -1602,34 +1604,34 @@ It is always asked, also for a value and its own copy. A type with `Eq` cannot b
 
 A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Pow` or `Neg`. It then hides the built-in trait in its module.
 
-### `Int`, `Float` and `Num`
+### `Integer`, `Float` and `Num`
 
-`Int` is a built-in trait that `i8` to `i128` and `u8` to `u128` share, and `Float` is one that `f32` and `f64` share. `Num` covers all twelve. Programs cannot give them to other types.
+`Integer` is a built-in trait that `int`, `i128`, `u64` and `u128` share, and `Float` is one that `f32` and `f64` share. `Num` covers all six. Programs cannot give them to other types.
 
 ```
-fn sum<T: Int>($xs: arr<T>): T {
+fn sum<T: Integer>($xs: arr<T>): T {
   $sum: T = 0
   for $x in $xs { $sum += $x }
   $sum
 }
 
 fn main() {
-  print(sum([1u8, 2, 3]))      //> 6
-  print(sum([1i128, -5]))      //> -4
-  print(sum([200u8, 100]))     //! the result does not fit in `u8`
+  print(sum([1, 2, 3]))         //> 6
+  print(sum([1i128, -5]))       //> -4
+  print(sum([u64.MAX, 1]))      //! the result does not fit in `u64`
 }
 ```
 
-A `T: Int` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Ord` and `Codec` allow. It has no negation and no `abs`, as `T` may be unsigned. If nothing else decides `T`, it is `i64`.
+A `T: Integer` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Ord` and `Codec` allow. It has no negation and no `abs`, as `T` may be unsigned. If nothing else decides `T`, it is `int`.
 
-A number in the code can be a `T` if it fits in every integer type, so from 0 to 127. For any other, `as T` converts it when the program runs, and stops the program if it does not fit:
+A number in the code can be a `T` if it fits in every integer type, so from 0 to `int.MAX`. For any other, `as T` converts it when the program runs, and stops the program if it does not fit:
 
 ```
-fn to_grams<T: Int>($kilos: T): T { $kilos * 1000 as T }
+fn below_zero<T: Integer>($size: T): T { (0i128 - $size as i128) as T }
 
 fn main() {
-  print(to_grams(5u16))    //> 5000
-  print(to_grams(5u8))     //! 1000 does not fit in `u8`
+  print(below_zero(5))       //> -5
+  print(below_zero(5u64))    //! -5 does not fit in `u64`
 }
 ```
 
@@ -1648,7 +1650,7 @@ fn main() {
 }
 ```
 
-A `T: Num` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Ord` and `Codec` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `i64`. An `Int` or a `Float` can be passed on as a `Num`, but not the other way round:
+A `T: Num` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Ord` and `Codec` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `int`. An `Integer` or a `Float` can be passed on as a `Num`, but not the other way round:
 
 ```
 fn sum<T: Num>($xs: arr<T>): T {
@@ -1665,25 +1667,25 @@ fn main() {
 }
 ```
 
-A whole number in the code can be a `T: Num` if it fits in every integer type, so from 0 to 127. In a decimal type, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Num` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
+A whole number in the code can be a `T: Num` if it fits in every integer type, so from 0 to `int.MAX`. In a decimal type, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Num` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
 
-No type is both an `Int` and a `Float`, so `<T: Int + Float>` is an error. Generic code with these traits runs as fast as code that names the type.
+No type is both an `Integer` and a `Float`, so `<T: Integer + Float>` is an error. Generic code with these traits runs as fast as code that names the type.
 
 Like other traits, all three can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
 
 ```
-fn hex($x: Int): str { $"0x{$x.to_hex()}" }
+fn hex($x: Integer): str { $"0x{$x.to_hex()}" }
 
 fn main() {
-  print(hex(255u8))    //> 0xff
-  print(hex(4096))     //> 0x1000
+  print(hex(255))        //> 0xff
+  print(hex(4096u64))    //> 0x1000
 }
 ```
 
-So each `Int` can be another type. Math on two of them is an error, and needs one `T` for both:
+So each `Integer` can be another type. Math on two of them is an error, and needs one `T` for both:
 
 ```
-fn add($a: Int, $b: Int): str { $"{$a + $b}" }   //! expected `Int`, found `Int`
+fn add($a: Integer, $b: Integer): str { $"{$a + $b}" }   //! expected `Integer`, found `Integer`
 
 fn main() { print(add(1, 2)) }
 ```
@@ -1722,8 +1724,8 @@ Where the `result` holds another type, `ok()` is an error. `some()` and `err()` 
 | `try! f()` | Gives it | Stops the program |
 
 ```
-fn port($text: str): result<u16, str> {
-  $port := try $text.parse<u16>()
+fn port($text: str): result<int, str> {
+  $port := try $text.parse<int>()
   if $port < 1024 { return err($"port {$port} is reserved") }
   ok($port)
 }
@@ -1756,12 +1758,12 @@ struct User {
   }
 }
 
-fn load($id: i64): result<User, str> {
+fn load($id: int): result<User, str> {
   if $id != 1 { return err($"no user {$id}") }
   ok(User { name: "Ana", email: some("ana@example.com") })
 }
 
-fn renamed($id: i64, $name: str): result<str, str> {
+fn renamed($id: int, $name: str): result<str, str> {
   ok(try load($id).rename($name).name.to_upper())
 }
 
@@ -1800,7 +1802,7 @@ A mistake in the program stops it, with all its tasks, a message, the line that 
 A `seq<T>` gives its items one at a time, and only makes those that are asked for. A function that uses `yield` returns one:
 
 ```
-fn naturals(): seq<i64> {
+fn naturals(): seq<int> {
   $n := 0
   loop {
     yield $n
@@ -1829,7 +1831,7 @@ As a `seq` can outlive the call, a function that uses `yield` cannot have `&` pa
 A `range<T>` is a value like any other, so it can be stored, passed on and returned. `T` is a number type or `char`. If the end is below the start, nothing is in it.
 
 ```
-const ADULT: range<i64> = 18...64
+const ADULT: range<int> = 18...64
 
 fn main() {
   $age := 30
@@ -1853,7 +1855,7 @@ Two ranges are equal if they are written the same, so `1...4 == 1..<5` is `false
 A range of integers or `char`s can be looped over. It becomes a `seq` wherever one is expected, and has all [methods of one](#seqt). Decimals have no next number, so a range of them can only check. A range without an end stops the program with an error when it has to go past the largest number of its type.
 
 ```
-fn squares($of: seq<i64>): arr<i64> { $of.map(|$x| $x * $x).to_arr() }
+fn squares($of: seq<int>): arr<int> { $of.map(|$x| $x * $x).to_arr() }
 
 fn main() {
   $r := 1...4
@@ -1947,10 +1949,10 @@ fn main() {
 So a `wait()` or `wait_for(5s)` at the end of the chain would be a step in the task, not a wait for it. Keep the task in a variable first:
 
 ```
-fn load($id: i64): i64 { $id * 10 }
+fn load($id: int): int { $id * 10 }
 
 fn main() {
-  print(spawn load(1).wait())     //! `i64` has no method `wait`
+  print(spawn load(1).wait())     //! `int` has no method `wait`
 }
 ```
 
@@ -2060,11 +2062,11 @@ fn main() {
 ## 16. Constants
 
 ```
-const MAX_SIZE: i64 = 5 * 2
-const PORTS: map<str, u16> = ["http": 80, "https": 443]
+const MAX_SIZE: int = 5 * 2
+const PORTS: map<str, int> = ["http": 80, "https": 443]
 
 struct Player {
-  hp: i64
+  hp: int
 
   const FULL: self = self { hp: MAX_SIZE }
 }
@@ -2093,11 +2095,11 @@ mod shop.cart
 
 pub struct Cart {
   pub name: str
-  mut cents: i64
+  mut cents: int
 
   pub fn new($name: str): self { self { name: $name, cents: 0 } }
-  pub fn add!(&$self, $cents: i64) { $self.cents += $cents }
-  pub fn total($self): i64 { $self.cents }
+  pub fn add!(&$self, $cents: int) { $self.cents += $cents }
+  pub fn total($self): int { $self.cents }
 }
 
 // main.card
@@ -2182,7 +2184,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 - `$field.type()` gives the `Type` of the field (lazily, so recursive types work), and `$type.args()` gives the `Type` of each type argument (such as `[T]` for `arr<T>` or `option<T>`, `[K, V]` for `map<K, V>`, or the element types of a tuple).
 - `$type.kind()` gives a `Type.Kind`: `.primitive`, `.struct`, `.enum`, `.arr(Type)`, `.map(Type, Type)`, `.tuple(arr<Type>)`, `.fn(params: arr<Type>, returns: Type)`, or `.trait`.
 - The fields of a variant are named `"0"`, `"1"` and so on, unless they have [names](#fields-with-names).
-- Types other than structs and enums have no fields or variants, only a name (such as `"i64"`, `"arr"` or `"tuple"`) and any `args()`.
+- Types other than structs and enums have no fields or variants, only a name (such as `"int"`, `"arr"` or `"tuple"`) and any `args()`.
 - Reading a private field of another module with `get` stops the program.
 - `Type.of<T>()` does not work if `T` is a type parameter. `Type.of($value)` does, and then shows a field's type as it is declared, such as `arr<T>`.
 
@@ -2191,7 +2193,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 `Json.encode($value)` gives a `str`, and `Json.decode<T>($text)` gives a `result<T, str>`. They take types that are `Codec`:
 
 ```
-struct User impl Codec { id: i64, name: str, nick: option<str> }
+struct User impl Codec { id: int, name: str, nick: option<str> }
 
 fn main() {
   print(Json.encode(User { id: 1, name: "Ana", nick: none }))
@@ -2283,7 +2285,7 @@ An enum that is backed by values does not write its names, so none of these can 
 ```
 #[Json.case(.camel)]
 struct User impl Codec {
-  #[Json.key("ID")] id: i64
+  #[Json.key("ID")] id: int
   first_name: str
   #[Json.skip] password: option<str>
 }
@@ -2298,21 +2300,21 @@ A case only covers the type it is written on, not the types inside it.
 
 ### `Json.Value`
 
-For JSON whose shape is not fixed in advance, `Json.Value` is a built-in enum with seven variants: `null`, `bool(bool)`, `int(i64)`, `float(f64)`, `str(str)`, `arr(arr<Json.Value>)` and `obj(map<str, Json.Value>)`.
+For JSON whose shape is not fixed in advance, `Json.Value` is a built-in enum with seven variants: `null`, `bool(bool)`, `int(int)`, `float(f64)`, `str(str)`, `arr(arr<Json.Value>)` and `obj(map<str, Json.Value>)`.
 
-It is `Codec` by default, encoding and decoding directly as raw JSON. Whole numbers that fit in `i64` decode into `int`, and decimals or larger numbers into `float`.
+It is `Codec` by default, encoding and decoding directly as raw JSON. Whole numbers that fit in `int` decode into `int`, and decimals or larger numbers into `float`.
 
 | Function or method | Result |
 | --- | --- |
 | `Json.Value.from($value)` | Turns any `Codec` value into a `Json.Value` |
 | `null?()` | `bool` |
-| `as_bool()`, `as_i64()`, `as_str()`, `as_arr()`, `as_obj()` | `option` of that type |
+| `as_bool()`, `as_int()`, `as_str()`, `as_arr()`, `as_obj()` | `option` of that type |
 | `as_f64()` | `option<f64>` (works for both `float` and `int`) |
 | `get($key)`, `at($index)` | `option<Json.Value>` from an `obj` or `arr` |
 | `decode<T>()` | `result<T, str>`, decoding into any `Codec` type |
 
 ```
-struct User impl Codec { id: i64, name: str }
+struct User impl Codec { id: int, name: str }
 
 fn main() {
   $v := Json.decode<Json.Value>(`{"user": {"id": 42, "name": "Ana"}, "tags": ["a", "b"]}`).unwrap()
@@ -2328,7 +2330,7 @@ fn main() {
 A test stands at the top level of a file. `cardinal test` runs it, and a normal run only checks it.
 
 ```
-fn half($n: i64): i64 {
+fn half($n: int): int {
   assert($n % 2 == 0, $"{$n} is odd")
   $n / 2
 }
@@ -2390,7 +2392,7 @@ In the tables below, methods that end in `!` change the value they are called on
 
 ### Numbers
 
-Every number type has `MIN` and `MAX` constants (as in `i64.MAX` and `f64.MIN`), and `f32` and `f64` also have `INF` and `NAN`.
+Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `f64.MIN`), and `f32` and `f64` also have `INF` and `NAN`.
 
 | Method | On | |
 | --- | --- | --- |
@@ -2399,7 +2401,7 @@ Every number type has `MIN` and `MAX` constants (as in `i64.MAX` and `f64.MIN`),
 | `between?($range)` | All | Whether it is in a [range](#ranges), as in `$x.between?(1...5)`. NaN never is |
 | `zero?()`, `positive?()`, `negative?()` | All | Whether it is equal to, greater than, or less than zero (`0` is neither positive nor negative; all three are `false` for NaN) |
 | `abs()`, `signum()` | Signed and decimal | |
-| `pow($n)` | All | `$n` is a `u32` for integers, and the number's own type for decimals |
+| `pow($n)` | All | `$n` is an `int` for integers, which cannot be negative, and the number's own type for decimals |
 | `sqrt()`, `cbrt()` | Decimal | Square root and cube root |
 | `floor()`, `ceil()`, `trunc()`, `fract()` | Decimal | |
 | `round()` | Decimal | Halves go away from zero |
@@ -2424,7 +2426,7 @@ Every number type has `MIN` and `MAX` constants (as in `i64.MAX` and `f64.MIN`),
 
 ### `str`
 
-Positions and lengths count `char`s and are `u64` in results. As arguments they can be of any integer type.
+Positions and lengths count `char`s and are `int`s in results. As arguments they can be of any integer type.
 
 | Method | |
 | --- | --- |
@@ -2472,7 +2474,7 @@ The key is a `str.NaturalKey`. It has `==` and `<`, and can be a part of a large
 
 ### `bin`
 
-A `bin` holds raw bytes. It can be indexed with `$b[i]` (giving a `u8`), sliced with `$b[1..<3]`, joined with `+` and `+=`, compared, sorted, used as a key of a `map`, looped over (`for $byte in $b`), and written to JSON as a base64 string. `print` shows it in hex as `bin(89504e47)`, and buffers longer than 32 bytes show the first 8 bytes and total length.
+A `bin` holds raw bytes. It can be indexed with `$b[i]` (giving an `int` from 0 to 255), sliced with `$b[1..<3]`, joined with `+` and `+=`, compared, sorted, used as a key of a `map`, looped over (`for $byte in $b`), and written to JSON as a base64 string. `print` shows it in hex as `bin(89504e47)`, and buffers longer than 32 bytes show the first 8 bytes and total length.
 
 ```
 fn main() {
@@ -2487,20 +2489,20 @@ fn main() {
 | Function or method | |
 | --- | --- |
 | `bin.new(): bin` | An empty `bin`, like `b""` |
-| `bin.from_arr($bytes: arr<u8>): bin` | From a list of bytes |
+| `bin.from_arr($bytes: arr<int>): bin` | From a list of bytes. A number that is not from 0 to 255 stops the program |
 | `bin.from_str($text: str): bin` | The text in UTF-8, like `$text.to_bin()` |
 | `bin.from_hex($text: str): result<bin, str>` | Reads hex in either case |
 | `bin.from_base64($text: str): result<bin, str>` | Reads standard base64 |
 | `len()`, `empty?()` | |
-| `get($i): option<u8>` | |
+| `get($i): option<int>` | |
 | `slice($start, $end): bin` | Leaves out the byte at `$end` |
 | `contains?($other: bin)`, `starts_with?($other: bin)`, `ends_with?($other: bin)` | |
 | `to_str(): result<str, str>` | Decodes UTF-8 |
-| `to_arr(): arr<u8>` | |
+| `to_arr(): arr<int>` | |
 | `to_hex(): str`, `to_base64(): str` | Lowercase hex or standard base64 |
-| All methods of [`Iter`](#iter) | The items are `u8` |
-| `push!($byte: u8)`, `append!($other: bin)`, `clear!()` | |
-| `$b[$i] = $byte` | Replaces one byte |
+| All methods of [`Iter`](#iter) | The items are `int` |
+| `push!($byte: int)`, `append!($other: bin)`, `clear!()` | |
+| `$b[$i] = $byte` | Replaces one byte. As with `push!`, a number that is not from 0 to 255 stops the program |
 
 ### `uuid`
 
@@ -2528,7 +2530,7 @@ fn main() {
 | `nil?(): bool` | Whether it is `uuid.NIL` |
 | `to_bin(): bin` | Its 16 bytes in big-endian order |
 | `to_u128(): u128` | Its 128 bits |
-| `version(): option<u8>` | The RFC 9562 version, or `none` for `uuid.NIL`, `uuid.MAX` and non-RFC variants |
+| `version(): option<int>` | The RFC 9562 version, or `none` for `uuid.NIL`, `uuid.MAX` and non-RFC variants |
 | `timestamp(): option<instant>` | The timestamp of a version 7 UUID, `none` for any other |
 
 ### `secret`
@@ -2555,7 +2557,7 @@ fn main() {
 | --- | --- |
 | `secret.new($text: str): secret` | For one from an environment variable, there is [`env.require_secret`](#env) |
 | `reveal(): str` | The text |
-| `len(): u64` | Number of `char`s |
+| `len(): int` | Number of `char`s |
 | `empty?(): bool` | |
 | `trim(): secret` | Without leading or trailing whitespace, still as a `secret` |
 | `prepend($prefix: str): secret`, `append($suffix: str): secret` | Adds text before or after, still as a `secret` |
@@ -2603,7 +2605,7 @@ fn main() {
 | `replace_with($text: str, $f: fn(regex.Match): str): str` | Replaces all matches using `$f` |
 | `replace_first_with($text: str, $f: fn(regex.Match): str): str` | Replaces the first match using `$f` |
 
-`regex.Match` has `text: str`, `start: u64`, `end: u64` (counting `char`s, so `$text.slice($m.start, $m.end) == $m.text`), `group($n: u64): option<str>` (`0` is the whole match, `1` and up are capture groups), `groups(): arr<option<str>>` (capture groups `1` and up), and `named($name: str): option<str>`.
+`regex.Match` has `text: str`, `start: int`, `end: int` (counting `char`s, so `$text.slice($m.start, $m.end) == $m.text`), `group($n: int): option<str>` (`0` is the whole match, `1` and up are capture groups), `groups(): arr<option<str>>` (capture groups `1` and up), and `named($name: str): option<str>`.
 
 `regex` values can be compared with `==` (comparing pattern and flags) and used as `map` keys. A `regex` literal or constant can also stand as a [pattern](#8-patterns) against a `str` in `match` and `is`.
 
@@ -2758,16 +2760,16 @@ A length of time, which can be negative. A day in it is always 24 hours. It can 
 
 | Function | |
 | --- | --- |
-| `dur.from_days($n)`, `from_hours`, `from_mins`, `from_secs`, `from_millis`, `from_micros`, `from_nanos` | `$n` is an `i64` |
+| `dur.from_days($n)`, `from_hours`, `from_mins`, `from_secs`, `from_millis`, `from_micros`, `from_nanos` | `$n` is an `int` |
 | `dur.parse($text: str): result<dur, str>` | Reads an ISO 8601 duration such as `"PT30S"`, `"P1DT2H"` or `"-PT0.25S"` |
 | `dur.ZERO` | |
 
 | Method | |
 | --- | --- |
-| `to_days()`, `to_hours()`, `to_mins()`, `to_secs()`, `to_millis()`, `to_micros()`, `to_nanos(): i64` | The whole length in that unit, without decimals |
+| `to_days()`, `to_hours()`, `to_mins()`, `to_secs()`, `to_millis()`, `to_micros()`, `to_nanos(): int` | The whole length in that unit, without decimals |
 | `to_secs_f64(): f64` | |
 | `$a + $b`, `$a - $b`, `$a * $n`, `$a / $n` | The same as `$a.add($b)`, `$a.sub($b)`, `$a.mul($n)` and `$a.div($n)` |
-| `add($duration)`, `sub($duration)`, `mul($n)`, `div($n): dur` | `$n` is an `i64` |
+| `add($duration)`, `sub($duration)`, `mul($n)`, `div($n): dur` | `$n` is an `int` |
 
 ```
 fn main() {
@@ -2794,11 +2796,11 @@ A point in time, the same everywhere, in nanoseconds since 1970 UTC. It can be [
 | --- | --- |
 | `instant.now()` | The time by the clock of the system, which can be set back |
 | `instant.parse($text): result<instant, str>` | Reads RFC 3339 / ISO 8601, as in `2026-12-27T12:00:00Z`, `2026-12-27 12:00Z` or `2026-12-27T21:00:00.5+09:00`, with up to 9 decimals |
-| `instant.from_epoch_secs($n)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | The time that long after 1970 began in UTC, or before it if `$n` is negative. `$n` is an `i64`, and an `i128` for nanoseconds |
+| `instant.from_epoch_secs($n)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | The time that long after 1970 began in UTC, or before it if `$n` is negative. `$n` is an `int`, and an `i128` for nanoseconds |
 | `instant.EPOCH` | `1970-01-01T00:00:00Z` |
 | `instant.MIN`, `instant.MAX` | `-292277022657-01-27T08:29:52Z` and `+292277026596-12-04T15:30:07.999999999Z` |
 | `instant.FAR_PAST`, `instant.FAR_FUTURE` | `1000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` |
-| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. Milliseconds and microseconds that do not fit in an `i64` stop the program, and nanoseconds are an `i128` |
+| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. Milliseconds and microseconds that do not fit in an `int` stop the program, and nanoseconds are an `i128` |
 | `$t + $duration: instant`, `$a - $b: dur` | The same as `$t.add($duration)` and `$a.since($b)`. `$t += $duration` works too |
 | `add($duration)`, `sub($duration): instant` | |
 | `checked_add($duration)`, `checked_sub($duration): option<instant>` | |
@@ -2827,7 +2829,7 @@ This module comes with the interpreter. `use time` brings it in, or `use time.Da
 ```
 use time.{Date, DateTime, Stopwatch, TimeZone}
 
-struct Order impl Codec { id: i64, created_at: instant }
+struct Order impl Codec { id: int, created_at: instant }
 
 fn main() {
   $t := #2026-12-27T21:00:00+09:00#
@@ -2856,7 +2858,7 @@ fn main() {
 }
 ```
 
-All times are in nanoseconds. The seconds since 1970 fit in an `i64`, which is about 292 billion years each way. Leap seconds are not counted.
+All times are in nanoseconds. The seconds since 1970 fit in an `int`, which is about 292 billion years each way. Leap seconds are not counted.
 
 Math that would go beyond stops the program, as math with integers does. The methods with `checked_` in front give `none` instead, and those with `saturating_` the first or the last time there is:
 
@@ -2897,13 +2899,13 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `Date.new($year, $month, $day): result<Date, str>` | |
 | `Date.parse($text): result<Date, str>` | Reads `2026-12-27` |
 | `Date.MIN`, `Date.MAX` | The earliest and latest representable dates |
-| `year()`, `month()`, `day(): i64`, `weekday(): Weekday` | |
-| `days_in_month(): i64` | |
+| `year()`, `month()`, `day(): int`, `weekday(): Weekday` | |
+| `days_in_month(): int` | |
 | `add_days($n)`, `add_months($n)`, `add_years($n): Date` | `$n` can be negative. A month that is too short gives its last day: one month after January 31 is February 28 or 29, and one year after February 29 is February 28 |
 | `checked_add_days($n)`, `checked_add_months($n)`, `checked_add_years($n): option<Date>` | |
 | `saturating_add_days($n)`, `saturating_add_months($n)`, `saturating_add_years($n): Date` | `Date.MIN` or `Date.MAX` if it would go beyond |
 | `clamp($earliest = Date.MIN, $latest = Date.MAX): Date` | As for an `instant` |
-| `days_since($other)`, `months_since($other)`, `years_since($other): i64` | How many are complete. Negative if `$other` is later |
+| `days_since($other)`, `months_since($other)`, `years_since($other): int` | How many are complete. Negative if `$other` is later |
 | `at($hour = 0, $minute = 0, $second = 0, $nanosecond = 0, $zone = TimeZone.UTC): result<DateTime, str>` | That day at a time |
 | `start_of_day($zone = TimeZone.UTC): DateTime` | Midnight, or the first time after it if the clocks of `$zone` skip midnight |
 
@@ -2918,7 +2920,7 @@ What can be wrong gives a `result`: numbers that are no day or no time, names of
 | `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | As for an `instant`. The zone makes no difference |
 | `DateTime.parse($text): result<DateTime, str>` | Reads what an `instant` does, and keeps the offset as its zone. The name of a zone can follow in brackets |
 | `DateTime.parse_local($text, $zone = TimeZone.UTC): result<DateTime, str>` | Reads a date and a time without a zone, as in `2026-12-27T21:00`. The seconds can be left out |
-| `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond(): i64`, `weekday()`, `date()` | What the clocks and calendars there show |
+| `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nanosecond(): int`, `weekday()`, `date()` | What the clocks and calendars there show |
 | `zone(): TimeZone`, `offset(): dur` | The offset is how far the clocks are ahead of UTC at that time |
 | `instant(): instant` | |
 | `to_zone($zone): DateTime` | The same point in time |
@@ -3070,23 +3072,23 @@ This module comes with the interpreter. It lets a program answer HTTP requests, 
 use http
 use http.{Error, Request, Response, Route, Status}
 
-struct User impl Codec { id: i64, name: str }
+struct User impl Codec { id: int, name: str }
 struct NewUser impl Codec { name: str }
 
-struct App { mut users: map<i64, User> }
+struct App { mut users: map<int, User> }
 
 #[Route.get("/users")]
-fn list_users(&$app: App, $search: str = "", $limit: u64 = 20): arr<User> {
+fn list_users(&$app: App, $search: str = "", $limit: int = 20): arr<User> {
   $app.users.values().filter(|$u| $u.name.contains?($search)).take($limit)
 }
 
 #[Route.get("/users/{id}")]
-fn show_user(&$app: App, $id: i64): option<User> { $app.users.get($id) }
+fn show_user(&$app: App, $id: int): option<User> { $app.users.get($id) }
 
 #[Route.post("/users")]
 fn add_user(&$app: App, $request: Request, $new: NewUser): result<Response, Error> {
   if $new.name.empty?() { return err(Error.unprocessable("a user needs a name")) }
-  $user := User { id: $app.users.len() as i64 + 1, name: $new.name }
+  $user := User { id: $app.users.len() + 1, name: $new.name }
   $app.users[$user.id] = $user
   ok(Response.new($request).with_status(Status.CREATED).with_json($user))
 }
@@ -3101,7 +3103,7 @@ fn main() {
   //> [{"id":1,"name":"Ana"}]
   print(http.handle_with(&$app, Request.new(.get, "/users/2")).status)      //> 404
   print(http.handle_with(&$app, Request.new(.get, "/users/x")).body)
-  //> {"error":"id: expected a number that fits in `i64`, found \"x\""}
+  //> {"error":"id: expected a number that fits in `int`, found \"x\""}
 }
 ```
 
@@ -3125,7 +3127,7 @@ What a parameter gets depends on its type and its name. All of this is checked b
 use http
 use http.{Request, Route}
 
-struct Search impl Codec { words: arr<str>, limit: i64 }
+struct Search impl Codec { words: arr<str>, limit: int }
 
 #[Route.query("/books")]
 fn search($search: Search): str { $"{$search.limit} books about {$search.words.join(" and ")}" }
@@ -3171,7 +3173,7 @@ use http
 use http.{Header, Request, Response, Route, Status}
 
 struct NewUser impl Codec { name: str }
-struct User impl Codec { id: i64, name: str }
+struct User impl Codec { id: int, name: str }
 
 #[Route.post("/users")]
 fn add_user($request: Request, $new: NewUser): Response {
@@ -3212,7 +3214,7 @@ Those that set the body also set its `Content-Type`.
 
 | Function | Does |
 | --- | --- |
-| `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152, $keep_alive_timeout: dur = 75s, $gzip: bool = false)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes. `$keep_alive_timeout` is how long the connection of a client stays open between two requests. The default is longer than the 60 seconds that many load balancers use, as the server should not be the first to close it. With `0s`, each request gets a connection of its own. `$gzip` [packs the answers](#packed-answers) |
+| `serve($port: int = 8080, $host: str = "127.0.0.1", $max_body: int = 2_097_152, $keep_alive_timeout: dur = 75s, $gzip: bool = false)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes. `$keep_alive_timeout` is how long the connection of a client stays open between two requests. The default is longer than the 60 seconds that many load balancers use, as the server should not be the first to close it. With `0s`, each request gets a connection of its own. `$gzip` [packs the answers](#packed-answers) |
 | `serve_with(&$state, ..)` | The same, for routes that take a state |
 | `handle($request: Request): Response` | Answers one request |
 | `handle_with(&$state, $request: Request): Response` | The same, with a state |
@@ -3221,8 +3223,8 @@ Those that set the body also set its `Content-Type`.
 | --- | --- | --- | --- |
 | `Method` | An enum backed by `str`, with `get`, `head`, `query`, `post`, `put`, `patch`, `delete`, `options`, `trace` and `connect` | A variant, as in `Request.new(.put, $url)` or `$request.method == .post` | `value(): str`, which is `"GET"` and so on, and what else [such enums](#enums-backed-by-values) have |
 | `Request` | `method: Method`, `path: str`, `headers: arr<(str, str)>`, `body: str` | `new($method, $url, $body = "", $headers = [])`, as in `Request.new(.get, "/users")`. `with_body` and `with_json` set the body with its `Content-Type` | `header($name): option<str>`, `query($name): option<str>`, `query_all($name): arr<str>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `with_secret_header($name, $value: secret)`, `with_added_secret_header($name, $value: secret)`, `with_bearer($token: secret)`, `with_body($value)`, which sets the [body](#bodies) and its `Content-Type`, `with_json($value)`, which always takes JSON, and [for requests to other servers](#options) `with_timeout($timeout)`, `with_max_redirects($max)`, `with_any_status()` |
-| `Response` | `status: u16`, `headers: arr<(str, str)>`, `body: str`, `request: Request`, which it answers | `new($request)` | `header($name): option<str>`, those that [build it](#responses), and `decode<T>(): result<T, Error>`, which reads the body as JSON |
-| `Error` | `status: u16`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>` and `request: option<Request>`, both for [other servers](#errors-from-other-servers) | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response($request): Response`, which is what a route sends |
+| `Response` | `status: int`, `headers: arr<(str, str)>`, `body: str`, `request: Request`, which it answers | `new($request)` | `header($name): option<str>`, those that [build it](#responses), and `decode<T>(): result<T, Error>`, which reads the body as JSON |
+| `Error` | `status: int`, `message: str`, `headers: arr<(str, str)>`, `response: option<Response>` and `request: option<Request>`, both for [other servers](#errors-from-other-servers) | `new($status, $message, $headers = [])`, and `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict` and `unprocessable` with `($message)`, which can be left out | `to_response($request): Response`, which is what a route sends |
 | `Client` | none | `new(..)`, see [its options](#options) | `send($request)`, `get($url)`, `delete($url)`, and `query`, `post`, `put` and `patch` with `($url, $value)`, all of which give a `result<Response, Error>`, `with_header($name, $value)`, `with_added_header($name, $value)`, `with_secret_header($name, $value: secret)`, `with_added_secret_header($name, $value: secret)`, `with_bearer($token: secret)`, `with_proxy($proxy: secret)`, and `with_env_proxy()`, each returning a `Client` |
 | `Session` | none | `new(..)`, see [sessions](#sessions) | `cookies(): arr<Cookie>`, `clear_cookies()`, `close_connections()` |
 | `Cookie` | `name: str`, `value: str`, `domain: str`, `path: str` | None, a [session](#cookies) gives them | |
@@ -3240,7 +3242,7 @@ Those that set the body also set its `Content-Type`.
 
 #### Names for headers and status codes
 
-`http.Header` has the names of common headers as constants, and `http.Status` the status codes. The editor can complete them, and a typo in one is an error before the program runs. They are a plain `str` and `u16`, so any other name or number works in the same places:
+`http.Header` has the names of common headers as constants, and `http.Status` the status codes. The editor can complete them, and a typo in one is an error before the program runs. They are a plain `str` and `int`, so any other name or number works in the same places:
 
 ```
 use http.{Header, Request, Response, Status}
@@ -3288,7 +3290,7 @@ fn main() {
 | Field or method | Is |
 | --- | --- |
 | `scheme`, `host`: `option<str>` | In small letters. Both are `none` in `/users` |
-| `port: option<u16>` | Only what is written, so `none` for `https://example.com` |
+| `port: option<int>` | Only what is written, so `none` for `https://example.com` |
 | `path: str` | As it is sent, with `%20` for a space |
 | `query($name): option<str>`, `query_all($name): arr<str>` | The first value with this name after the `?`, or all of them, as plain text |
 | `fragment: option<str>` | What follows the `#`, as it is sent |
@@ -3341,7 +3343,7 @@ use http
 use http.{Request, Route}
 use time
 
-struct App { mut visits: i64 }
+struct App { mut visits: int }
 
 // Stands for a slow service.
 fn ask($city: str): str {
@@ -3358,7 +3360,7 @@ fn weather($city: arr<str>): arr<str> {
 
 // Only one of these runs at a time, so it should be quick.
 #[Route.post("/visits")]
-fn visit(&$app: App): i64 {
+fn visit(&$app: App): int {
   $app.visits += 1
   $app.visits
 }
@@ -3388,14 +3390,14 @@ use http
 use http.{Client, Error, Request, Route}
 use time
 
-struct Weather impl Codec { city: str, degrees: i64 }
+struct Weather impl Codec { city: str, degrees: int }
 
 #[Route.get("/weather/{city}")]
 fn weather($city: str): option<Weather> {
   if $city == "Oslo" { some(Weather { city: $city, degrees: -3 }) } else { none }
 }
 
-fn degrees($api: Client, $city: str): result<i64, Error> {
+fn degrees($api: Client, $city: str): result<int, Error> {
   $weather := try $api.get($"/weather/{$city}").decode<Weather>()
   ok($weather.degrees)
 }
@@ -3509,7 +3511,7 @@ A type with `Body` is always sent this way, also if it is `Codec`. Only `with_js
 | `base_url` | A `str` or a `Uri`. Goes in front of a URL that starts with `/`. With `https://a.example/v1`, `/users` means `https://a.example/v1/users` |
 | `timeout: dur` | How long a request can take, from the start to the end of the answer, with all redirects. 30 seconds by default |
 | `headers: arr<(str, str)>` | Sent with each request |
-| `max_redirects: u32` | How many redirects it follows, by default 10. With 0, a redirect is an answer like any other |
+| `max_redirects: int` | How many redirects it follows, by default 10. With 0, a redirect is an answer like any other |
 | `extra_ca: str` | Certificates to trust besides those of the system, as text (PEM), for servers with a certificate authority of your own |
 | `proxy: option<str>` | A [proxy](#proxies) |
 | `session: Session` | What it shares with other clients: connections, cookies and kept answers. See [sessions](#sessions) |
@@ -3564,9 +3566,9 @@ All options of `Session.new` can be left out:
 
 | Option | |
 | --- | --- |
-| `max_connections: u32` | How many [connections](#connections) there can be to one server at the same time. No limit by default |
+| `max_connections: int` | How many [connections](#connections) there can be to one server at the same time. No limit by default |
 | `keep_alive_timeout: dur` | How long a [connection](#connections) without a request can be used again. 30 seconds by default, and `0s` turns it off |
-| `cache_size: u64` | How many bytes the [answers that it keeps](#kept-answers) can take. With 0, the default, it keeps none |
+| `cache_size: int` | How many bytes the [answers that it keeps](#kept-answers) can take. With 0, the default, it keeps none |
 
 A client does not need a session. Without one, it has connections of its own, but no cookies and no kept answers. A copy of a session is the same session, also in another task, and copies of a client share theirs.
 
@@ -3670,7 +3672,7 @@ This module comes with the interpreter and reads environment variables.
 ```
 use env
 
-fn port(): result<u16, str> { env.get("PORT").unwrap_or("8080").parse<u16>() }
+fn port(): result<int, str> { env.get("PORT").unwrap_or("8080").parse<int>() }
 
 fn main() {
   print(env.get("DATABASE_URL"))   //> none
@@ -3710,7 +3712,7 @@ This module comes with the interpreter. It has what a program is started with, i
 ```
 use proc
 
-fn main(): u8 {
+fn main(): int {
   if proc.args().empty?() {
     eprint("usage: hello.card <name>")   //! usage: hello.card <name>
     return proc.EXIT_USAGE               //= exit code 2
@@ -3735,7 +3737,7 @@ Everything after the file on the command line is for the program, also what star
 | `proc.EXIT_USAGE` | 2 | The arguments are wrong |
 | `proc.EXIT_PANIC` | 101 | What the interpreter gives if [an error stops the program](#errors-that-stop-the-program), such as a `panic` or an overflow |
 
-They are of the type `u8`, and [`main`](#1-programs) can return any other number of it as well.
+They are `int`s, and [`main`](#1-programs) can return any other number from 0 to 255 as well.
 
 #### Stopping cleanly
 
@@ -3861,8 +3863,8 @@ fn main(): result<nothing, fs.Error> {
 | --- | --- |
 | `fs.read($path: Path): result<str, Error>` | The whole text of a file. One that is not UTF-8 is an error |
 | `fs.read_bin($path: Path): result<bin, Error>` | The whole content of any file |
-| `fs.write($path: Path, $text: str, $overwrite: bool = true, $mode: u32 = DEFAULT_MODE): result<nothing, Error>` | Makes a file with this text, or [replaces](#replacing-a-file) the one that is there. The `mode` says [who can use it](#modes-and-owners) |
-| `fs.write_bin($path: Path, $data: bin, $overwrite: bool = true, $mode: u32 = DEFAULT_MODE): result<nothing, Error>` | The same with bytes |
+| `fs.write($path: Path, $text: str, $overwrite: bool = true, $mode: int = DEFAULT_MODE): result<nothing, Error>` | Makes a file with this text, or [replaces](#replacing-a-file) the one that is there. The `mode` says [who can use it](#modes-and-owners) |
+| `fs.write_bin($path: Path, $data: bin, $overwrite: bool = true, $mode: int = DEFAULT_MODE): result<nothing, Error>` | The same with bytes |
 | `fs.append($path: Path, $text: str): result<nothing, Error>` | Adds text at the end of a file, or makes it |
 | `fs.list($path: Path): result<arr<Info>, Error>` | What is in a folder, sorted by name, but not what is in the folders in it |
 | `fs.glob($pattern: str): result<arr<Info>, Error>` | What fits a [pattern](#patterns), such as `photos/**/*.png` |
@@ -3872,9 +3874,9 @@ fn main(): result<nothing, fs.Error> {
 | `fs.resolve($path: Path): result<Path, Error>` | Where a file or folder [really is](#paths-with-), from `/` on and with all links followed. It is an error if there is nothing |
 | `fs.copy($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error>` | Copies a file, and [replaces](#replacing-a-file) the one that is there |
 | `fs.move($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error>` | Gives a file or folder another path. A file that is there is replaced. Only a file can move to another disk |
-| `fs.make_dir($path: Path, $mode: u32 = DEFAULT_MODE): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine, and it stays as it is |
-| `fs.chmod($path: Path, $mode: u32): result<nothing, Error>` | Changes [who can use it](#modes-and-owners) |
-| `fs.chown($path: Path, $uid: u32 = SAME_ID, $gid: u32 = SAME_ID): result<nothing, Error>` | Gives it to [another user or group](#modes-and-owners), by their numbers |
+| `fs.make_dir($path: Path, $mode: int = DEFAULT_MODE): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine, and it stays as it is |
+| `fs.chmod($path: Path, $mode: int): result<nothing, Error>` | Changes [who can use it](#modes-and-owners) |
+| `fs.chown($path: Path, $uid: int = SAME_ID, $gid: int = SAME_ID): result<nothing, Error>` | Gives it to [another user or group](#modes-and-owners), by their numbers |
 | `fs.remove($path: Path): result<nothing, Error>` | Removes a file or a symbolic link |
 | `fs.remove_dir($path: Path, $all: bool = false): result<nothing, Error>` | Removes an empty folder, or with `all: true` also one with files and folders in it |
 
@@ -4048,10 +4050,10 @@ But to read a file, change the text and write it back takes several steps, and w
 | `path: Path` | The path as given, and for `list` that of the folder with the name |
 | `kind: Kind` | `file`, `dir`, or `other` for the likes of a device |
 | `link: bool` | Whether it is a symbolic link. The other fields are about what it leads to |
-| `size: u64` | In bytes, and 0 for what is not a file |
+| `size: int` | In bytes, and 0 for what is not a file |
 | `modified: instant` | When its content last changed |
-| `mode: u32` | [Who can use it](#modes-and-owners) |
-| `uid: u32`, `gid: u32` | The numbers of the user that owns it, and of its group |
+| `mode: int` | [Who can use it](#modes-and-owners) |
+| `uid: int`, `gid: int` | The numbers of the user that owns it, and of its group |
 
 An `Info` is ordered by its `path`, as `list` and `glob` give them already. So `sort` puts those of several calls in one order, and `sort_by` goes by something else:
 
@@ -4077,8 +4079,8 @@ fn main(): result<nothing, fs.Error> {
 use fs
 use fs.Path
 
-fn size($folder: Path): result<u64, fs.Error> {
-  $sum := 0u64
+fn size($folder: Path): result<int, fs.Error> {
+  $sum := 0
   for $i in try fs.list($folder) {
     $sum += if $i.dir?() and not $i.link { try size($i.path) } else { $i.size }
   }
@@ -4312,8 +4314,8 @@ fn main() {
 
 | Function | |
 | --- | --- |
-| `math.gcd($a: i64, $b: i64): i64` | Greatest common divisor, always non-negative |
-| `math.lcm($a: i64, $b: i64): i64` | Least common multiple, always non-negative |
+| `math.gcd($a: int, $b: int): int` | Greatest common divisor, always non-negative |
+| `math.lcm($a: int, $b: int): int` | Least common multiple, always non-negative |
 | `math.lerp<T: Float>($a: T, $b: T, $t: T): T` | Linear interpolation: `$a + ($b - $a) * $t` |
 | `math.min($a, $b)`, `math.max($a, $b)`, `math.clamp($x, $lo, $hi)`, `math.pow($base, $exp)` | Generic over `T: Num` |
 | `math.sqrt`, `cbrt`, `exp`, `exp2`, `ln`, `log`, `log2`, `log10` | Function forms generic over `T: Float` |
@@ -4348,7 +4350,7 @@ fn main() {
 | `rand.sample!(&$items: arr<T>): option<T>` | The same, and takes the item out of the list. The others keep their order |
 | `rand.shuffle($items: arr<T>): arr<T>` | The same items in a random order, as a new list |
 | `rand.shuffle!(&$items: arr<T>)` | Mixes the list itself |
-| `rand.token($bytes: u64): str` | This many random bytes as hex text, for keys and sessions. 16 or more cannot be guessed by trying. From 1 to 65,536 |
+| `rand.token($bytes: int): str` | This many random bytes as hex text, for keys and sessions. 16 or more cannot be guessed by trying. From 1 to 65,536 |
 
 These use the random numbers of the operating system, which nobody can guess, so they are safe for passwords and keys.
 
@@ -4379,7 +4381,7 @@ A generator is a value that makes random numbers. Two come with the module:
 ```
 use rand.{Generator, Secure, Xoshiro}
 
-fn roll(&$rng: Generator): i64 { $rng.pick!(1...6) + $rng.pick!(1...6) }
+fn roll(&$rng: Generator): int { $rng.pick!(1...6) + $rng.pick!(1...6) }
 
 fn main() {
   $rng := Xoshiro.new(seed: 42)
@@ -4449,7 +4451,7 @@ fn main() {
 | --- | --- |
 | `hash.sha256($data: bin): bin` | SHA-256, with 32 bytes |
 | `hash.sha512($data: bin): bin` | SHA-512, with 64 bytes |
-| `hash.crc32($data: bin): u32` | CRC-32 as in gzip, zip and PNG, not CRC-32C |
+| `hash.crc32($data: bin): int` | CRC-32 as in gzip, zip and PNG, not CRC-32C |
 | `hash.xxh3($data: bin, $seed: u64 = 0): u64` | XXH3 with 64 bits, another one for each seed |
 | `hash.xxh3_128($data: bin): u128` | XXH3 with 128 bits, for so many values that 64 bits might clash by chance |
 | `hash.hmac_sha256($data: bin, $key: HmacKey): bin` | A signature with 32 bytes, as RFC 2104 defines it |

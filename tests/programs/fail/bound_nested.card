@@ -1,4 +1,4 @@
 trait N { fn f($self) }
-extend i64 impl N { fn f($self) {} }
+extend int impl N { fn f($self) {} }
 extend<T: N> arr<T> impl N { fn f($self) {} }
 fn main() { ["a"].f() } //! `arr<str>` does not implement `N`

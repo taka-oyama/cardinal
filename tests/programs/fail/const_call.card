@@ -1,3 +1,3 @@
-fn f(): i64 { 1 }
-const X: i64 = f() //! a constant cannot call functions
+fn f(): int { 1 }
+const X: int = f() //! a constant cannot call functions
 fn main() {}

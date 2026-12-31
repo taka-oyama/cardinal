@@ -1,3 +1,3 @@
 fn main() {
-  $x: u8 = 256 //! this number does not fit in `u8`
+  $x: int = 9223372036854775808 //! this number does not fit in `int`
 }

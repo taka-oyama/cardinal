@@ -1,4 +1,4 @@
-trait Foo { fn bar($self): i64 }
-fn f<T: any Foo>($x: T): i64 { $x.bar() } //! `any` is for a type, not a bound
+trait Foo { fn bar($self): int }
+fn f<T: any Foo>($x: T): int { $x.bar() } //! `any` is for a type, not a bound
 //! write `Foo` without `any`
 fn main() {}

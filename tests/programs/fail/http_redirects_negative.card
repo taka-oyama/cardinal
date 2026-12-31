@@ -1,0 +1,2 @@
+use http
+fn main() { $c := http.Client.new(max_redirects: -1) } //! `max_redirects` must be at least 0

@@ -700,7 +700,7 @@ impl Parser {
                 let ty = if typed { Some(p.param_ty(&mut mode)?) } else { None };
                 if p.is("=") {
                     return Err(Diag::new(p.span(), "a parameter of a closure cannot have a default")
-                        .help("only functions with a name can have them, as in `fn load($tries: i64 = 3)`"));
+                        .help("only functions with a name can have them, as in `fn load($tries: int = 3)`"));
                 }
                 Ok(ClosureParam { name, pat, mode, ty })
             })?;

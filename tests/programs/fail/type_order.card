@@ -3,6 +3,6 @@ struct Post {
 
   fn loud($self): str { $self.title.to_upper() }
 
-  pub cents: i64, //! the fields of a type come first
+  pub cents: int, //! the fields of a type come first
 }
 fn main() {} //! move this up, in front of all methods and constants

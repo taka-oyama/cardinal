@@ -613,7 +613,7 @@ impl Vm<'_> {
             }
             b'-' | b'0'..=b'9' => {
                 let n = r.number()?;
-                if let Some(v) = whole(n, IntTy::I64) {
+                if let Some(v) = whole(n, IntTy::Int) {
                     wrap(JSON_INT, v)
                 } else {
                     match n.parse::<f64>() {

@@ -1,2 +1,2 @@
-enum Job { idle, busy(task<i64>) } //! a struct or an enum cannot hold a task
+enum Job { idle, busy(task<int>) } //! a struct or an enum cannot hold a task
 fn main() { print(1) }

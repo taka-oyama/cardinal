@@ -1,3 +1,3 @@
-const maxSize: i64 = 5 //! the constant `maxSize` must be in capitals, with `_` between words
+const maxSize: int = 5 //! the constant `maxSize` must be in capitals, with `_` between words
 //! write `MAX_SIZE`
 fn main() { print(maxSize) }

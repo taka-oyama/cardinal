@@ -1,5 +1,5 @@
 struct P {
-  const X: i64 = 5
-  fn X(): i64 { 1 } //! `X` already exists on `P`
+  const X: int = 5
+  fn X(): int { 1 } //! `X` already exists on `P`
 }
 fn main() {}

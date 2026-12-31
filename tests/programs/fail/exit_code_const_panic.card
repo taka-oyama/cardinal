@@ -1,5 +1,5 @@
-const LIMIT: u8 = 255 + ONE //! runtime error: the result does not fit
-const ONE: u8 = 1
+const LIMIT: int = 9_223_372_036_854_775_807 + ONE //! runtime error: the result does not fit
+const ONE: int = 1
 
 fn main() { print(LIMIT) }
 //= exit code 101

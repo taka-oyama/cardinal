@@ -1,5 +1,5 @@
 trait Prints { fn show($self): str }
-extend i64 impl Prints { fn show($self): str { "i" } }
+extend int impl Prints { fn show($self): str { "i" } }
 fn json($x: Codec): str { show($x) } //! `Codec` does not implement `Prints`
 //! take a type parameter: `<T: Codec + Prints>`
 fn show($x: Prints): str { $x.show() }

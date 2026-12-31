@@ -1,15 +1,15 @@
 // What a closure uses can change before the closure stands there, but not in a later argument.
-struct Pair { mut a: i64, mut b: i64 }
+struct Pair { mut a: int, mut b: int }
 
-fn beside($f: fn(): i64, $n: i64): (i64, i64) { ($f(), $n) }
-fn next!(&$i: i64): i64 { $i += 1; $i }
-fn sum($xs: fn(): seq<i64>, $n: i64): i64 { $xs().fold(0, |$a, $x| $a + $x) * 100 + $n }
-fn both($f: fn(i64): i64): (i64, i64) { beside(|| $f(1), $f(2)) }
+fn beside($f: fn(): int, $n: int): (int, int) { ($f(), $n) }
+fn next!(&$i: int): int { $i += 1; $i }
+fn sum($xs: fn(): seq<int>, $n: int): int { $xs().fold(0, |$a, $x| $a + $x) * 100 + $n }
+fn both($f: fn(int): int): (int, int) { beside(|| $f(1), $f(2)) }
 
 fn main() {
   // The receiver and earlier arguments come first, in the order in which they are written.
   $xs := [1, 2, 3]
-  print($xs.pop!().map(|$x| $x * 10 + $xs.len() as i64)) //> some(32)
+  print($xs.pop!().map(|$x| $x * 10 + $xs.len())) //> some(32)
   $n := 1
   print(beside(n: next!(&$n), f: || $n))              //> (2, 2)
   print(beside(n: next!(&$n), f: || { $n += 1; $n })) //> (4, 3)

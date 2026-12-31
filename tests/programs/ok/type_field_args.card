@@ -3,21 +3,21 @@ struct Tag { name: str }
 #[Tag { name: "addr" }]
 struct Address {
   city: str
-  zip: i64
+  zip: int
 }
 
 struct Order {
-  id: i64
+  id: int
   ship_to: Address
   items: arr<Address>
-  meta: map<str, i64>
+  meta: map<str, int>
   pair: (str, Address)
   note: option<Address>
 }
 
 // Recursive struct
 struct Node {
-  value: i64
+  value: int
   next: option<Node>
 }
 
@@ -34,13 +34,13 @@ enum Event {
 
 // Struct holding a function field
 struct Handler {
-  run: fn(i64, str): bool
+  run: fn(int, str): bool
   noop: fn()
 }
 
 // Enum with keyword variant names (including `fn` beside a method)
 enum Token {
-  fn(i64)
+  fn(int)
   return
   struct(str)
 
@@ -53,7 +53,7 @@ enum Token {
   }
 }
 
-fn sample_fn($a: i64, $b: str): bool { $a > 0 and not $b.empty?() }
+fn sample_fn($a: int, $b: str): bool { $a > 0 and not $b.empty?() }
 
 fn kind_label($t: Type): str {
   match $t.kind() {
@@ -80,7 +80,7 @@ fn main() {
   $ship := $order.fields[1].type()
   assert($ship.name == "Address")
   assert($ship.fields.map(|$f| $f.name) == ["city", "zip"])
-  assert($ship.fields.map(|$f| $f.type().name) == ["str", "i64"])
+  assert($ship.fields.map(|$f| $f.type().name) == ["str", "int"])
   assert($ship.attribute<Tag>() == some(Tag { name: "addr" }))
 
   // arr<Address> -> .args()
@@ -90,10 +90,10 @@ fn main() {
   assert($items.args()[0].name == "Address")
   assert($items.args()[0].fields.map(|$f| $f.name) == ["city", "zip"])
 
-  // map<str, i64> -> .args()
+  // map<str, int> -> .args()
   $meta := $order.fields[3].type()
   assert($meta.name == "map")
-  assert($meta.args().map(|$t| $t.name) == ["str", "i64"])
+  assert($meta.args().map(|$t| $t.name) == ["str", "int"])
 
   // Tuple -> .args()
   $pair := $order.fields[4].type()
@@ -131,15 +131,15 @@ fn main() {
   // Top-level Type.of<arr<T>> / map / tuple / primitive
   assert(Type.of<arr<Address>>().args()[0].name == "Address")
   assert(Type.of<map<str, Address>>().args()[1].fields[0].name == "city")
-  assert(Type.of<(i64, str)>().args().map(|$t| $t.name) == ["i64", "str"])
-  assert(Type.of<i64>().args().empty?())
+  assert(Type.of<(int, str)>().args().map(|$t| $t.name) == ["int", "str"])
+  assert(Type.of<int>().args().empty?())
 
   // Generic Type.of($x)
-  assert(describe_generic(Address { city: "NYC", zip: 10001 }) == ["str", "i64"])
+  assert(describe_generic(Address { city: "NYC", zip: 10001 }) == ["str", "int"])
   assert(Type.of(42).args().empty?())
 
   // Type.Kind and $type.kind()
-  assert(kind_label(Type.of<i64>()) == "prim:i64")
+  assert(kind_label(Type.of<int>()) == "prim:int")
   assert(kind_label(Type.of<str>()) == "prim:str")
   assert(kind_label(Type.of<regex>()) == "prim:regex")
   assert(kind_label(Type.of<Address>()) == "struct:Address")
@@ -147,12 +147,12 @@ fn main() {
   assert(kind_label(Type.of<option<Address>>()) == "enum:option")
   assert(kind_label(Type.of<arr<Address>>()) == "arr<Address>")
   assert(kind_label(Type.of<map<str, Address>>()) == "map<str,Address>")
-  assert(kind_label(Type.of<(i64, Address)>()) == "tuple(i64,Address)")
-  assert(kind_label(Type.of<fn(i64, str): bool>()) == "fn(i64,str):bool")
+  assert(kind_label(Type.of<(int, Address)>()) == "tuple(int,Address)")
+  assert(kind_label(Type.of<fn(int, str): bool>()) == "fn(int,str):bool")
   assert(kind_label(Type.of<fn()>()) == "fn():nothing")
-  assert(kind_label(Type.of(sample_fn)) == "fn(i64,str):bool")
-  assert(kind_label(Type.of(|$x: i64| $x + 1)) == "fn(i64):i64")
-  assert(kind_label(Type.of<Handler>().fields[0].type()) == "fn(i64,str):bool")
+  assert(kind_label(Type.of(sample_fn)) == "fn(int,str):bool")
+  assert(kind_label(Type.of(|$x: int| $x + 1)) == "fn(int):int")
+  assert(kind_label(Type.of<Handler>().fields[0].type()) == "fn(int,str):bool")
   assert(kind_label(Type.of<Handler>().fields[1].type()) == "fn():nothing")
 
   // Keyword variant names in expressions, qualified names, and patterns

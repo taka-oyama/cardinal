@@ -1,5 +1,5 @@
-struct P { n: i64 }
-extend P impl Ord<i64> { pub fn order($self): i64 { $self.n } }
+struct P { n: int }
+extend P impl Ord<int> { pub fn order($self): int { $self.n } }
 const A: P = P { n: 1 }
 const FIRST: bool = A < P { n: 2 } //! a constant cannot call functions
 fn main() { print(FIRST) }

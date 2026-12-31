@@ -1,4 +1,4 @@
-struct S { mut n: i64, fn inc!(&$self) { $self.n += 1 } }
+struct S { mut n: int, fn inc!(&$self) { $self.n += 1 } }
 struct Box { s: S }
 fn main() {
   $b := Box { s: S { n: 1 } }

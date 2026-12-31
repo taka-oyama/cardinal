@@ -1,0 +1,2 @@
+use fs
+fn main() { print(fs.chown(fs.Path.new("a.txt"), uid: -5)) } //! -5 is not the number of a user

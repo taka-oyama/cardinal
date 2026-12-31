@@ -137,8 +137,8 @@ fn keep_alive_time(nanos: &Value) -> Duration {
 pub fn session(max_connections: &Value, keep_alive: &Value, cookies: bool, cache: &Value) -> Value {
     let max = number(max_connections);
     Value::Session(Rc::new(Session::new(client::Options {
-        // The largest number means that there is no limit.
-        max_connections: (max < IntTy::U32.max()).then_some(max as u32),
+        // Nobody has more than this, and the largest number means that there is no limit.
+        max_connections: u32::try_from(max).ok(),
         keep_alive: keep_alive_time(keep_alive),
         cookies,
         cache: usize::try_from(number(cache)).unwrap_or(usize::MAX),
@@ -211,7 +211,7 @@ enum Stop {
 }
 
 fn status(n: u16) -> Value {
-    Value::int(IntTy::U16, n as i128)
+    Value::int(IntTy::Int, n as i128)
 }
 
 fn header(name: &str, value: &str) -> Value {
@@ -488,7 +488,7 @@ impl Vm<'_> {
             }
             return Ok(match self.arguments(r, request, &found, span) {
                 Ok(args) => {
-                    let parts = vec![Value::int(IntTy::I64, i as i128), Value::Tuple(share(args))];
+                    let parts = vec![Value::int(IntTy::Int, i as i128), Value::Tuple(share(args))];
                     result(Ok(Value::Tuple(share(parts))))
                 }
                 Err(Stop::Refuse(e)) => result(Err(e)),
@@ -675,7 +675,7 @@ impl Vm<'_> {
             address,
             headers: all,
             body: content_bytes(body, binary).to_vec().into(),
-            max_redirects: number(redirects) as u32,
+            max_redirects: u32::try_from(number(redirects)).unwrap_or(u32::MAX),
             way: Way {
                 extra_ca: text(extra_ca).into(),
                 proxies: [http, https].map(|p| p.to_string()),

@@ -1,2 +1,2 @@
-trait Shape { fn draw($self, $a: i64 = $b, $b: i64 = 1): i64 } //! a default can only use the parameters before its own
+trait Shape { fn draw($self, $a: int = $b, $b: int = 1): int } //! a default can only use the parameters before its own
 fn main() {}

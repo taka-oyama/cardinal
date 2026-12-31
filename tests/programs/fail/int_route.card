@@ -1,5 +1,5 @@
 use http
 use http.Route
 #[Route.get("/users/{id}")]
-fn show($id: Int): str { "a" } //! a function with a route needs to know the type of this
+fn show($id: Integer): str { "a" } //! a function with a route needs to know the type of this
 fn main() { http.serve(port: 1) }

@@ -1,4 +1,4 @@
-fn load($n: i64): i64 { $n }
+fn load($n: int): int { $n }
 fn main() {
   print(spawn load(1).wait_for(5s)) //! then `$task.wait_for(..)`
 }

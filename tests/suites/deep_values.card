@@ -1,7 +1,7 @@
 // Going through a value that is nested too deeply for the stack is an error like any other.
-enum List { end, node(List, i64) }
+enum List { end, node(List, int) }
 
-fn list($n: i64): List {
+fn list($n: int): List {
   $l := List.end
   for $i in 0..<$n { $l = List.node($l, $i) }
   $l
@@ -33,7 +33,7 @@ test("showing, comparing and looking up") {
 
 test("a map stays as it was") {
   $deep := list(4000000)
-  $small: map<List, i64> = [:]
+  $small: map<List, int> = [:]
   for $i in 0..<8 { $small[list($i)] = $i }
   // One more key makes it keep an index, which needs the hash of each.
   assert(panics?({ $small[$deep] = 8 }, ERROR))

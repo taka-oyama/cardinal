@@ -1,3 +1,3 @@
-struct P impl Codec { n: i64 }
+struct P impl Codec { n: int }
 fn main() { print(Codec.encode(P { n: 1 })) } //! `P` has no `encode` of its own
 //! write `Json.encode(..)`

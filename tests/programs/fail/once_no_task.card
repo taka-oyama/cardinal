@@ -1,4 +1,4 @@
 struct S {
-  c: once<task<i64>> //! a struct or an enum cannot hold a task
+  c: once<task<int>> //! a struct or an enum cannot hold a task
 }
 fn main() {}

@@ -1,4 +1,4 @@
 struct S {
-  c: once<once<i64>> //! `once` can only be a private field of a struct
+  c: once<once<int>> //! `once` can only be a private field of a struct
 }
 fn main() {}

@@ -1,2 +1,2 @@
-fn f($x: bool): i64 { if $x { return 1 } } //! needs an `else`
+fn f($x: bool): int { if $x { return 1 } } //! needs an `else`
 fn main() {}

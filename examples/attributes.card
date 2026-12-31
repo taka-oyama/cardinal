@@ -8,16 +8,16 @@ struct SignUp impl Codec {
   first_name: str
 
   #[Check.min(18), Check.max(120)]
-  age: i64
+  age: int
 
   #[Json.key("e-mail")]
   email: str
 
   #[Json.skip]
-  invited_by: option<i64>
+  invited_by: option<int>
 }
 
-enum Check { filled, min(i64), max(i64) }
+enum Check { filled, min(int), max(int) }
 
 // Checks a value of any struct.
 fn problems<T>($value: T): arr<str> {
@@ -26,8 +26,8 @@ fn problems<T>($value: T): arr<str> {
     for $check in $field.attributes<Check>() {
       $fine := match $check {
         .filled => $field.get<str>($value) != some(""),
-        .min($low) => $field.get<i64>($value).unwrap() >= $low,
-        .max($high) => $field.get<i64>($value).unwrap() <= $high,
+        .min($low) => $field.get<int>($value).unwrap() >= $low,
+        .max($high) => $field.get<int>($value).unwrap() <= $high,
       }
       if not $fine { $out.push!($"{$field.name} breaks {$check}") }
     }
@@ -43,7 +43,7 @@ fn main() {
   $type := Type.of<SignUp>()
   for $field in $type.fields { print($"{$type.name}.{$field.name}: {$field.type_name}") }
   //> SignUp.first_name: str
-  //> SignUp.age: i64
+  //> SignUp.age: int
   //> SignUp.email: str
-  //> SignUp.invited_by: option<i64>
+  //> SignUp.invited_by: option<int>
 }

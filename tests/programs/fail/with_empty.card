@@ -1,4 +1,4 @@
-struct P { x: i64 }
+struct P { x: int }
 fn main() {
   $p := P { x: 1 }
   _ = $p with {} //! `with` needs at least one field

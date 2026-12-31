@@ -1,24 +1,24 @@
 // Values that are nested a million levels deep are freed, compared and used as keys without running out of stack.
-enum List { end, node(i64, List) }
+enum List { end, node(int, List) }
 
-struct Node { value: i64, next: option<Node> }
+struct Node { value: int, next: option<Node> }
 
 struct Tree { kids: arr<Tree> }
 
 struct Names { inner: map<str, Names> }
 
-fn list($n: i64): List {
+fn list($n: int): List {
   $l := List.end
   for $i in 0..<$n { $l = List.node($i, $l) }
   $l
 }
 
-fn first($l: List): i64 {
+fn first($l: List): int {
   match $l { List.end => -1, List.node($n, _) => $n }
 }
 
 /// The list without its first nodes. It stays when they are freed.
-fn rest($n: i64, $skip: i64): List {
+fn rest($n: int, $skip: int): List {
   $l := list($n)
   for _ in 0..<$skip {
     match $l {
@@ -29,7 +29,7 @@ fn rest($n: i64, $skip: i64): List {
   $l
 }
 
-fn after($f: deferred fn(i64): i64): fn(i64): i64 { |$x| $f($x) + 1 }
+fn after($f: deferred fn(int): int): fn(int): int { |$x| $f($x) + 1 }
 
 fn enums() {
   $l := list(1000000)
@@ -55,13 +55,13 @@ fn maps() {
 }
 
 fn keys() {
-  $m: map<List, i64> = [:]
+  $m: map<List, int> = [:]
   $m[list(1000000)] = 1
   print($m.len())
 }
 
 fn closures() {
-  $f: fn(i64): i64 = |$x: i64| $x
+  $f: fn(int): int = |$x: int| $x
   for _ in 0..<1000000 { $f = after($f) }
   print("closures")
 }
@@ -86,7 +86,7 @@ fn main() {
   // The next node comes last, so going through a list takes no more stack than one node.
   $long := list(1000000)
   print($long == list(1000000)) //> true
-  $m: map<List, i64> = [:]
+  $m: map<List, int> = [:]
   for $i in 0..<10 { $m[list($i)] = $i }
   $m[$long] = 10
   print($m[$long]) //> 10

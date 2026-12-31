@@ -1,2 +1,2 @@
-struct R { go: fn(i64): i64 }
+struct R { go: fn(int): int }
 fn main() { $r := R { go: |$x| $x }; $r.go(1) } //! write `(value.go)(..)`

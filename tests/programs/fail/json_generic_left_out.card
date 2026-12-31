@@ -1,4 +1,4 @@
 struct User impl Codec { name: str, #[Json.skip] password: str }
 fn load<T: Codec>($text: str): result<T, str> { Json.decode<T>($text) }
-fn count<T: Codec>($text: str): u64 { (try! load<arr<T>>($text)).len() }
+fn count<T: Codec>($text: str): int { (try! load<arr<T>>($text)).len() }
 fn main() { print(count<User>("[]")) } //! `User` cannot be decoded, as its field `password` is left out

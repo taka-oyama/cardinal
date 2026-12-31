@@ -2,22 +2,22 @@ mod vault
 
 pub struct Safe {
   pub mut label: str,
-  mut count: i64,
+  mut count: int,
 
   pub fn new($label: str): self { self { label: $label, count: start() } }
-  pub fn size($self): i64 { $self.count }
+  pub fn size($self): int { $self.count }
   pub fn put!(&$self) { grow!(&$self, self.STEP) }
-  const STEP: i64 = 2
+  const STEP: int = 2
 }
 
 // Works outside too, where `count` is private.
-extend Safe impl Ord<i64> { pub fn order($self): i64 { $self.count } }
+extend Safe impl Ord<int> { pub fn order($self): int { $self.count } }
 
 // Shows `count` too, which only a file of this module may decide.
 extend Safe impl Codec
 
-pub fn both($a: Safe, $b: Safe): i64 { $a.count + $b.count }
+pub fn both($a: Safe, $b: Safe): int { $a.count + $b.count }
 
 // Outside, a value of a private type can be used but not named.
-struct Ticket { pub n: i64 }
+struct Ticket { pub n: int }
 pub fn ticket(): Ticket { Ticket { n: 8 } }

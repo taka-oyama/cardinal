@@ -1,4 +1,4 @@
-struct P { n: i64 }
+struct P { n: int }
 fn main() {
   print([2, 1].sort_by(|$x| P { n: $x })) //! `P` cannot be ordered
 }

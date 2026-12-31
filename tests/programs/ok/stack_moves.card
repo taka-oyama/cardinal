@@ -1,32 +1,32 @@
 // The registers move when they need more room, which happens here when a closure is called and when a
 // loop runs a `seq`. Both take far more registers than the functions around them.
 
-fn wide($n: i64): fn(i64): i64 {
+fn wide($n: int): fn(int): int {
   |$x| {
     $a := [$x, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
-    $a.len() as i64 + $n + $x
+    $a.len() + $n + $x
   }
 }
 
-fn call_each($n: i64, $f: fn(i64): i64): i64 {
+fn call_each($n: int, $f: fn(int): int): int {
   if $n == 0 { return 0 }
   $a := $f($n)
   $a + call_each($n - 1, $f)
 }
 
-fn count_each($n: i64, $f: fn(i64)) {
+fn count_each($n: int, $f: fn(int)) {
   if $n == 0 { return }
   $f($n)
   count_each($n - 1, $f)
 }
 
-fn items($x: i64): seq<i64> {
+fn items($x: int): seq<int> {
   $a := [$x, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
-  yield $a.len() as i64
+  yield $a.len()
   yield $x
 }
 
-fn loop_each($n: i64, $xs: seq<i64>): i64 {
+fn loop_each($n: int, $xs: seq<int>): int {
   if $n == 0 { return 0 }
   $sum := 0
   for $x in $xs { $sum += $x }
@@ -39,7 +39,7 @@ fn main() {
   $sum := 0
   count_each(300000, |$x| {
     $a := [$x, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
-    $sum += $a.len() as i64
+    $sum += $a.len()
   })
   print($sum) //> 9000000
 

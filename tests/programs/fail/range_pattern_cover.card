@@ -1,4 +1,4 @@
 fn main() {
-  $x: u8 = 5
-  match $x { 0...254 => print(1) } //! does not cover `255`
+  $x: u64 = 5
+  match $x { 0...18446744073709551614 => print(1) } //! does not cover `18446744073709551615`
 }

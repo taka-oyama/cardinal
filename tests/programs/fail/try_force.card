@@ -1,4 +1,4 @@
-fn a(): result<i64, str> { err("no luck") }
+fn a(): result<int, str> { err("no luck") }
 fn main() {
   $x := try! a() //! unwrap on err(no luck)
 }

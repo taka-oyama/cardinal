@@ -1,1 +1,1 @@
-fn main() { print(unchecked(1e30 as i64)) } //! 1e30 does not fit in `i64`
+fn main() { print(unchecked(1e30 as int)) } //! 1e30 does not fit in `int`

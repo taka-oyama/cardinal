@@ -1,7 +1,7 @@
 // `natural` gives what to sort by so that the numbers in texts go by their value.
 use fs.Path
 
-struct Photo { name: str, album: i64 }
+struct Photo { name: str, album: int }
 
 fn order($names: arr<str>): str { $names.sort_by(|$n| $n.natural()).join(" ") }
 

@@ -3,10 +3,10 @@ use http
 use http.{Client, Error, Request, Response, Route}
 use time
 
-struct User impl Codec { id: i64, name: str }
+struct User impl Codec { id: int, name: str }
 
 #[Route.get("/users/{id}")]
-fn show($id: i64): result<User, Error> {
+fn show($id: int): result<User, Error> {
   if $id == 0 { return err(Error.not_found("no such user")) }
   ok(User { id: $id, name: "Ana" })
 }
@@ -24,20 +24,20 @@ fn moved($r: Request): Response { Response.new($r).with_redirect("/users") }
 fn see($r: Request): Response { Response.new($r).with_redirect("/users/4", status: 303) }
 
 #[Route.put("/users/{id}")]
-fn change($id: i64, $user: User): str { $"put {$id} {$user.name}" }
+fn change($id: int, $user: User): str { $"put {$id} {$user.name}" }
 
 #[Route.patch("/users/{id}")]
-fn patch($id: i64, $user: User): str { $"patch {$id} {$user.name}" }
+fn patch($id: int, $user: User): str { $"patch {$id} {$user.name}" }
 
 #[Route.delete("/users/{id}")]
-fn remove($id: i64) { print($"delete {$id}") }
+fn remove($id: int) { print($"delete {$id}") }
 
 #[Route.get("/slow")]
 fn slow(): str { time.sleep(1h); "late" }
 
 // What another server answers is not what the client of this one gets.
 #[Route.get("/through")]
-fn through($id: i64): result<User, Error> { ok(try Client.new().get($"{AT}/users/{$id}").decode<User>()) }
+fn through($id: int): result<User, Error> { ok(try Client.new().get($"{AT}/users/{$id}").decode<User>()) }
 
 #[Route.get("/old")]
 fn old($r: Request): Response { Response.new($r).with_redirect("users/3") }
@@ -53,7 +53,7 @@ fn search($q: str): str { $q }
 
 const AT: str = "http://localhost:28371"
 
-fn user($api: Client, $id: i64): result<User, Error> { ok(try $api.get($"/users/{$id}").decode<User>()) }
+fn user($api: Client, $id: int): result<User, Error> { ok(try $api.get($"/users/{$id}").decode<User>()) }
 
 fn main() {
   $server := spawn http.serve(port: 28371)

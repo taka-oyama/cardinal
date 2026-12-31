@@ -3,7 +3,7 @@ mod parts
 use more.only.helper
 
 // `sum` is in another file of this module, whose tests run with that file.
-fn mean($xs: arr<i64>): i64 { sum($xs) / $xs.len() as i64 }
+fn mean($xs: arr<int>): int { sum($xs) / $xs.len() }
 
 test("adds") {
   assert(mean([1, 2, 3]) == helper())

@@ -1,4 +1,4 @@
-struct Point { x: i64, y: i64 }
+struct Point { x: int, y: int }
 
 fn main() {
   $m := ["a": 1, "b": 2, "c": 3]
@@ -16,7 +16,7 @@ fn main() {
   print($seen.contains_key?(Point { x: 2, y: 1 })) //> false
 
   // Many removals keep the order.
-  $big: map<i64, i64> = [:]
+  $big: map<int, int> = [:]
   for $i in 0..<1000 { $big[$i] = $i * $i }
   for $i in 0..<997 { _ = $big.remove!($i) }
   $big[5] = 0

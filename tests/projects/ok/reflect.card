@@ -5,8 +5,8 @@ use vault.Safe
 
 struct Guest {
   name: str,
-  #[ADULT, checks.Check.max(120)] pub age: i64,
-  #[Check.min(1)] pub seats: i64,
+  #[ADULT, checks.Check.max(120)] pub age: int,
+  #[Check.min(1)] pub seats: int,
 }
 
 fn main() {
@@ -17,6 +17,6 @@ fn main() {
   // This file can read its own private fields. Those of others only have a name and a type.
   $name := Type.of($guest).fields[0]
   print(($name.public, $name.get<str>($guest)))                                   //> (false, some("Ana"))
-  print(Type.of<Safe>().fields.map(|$f| $"{$f.name}: {$f.type_name}").join(", ")) //> label: str, count: i64
+  print(Type.of<Safe>().fields.map(|$f| $"{$f.name}: {$f.type_name}").join(", ")) //> label: str, count: int
   print(Type.of<Safe>().fields[0].get<str>(Safe.new("a")))                        //> some("a")
 }

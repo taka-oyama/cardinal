@@ -2,5 +2,5 @@ use vault.Safe
 
 fn main() {
   $safe := Safe.new()
-  print(Type.of($safe).fields[1].get<i64>($safe).unwrap()) //! the field `count` of `Safe` is private, so only its own module can read it
+  print(Type.of($safe).fields[1].get<int>($safe).unwrap()) //! the field `count` of `Safe` is private, so only its own module can read it
 }

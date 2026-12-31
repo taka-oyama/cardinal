@@ -2,26 +2,26 @@ mod fs
 
 // All of these let other tasks run until the disk is done. For what fails they give a number for `ErrorKind`,
 // the path that is wrong, and a message.
-native fn __fs_read($path: str): result<str, (u8, str, str)>
-native fn __fs_read_bin($path: str): result<bin, (u8, str, str)>
-native fn __fs_write($path: str, $text: str, $overwrite: bool, $mode: u32): result<nothing, (u8, str, str)>
-native fn __fs_write_bin($path: str, $data: bin, $overwrite: bool, $mode: u32): result<nothing, (u8, str, str)>
-native fn __fs_append($path: str, $text: str): result<nothing, (u8, str, str)>
+native fn __fs_read($path: str): result<str, (int, str, str)>
+native fn __fs_read_bin($path: str): result<bin, (int, str, str)>
+native fn __fs_write($path: str, $text: str, $overwrite: bool, $mode: int): result<nothing, (int, str, str)>
+native fn __fs_write_bin($path: str, $data: bin, $overwrite: bool, $mode: int): result<nothing, (int, str, str)>
+native fn __fs_append($path: str, $text: str): result<nothing, (int, str, str)>
 native fn __fs_exists($path: str): bool
-native fn __fs_resolve($path: str): result<str, (u8, str, str)>
+native fn __fs_resolve($path: str): result<str, (int, str, str)>
 // The name, the path, a number for `Kind`, whether it is a link, the size, when it was changed, and its mode,
 // uid and gid.
-native fn __fs_info($path: str): result<(str, str, u8, bool, u64, instant, u32, u32, u32), (u8, str, str)>
-native fn __fs_list($path: str): result<arr<(str, str, u8, bool, u64, instant, u32, u32, u32)>, (u8, str, str)>
-native fn __fs_glob($pattern: str): result<arr<(str, str, u8, bool, u64, instant, u32, u32, u32)>, (u8, str, str)>
-native fn __fs_copy($from: str, $to: str, $overwrite: bool): result<nothing, (u8, str, str)>
-native fn __fs_move($from: str, $to: str, $overwrite: bool): result<nothing, (u8, str, str)>
-native fn __fs_make_dir($path: str, $mode: u32): result<nothing, (u8, str, str)>
-native fn __fs_chmod($path: str, $mode: u32): result<nothing, (u8, str, str)>
-native fn __fs_chown($path: str, $uid: u32, $gid: u32): result<nothing, (u8, str, str)>
-native fn __fs_remove($path: str): result<nothing, (u8, str, str)>
-native fn __fs_remove_dir($path: str): result<nothing, (u8, str, str)>
-native fn __fs_remove_all($path: str): result<nothing, (u8, str, str)>
+native fn __fs_info($path: str): result<(str, str, int, bool, int, instant, int, int, int), (int, str, str)>
+native fn __fs_list($path: str): result<arr<(str, str, int, bool, int, instant, int, int, int)>, (int, str, str)>
+native fn __fs_glob($pattern: str): result<arr<(str, str, int, bool, int, instant, int, int, int)>, (int, str, str)>
+native fn __fs_copy($from: str, $to: str, $overwrite: bool): result<nothing, (int, str, str)>
+native fn __fs_move($from: str, $to: str, $overwrite: bool): result<nothing, (int, str, str)>
+native fn __fs_make_dir($path: str, $mode: int): result<nothing, (int, str, str)>
+native fn __fs_chmod($path: str, $mode: int): result<nothing, (int, str, str)>
+native fn __fs_chown($path: str, $uid: int, $gid: int): result<nothing, (int, str, str)>
+native fn __fs_remove($path: str): result<nothing, (int, str, str)>
+native fn __fs_remove_dir($path: str): result<nothing, (int, str, str)>
+native fn __fs_remove_all($path: str): result<nothing, (int, str, str)>
 
 // Where a file or folder is, whether there is one or not. Two paths are equal if they have the same parts, so it
 // never has a `//`, a `/` at the end, or a `.` between others.
@@ -274,14 +274,14 @@ pub struct Info impl Ord<Path> {
   pub kind: Kind
   pub link: bool
   // In bytes, and 0 for all but a file.
-  pub size: u64
+  pub size: int
   // When its content was changed last.
   pub modified: instant
   // Who can do what with it, as in `0o644`.
-  pub mode: u32
+  pub mode: int
   // The numbers of the user that owns it, and of its group.
-  pub uid: u32
-  pub gid: u32
+  pub uid: int
+  pub gid: int
 
   pub fn file?($self): bool { $self.kind is .file }
   pub fn dir?($self): bool { $self.kind is .dir }
@@ -309,26 +309,27 @@ const ERROR_KINDS: arr<ErrorKind> = [
 const KINDS: arr<Kind> = [.file, .dir, .other]
 
 // Has the system decide on the mode of what is new, which mostly gives `0o644` for files and `0o755` for folders.
-pub const DEFAULT_MODE: u32 = 0xffff_ffff
+pub const DEFAULT_MODE: int = 0xffff_ffff
 
 // Has `chown` leave the user or the group as it is. The system has the same number for this.
-pub const SAME_ID: u32 = 0xffff_ffff
+pub const SAME_ID: int = 0xffff_ffff
 
 // Someone who forgets the `0o` in `mode: 700` means another number. Most of the usual ones are too large then.
-fn checked_mode($mode: u32): u32 {
+fn checked_mode($mode: int): int {
+  if $mode < 0 { panic($"the mode {$mode} is negative") }
   if $mode > 0o777 { panic($"the mode {$mode} is above 0o777, write it in octal as in `0o700`") }
   $mode
 }
 
-fn mode_or_default($mode: u32): u32 { if $mode == DEFAULT_MODE { $mode } else { checked_mode($mode) } }
+fn mode_or_default($mode: int): int { if $mode == DEFAULT_MODE { $mode } else { checked_mode($mode) } }
 
-fn failed(($kind, $path, $message): (u8, str, str)): Error {
+fn failed(($kind, $path, $message): (int, str, str)): Error {
   Error { kind: ERROR_KINDS[$kind], path: Path.new($path), message: $message }
 }
 
 fn info_of(
   ($name, $path, $kind, $link, $size, $modified, $mode, $uid, $gid): (
-    str, str, u8, bool, u64, instant, u32, u32, u32,
+    str, str, int, bool, int, instant, int, int, int,
   ),
 ): Info {
   Info {
@@ -380,7 +381,7 @@ pub fn write(
   $path: Path,
   $text: str,
   $overwrite: bool = true,
-  $mode: u32 = DEFAULT_MODE,
+  $mode: int = DEFAULT_MODE,
 ): result<nothing, Error> {
   __fs_write($path.text, $text, $overwrite, mode_or_default($mode)).map_err(failed)
 }
@@ -393,7 +394,7 @@ pub fn write_bin(
   $path: Path,
   $data: bin,
   $overwrite: bool = true,
-  $mode: u32 = DEFAULT_MODE,
+  $mode: int = DEFAULT_MODE,
 ): result<nothing, Error> {
   __fs_write_bin($path.text, $data, $overwrite, mode_or_default($mode)).map_err(failed)
 }
@@ -486,7 +487,7 @@ pub fn move($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Er
 ///
 /// try! fs.make_dir(fs.Path.new("keys"), mode: 0o700)
 /// (try! fs.info(fs.Path.new("keys"))).mode == 0o700   //> true
-pub fn make_dir($path: Path, $mode: u32 = DEFAULT_MODE): result<nothing, Error> {
+pub fn make_dir($path: Path, $mode: int = DEFAULT_MODE): result<nothing, Error> {
   __fs_make_dir($path.text, mode_or_default($mode)).map_err(failed)
 }
 
@@ -495,7 +496,7 @@ pub fn make_dir($path: Path, $mode: u32 = DEFAULT_MODE): result<nothing, Error> 
 /// try! fs.write(fs.Path.new("run.sh"), "date", mode: 0o600)
 /// try! fs.chmod(fs.Path.new("run.sh"), 0o755)
 /// (try! fs.info(fs.Path.new("run.sh"))).mode == 0o755   //> true
-pub fn chmod($path: Path, $mode: u32): result<nothing, Error> {
+pub fn chmod($path: Path, $mode: int): result<nothing, Error> {
   __fs_chmod($path.text, checked_mode($mode)).map_err(failed)
 }
 
@@ -506,8 +507,10 @@ pub fn chmod($path: Path, $mode: u32): result<nothing, Error> {
 /// $info := try! fs.info(fs.Path.new("a.txt"))
 /// try! fs.chown(fs.Path.new("a.txt"), gid: $info.gid)
 /// (try! fs.info(fs.Path.new("a.txt"))).uid == $info.uid   //> true
-pub fn chown($path: Path, $uid: u32 = SAME_ID, $gid: u32 = SAME_ID): result<nothing, Error> {
+pub fn chown($path: Path, $uid: int = SAME_ID, $gid: int = SAME_ID): result<nothing, Error> {
   if $uid == SAME_ID and $gid == SAME_ID { panic("`fs.chown` needs a `uid`, a `gid`, or both") }
+  if not $uid.between?(0...SAME_ID) { panic($"{$uid} is not the number of a user") }
+  if not $gid.between?(0...SAME_ID) { panic($"{$gid} is not the number of a group") }
   __fs_chown($path.text, $uid, $gid).map_err(failed)
 }
 

@@ -1,5 +1,5 @@
-fn big<T: Int>($x: T): T { $x + 1000 as T } //! 1000 does not fit in `u8`
+fn more<T: Integer>($x: T): T { $x + 9_223_372_036_854_775_808u64 as T } //! 9223372036854775808 does not fit in `int`
 fn main() {
-  print(big(1)) //> 1001
-  print(big(1u8))
+  print(more(1u64)) //> 9223372036854775809
+  print(more(1))
 }

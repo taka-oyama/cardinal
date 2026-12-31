@@ -1,16 +1,16 @@
 use math
 
-const TEN_POW: i64 = 2 ** 10
+const TEN_POW: int = 2 ** 10
 
 struct BoxNum impl Pow {
-  v: i64
+  v: int
   pub fn pow($self, $other: self): self { self { v: $self.v ** $other.v } }
 }
 
-struct VecPow impl Pow<i64> {
-  x: i64
-  y: i64
-  pub fn pow($self, $n: i64): self { self { x: $self.x ** $n, y: $self.y ** $n } }
+struct VecPow impl Pow<int> {
+  x: int
+  y: int
+  pub fn pow($self, $n: int): self { self { x: $self.x ** $n, y: $self.y ** $n } }
 }
 
 fn cube<T: Pow>($x: T, $three: T): T { $x ** $three }
@@ -39,7 +39,7 @@ fn main() {
   assert(2.0 ** -3.0 == 0.125)
   assert(9.0 ** 0.5 == 3.0)
   assert(2.0f32 ** 3.0f32 == 8.0f32)
-  assert(2u8 ** 7 == 128u8)
+  assert(2u64 ** 7 == 128u64)
   assert(2u128 ** 100 == 1_267_650_600_228_229_401_496_703_205_376u128)
   assert(2.pow(10) == 1024)
 
@@ -53,19 +53,19 @@ fn main() {
   $xs := [2, 3]
   $xs[1] **= 3
   assert($xs == [2, 27])
-  $bs: arr<u8> = [2u8, 3u8]
-  $bs[0] **= 4u8
-  assert($bs[0] == 16u8)
+  $bs: arr<int> = [2, 3]
+  $bs[0] **= 4
+  assert($bs[0] == 16)
 
   // checked and unchecked with ** and **=
   assert(checked(2 ** 10) == some(1024))
   assert(checked(2 ** 63) == none)
-  $ov := 2u8
-  assert(checked { $ov **= 8u8 } == none)
-  assert(unchecked(2u8 ** 8u8) == 0u8)
-  $wb := 3u8
-  unchecked { $wb **= 6u8 }
-  assert($wb == 217u8)
+  $ov := 2u64
+  assert(checked { $ov **= 64u64 } == none)
+  assert(unchecked(2u64 ** 64u64) == 0u64)
+  $wb := 3u64
+  unchecked { $wb **= 60u64 }
+  assert($wb == 14_910_758_653_121_394_097u64)
 
   // Pow trait (generic + custom structs)
   assert(cube(3, 3) == 27)
@@ -82,14 +82,8 @@ fn main() {
   assert(f64.NAN.nan?() and not f64.NAN.finite?() and not f64.NAN.inf?())
   assert(f64.MAX.finite?() and f64.MIN < 0.0 and f64.MIN == -f64.MAX)
   assert(f32.INF.inf?() and f32.NAN.nan?() and f32.MAX.finite?() and f32.MIN == -f32.MAX)
-  assert(i8.MIN == -128i8 and i8.MAX == 127i8)
-  assert(i16.MIN == -32_768i16 and i16.MAX == 32_767i16)
-  assert(i32.MIN == -2_147_483_648i32 and i32.MAX == 2_147_483_647i32)
-  assert(i64.MIN == -9_223_372_036_854_775_808 and i64.MAX == 9_223_372_036_854_775_807)
+  assert(int.MIN == -9_223_372_036_854_775_808 and int.MAX == 9_223_372_036_854_775_807)
   assert(i128.MIN < 0i128 and i128.MAX > 0i128)
-  assert(u8.MIN == 0u8 and u8.MAX == 255u8)
-  assert(u16.MIN == 0u16 and u16.MAX == 65_535u16)
-  assert(u32.MIN == 0u32 and u32.MAX == 4_294_967_295u32)
   assert(u64.MIN == 0u64 and u64.MAX == 18_446_744_073_709_551_615u64)
   assert(u128.MIN == 0u128 and u128.MAX == 340_282_366_920_938_463_463_374_607_431_768_211_455u128)
 
@@ -107,8 +101,8 @@ fn main() {
   assert(classify(0) == (true, false, false))
   assert(classify(5) == (false, true, false))
   assert(classify(-5) == (false, false, true))
-  assert(classify(0u8) == (true, false, false))
-  assert(classify(255u8) == (false, true, false))
+  assert(classify(0u64) == (true, false, false))
+  assert(classify(255u64) == (false, true, false))
   assert(classify(u128.MAX) == (false, true, false))
   assert(classify(i128.MIN) == (false, false, true))
   assert(classify(0.0) == (true, false, false))

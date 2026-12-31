@@ -531,7 +531,7 @@ fn check_command() {
     );
     // Two programs use the broken file, whose error shows once.
     assert_eq!(
-        errors.matches("error: expected `i64`, found `str`").count(),
+        errors.matches("error: expected `int`, found `str`").count(),
         1,
         "{errors}"
     );

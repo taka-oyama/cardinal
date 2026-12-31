@@ -4,7 +4,7 @@ fn greet_all($names: arr<str>): nothing { for $n in $names { greet($n) } }
 fn save($ok: bool): result<nothing, str> { if $ok { ok(nothing) } else { err("disk full") } }
 fn run<T>($f: fn(): T): T { $f() }
 
-struct Reply<T> { status: i64, body: T }
+struct Reply<T> { status: int, body: T }
 
 fn main() {
   greet_all(["Ana", "Bo"])

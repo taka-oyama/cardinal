@@ -223,7 +223,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<Option<TypeMethod>> {
         let example = match (id, name.name.as_str()) {
-            (FIELD, "get") => "get<i64>($user)",
+            (FIELD, "get") => "get<int>($user)",
             (_, "attribute") => "attribute<Label>()",
             (_, "attributes") => "attributes<Label>()",
             _ => return Ok(None),

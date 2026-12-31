@@ -1,5 +1,5 @@
 trait Sized {
-  const SIZE: i64 //! a trait has no constants
+  const SIZE: int //! a trait has no constants
 }
 fn main() {}
 

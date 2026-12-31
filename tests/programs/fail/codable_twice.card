@@ -1,4 +1,4 @@
-struct P { n: i64 }
+struct P { n: int }
 extend P impl Codec
 extend P impl Codec //! `P` already implements `Codec`
 fn main() {}

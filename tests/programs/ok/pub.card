@@ -1,9 +1,9 @@
 // `pub` changes nothing inside one file, and is no reserved word.
 pub struct Beer {
   pub pub: str,
-  price: i64,
+  price: int,
 
-  pub const MAX: i64 = 9
+  pub const MAX: int = 9
   pub fn new($pub: str): self { self { pub: $pub, price: self.MAX } }
 }
 

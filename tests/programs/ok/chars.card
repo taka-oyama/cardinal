@@ -1,9 +1,9 @@
 const FIRST: char = 'a'
 
-trait Code { fn code($self): u32 }
-extend char impl Code { fn code($self): u32 { $self as u32 } }
+trait Code { fn code($self): int }
+extend char impl Code { fn code($self): int { $self as int } }
 
-struct Key { letter: char, count: u8 }
+struct Key { letter: char, count: int }
 
 fn kind($c: char): str {
   match $c {
@@ -17,16 +17,16 @@ fn kind($c: char): str {
   }
 }
 
-fn caesar($s: str, $by: u32): str {
+fn caesar($s: str, $by: int): str {
   $out := ""
   for $c in $s {
-    $out.push!(if $c.lowercase?() { (($c as u32 - 97 + $by) % 26 + 97) as char } else { $c })
+    $out.push!(if $c.lowercase?() { (($c as int - 97 + $by) % 26 + 97) as char } else { $c })
   }
   $out
 }
 
-fn count($s: str): map<char, i64> {
-  $seen: map<char, i64> = [:]
+fn count($s: str): map<char, int> {
+  $seen: map<char, int> = [:]
   for $c in $s { $seen[$c] = $seen.get($c).unwrap_or(0) + 1 }
   $seen
 }
@@ -66,11 +66,11 @@ fn main() {
   print($letters.contains?('b')) //> true
 
   // Numbers
-  print('a' as i64)              //> 97
-  print('é' as u8)               //> 233
+  print('a' as int)              //> 97
+  print('é' as int)              //> 233
   print(98 as char)              //> b
-  print(0x5b57u32 as char)       //> 字
-  print('7' as u32 - '0' as u32) //> 7
+  print(0x5b57 as char)          //> 字
+  print('7' as int - '0' as int) //> 7
   print('q'.code())              //> 113
   print("x".parse<char>())       //> ok('x')
   print("xy".parse<char>())      //> err("\"xy\" is not a valid char")

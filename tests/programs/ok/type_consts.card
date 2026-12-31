@@ -1,31 +1,31 @@
 // Constants that belong to a struct or an enum.
 struct Player {
   name: str,
-  mut hp: i32,
+  mut hp: int,
 
-  const MAX_HP: i32 = 100
+  const MAX_HP: int = 100
   const NAMES: arr<str> = ["Ana", "Bo"]
   const START: self = self { name: self.NAMES[0], hp: self.MAX_HP }
-  const HALF: i32 = Player.MAX_HP / STEP
+  const HALF: int = Player.MAX_HP / STEP
 
   fn new($name: str): Player { Player { name: $name, hp: self.MAX_HP } }
-  fn heal!(&$self, $by: i32) {
+  fn heal!(&$self, $by: int) {
     $self.hp += $by
     if $self.hp > self.MAX_HP { $self.hp = Player.MAX_HP }
   }
   fn full?($self): bool { $self.hp == self.MAX_HP }
 
   // After the methods, and from another constant of the type
-  const DOUBLE: i32 = self.MAX_HP * 2
+  const DOUBLE: int = self.MAX_HP * 2
   const TAG: str = "player"
 }
 
-const STEP: i32 = 2
-const TOTAL: i32 = Player.MAX_HP + Player.HALF
+const STEP: int = 2
+const TOTAL: int = Player.MAX_HP + Player.HALF
 
 enum Level {
   low,
-  high(i64),
+  high(int),
 
   const TOP: Level = Level.high(9)
   const ALL: arr<Level> = [self.low, self.TOP]
@@ -34,14 +34,14 @@ enum Level {
 struct Stack<T> {
   items: arr<T>,
 
-  const LIMIT: u64 = 3
-  const SAMPLE: Stack<i64> = Stack { items: [1, 2] }
+  const LIMIT: int = 3
+  const SAMPLE: Stack<int> = Stack { items: [1, 2] }
   fn full?($self): bool { $self.items.len() >= self.LIMIT }
 }
 
-struct Ops { const TWICE: fn(i64): i64 = |$x| $x * 2 }
+struct Ops { const TWICE: fn(int): int = |$x| $x * 2 }
 
-fn sum($names: arr<str>): u64 { $names.map(|$n| $n.len()).fold(0, |$a, $b| $a + $b) }
+fn sum($names: arr<str>): int { $names.map(|$n| $n.len()).fold(0, |$a, $b| $a + $b) }
 
 fn main() {
   print(Player.MAX_HP)           //> 100

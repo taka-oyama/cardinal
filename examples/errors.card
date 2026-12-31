@@ -1,12 +1,12 @@
 // `try` passes an error on to the caller, which handles it with `match`.
 
-fn parse_port($text: str): result<u16, str> {
-  $port := try $text.parse<u16>()
+fn parse_port($text: str): result<int, str> {
+  $port := try $text.parse<int>()
   if $port < 1024 { return err($"port {$port} is reserved") }
   ok($port)
 }
 
-fn start($port: u16): result<nothing, str> {
+fn start($port: int): result<nothing, str> {
   if $port == 8080 { return err("port 8080 is in use") }
   print($"listening on {$port}")
   ok()

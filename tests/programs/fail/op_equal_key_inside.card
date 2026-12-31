@@ -2,5 +2,5 @@ struct Tag impl Eq {
   text: str
   pub fn eq($self, $other: self): bool { true }
 }
-fn count($m: map<(i64, Tag), i64>) {} //! `(i64, Tag)` cannot be a map key
+fn count($m: map<(int, Tag), int>) {} //! `(int, Tag)` cannot be a map key
 fn main() {}

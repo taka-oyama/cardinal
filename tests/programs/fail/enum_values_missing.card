@@ -1,2 +1,2 @@
-enum Status: i64 { open = 1, closed } //! `closed` needs a value, like all in this enum
+enum Status: int { open = 1, closed } //! `closed` needs a value, like all in this enum
 fn main() {}

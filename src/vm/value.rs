@@ -501,22 +501,21 @@ impl Value {
         }
     }
 
-    /// The number in a `u8`.
-    #[inline(always)]
-    pub fn as_byte(&self) -> u8 {
+    /// The number as a byte, or an error if it is none.
+    #[inline]
+    pub fn as_byte(&self) -> Result<u8, String> {
         match self {
-            Value::Int(_, n) => *n as u8,
-            _ => unreachable!("checked: this is a u8"),
+            Value::Int(_, n) => u8::try_from(*n).map_err(|_| format!("{n} is not a byte, which is from 0 to 255")),
+            _ => unreachable!("checked: this is an int"),
         }
     }
 
-    /// Adds an item at the end of an arr or a byte at the end of a bin.
+    /// Adds an item at the end of an arr.
     #[inline(never)]
     pub fn push(&mut self, item: Value) {
-        match (&mut *self, item) {
-            (Value::Bin(b), item) => Rc::make_mut(b).push(item.as_byte()),
-            (Value::Arr(a), item) => Rc::make_mut(a).push(item),
-            _ => unreachable!("checked: this is an arr or a bin"),
+        match self {
+            Value::Arr(a) => Rc::make_mut(a).push(item),
+            _ => unreachable!("checked: this is an arr"),
         }
     }
 
@@ -673,7 +672,7 @@ impl Value {
                             &Uri {
                                 scheme: inside(scheme).and_then(Value::text),
                                 host: inside(host).and_then(Value::text),
-                                port: inside(port).and_then(Value::num).map(|(_, n)| n as u16),
+                                port: inside(port).and_then(Value::num).map(|(_, n)| n as i64),
                                 path: path.text().unwrap_or(""),
                                 search: search.text().unwrap_or(""),
                                 fragment: inside(fragment).and_then(Value::text),

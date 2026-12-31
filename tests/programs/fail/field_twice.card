@@ -1,2 +1,2 @@
-enum Block { card(title: str, title: i64) } //! field `title` is declared twice
+enum Block { card(title: str, title: int) } //! field `title` is declared twice
 fn main() {}

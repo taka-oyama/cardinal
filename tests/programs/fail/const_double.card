@@ -1,2 +1,2 @@
-const _MAX__SIZE_: i64 = 5 //! write `MAX_SIZE`
+const _MAX__SIZE_: int = 5 //! write `MAX_SIZE`
 fn main() {}

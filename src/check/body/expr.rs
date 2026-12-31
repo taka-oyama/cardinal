@@ -140,7 +140,7 @@ impl<'a> Checker<'a> {
                 in_task: false,
                 lent: false,
                 immediate: false,
-                ty: Ty::Int(IntTy::I64),
+                ty: Ty::Int(IntTy::Int),
             });
             owner.scopes[owner.tasks_scope].insert(TASKS.into(), slot);
             owner.tasks = Some(slot);
@@ -1366,7 +1366,7 @@ impl<'a> Checker<'a> {
             }
         }
         if self.shallow(&lt) == Ty::Dur && matches!(op, BinOp::Mul | BinOp::Div) {
-            let (ri, _) = self.expr(r, &Want::Ty(Ty::Int(IntTy::I64)))?;
+            let (ri, _) = self.expr(r, &Want::Ty(Ty::Int(IntTy::Int)))?;
             self.math(&lt);
             return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Dur));
         }
@@ -1468,7 +1468,7 @@ impl<'a> Checker<'a> {
                     );
                 }
                 let p = self.mutable(base_op, "change", base.span)?;
-                let (v, _) = self.expr(value, &Want::Ty(Ty::Int(IntTy::U8)))?;
+                let (v, _) = self.expr(value, &Want::Ty(Ty::Int(IntTy::Int)))?;
                 return Ok((
                     E::BuiltinMut(ir::Builtin::BinSet, p.ir, vec![idx_ir, v], span),
                     Ty::Unit,
@@ -1492,7 +1492,7 @@ impl<'a> Checker<'a> {
                     .help("subtracting two `instant`s gives a `dur`; use `$x = $x.sub($duration)` to move it back"));
             }
             if self.shallow(&p.ty) == Ty::Dur && matches!(op, BinOp::Mul | BinOp::Div) {
-                let (v, _) = self.expr(value, &Want::Ty(Ty::Int(IntTy::I64)))?;
+                let (v, _) = self.expr(value, &Want::Ty(Ty::Int(IntTy::Int)))?;
                 self.math(&p.ty);
                 return Ok((E::AssignOp(p.ir, op, Box::new(v), span), Ty::Unit));
             }
@@ -1665,7 +1665,7 @@ impl<'a> Checker<'a> {
             }
             (Ty::Arr(t), _) => (None, (pat, (**t).clone())),
             (Ty::Str, _) if source.is_ok() => (None, (pat, Ty::Char)),
-            (Ty::Bin, _) if source.is_ok() => (None, (pat, Ty::Int(IntTy::U8))),
+            (Ty::Bin, _) if source.is_ok() => (None, (pat, Ty::Int(IntTy::Int))),
             (Ty::Adt(SEQ, t), _) if source.is_ok() => (None, (pat, t[0].clone())),
             (Ty::Adt(RANGE, t), _) if source.is_ok() => {
                 self.need(&t[0], Need::Count, over_span);

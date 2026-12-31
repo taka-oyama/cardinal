@@ -4,7 +4,7 @@ use http.{Address, Uri}
 use time.Date
 
 enum Order impl Codec { newest, oldest }
-enum Size: i64 impl Codec { small = 1, large = 2 }
+enum Size: int impl Codec { small = 1, large = 2 }
 struct Page impl Codec { next: Uri, before: option<Uri> }
 
 fn show($to: Address): str { $"<{$to.address()}>" }

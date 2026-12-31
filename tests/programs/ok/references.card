@@ -1,13 +1,13 @@
-struct Inner { mut items: arr<i64>, mut name: str }
+struct Inner { mut items: arr<int>, mut name: str }
 struct Outer {
   mut a: Inner,
   mut b: Inner,
 
-  fn fill!(&$self, $n: i64) {
+  fn fill!(&$self, $n: int) {
     $self.a.items.push!($n)
     add_all(&$self.b.items, $n)
   }
-  fn early!(&$self): i64 {
+  fn early!(&$self): int {
     $self.a.name = "early"
     for &$x in &$self.a.items {
       $x += 1
@@ -17,7 +17,7 @@ struct Outer {
   }
 }
 
-fn add_all(&$xs: arr<i64>, $n: i64) {
+fn add_all(&$xs: arr<int>, $n: int) {
   for &$x in &$xs { $x += $n }
 }
 
@@ -27,9 +27,9 @@ fn swap<T>(&$a: T, &$b: T) {
   $b = $old
 }
 
-fn len_of(&$xs: arr<i64>): u64 { $xs.len() }
+fn len_of(&$xs: arr<int>): int { $xs.len() }
 
-fn set_and_count(&$total: i64, $n: i64): i64 {
+fn set_and_count(&$total: int, $n: int): int {
   $total += $n
   $total
 }
@@ -79,7 +79,7 @@ fn main() {
   $ages["bo"] += 5
   print($ages["bo"]) //> 45
 
-  $groups: map<str, arr<i64>> = ["x": []]
+  $groups: map<str, arr<int>> = ["x": []]
   $groups["x"].push!(1)
   add_all(&$groups["x"], 4)
   print($groups) //> ["x": [5]]

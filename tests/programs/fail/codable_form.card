@@ -1,5 +1,5 @@
-struct D { n: i64 }
-struct C { n: i64 }
+struct D { n: int }
+struct C { n: int }
 extend C impl Codec<D> { //! `D` cannot be encoded or decoded
   pub fn encode($self): D { D { n: 1 } }
   pub fn decode($d: D): result<C, str> { err("") }

@@ -1,2 +1,2 @@
-fn each($f: fn(): i64): seq<i64> { yield $f() } //! so it must be `deferred`
+fn each($f: fn(): int): seq<int> { yield $f() } //! so it must be `deferred`
 fn main() {}

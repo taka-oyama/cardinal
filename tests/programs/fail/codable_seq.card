@@ -1,2 +1,2 @@
-fn main() { print(Json.encode((0..<3).to_seq())) } //! `seq<i64>` cannot be encoded or decoded
+fn main() { print(Json.encode((0..<3).to_seq())) } //! `seq<int>` cannot be encoded or decoded
 //! collect the items with `to_arr()`

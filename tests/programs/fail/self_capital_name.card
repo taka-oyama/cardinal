@@ -1,2 +1,2 @@
-struct Self { x: i64 } //! type `Self` already exists
+struct Self { x: int } //! type `Self` already exists
 fn main() {}

@@ -23,13 +23,16 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         "Duration" | "duration" => d.help("write `dur`"),
         "Instant" => d.help("write `instant`"),
         "Regex" | "RegExp" => d.help("write `regex`"),
-        "Integer" => d.help("write `Int`"),
+        "Int" => d.help("write `Integer`"),
         "Number" => d.help("write `Num`"),
         "Sortable" | "PartialOrd" | "Comparable" => d.help("write `Ord`"),
         "Codable" | "Serialize" | "Deserialize" => d.help("write `Codec`"),
         "Iterable" | "Iterator" | "IntoIterator" => d.help("write `Iter`"),
         "spawn" => d.help("write `spawn load($id)` or `spawn { .. }`"),
-        _ => d,
+        _ => match other_number_type(name) {
+            Some(now) => d.help(format!("write `{now}`")),
+            None => d,
+        },
     }
 }
 

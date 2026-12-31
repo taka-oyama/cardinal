@@ -5,17 +5,17 @@ trait Same {
 }
 
 struct Point {
-  x: i64,
-  y: i64,
+  x: int,
+  y: int,
 
   const ZERO: self = self { x: 0, y: 0 }
-  fn new($x: i64, $y: i64): self { self { x: $x, y: $y } }
+  fn new($x: int, $y: int): self { self { x: $x, y: $y } }
   fn all($self): arr<self> { [self.ZERO, $self, self.new($self.y, $self.x)] }
   fn reset!(&$self) { $self = self.ZERO }
 }
 
 extend Point impl Same { fn copy($self): self { $self } }
-extend i64 impl Same { fn copy($self): self { $self } }
+extend int impl Same { fn copy($self): self { $self } }
 
 enum Turn {
   left,

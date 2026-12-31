@@ -1,6 +1,6 @@
-struct User { id: i64 }
-extend User impl Codec<i64> {
-  pub fn encode($self): i64 { $self.id }
-  pub fn decode($id: i64 = 5): result<self, str> { ok(User { id: $id }) } //! it gives none, so leave it out
+struct User { id: int }
+extend User impl Codec<int> {
+  pub fn encode($self): int { $self.id }
+  pub fn decode($id: int = 5): result<self, str> { ok(User { id: $id }) } //! it gives none, so leave it out
 }
 fn main() {}

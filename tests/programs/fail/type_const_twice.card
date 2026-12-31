@@ -1,7 +1,7 @@
 struct Player {
-  hp: i32,
+  hp: int,
 
-  const MAX_HP: i32 = 100
-  const MAX_HP: i32 = 5 //! `MAX_HP` already exists on `Player`
+  const MAX_HP: int = 100
+  const MAX_HP: int = 5 //! `MAX_HP` already exists on `Player`
 }
 fn main() {}

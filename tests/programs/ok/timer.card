@@ -36,7 +36,7 @@ fn main() {
   }
   print("clamped") //> clamped
 
-  // Very large durations beyond `i64` nanoseconds do not overflow.
+  // Very large durations beyond `int` nanoseconds do not overflow.
   $huge := dur.from_days(200_000_000_000_000)
   $far := Timer.start($huge)
   print($far.duration() == $huge)                              //> true

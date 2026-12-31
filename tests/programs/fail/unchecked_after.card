@@ -1,5 +1,5 @@
 fn main() {
-  $n := 250u8
+  $n := int.MAX
   unchecked { $n += 10 }
-  $n -= 5 //! the result does not fit in `u8`
+  $n -= 20 //! the result does not fit in `int`
 }

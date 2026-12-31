@@ -2,10 +2,10 @@
 
 struct Player {
   name: str
-  mut hp: i32
-  scores: arr<i64>
+  mut hp: int
+  scores: arr<int>
 
-  fn total($self): i64 {
+  fn total($self): int {
     $sum := 0
     for $s in $self.scores { $sum += $s }
     $sum

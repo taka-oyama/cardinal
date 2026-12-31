@@ -398,7 +398,7 @@ impl<'m> Vm<'m> {
     /// Starts to run code that can have tasks, and gives its variable.
     pub fn new_tasks(&mut self) -> Value {
         self.tasks.groups.push(Group::default());
-        Value::Int(IntTy::I64, self.tasks.groups.len() as i64 - 1)
+        Value::Int(IntTy::Int, self.tasks.groups.len() as i64 - 1)
     }
 
     /// Makes a task that runs `code` once the current one waits.

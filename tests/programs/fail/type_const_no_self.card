@@ -1,7 +1,7 @@
 struct Player {
-  hp: i32,
+  hp: int,
 
-  const MAX_HP: i32 = 100
+  const MAX_HP: int = 100
   fn full?($self): bool { $self.hp == MAX_HP } //! write `self.MAX_HP`
 }
 fn main() {}

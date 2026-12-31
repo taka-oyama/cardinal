@@ -1,3 +1,3 @@
 struct N<T> { x: T, next: option<N<arr<T>>> }
 extend<T: Codec> N<T> impl Codec
-fn main() { print(Json.decode<N<i64>>("1").ok?()) } //! this type holds ever larger versions of itself
+fn main() { print(Json.decode<N<int>>("1").ok?()) } //! this type holds ever larger versions of itself

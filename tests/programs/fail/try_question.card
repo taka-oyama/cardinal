@@ -1,2 +1,2 @@
-fn f(): result<i64, str> { ok("1".parse<i64>()?) }     //! `?` does not pass errors on
+fn f(): result<int, str> { ok("1".parse<int>()?) }     //! `?` does not pass errors on
 fn main() {}

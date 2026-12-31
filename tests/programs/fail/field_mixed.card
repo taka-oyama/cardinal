@@ -1,2 +1,2 @@
-enum Block { card(title: str, i64) } //! a variant names all of its fields or none
+enum Block { card(title: str, int) } //! a variant names all of its fields or none
 fn main() {}

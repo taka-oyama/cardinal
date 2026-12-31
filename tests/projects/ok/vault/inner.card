@@ -1,8 +1,8 @@
 // Files of one module see what is private in each other.
 mod vault
 
-fn start(): i64 { 1 }
+fn start(): int { 1 }
 
-fn grow!(&$safe: Safe, $by: i64) { $safe.count += $by }
+fn grow!(&$safe: Safe, $by: int) { $safe.count += $by }
 
 test("sees private fields") { assert(Safe.new("a").count == 1) }

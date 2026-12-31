@@ -1,5 +1,5 @@
 struct Money impl Add {
-  cents: i64
+  cents: int
   pub fn add($self, $other: self): self { $self }
 }
 fn main() {

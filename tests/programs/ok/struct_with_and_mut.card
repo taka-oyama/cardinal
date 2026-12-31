@@ -2,17 +2,17 @@
 
 struct Config {
   host: str
-  port: u16
+  port: int
   tags: arr<str>
 }
 
 struct Player {
-  id: u64
+  id: int
   name: str
-  mut hp: i32
+  mut hp: int
   mut bag: arr<str>
 
-  fn damage!(&$self, $by: i32) { $self.hp -= $by }
+  fn damage!(&$self, $by: int) { $self.hp -= $by }
 }
 
 struct Box<T> {
@@ -22,23 +22,23 @@ struct Box<T> {
 
 struct NamedMut {
   mut: bool
-  pub mut count: i64
+  pub mut count: int
 }
 
 struct Cached {
-  n: i64
-  doubled: once<i64>
+  n: int
+  doubled: once<int>
 
-  fn new($n: i64): self { self { n: $n, doubled: once.new() } }
-  fn double($self): i64 { $self.doubled.get_or_init(|| $self.n * 2) }
-  fn with_n($self, $n: i64): self { $self with { n: $n } }
+  fn new($n: int): self { self { n: $n, doubled: once.new() } }
+  fn double($self): int { $self.doubled.get_or_init(|| $self.n * 2) }
+  fn with_n($self, $n: int): self { $self with { n: $n } }
 }
 
 const BASE: Config = Config { host: "localhost", port: 8080, tags: ["dev"] }
 const PROD: Config = BASE with { host: "example.com", port: 443 }
 
 fn load_cfg(): result<Config, str> { ok(BASE) }
-fn bump(&$n: i64) { $n += 1 }
+fn bump(&$n: int) { $n += 1 }
 
 fn with_try(): result<Config, str> {
   ok(try load_cfg() with { port: 9000 })

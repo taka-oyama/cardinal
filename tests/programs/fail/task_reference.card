@@ -1,4 +1,4 @@
-fn add(&$n: i64) {
+fn add(&$n: int) {
   spawn { $n += 1 } //! a task cannot use `$n`, which is only a reference here
 }
 fn main() { $n := 1; add(&$n) }

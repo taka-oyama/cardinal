@@ -1,2 +1,2 @@
-extend instant { fn a($self): i64 { 1 } } //! declare a trait with these methods, and write `extend instant impl Trait { .. }`
+extend instant { fn a($self): int { 1 } } //! declare a trait with these methods, and write `extend instant impl Trait { .. }`
 fn main() {}

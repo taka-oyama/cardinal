@@ -1,6 +1,6 @@
 enum Shape { circle(f64), rect(f64, f64), empty }
 
-fn find($xs: arr<str>, $x: str): option<u64> {
+fn find($xs: arr<str>, $x: str): option<int> {
   for ($i, $y) in $xs.enumerate() { if $x == $y { return some($i) } }
   none
 }
@@ -61,7 +61,7 @@ fn main() {
 
   // In a guard, for the rest of the arm.
   $text := match ("12", 3) {
-    ($s, $n) if $s.parse<i64>() is ok($m) and $m > $n => $"{$m} is more than {$n}",
+    ($s, $n) if $s.parse<int>() is ok($m) and $m > $n => $"{$m} is more than {$n}",
     ($s, _) => $s,
   }
   print($text) //> 12 is more than 3
@@ -78,7 +78,7 @@ fn main() {
   print($add(1)) //> 2
 
   // A closure takes the variables with it.
-  $adders: arr<fn(i64): i64> = []
+  $adders: arr<fn(int): int> = []
   $more := [some(1), none, some(3)]
   for $m in $more { if $m is some($k) { $adders.push!(|$y| $y + $k) } }
   print($adders.map(|$f| $f(10))) //> [11, 13]

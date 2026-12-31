@@ -1,30 +1,30 @@
 // `Ord` gives a struct or an enum an order, with one method. The lowest comes first.
-struct Player { name: str, score: i64 }
+struct Player { name: str, score: int }
 
-extend Player impl Ord<i64> {
-  pub fn order($self): i64 { -$self.score } // the best score comes first
+extend Player impl Ord<int> {
+  pub fn order($self): int { -$self.score } // the best score comes first
 }
 
-struct Version { major: i64, minor: i64 }
+struct Version { major: int, minor: int }
 
-extend Version impl Ord<i64> {
-  pub fn order($self): i64 {
+extend Version impl Ord<int> {
+  pub fn order($self): int {
     if $self.major == 0 { return $self.minor }
     $self.major * 1000 + $self.minor
   }
 }
 
-enum Size { small, medium, large, custom(i64) }
+enum Size { small, medium, large, custom(int) }
 
-extend Size impl Ord<i64> {
-  pub fn order($self): i64 { match $self { .small => 1, .medium => 2, .large => 3, .custom($n) => $n } }
+extend Size impl Ord<int> {
+  pub fn order($self): int { match $self { .small => 1, .medium => 2, .large => 3, .custom($n) => $n } }
 }
 
 // By a number and then by text.
 struct File { name: str }
 
-extend File impl Ord<(i64, str)> {
-  pub fn order($self): (i64, str) { ($self.name.split(".")[0].parse<i64>().unwrap_or(0), $self.name) }
+extend File impl Ord<(int, str)> {
+  pub fn order($self): (int, str) { ($self.name.split(".")[0].parse<int>().unwrap_or(0), $self.name) }
 }
 
 struct Tag { text: str }
@@ -41,7 +41,7 @@ struct Crate { boxed: Box<Box<Tag>> }
 extend Crate impl Ord<Box<Box<Tag>>> { pub fn order($self): Box<Box<Tag>> { $self.boxed } }
 
 // By others of its own type.
-struct Tree { id: i64, parts: arr<Tree> }
+struct Tree { id: int, parts: arr<Tree> }
 extend Tree impl Ord<arr<Tree>> { pub fn order($self): arr<Tree> { $self.parts } }
 
 struct Reading { value: f64 }
@@ -52,7 +52,7 @@ extend<T: Ord> option<T> impl Ord<arr<T>> {
 }
 
 struct Pile<T> { items: arr<T> }
-extend<T> Pile<T> impl Ord<i64> { pub fn order($self): i64 { $self.items.len() as i64 } }
+extend<T> Pile<T> impl Ord<int> { pub fn order($self): int { $self.items.len() } }
 
 fn largest<T: Ord>($xs: arr<T>): option<T> {
   $best: option<T> = none
@@ -70,7 +70,7 @@ fn less?<T: Ord>($a: T, $b: T): bool { $a < $b and $a != $b }
 
 // Other traits and types may have an `order` too.
 trait Shop { fn order($self, $what: str): str }
-extend i64 impl Shop { fn order($self, $what: str): str { $"{$self} {$what}" } }
+extend int impl Shop { fn order($self, $what: str): str { $"{$self} {$what}" } }
 struct Cart { order: str, fn order($self): str { $self.order } }
 
 struct Team { mut players: arr<Player> }

@@ -1,11 +1,11 @@
 // One method for several traits, and several versions of one.
 trait Prints {
   fn show($self): str
-  fn draw($self, $to: str, $scale: i64): str
+  fn draw($self, $to: str, $scale: int): str
 }
 trait Draws {
   fn show($self): str
-  fn draw($self, $on: str, $by: i64 = $self.show().len() as i64): str
+  fn draw($self, $on: str, $by: int = $self.show().len()): str
 }
 
 // `show` and `draw` are for both. Calls use the names of the first trait, and the default of the second.
@@ -13,47 +13,47 @@ struct Card impl Prints, Draws {
   title: str,
 
   fn show($self): str { $"card {$self.title}" }
-  fn draw($self, $t: str, $s: i64): str { $"{$self.title} on {$t} at {$s}" }
+  fn draw($self, $t: str, $s: int): str { $"{$self.title} on {$t} at {$s}" }
 }
 
 fn prints<T: Prints>($x: T): str { $x.show() + ", " + $x.draw("paper", scale: 1) }
 fn draws<T: Draws>($x: T): str { $x.show() + ", " + $x.draw("wood") }
 
 // A version for each trait.
-trait Grows { fn grow!(&$self, $by: i64 = 1): i64 }
+trait Grows { fn grow!(&$self, $by: int = 1): int }
 trait Swells {
-  fn grow!(&$self, $by: i64 = 10): i64
+  fn grow!(&$self, $by: int = 10): int
   fn twice<T>($self, $x: T): (T, T) { ($x, $x) }
 }
-struct Plant<T> impl Grows, Ord<i64> {
-  mut size: i64,
+struct Plant<T> impl Grows, Ord<int> {
+  mut size: int,
   of: T,
 
-  fn grow!(&$self, $by: i64): i64 { $self.size += $by; $self.size }
-  pub fn order($self): i64 { $self.size }
+  fn grow!(&$self, $by: int): int { $self.size += $by; $self.size }
+  pub fn order($self): int { $self.size }
 }
 extend<T> Plant<T> impl Swells {
-  const MOST: i64 = 100
-  fn grow!(&$self, $by: i64): i64 {
+  const MOST: int = 100
+  fn grow!(&$self, $by: int): int {
     $self.size = ($self.size * $by).min(self.MOST)
     $self.size
   }
 }
-fn both<T: Grows + Swells>(&$x: T): i64 { Grows.grow!(&$x) + Swells.grow!(&$x, by: 3) }
+fn both<T: Grows + Swells>(&$x: T): int { Grows.grow!(&$x) + Swells.grow!(&$x, by: 3) }
 
 // `order` is a method of its own here, and not what `<` goes by.
-struct Shelf { n: i64, fn order($self): str { "its own" } }
-extend Shelf impl Ord<i64>, Codec<str> {
-  pub fn order($self): i64 { -$self.n }
+struct Shelf { n: int, fn order($self): str { "its own" } }
+extend Shelf impl Ord<int>, Codec<str> {
+  pub fn order($self): int { -$self.n }
   pub fn encode($self): str { $"shelf {$self.n}" }
-  pub fn decode($text: str): result<self, str> { ok(self { n: $text.len() as i64 }) }
+  pub fn decode($text: str): result<self, str> { ok(self { n: $text.len() }) }
 }
 
 // Several traits at once, with constants for them, on a built-in type.
 extend str impl Prints, Draws {
   const FRAME: str = "|"
   fn show($self): str { self.FRAME + $self + str.FRAME }
-  fn draw($self, $to: str, $scale: i64): str { $"{$to} {$scale}" }
+  fn draw($self, $to: str, $scale: int): str { $"{$to} {$scale}" }
 }
 
 fn main() {
@@ -74,7 +74,7 @@ fn main() {
   print($plant)                              //> Plant { size: 93, of: "fern" }
   print(Swells.grow!(&$plant, 7))            //> 100
   print(Plant.MOST)                          //> 100
-  print(Swells.twice<u8>($plant, 1))         //> (1, 1)
+  print(Swells.twice<int>($plant, 1))        //> (1, 1)
   print(($plant.order(), Ord.order($plant))) //> (100, 100)
 
   $shelf := Shelf { n: 4 }
@@ -94,4 +94,4 @@ fn main() {
   print($extend) //> 2
 }
 
-fn extend($n: i64): i64 { $n + 1 }
+fn extend($n: int): int { $n + 1 }

@@ -1,16 +1,16 @@
 // What a name in front of a `.` can be.
 struct Point {
-  x: i64,
-  y: (i64, str),
+  x: int,
+  y: (int, str),
 
-  fn new($x: i64): self { self { x: $x, y: (0, "") } }
-  fn twice($self): i64 { $self.x * 2 }
+  fn new($x: int): self { self { x: $x, y: (0, "") } }
+  fn twice($self): int { $self.x * 2 }
   fn pair(): (self, self) { (self.new(1), Point.new(2)) }
 }
 
 enum Color {
   red,
-  mix(i64, i64),
+  mix(int, int),
 
   fn name($self): str {
     match $self {
@@ -22,11 +22,11 @@ enum Color {
   fn big?($self): bool { $self is Color.mix(9..., _) or $self is .mix(_, 9) }
 }
 
-const LIMITS: arr<i64> = [3, 5, 8]
+const LIMITS: arr<int> = [3, 5, 8]
 const ORIGIN: Point = Point { x: 1, y: (2, "two") }
 const BEST: Color = Color.mix(1, 2)
 
-fn add($x: i64): i64 { $x + 1 }
+fn add($x: int): int { $x + 1 }
 
 fn main() {
   // A type

@@ -5,7 +5,7 @@ Cardinal is a statically typed, interpreted language in the style of Rust, for e
 ```
 struct Player {
   name: str
-  mut hp: i32
+  mut hp: int
 
   fn strong?($self): bool { $self.hp > 95 }
 }
@@ -31,17 +31,17 @@ This is version 0.1, and the language will still change.
 use http
 use http.{Request, Route}
 
-struct Task impl Codec { id: u64, title: str, done: bool }
+struct Task impl Codec { id: int, title: str, done: bool }
 struct NewTask impl Codec { title: str }
 struct App { mut tasks: arr<Task> }
 
 #[Route.get("/tasks")]
-fn list_tasks(&$app: App, $limit: u64 = 20): arr<Task> {
+fn list_tasks(&$app: App, $limit: int = 20): arr<Task> {
   $app.tasks.take($limit)
 }
 
 #[Route.get("/tasks/{id}")]
-fn show_task(&$app: App, $id: u64): option<Task> { $app.tasks.find(|$t| $t.id == $id) }
+fn show_task(&$app: App, $id: int): option<Task> { $app.tasks.find(|$t| $t.id == $id) }
 
 #[Route.post("/tasks")]
 fn add_task(&$app: App, $new: NewTask): Task {
@@ -69,7 +69,7 @@ The path, the query and the JSON body arrive as typed parameters. That they fit 
 $ curl localhost:8080/tasks --json '{"title": "Water the plants"}'
 {"id":1,"title":"Water the plants","done":false}
 $ curl localhost:8080/tasks/one
-{"error":"id: expected a number that fits in `u64`, found \"one\""}
+{"error":"id: expected a number that fits in `int`, found \"one\""}
 $ curl localhost:8080/tasks --json '{"name": "?"}'
 {"error":"in the body: the field `title` is missing (line 1, column 1)"}
 ```
@@ -79,7 +79,7 @@ $ curl localhost:8080/tasks --json '{"name": "?"}'
 **Mistakes show up before the program runs.** Types are inferred inside functions and checked everywhere. A `match` has to cover every case, so a new variant points you to all the places that need it:
 
 ```
-enum Payment { cash, card(str), invoice(str, i64) }
+enum Payment { cash, card(str), invoice(str, int) }
 
 fn describe($p: Payment): str {
   match $p {
@@ -98,8 +98,8 @@ fn main() {
 **Errors are values.** There is no null and there are no exceptions. `try` passes an error on, `try?` turns it into an `option`, and a `result` that nobody looks at is an error:
 
 ```
-fn port($text: str): result<u16, str> {
-  $port := try $text.parse<u16>()
+fn port($text: str): result<int, str> {
+  $port := try $text.parse<int>()
   if $port < 1024 { return err($"port {$port} is reserved") }
   ok($port)
 }
@@ -111,13 +111,13 @@ fn main() {
 }
 ```
 
-**Integers never overflow in silence.** They go from `i8` to `u128`, and an overflow stops the program at the line that caused it. Where you expect one, say what should happen:
+**Integers never overflow in silence.** The type `int` has 64 bits, and `i128`, `u64` and `u128` are there for what does not fit in it. An overflow stops the program at the line that caused it. Where you expect one, say what should happen:
 
 ```
-$most := 255u8
+$most := int.MAX
 print(checked($most + 1))     //> none
-print(unchecked($most + 1))   //> 0
-print($most + 1)              //! the result does not fit in `u8`
+print(unchecked($most + 1))   //> -9223372036854775808
+print($most + 1)              //! the result does not fit in `int`
 ```
 
 **Generic code says what it needs.** Traits, type parameters and closures work as you know them, and a trait can stand right in a parameter:
@@ -147,7 +147,7 @@ fn main() {
 **Sequences do only the work you ask for.** A function that uses `yield` gives a lazy `seq`, and a range works as one too, even without an end:
 
 ```
-fn powers($of: i64): seq<i64> {
+fn powers($of: int): seq<int> {
   $n := 1
   loop {
     yield $n
@@ -166,7 +166,7 @@ fn main() {
 ```
 use time
 
-fn load($page: i64): str {
+fn load($page: int): str {
   time.sleep(50ms)   // stands for something slow
   $"page {$page}"
 }
@@ -187,7 +187,7 @@ fn main() {
 | Time | `Date`, `DateTime`, `TimeZone`, `Calendar` and `Stopwatch`, with time zones and daylight saving time. `1h + 30m` is a `dur` and `#2026-12-27T12:00:00Z#` is an `instant`, both built-in types, and `time.sleep(250ms)` waits |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables, and `env.require_secret("API_KEY")` for one that `print` must not show |
 | Files | `fs.read($path)` and `fs.write($path, $text)`, which never leaves half a file, `fs.read_bin` and `fs.write_bin` for bytes, and `fs.glob("photos/**/*.{png,jpg}")`. `overwrite: false` replaces nothing, and `mode: 0o600` keeps others out. An error has a `kind` such as `.not_found`. A path is an `fs.Path`, as in `Path.new("photos") / "cat.png"`, and `$photos.child($name)` refuses names that lead out of the folder. Other tasks run while the disk works |
-| Command line | `proc.args()` for the arguments, and exit codes from `fn main(): u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line. `while not proc.stop_requested?(wait: 1s) { .. }` ends on Ctrl+C or `SIGTERM`, with time to clean up, and `proc.next_signal([.usr1])` asks for other signals |
+| Command line | `proc.args()` for the arguments, and exit codes from `fn main(): int`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line. `while not proc.stop_requested?(wait: 1s) { .. }` ends on Ctrl+C or `SIGTERM`, with time to clean up, and `proc.next_signal([.usr1])` asks for other signals |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""`. `$files.sort_by(|$f| $f.natural())` puts `img2` before `img10` |
 | Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)`. All of them, and your own types with `impl Iter<Song>`, work in `for` and share `map`, `filter`, `take`, `fold` and more |
 | Random numbers | `rand.pick(1...6)`, `rand.sample($names)`, `rand.shuffle($cards)` and `rand.token(32)`, which cannot be guessed, and `rand.Xoshiro.new(seed: 42)` for the same numbers on every run |

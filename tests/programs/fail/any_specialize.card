@@ -6,5 +6,5 @@ struct JsonLoader impl Loader {
 }
 fn main() {
   $l: any Loader = JsonLoader {}
-  print($l.load<i64>("1"))
+  print($l.load<int>("1"))
 }

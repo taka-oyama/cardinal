@@ -1,2 +1,2 @@
-fn main() { print(Json.encode([(1, 2): 3])) } //! `map<(i64, i64), i64>` cannot be encoded or decoded
-//! `(i64, i64)` cannot be a key here; use `str`, `char`, `bool`, `uuid` or an integer
+fn main() { print(Json.encode([(1, 2): 3])) } //! `map<(int, int), int>` cannot be encoded or decoded
+//! `(int, int)` cannot be a key here; use `str`, `char`, `bool`, `uuid` or an integer

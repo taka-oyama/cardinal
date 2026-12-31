@@ -1,6 +1,6 @@
-#[Json.case(.camel)] struct P { n: i64 } //! this does nothing, as `P` is written as `i64`
-extend P impl Codec<i64> {
-  pub fn encode($self): i64 { $self.n }
-  pub fn decode($n: i64): result<P, str> { ok(P { n: $n }) }
+#[Json.case(.camel)] struct P { n: int } //! this does nothing, as `P` is written as `int`
+extend P impl Codec<int> {
+  pub fn encode($self): int { $self.n }
+  pub fn decode($n: int): result<P, str> { ok(P { n: $n }) }
 }
 fn main() {}

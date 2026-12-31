@@ -1,2 +1,2 @@
-struct Json { n: i64 } //! type `Json` already exists
+struct Json { n: int } //! type `Json` already exists
 fn main() {}

@@ -1,5 +1,5 @@
 struct Counter {
-  mut n: i64
+  mut n: int
   fn inc(&$self) { $self.n += 1 } //! `inc` takes `&$self`, so its name must end in `!`
 }
 fn main() {}

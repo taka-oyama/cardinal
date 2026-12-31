@@ -1,8 +1,8 @@
 use http
 use http.{Error, Request, Response, Route}
-struct A { n: i64 }
-struct B { n: i64 }
-struct Body { n: i64 }
+struct A { n: int }
+struct B { n: int }
+struct Body { n: int }
 extend Body impl Codec
 #[Route.get("/a/{id}")] fn no_param() {}          //! `no_param` has no parameter for `{id}`
 #[Route.get("/b/{id}")] fn no_text($id: Body) {}  //! a part of the path cannot be a `Body`
@@ -14,13 +14,13 @@ extend Body impl Codec
 #[Route.get("/g")] fn one_state(&$a: A) {}
 #[Route.get("/h")] fn other_state(&$b: B) {}                   //! `other_state` takes `B` as the state, but `one_state` takes `A`
 #[Route.get("/i")] fn generic<T>() {}                          //! a function with a route cannot have type parameters
-#[Route.get("/j")] fn text_error(): result<i64, str> { ok(1) } //! the error of a route is an `http.Error`, not `str`
+#[Route.get("/j")] fn text_error(): result<int, str> { ok(1) } //! the error of a route is an `http.Error`, not `str`
 #[Route.get("/k")] fn no_json(): A { A { n: 1 } }              //! a `A` cannot be sent as JSON
 #[Route.get("l")] fn no_slash() {}                             //! the path "l" does not start with `/`
 #[Route.get("/m-{x}")] fn mixed($x: str) {}                    //! `m-{x}` mixes text and a name
 #[Route.get("/n?x")] fn question() {}                          //! a path ends before the `?`
 #[Route.get("/o/{x}/{x}")] fn twice($x: str) {}                //! the path has two parts with the name `x`
 #[Route.get("/p/{1}")] fn number() {}                          //! `{1}` does not hold the name of a parameter
-#[Route.get("/q/{x}")] fn default($x: i64 = 1) {}              //! this is a part of the path, so it is never left out
-#[Route.post("/r")] fn parts(($x, $y): (i64, i64)) {}          //! a parameter of a route needs a name
+#[Route.get("/q/{x}")] fn default($x: int = 1) {}              //! this is a part of the path, so it is never left out
+#[Route.post("/r")] fn parts(($x, $y): (int, int)) {}          //! a parameter of a route needs a name
 fn main() {}

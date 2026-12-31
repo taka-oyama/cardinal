@@ -1,4 +1,4 @@
 use http.Form
 fn main() {
-  print(Form.new().with_field("ids", [1, 2])) //! `arr<i64>` cannot stand in an address or a form
+  print(Form.new().with_field("ids", [1, 2])) //! `arr<int>` cannot stand in an address or a form
 }

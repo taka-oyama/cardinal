@@ -17,25 +17,25 @@ struct Square impl Codec, Shape, Ord<f64> {
   const UNIT: self = self { side: 1.0 }
 }
 
-enum Level impl Codec<i64>, Ord<i64>, Same {
+enum Level impl Codec<int>, Ord<int>, Same {
   low, high
 
-  pub fn encode($self): i64 { if $self is .low { 1 } else { 2 } }
-  pub fn decode($n: i64): result<self, str> {
+  pub fn encode($self): int { if $self is .low { 1 } else { 2 } }
+  pub fn decode($n: int): result<self, str> {
     match $n { 1 => ok(.low), 2 => ok(.high), _ => err($"no level {$n}") }
   }
-  pub fn order($self): i64 { $self.encode() }
+  pub fn order($self): int { $self.encode() }
   fn same($self): self { $self }
 }
 
 trait Same { fn same($self): self }
 
 // It has the type parameters of its type, with their bounds.
-struct Pair<A: Codec, B: Ord + Codec> impl Codec, Ord<(B, u64)>, Same {
+struct Pair<A: Codec, B: Ord + Codec> impl Codec, Ord<(B, int)>, Same {
   a: A,
   b: B
 
-  pub fn order($self): (B, u64) { ($self.b, Json.encode($self.a).len()) }
+  pub fn order($self): (B, int) { ($self.b, Json.encode($self.a).len()) }
   fn same($self): self { self { a: $self.a, b: $self.b } }
 }
 

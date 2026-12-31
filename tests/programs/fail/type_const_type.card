@@ -1,2 +1,2 @@
-struct P { const A: i64 = "a" } //! expected `i64`, found `str`
+struct P { const A: int = "a" } //! expected `int`, found `str`
 fn main() {}

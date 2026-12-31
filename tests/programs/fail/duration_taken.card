@@ -1,2 +1,2 @@
-struct dur { n: i64 } //! type `dur` already exists
+struct dur { n: int } //! type `dur` already exists
 fn main() {}

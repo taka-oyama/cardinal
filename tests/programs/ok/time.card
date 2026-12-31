@@ -3,7 +3,7 @@ use http
 use http.{Request, Route}
 use time
 
-struct Order { id: i64, created_at: instant, sent_at: option<instant> }
+struct Order { id: int, created_at: instant, sent_at: option<instant> }
 extend Order impl Codec
 
 #[Route.get("/events/{at}")]

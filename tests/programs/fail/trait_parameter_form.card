@@ -1,2 +1,2 @@
-fn low($x: Ord<i64>): bool { true } //! `Ord` takes 0 type arguments, found 1
+fn low($x: Ord<int>): bool { true } //! `Ord` takes 0 type arguments, found 1
 fn main() { print(low(1)) }

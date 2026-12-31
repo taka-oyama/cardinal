@@ -1,2 +1,2 @@
-const A: option<i64> = checked(1 + 1) //! a constant cannot call functions
+const A: option<int> = checked(1 + 1) //! a constant cannot call functions
 fn main() { print(A) }

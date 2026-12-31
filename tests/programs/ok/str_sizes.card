@@ -2,9 +2,9 @@
 // keys in a map with few entries in another way than in a large one. Neither may show.
 fn main() {
   $s := "abcdefghijkl"
-  $seen: map<str, i64> = [:]
+  $seen: map<str, int> = [:]
   for $c in "mnopq" {
-    $seen[$s] = $s.byte_len() as i64
+    $seen[$s] = $s.byte_len()
     $s.push!($c)
   }
   print($s)                                                 //> abcdefghijklmnopq
@@ -25,7 +25,7 @@ fn main() {
   //> ééééééééé 9 18
 
   // A map that grows past 8 entries, and shrinks again.
-  $m: map<str, i64> = [:]
+  $m: map<str, int> = [:]
   for $i in 0..<20 {
     $m[$"key{$i}"] = $i
     for $j in 0..<$i { assert($m[$"key{$j}"] == $j) }

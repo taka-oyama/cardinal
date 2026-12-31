@@ -9,7 +9,7 @@ pub const LN_2: f64 = 0.693147180559945309417232121458176568
 pub const LN_10: f64 = 2.30258509299404568401799145468436421
 
 // Greatest common divisor, always non-negative.
-pub fn gcd($a: i64, $b: i64): i64 {
+pub fn gcd($a: int, $b: int): int {
   $x := ($a as i128).abs()
   $y := ($b as i128).abs()
   while $y != 0 {
@@ -17,23 +17,23 @@ pub fn gcd($a: i64, $b: i64): i64 {
     $x = $y
     $y = $r
   }
-  if $x > i64.MAX as i128 {
-    panic("the result does not fit in `i64`")
+  if $x > int.MAX as i128 {
+    panic("the result does not fit in `int`")
   }
-  $x as i64
+  $x as int
 }
 
 // Least common multiple, always non-negative.
-pub fn lcm($a: i64, $b: i64): i64 {
+pub fn lcm($a: int, $b: int): int {
   if $a == 0 or $b == 0 {
     return 0
   }
   $g := gcd($a, $b) as i128
   $r := (($a as i128 / $g) * ($b as i128)).abs()
-  if $r > i64.MAX as i128 {
-    panic("the result does not fit in `i64`")
+  if $r > int.MAX as i128 {
+    panic("the result does not fit in `int`")
   }
-  $r as i64
+  $r as int
 }
 
 // Linear interpolation from `$a` to `$b` by `$t`.

@@ -1,6 +1,6 @@
 struct P {
-  n: i64,
-  fn a($self): i64 { 1 }
-  fn a($self): i64 { 2 } //! `a` already exists on `P`
+  n: int,
+  fn a($self): int { 1 }
+  fn a($self): int { 2 } //! `a` already exists on `P`
 }
 fn main() {}

@@ -1,7 +1,7 @@
-struct Counter impl Iter<i64> {
-  pub fn to_seq($self): seq<i64> { yield 1 }
+struct Counter impl Iter<int> {
+  pub fn to_seq($self): seq<int> { yield 1 }
 }
-const X: i64 = {
+const X: int = {
   for $n in (Counter {}) {} //! a constant cannot call functions
   1
 }

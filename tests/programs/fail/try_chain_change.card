@@ -1,2 +1,2 @@
-fn load(): result<arr<i64>, str> { ok([1]) }
+fn load(): result<arr<int>, str> { ok([1]) }
 fn main() { try! load().push!(2) } //! cannot call a method that changes a temporary value

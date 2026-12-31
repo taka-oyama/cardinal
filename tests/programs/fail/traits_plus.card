@@ -1,3 +1,3 @@
 trait A {}
-struct P impl A + Codec { n: i64 } //! there is a `,` between the traits of a type
+struct P impl A + Codec { n: int } //! there is a `,` between the traits of a type
 fn main() {}

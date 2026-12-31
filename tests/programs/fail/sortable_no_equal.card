@@ -1,6 +1,6 @@
-struct Job { run: fn(): i64 }
-extend Job impl Ord<i64> { pub fn order($self): i64 { 1 } }
+struct Job { run: fn(): int }
+extend Job impl Ord<int> { pub fn order($self): int { 1 } }
 fn main() {
-  $jobs := [Job { run: fn(): i64 { 1 } }]
+  $jobs := [Job { run: fn(): int { 1 } }]
   $jobs.sort!() //! `Ord` needs `==` too, which `Job` does not have
 }

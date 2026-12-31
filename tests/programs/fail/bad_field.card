@@ -1,4 +1,4 @@
-struct P { x: i64 }
+struct P { x: int }
 fn main() {
   print(P { x: 1 }.y) //! `P` has no field `y`
   //! `P` has no field `y`

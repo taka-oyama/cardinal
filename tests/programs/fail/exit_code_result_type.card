@@ -1,1 +1,1 @@
-fn main(): result<i64, str> { ok(3) } //! `main` takes no parameters and returns nothing, a `u8` or a `result` with one of them
+fn main(): result<u64, str> { ok(3) } //! `main` takes no parameters and returns nothing, an `int` or a `result` with one of them

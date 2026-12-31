@@ -1,11 +1,11 @@
 pub trait Getter {
-  fn get_val($self): i64
+  fn get_val($self): int
 }
 struct S {
-  c: once<i64>
-  fn a($self): i64 { $self.c.get_or_init(|| 1) }
+  c: once<int>
+  fn a($self): int { $self.c.get_or_init(|| 1) }
 }
 extend S impl Getter {
-  pub fn get_val($self): i64 { $self.c.get_or_init(|| 2) } //! the `once` field `c` of `S` can only be initialized in one place
+  pub fn get_val($self): int { $self.c.get_or_init(|| 2) } //! the `once` field `c` of `S` can only be initialized in one place
 }
 fn main() {}

@@ -1,6 +1,6 @@
-trait Clock { fn now($self): i64 }
-struct Fixed impl Clock { at: i64, fn now($self): i64 { $self.at } }
-struct Real impl Clock { fn now($self): i64 { 0 } }
+trait Clock { fn now($self): int }
+struct Fixed impl Clock { at: int, fn now($self): int { $self.at } }
+struct Real impl Clock { fn now($self): int { 0 } }
 
 fn reset!(&$c: any Clock) { $c = Real {} }
 

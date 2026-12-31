@@ -3,25 +3,25 @@ struct Post impl Codec {
   title: str // a comment
 
   #[Json.key("at")]
-  created: i64
+  created: int
   pub tags: arr<
     str
   >,
   pub: bool
-  x: i64, y: i64
+  x: int, y: int
   , z: option<
-    i64>
-  fn sum($self): i64 { $self.x + $self.y }
+    int>
+  fn sum($self): int { $self.x + $self.y }
 }
 
 enum Shape {
   dot
-  circle(i64)
+  circle(int)
 
   // Several on one line.
-  square(i64), rect(
-    i64,
-    i64
+  square(int), rect(
+    int,
+    int
   )
   line,
   other
@@ -30,7 +30,7 @@ enum Shape {
 }
 
 struct Handler {
-  run: fn(i64): i64
+  run: fn(int): int
   name: str
 }
 

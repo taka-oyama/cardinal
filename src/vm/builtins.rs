@@ -59,7 +59,7 @@ pub fn quick(op: BinOp, t: IntTy, x: i64, y: i64) -> Option<i64> {
     if t == IntTy::U64 {
         checked!((x as u64), y as u64).map(|r| r as i64)
     } else {
-        checked!(x, y).filter(|r| t.holds(*r))
+        checked!(x, y)
     }
 }
 
@@ -87,9 +87,7 @@ pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
             if let Some(r) = quick!((*x as u64), *y as u64) {
                 return Ok(Value::Int(*t, r as i64));
             }
-        } else if let Some(r) = quick!(*x, *y)
-            && t.holds(r)
-        {
+        } else if let Some(r) = quick!(*x, *y) {
             return Ok(Value::Int(*t, r));
         }
     }
@@ -233,7 +231,7 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
                 None => Err("the result does not fit in `dur`".into()),
             }
         }
-        (Value::Dur(x), Value::Int(IntTy::I64, y)) => {
+        (Value::Dur(x), Value::Int(IntTy::Int, y)) => {
             let y = *y as i128;
             if op == BinOp::Div && y == 0 {
                 return Err(BY_ZERO.into());
@@ -241,7 +239,7 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
             let r = match op {
                 BinOp::Mul => x.checked_mul(y),
                 BinOp::Div => x.checked_div(y),
-                _ => unreachable!("checked: only * and / take a dur and an i64"),
+                _ => unreachable!("checked: only * and / take a dur and an int"),
             };
             match r {
                 Some(v) => Ok(Value::Dur(Rc::new(v))),
@@ -335,14 +333,7 @@ pub fn cast(v: &Value, to: &Value) -> Result<Value, String> {
     }
     if let Some((to, _)) = to.num() {
         return match v {
-            Value::Char(c) => match to.join_parts(false, *c as u128) {
-                Some(v) => Ok(Value::int(to, v)),
-                None => Err(format!(
-                    "{c:?} has the number {}, which does not fit in `{}`",
-                    *c as u32,
-                    to.name()
-                )),
-            },
+            Value::Char(c) => Ok(Value::int(to, *c as i128)),
             Value::F64(f) => float_to_int(*f, to),
             Value::F32(f) => float_to_int(*f as f64, to),
             _ => unreachable!("checked: this can become an integer"),
@@ -372,7 +363,7 @@ fn float_to_int(f: f64, to: IntTy) -> Result<Value, String> {
 }
 
 fn int(n: i64) -> Value {
-    Value::Int(IntTy::I64, n)
+    Value::Int(IntTy::Int, n)
 }
 
 fn wide(n: i128) -> Value {
@@ -386,7 +377,7 @@ fn zoned((nanos, offset, zone): zone::Zoned) -> Value {
 /// The fields of an `http.Uri`, in a tuple.
 fn uri_parts(u: Uri<String>) -> Value {
     let maybe = |s: Option<String>| option(s.map(Value::str));
-    let port = option(u.port.map(|n| Value::int(IntTy::U16, n as i128)));
+    let port = option(u.port.map(|n| Value::int(IntTy::Int, n as i128)));
     let (path, search) = (Value::str(u.path), Value::str(u.search));
     Value::Tuple(share(vec![
         maybe(u.scheme),
@@ -485,7 +476,7 @@ pub fn size(what: Size, v: &Value) -> Value {
 }
 
 fn number(v: usize) -> Value {
-    Value::Int(IntTy::U64, v as i64)
+    int(v as i64)
 }
 
 fn parse(s: &str, to: &Value) -> Value {
@@ -547,6 +538,7 @@ fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, Strin
             Value::Bool(!neg && mag > 0)
         }
         IsNegative => Value::Bool(t.parts(x).0),
+        Pow | WrappingPow if y < 0 => return Some(Err(NEG_EXP.into())),
         Pow => return Some(int_pow_u128(t, x, y as u128).map(|v| Value::int(t, v))),
         WrappingAbs if t.signed() && x < 0 => return Some(wrapping_negate(&Value::int(t, x))),
         WrappingAbs => Value::int(t, x),
@@ -804,7 +796,7 @@ impl Vm<'_> {
             (UuidIsNil, [Value::Uuid(u)]) => Value::Bool(**u == 0),
             (UuidToBin, [Value::Uuid(u)]) => Value::bin(uuid::to_bytes(**u)),
             (UuidToU128, [Value::Uuid(u)]) => Value::int(IntTy::U128, **u as i128),
-            (UuidVersion, [Value::Uuid(u)]) => option(uuid::version(**u).map(|v| Value::Int(IntTy::U8, v as i64))),
+            (UuidVersion, [Value::Uuid(u)]) => option(uuid::version(**u).map(|v| Value::Int(IntTy::Int, v as i64))),
             (UuidTimestamp, [Value::Uuid(u)]) => option(uuid::timestamp_nanos(**u).map(|n| Value::Instant(Rc::new(n)))),
             (DurNanos, [Value::Dur(n)]) => Value::int(IntTy::I128, **n),
             (DurFromNanos, [Value::Wide(_, n)]) => Value::Dur(Rc::clone(n)),
@@ -924,11 +916,11 @@ impl Vm<'_> {
                 }
             }
             (Seeded, [Value::Int(_, seed)]) => Value::arr(rand::Seeded::new(*seed as u64).store().into()),
-            (Token, [Value::Int(_, n)]) => Value::str(rand::token(*n as u64).or_else(|m| panic(span, m))?),
+            (Token, [Value::Int(_, n)]) => Value::str(rand::token(*n).or_else(|m| panic(span, m))?),
 
             (Sha256, [data]) => Value::bin(digest::sha256(data.as_bytes())),
             (Sha512, [data]) => Value::bin(digest::sha512(data.as_bytes())),
-            (Crc32, [data]) => Value::Int(IntTy::U32, digest::crc32(data.as_bytes()) as i64),
+            (Crc32, [data]) => Value::Int(IntTy::Int, digest::crc32(data.as_bytes()) as i64),
             (Xxh3, [data, Value::Int(_, seed)]) => {
                 Value::Int(IntTy::U64, digest::xxh3(data.as_bytes(), *seed as u64) as i64)
             }
@@ -940,7 +932,10 @@ impl Vm<'_> {
 
             (ToBin, [s]) => Value::bin(text(s).as_bytes().to_vec()),
             (BinNew, _) => Value::bin(Vec::new()),
-            (BinFromArr, [Value::Arr(a)]) => Value::bin(a.iter().map(Value::as_byte).collect()),
+            (BinFromArr, [Value::Arr(a)]) => {
+                let bytes: Result<Vec<u8>, String> = a.iter().map(Value::as_byte).collect();
+                Value::bin(bytes.or_else(|m| panic(span, m))?)
+            }
             (BinFromHex, [s]) => result(from_hex(text(s)).map(Value::bin).map_err(Value::str)),
             (BinFromBase64, [s]) => result(
                 STANDARD
@@ -948,9 +943,11 @@ impl Vm<'_> {
                     .map(Value::bin)
                     .map_err(|_| Value::str("not valid base64")),
             ),
-            (BinGet, [Value::Bin(b), i]) => {
-                option(index(i, b.len(), span).ok().map(|i| Value::Int(IntTy::U8, b[i] as i64)))
-            }
+            (BinGet, [Value::Bin(b), i]) => option(
+                index(i, b.len(), span)
+                    .ok()
+                    .map(|i| Value::Int(IntTy::Int, b[i] as i64)),
+            ),
             (BinSlice, [v @ Value::Bin(b), a, end]) => {
                 let (a, end) = range(a, end, b.len(), span)?;
                 part(v, a..end)
@@ -965,7 +962,7 @@ impl Vm<'_> {
                     .map(Value::str)
                     .map_err(|_| Value::str("not valid UTF-8")),
             ),
-            (BinToArr, [Value::Bin(b)]) => Value::arr(b.iter().map(|&x| Value::Int(IntTy::U8, x as i64)).collect()),
+            (BinToArr, [Value::Bin(b)]) => Value::arr(b.iter().map(|&x| Value::Int(IntTy::Int, x as i64)).collect()),
             (ToHex, [Value::Bin(b)]) => {
                 let mut s = String::new();
                 value::write_hex(b, &mut s);
@@ -1355,8 +1352,8 @@ fn regex_match(prog: &Program, m: regex::MatchData, ascii: bool) -> Value {
         REGEX_MATCH,
         share(vec![
             make(m.text),
-            Value::Int(IntTy::U64, m.start as i64),
-            Value::Int(IntTy::U64, m.end as i64),
+            int(m.start as i64),
+            int(m.end as i64),
             groups,
             Value::Map(share(named)),
         ]),
@@ -1410,7 +1407,7 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
             _ => unreachable!("checked: only `push!` changes a str"),
         },
         Value::Bin(buf) => match b {
-            Push => Rc::make_mut(buf).push(args[0].as_byte()),
+            Push => Rc::make_mut(buf).push(args[0].as_byte().or_else(|m| panic(span, m))?),
             BinAppend => {
                 let more = args[0].as_bytes();
                 if !more.is_empty() {
@@ -1419,7 +1416,7 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
             }
             BinSet => {
                 let i = index(&args[0], buf.len(), span)?;
-                Rc::make_mut(buf)[i] = args[1].as_byte();
+                Rc::make_mut(buf)[i] = args[1].as_byte().or_else(|m| panic(span, m))?;
             }
             Clear => Rc::make_mut(buf).clear(),
             _ => unreachable!("checked: {b:?} belongs to bin"),

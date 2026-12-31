@@ -665,13 +665,13 @@ impl Info {
         Value::Tuple(share(vec![
             Value::str(self.name),
             Value::str(self.path),
-            Value::int(IntTy::U8, self.what as i128),
+            Value::int(IntTy::Int, self.what as i128),
             Value::Bool(self.link),
-            Value::int(IntTy::U64, self.size as i128),
+            Value::int(IntTy::Int, self.size as i128),
             Value::Instant(Rc::new(self.modified)),
-            Value::int(IntTy::U32, self.rights.mode as i128),
-            Value::int(IntTy::U32, self.rights.uid as i128),
-            Value::int(IntTy::U32, self.rights.gid as i128),
+            Value::int(IntTy::Int, self.rights.mode as i128),
+            Value::int(IntTy::Int, self.rights.uid as i128),
+            Value::int(IntTy::Int, self.rights.gid as i128),
         ]))
     }
 }
@@ -686,7 +686,7 @@ pub fn value(outcome: Outcome) -> Value {
         Ok(Done::Info(i)) => Ok(i.value()),
         Ok(Done::List(all)) => Ok(Value::arr(all.into_iter().map(Info::value).collect())),
         Err(f) => Err(Value::Tuple(share(vec![
-            Value::int(IntTy::U8, f.kind as i128),
+            Value::int(IntTy::Int, f.kind as i128),
             Value::str(f.path),
             Value::str(f.message),
         ]))),

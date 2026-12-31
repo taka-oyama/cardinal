@@ -1,0 +1,1 @@
+fn main(): result<int, str> { ok(-1) } //! -1 is not an exit code, which is from 0 to 255

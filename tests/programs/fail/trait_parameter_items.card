@@ -1,5 +1,5 @@
 trait Prints { fn show($self): str }
-extend i64 impl Prints { fn show($self): str { "i" } }
+extend int impl Prints { fn show($self): str { "i" } }
 extend str impl Prints { fn show($self): str { $self } }
-fn all($xs: arr<Prints>): u64 { $xs.len() }
+fn all($xs: arr<Prints>): int { $xs.len() }
 fn main() { print(all([1, "a"])) } //! expected `integer`, found `str`

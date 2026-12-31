@@ -1,2 +1,2 @@
-struct P { xs: arr<i64>, fn a!(&$self) { self.xs.push!(1) } } //! write `$self.xs`
+struct P { xs: arr<int>, fn a!(&$self) { self.xs.push!(1) } } //! write `$self.xs`
 fn main() {}

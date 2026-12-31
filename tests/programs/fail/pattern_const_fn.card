@@ -1,2 +1,2 @@
-const TWICE: fn(i64): i64 = |$x| $x * 2
+const TWICE: fn(int): int = |$x| $x * 2
 fn main() { print(TWICE is TWICE) } //! cannot be compared with `==`

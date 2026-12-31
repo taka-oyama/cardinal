@@ -1,5 +1,5 @@
 struct Player {
-  const MAX_HP: i32 = 100
-  hp: i32, //! the fields of a type come first
+  const MAX_HP: int = 100
+  hp: int, //! the fields of a type come first
 }
 fn main() {}

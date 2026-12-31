@@ -3,12 +3,12 @@ use http
 use http.{Error, Request, Response, Route}
 use time.Date
 
-struct Row { mut cells: arr<i64> }
+struct Row { mut cells: arr<int> }
 extend Row impl Codec
-struct App { mut count: i64, mut rows: arr<Row> }
+struct App { mut count: int, mut rows: arr<Row> }
 enum Color { red, blue }
 extend Color impl Codec
-struct Point { x: i64, y: i64 }
+struct Point { x: int, y: int }
 extend Point impl Codec
 
 #[Route.get("/users/{name}")]
@@ -19,7 +19,7 @@ fn user($name: str): str { $name }
 fn me(): str { "it is me" }
 
 #[Route.get("/search")]
-fn search($tag: arr<str>, $day: option<Date>, $color: Color = .red, $limit: i64 = 10): (arr<str>, option<Date>, Color, i64) {
+fn search($tag: arr<str>, $day: option<Date>, $color: Color = .red, $limit: int = 10): (arr<str>, option<Date>, Color, int) {
   ($tag, $day, $color, $limit)
 }
 
@@ -27,10 +27,10 @@ fn search($tag: arr<str>, $day: option<Date>, $color: Color = .red, $limit: i64 
 fn must($q: f64): f64 { $q }
 
 #[Route.query("/points"), Route.post("/points"), Route.put("/points")]
-fn point($p: Point = Point { x: 0, y: 0 }): i64 { $p.x + $p.y }
+fn point($p: Point = Point { x: 0, y: 0 }): int { $p.x + $p.y }
 
 #[Route.get("/found/{n}")]
-fn found($n: i64): result<option<str>, Error> {
+fn found($n: int): result<option<str>, Error> {
   if $n < 0 { return err(Error.new(401, "log in", headers: [("WWW-Authenticate", "Bearer")])) }
   ok(if $n == 0 { none } else { some("yes") })
 }
@@ -45,9 +45,9 @@ fn raw($r: Request): Response {
 fn quiet() {}
 
 #[Route.get("/count")]
-fn count(&$app: App): i64 { $app.count }
+fn count(&$app: App): int { $app.count }
 
-fn fill(&$row: Row, &$count: i64) {
+fn fill(&$row: Row, &$count: int) {
   for &$cell in &$row.cells {
     $count += 1
     $cell += 100
@@ -77,7 +77,7 @@ fn main() {
   $show(http.handle_with(&$app, Request.new(.get, "/search?tag=a&tag=b+c%21&day=2026-12-27&color=blue&limit=3")))
   //> 200 [["a","b c!"],"2026-12-27","blue",3]
   $show(http.handle_with(&$app, Request.new(.get, "/search?limit=x")))
-  //> 400 {"error":"limit: expected a number that fits in `i64`, found \"x\""}
+  //> 400 {"error":"limit: expected a number that fits in `int`, found \"x\""}
   $show(http.handle_with(&$app, Request.new(.get, "/must")))                                    //> 400 {"error":"`q` is missing after the `?`"}
   $show(http.handle_with(&$app, Request.new(.get, "/must?q=1.5")))                              //> 200 1.5
   $show(http.handle_with(&$app, Request.new(.post, "/points").with_body(Point { x: 1, y: 2 }))) //> 200 3

@@ -1,4 +1,4 @@
-const LO: i64 = 1
+const LO: int = 1
 fn main() {
   match 3 { LO...9 => print(1), _ => print(2) }  //! the ends of a range in a pattern must be written out
 }

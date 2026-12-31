@@ -1,4 +1,4 @@
 fn twice<T: Add>($x: T): T { $x + $x }
-struct Money { cents: i64 }
+struct Money { cents: int }
 fn main() { print(twice(Money { cents: 1 })) } //! `Money` does not implement `Add`
 //! help: write `struct Money impl Add { .. }` with

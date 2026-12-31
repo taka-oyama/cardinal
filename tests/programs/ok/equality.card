@@ -1,7 +1,7 @@
 // What `==` looks at: a NaN equals nothing, wherever it is, and a type can have an `==` of its own.
 
 struct Point { x: f64, name: str }
-struct Node { value: i64, next: arr<Node> }
+struct Node { value: int, next: arr<Node> }
 struct Phantom<T> { name: str, make: arr<T> }
 enum Shape { circle(f64), square(side: f32), dot }
 enum Tree { leaf(f64), node(arr<Tree>) }
@@ -13,18 +13,18 @@ struct Tag impl Eq {
 }
 // Not even equal to itself.
 struct Never impl Eq {
-  id: i64
+  id: int
   pub fn eq($self, $other: self): bool { false }
 }
 // Holds a function, so it has no `==` without this.
 struct Job impl Eq {
-  id: i64
+  id: int
   run: deferred_fn
   pub fn eq($self, $other: self): bool { $self.id == $other.id }
 }
-struct deferred_fn { f: fn(i64): i64 }
+struct deferred_fn { f: fn(int): int }
 struct Loud impl Eq {
-  id: i64
+  id: int
   pub fn eq($self, $other: self): bool { print($"{$self.id} {$other.id}"); $self.id == $other.id }
 }
 struct Cell<T> impl Eq {
@@ -58,7 +58,7 @@ fn with_literal<T: Num>($a: T): bool { $xs := [$a + 1]; copied($xs) and $xs == $
 fn floats<T: Float>($a: T): bool { $xs := [$a]; $xs == $xs }
 fn ordered<T: Ord>($a: arr<T>): bool { $a == $a }
 fn keys<K: Hash>($a: arr<K>): bool { $a == $a }
-fn nested<T: Eq>($a: T, $n: i64): bool { if $n == 0 { copied($a) } else { nested($a, $n - 1) and copied([$a]) } }
+fn nested<T: Eq>($a: T, $n: int): bool { if $n == 0 { copied($a) } else { nested($a, $n - 1) and copied([$a]) } }
 
 fn main() {
   $nan := 0.0 / 0.0
@@ -115,7 +115,7 @@ fn main() {
   $n := Never { id: 1 }
   $ns := [$n]
   print(($n == $n, $ns == $ns, same($ns, $ns), $ns.contains?($n))) //> (false, false, false, false)
-  $id := fn($x: i64): i64 { $x }
+  $id := fn($x: int): int { $x }
   $job := Job { id: 1, run: deferred_fn { f: $id } }
   print(($job == $job, [$job] == [Job { id: 2, run: $job.run }])) //> (true, false)
   print([Loud { id: 1 }, Loud { id: 2 }, Loud { id: 3 }] == [Loud { id: 1 }, Loud { id: 9 }, Loud { id: 3 }])
@@ -132,4 +132,4 @@ fn main() {
 }
 
 struct deferred_eq { f: fn(arr<f64>, arr<f64>): bool }
-struct deferred_eq_int { f: fn(arr<i64>, arr<i64>): bool }
+struct deferred_eq_int { f: fn(arr<int>, arr<int>): bool }

@@ -1,9 +1,9 @@
 // `Codec` says how a value is written down, and `Json` uses it.
-struct Player { name: str, score: i64, nick: option<str>, color: Color }
+struct Player { name: str, score: int, nick: option<str>, color: Color }
 extend Player impl Codec
 
 // Written as another type, with functions of its own.
-struct Color { red: u8, green: u8, blue: u8 }
+struct Color { red: int, green: int, blue: int }
 extend Color impl Codec<str> {
   pub fn encode($self): str { "#" + [$self.red, $self.green, $self.blue].map(two).join("") }
   pub fn decode($value: str): result<Color, str> {
@@ -14,31 +14,31 @@ extend Color impl Codec<str> {
     }
   }
 }
-fn two($n: u8): str { if $n < 16 { "0" + $n.to_hex() } else { $n.to_hex() } }
+fn two($n: int): str { if $n < 16 { "0" + $n.to_hex() } else { $n.to_hex() } }
 
-enum Shape { point, circle(f64), box(i64, i64), group(arr<Shape>) }
+enum Shape { point, circle(f64), box(int, int), group(arr<Shape>) }
 extend Shape impl Codec
 
 // As a number, so that it can be a key too.
 enum Level { low, high }
-extend Level impl Codec<i64> {
-  pub fn encode($self): i64 { match $self { .low => 1, .high => 2 } }
-  pub fn decode($n: i64): result<self, str> {
+extend Level impl Codec<int> {
+  pub fn encode($self): int { match $self { .low => 1, .high => 2 } }
+  pub fn decode($n: int): result<self, str> {
     $n -= 1
     if $n == 0 { ok(Level.low) } else if $n == 1 { ok(Level.high) } else { err("there are only 2 levels") }
   }
 }
 
 // Another struct is the form, which leaves out the password.
-struct User { id: i64, password: str }
-struct UserForm { id: i64 }
+struct User { id: int, password: str }
+struct UserForm { id: int }
 extend UserForm impl Codec
 extend User impl Codec<UserForm> {
   pub fn encode($self): UserForm { UserForm { id: $self.id } }
   pub fn decode($form: UserForm): result<self, str> { ok(User { id: $form.id, password: "" }) }
 }
 
-struct Page<T> { items: arr<T>, next: option<u64> }
+struct Page<T> { items: arr<T>, next: option<int> }
 extend<T: Codec> Page<T> impl Codec
 struct Pile<T> { items: arr<T> }
 extend<T: Codec> Pile<T> impl Codec<arr<T>> {
@@ -50,14 +50,14 @@ enum Suit { hearts, spades }
 extend Suit impl Codec
 
 struct Everything {
-  a: (i64, str, bool), b: map<str, arr<f64>>, c: char, d: uuid, e: nothing, f: map<Suit, u8>, g: map<Level, i8>,
-  h: u64, i: i128, j: u128, k: f32, l: map<i64, bool>, m: map<char, str>, n: map<bool, i64>, o: map<uuid, i64>,
+  a: (int, str, bool), b: map<str, arr<f64>>, c: char, d: uuid, e: nothing, f: map<Suit, int>, g: map<Level, int>,
+  h: u64, i: i128, j: u128, k: f32, l: map<int, bool>, m: map<char, str>, n: map<bool, int>, o: map<uuid, int>,
 }
 extend Everything impl Codec
 
 fn wrap<T: Codec>($value: T): str { $"\{\"data\":{Json.encode($value)}\}" }
 
-fn load($text: str): result<i64, str> {
+fn load($text: str): result<int, str> {
   $user := try Json.decode<User>($text)
   ok($user.id)
 }
@@ -67,10 +67,10 @@ extend<T: Codec> Holder<T> impl Codec<T> {
   pub fn encode($self): T { $self.it }
   pub fn decode($value: T): result<Holder<T>, str> { ok(Holder { it: $value }) }
 }
-struct Shelf { it: Holder<Holder<i64>> }
-extend Shelf impl Codec<Holder<Holder<i64>>> {
-  pub fn encode($self): Holder<Holder<i64>> { $self.it }
-  pub fn decode($value: Holder<Holder<i64>>): result<Shelf, str> { ok(Shelf { it: $value }) }
+struct Shelf { it: Holder<Holder<int>> }
+extend Shelf impl Codec<Holder<Holder<int>>> {
+  pub fn encode($self): Holder<Holder<int>> { $self.it }
+  pub fn decode($value: Holder<Holder<int>>): result<Shelf, str> { ok(Shelf { it: $value }) }
 }
 
 fn main() {
@@ -124,7 +124,7 @@ fn main() {
   print(Json.decode<str>(`"\u00e9\ud83d\ude00\/\b\f"`) == ok("é😀/\u{8}\u{c}")) //> true
   print(Json.encode([0.0 / 0.0, 1.0 / 0.0, 2.0]))                              //> [null,null,2.0]
   print(Json.decode<f64>(" 5 "))                                               //> ok(5.0)
-  print(Json.decode<option<option<i64>>>("null"))                              //> ok(none)
+  print(Json.decode<option<option<int>>>("null"))                              //> ok(none)
   print(Json.decode<nothing>("null"))                                          //> ok(nothing)
-  print(Json.decode<map<str, i64>>(`{"a": 1, "b": 2, "a": 3}`))                //> ok(["a": 3, "b": 2])
+  print(Json.decode<map<str, int>>(`{"a": 1, "b": 2, "a": 3}`))                //> ok(["a": 3, "b": 2])
 }

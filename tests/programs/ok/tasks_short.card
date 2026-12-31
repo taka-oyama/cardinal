@@ -1,12 +1,12 @@
 use time
 
-fn load($id: i64, $ms: i64 = 1): result<i64, str> {
+fn load($id: int, $ms: int = 1): result<int, str> {
   time.sleep(dur.from_millis($ms))
   print($"loaded {$id}")
   if $id == 13 { err("bad") } else { ok($id * 10) }
 }
 
-fn both($a: i64, $b: i64): result<i64, str> {
+fn both($a: int, $b: int): result<int, str> {
   $x := spawn load($a, ms: 20)
   $y := spawn load($b)
   ok(try $x.wait() + try $y.wait())
@@ -14,7 +14,7 @@ fn both($a: i64, $b: i64): result<i64, str> {
 
 fn shown<T: Num>($x: T): str { $"<{$x}>" }
 
-fn noted($n: i64): i64 { print($"noted {$n}"); $n }
+fn noted($n: int): int { print($"noted {$n}"); $n }
 
 struct Api {
   base: str
@@ -35,7 +35,7 @@ fn main() {
   print([3, 4].map(|$n| spawn load($n)).map(|$t| $t.wait().unwrap())) //> loaded 3
   //> loaded 4
   //> [30, 40]
-  $pair := [spawn shown(1), spawn shown<i64>(2)]
+  $pair := [spawn shown(1), spawn shown<int>(2)]
   print($pair.map(|$t| $t.wait()))    //> ["<1>", "<2>"]
   print((spawn shown(3)).wait())      //> <3>
   print($"{(spawn shown(4)).wait()}") //> <4>
@@ -64,13 +64,13 @@ fn main() {
   //> 2
 
   // Values that hold functions, literals, and functions that are built in.
-  $twice := |$x: i64| $x * 2
+  $twice := |$x: int| $x * 2
   $fs := [$twice]
   $a := spawn $twice(4)
   $b := spawn $fs[0](5)
   $c := spawn "abc".to_upper()
   print(($a.wait(), $b.wait(), $c.wait())) //> (8, 10, "ABC")
-  $r: task<option<i64>> = spawn some(1)
+  $r: task<option<int>> = spawn some(1)
   print($r.wait()) //> some(1)
 
   if (spawn noted(1)).wait() == 1 { print("one") } //> noted 1
@@ -86,7 +86,7 @@ fn main() {
 }
 
 // It is still a name like any other.
-fn spawn($n: i64): i64 { $n + 1 }
+fn spawn($n: int): int { $n + 1 }
 
 test("a function called spawn") {
   assert(spawn(1) == 2)

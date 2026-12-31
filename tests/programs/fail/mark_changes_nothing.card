@@ -1,2 +1,2 @@
-struct S { n: i64, fn inc!($self): i64 { $self.n + 1 } } //! `inc!` changes nothing, so it cannot end in `!`
+struct S { n: int, fn inc!($self): int { $self.n + 1 } } //! `inc!` changes nothing, so it cannot end in `!`
 fn main() {}

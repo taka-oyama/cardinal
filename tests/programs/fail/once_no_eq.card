@@ -1,5 +1,5 @@
 struct S {
-  c: once<i64>
+  c: once<int>
 }
 fn main() {
   $a := S { c: once.new() }

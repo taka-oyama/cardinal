@@ -2,7 +2,7 @@ mod hash
 
 native fn __sha256($data: bin): bin
 native fn __sha512($data: bin): bin
-native fn __crc32($data: bin): u32
+native fn __crc32($data: bin): int
 native fn __xxh3($data: bin, $seed: u64): u64
 native fn __xxh3_128($data: bin): u128
 native fn __hmac_sha256($data: bin, $key: bin): bin
@@ -12,7 +12,7 @@ pub fn sha256($data: bin): bin { __sha256($data) }
 pub fn sha512($data: bin): bin { __sha512($data) }
 
 // The one of gzip, zip and PNG.
-pub fn crc32($data: bin): u32 { __crc32($data) }
+pub fn crc32($data: bin): int { __crc32($data) }
 
 // The same on every machine and in every version of the interpreter, as programs store it.
 pub fn xxh3($data: bin, $seed: u64 = 0): u64 { __xxh3($data, $seed) }

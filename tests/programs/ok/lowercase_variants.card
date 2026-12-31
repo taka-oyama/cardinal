@@ -1,5 +1,5 @@
 fn main() {
-  $r: result<i64, str> = ok(1)
+  $r: result<int, str> = ok(1)
   print($r.ok())            //> some(1)
   print($r.err())           //> none
   print(result.ok(2) == $r) //> false

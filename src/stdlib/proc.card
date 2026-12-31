@@ -5,13 +5,13 @@ native fn __args(): arr<str>
 native fn __next_signal($signals: arr<Signal>, $wait: i128): option<Signal>
 
 // What `main` can return. The interpreter has the same numbers in `src/vm.rs`.
-pub const EXIT_OK: u8 = 0
+pub const EXIT_OK: int = 0
 // Also what an `err` from `main` gives.
-pub const EXIT_FAILURE: u8 = 1
+pub const EXIT_FAILURE: int = 1
 // For wrong arguments.
-pub const EXIT_USAGE: u8 = 2
+pub const EXIT_USAGE: int = 2
 // What the interpreter gives if an error stops the program, such as a `panic` or an overflow.
-pub const EXIT_PANIC: u8 = 101
+pub const EXIT_PANIC: int = 101
 
 // What follows the file on the command line.
 pub fn args(): arr<str> { __args() }

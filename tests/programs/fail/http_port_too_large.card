@@ -1,0 +1,2 @@
+use http
+fn main() { print(http.Uri.new("example.com", port: some(70_000))) } //! 70000 is not a port, which is from 0 to 65535

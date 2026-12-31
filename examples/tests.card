@@ -1,14 +1,14 @@
 // `cardinal test examples/tests.card` runs the tests. Running the program leaves them out.
 
-struct Item { name: str, cents: i64, count: i64 }
+struct Item { name: str, cents: int, count: int }
 
-fn total($items: arr<Item>): i64 {
+fn total($items: arr<Item>): int {
   $sum := 0
   for $item in $items { $sum += $item.cents * $item.count }
   $sum
 }
 
-fn discount($cents: i64, $percent: i64): result<i64, str> {
+fn discount($cents: int, $percent: int): result<int, str> {
   if $percent < 0 or $percent > 100 { return err("not a percentage") }
   ok($cents - $cents * $percent / 100)
 }
@@ -31,7 +31,7 @@ test("stops on a price that is too high") {
   $max := 9223372036854775807
   $items := [Item { name: "gold", cents: $max, count: 2 }]
   assert(panics?(total($items)))
-  assert(panics?(total($items), "the result does not fit in `i64`"))
+  assert(panics?(total($items), "the result does not fit in `int`"))
 }
 
 fn main() {

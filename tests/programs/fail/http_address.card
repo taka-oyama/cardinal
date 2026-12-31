@@ -1,4 +1,4 @@
 use http.Client
 fn main() {
-  _ = Client.new().get(5) //! `i64` does not implement `Address`
+  _ = Client.new().get(5) //! `int` does not implement `Address`
 }

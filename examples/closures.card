@@ -1,16 +1,16 @@
 // A closure is a function without a name. The short form infers its types.
 
-fn apply_twice($f: fn(i64): i64, $x: i64): i64 { $f($f($x)) }
+fn apply_twice($f: fn(int): int, $x: int): int { $f($f($x)) }
 
-fn adder($n: i64): fn(i64): i64 { |$x| $x + $n }
+fn adder($n: int): fn(int): int { |$x| $x + $n }
 
 fn each<T>($xs: arr<T>, $f: fn(T)) { for $x in $xs { $f($x) } }
 
 // `deferred` lets a function keep the closure, which then has its own copy of what it uses.
-fn or_zero($f: deferred fn(i64): i64): fn(i64): i64 { |$x| if $x < 0 { 0 } else { $f($x) } }
+fn or_zero($f: deferred fn(int): int): fn(int): int { |$x| if $x < 0 { 0 } else { $f($x) } }
 
 fn main() {
-  $double := fn($x: i64): i64 { $x * 2 }
+  $double := fn($x: int): int { $x * 2 }
   print(apply_twice($double, 5))     //> 20
   print(apply_twice(|$x| $x - 1, 5)) //> 3
   print(adder(10)(1))                //> 11

@@ -7,7 +7,7 @@ use time
 fn user($name: str, $q: str = "-"): str { $"{$name}|{$q}" }
 
 #[Route.post("/v1/users/{name}")]
-fn post($name: str, $b: map<str, i64>): str { $"{$name}:{$b}" }
+fn post($name: str, $b: map<str, int>): str { $"{$name}:{$b}" }
 
 #[Route.get("/go")]
 fn go($r: Request): Response {

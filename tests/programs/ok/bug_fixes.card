@@ -3,9 +3,9 @@ use http.{Error, Request}
 use rand.shuffle!
 use proc.stop_requested?
 
-fn even?($n: i64): bool { $n % 2 == 0 }
+fn even?($n: int): bool { $n % 2 == 0 }
 
-struct Pt { x: i64 }
+struct Pt { x: int }
 
 enum Choice {
   a
@@ -17,24 +17,24 @@ enum HasPub {
   fn label($self): str { "ok" }
 }
 
-fn takes_ref_fn($f: fn(&$fn(): i64): i64): i64 {
+fn takes_ref_fn($f: fn(&$fn(): int): int): int {
   $inner := || 42
   $f(&$inner)
 }
 
-fn call_ref_fn(&$g: fn(): i64): i64 { $g() }
+fn call_ref_fn(&$g: fn(): int): int { $g() }
 
-fn with_nothing_default($x: nothing = panic("ran default")): i64 { 7 }
+fn with_nothing_default($x: nothing = panic("ran default")): int { 7 }
 
-fn diverge_annotated(): i64 {
-  $x: i64 = return 99
+fn diverge_annotated(): int {
+  $x: int = return 99
 }
 
 fn main() {
   // i128/u128 slice end == len
   print("abc".slice(0i128, 3i128))     //> abc
   print([1, 2, 3].slice(0u128, 3u128)) //> [1, 2, 3]
-  $empty: arr<i64> = []
+  $empty: arr<int> = []
   print($empty.slice(0i128, 0i128)) //> []
 
   // Type.of(seq).variant_of(seq) does not panic
@@ -48,10 +48,10 @@ fn main() {
   $f := with_nothing_default
   print($f(nothing)) //> 7
 
-  // Open range near u8.MAX
-  $r := 254u8...
-  print($r.take(2).to_arr()) //> [254, 255]
-  print($r.to_seq())         //> 254...
+  // Open range near int.MAX
+  $r := 9223372036854775806...
+  print($r.take(2).to_arr()) //> [9223372036854775806, 9223372036854775807]
+  print($r.to_seq())         //> 9223372036854775806...
 
   // instant.MIN / MAX checked_add / checked_sub off-by-one clamp
   $huge := dur.from_days(250_000_000_000_000)

@@ -1,1 +1,1 @@
-fn main() { $x := 1; $x(2) } //! `i64` is not a function
+fn main() { $x := 1; $x(2) } //! `int` is not a function

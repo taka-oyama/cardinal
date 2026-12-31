@@ -1,2 +1,2 @@
-fn main() { print(Ord.order(5)) } //! `i64` has no `order` of its own
+fn main() { print(Ord.order(5)) } //! `int` has no `order` of its own
 //! compare the values themselves, with `<`

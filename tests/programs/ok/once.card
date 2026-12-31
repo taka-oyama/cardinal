@@ -76,13 +76,13 @@ extend Remote impl FallibleProvider {
 // 4. Re-entrancy guard and panic recovery.
 struct Reentrant {
   cutoff: instant
-  cell: once<i64>
+  cell: once<int>
 
   pub fn new($cutoff: instant): self {
     self { cutoff: $cutoff, cell: once.new() }
   }
 
-  pub fn get($self): i64 {
+  pub fn get($self): int {
     $self.cell.get_or_init(|| {
       if instant.now() < $self.cutoff {
         $self.get()
@@ -138,7 +138,7 @@ fn hello_route(&$app: App): str {
   $"{$app.greeting()} [{$app.tag.get()}]"
 }
 
-fn make_lazy($x: i64): lazy<i64> {
+fn make_lazy($x: int): lazy<int> {
   lazy.new(|| $x * 10)
 }
 

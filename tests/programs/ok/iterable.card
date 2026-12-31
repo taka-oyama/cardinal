@@ -1,6 +1,6 @@
 // The trait `Iter`, with the built-in types and own ones.
 
-struct Song { title: str, secs: i64 }
+struct Song { title: str, secs: int }
 
 struct Playlist impl Iter<Song> {
   songs: arr<Song>
@@ -10,7 +10,7 @@ struct Playlist impl Iter<Song> {
 struct Lines impl Iter<str> {
   text: str
   pub fn to_seq($self): seq<str> { for $l in $self.text.split("|") { yield $l } }
-  pub over fn count($self): u64 { 99 }
+  pub over fn count($self): int { 99 }
 }
 
 struct Tree<T> impl Iter<T> {
@@ -36,15 +36,15 @@ struct Bag<I: Iter<T>, T> { items: I }
 enum Color { red, blue }
 
 trait Eats {
-  fn eat($self, $of: Iter<i64>): i64
-  fn same($self, $others: Iter<self>): u64 { $others.count() }
+  fn eat($self, $of: Iter<int>): int
+  fn same($self, $others: Iter<self>): int { $others.count() }
 }
 
 extend str impl Eats {
-  fn eat($self, $of: Iter<i64>): i64 { $of.fold(0, |$a, $b| $a + $b) }
+  fn eat($self, $of: Iter<int>): int { $of.fold(0, |$a, $b| $a + $b) }
 }
 
-fn total($xs: Iter<i64>): i64 { $xs.fold(0, |$a, $b| $a + $b) }
+fn total($xs: Iter<int>): int { $xs.fold(0, |$a, $b| $a + $b) }
 fn sum<T: Num>($xs: Iter<T>): T { $xs.fold(0, |$a, $b| $a + $b) }
 fn has?<I: Iter<T>, T: Eq>($xs: I, $x: T): bool { $xs.any?(|$y| $x == $y) }
 fn all_of<T>($xs: Iter<T>): arr<T> {
@@ -55,8 +55,8 @@ fn all_of<T>($xs: Iter<T>): arr<T> {
 fn both<T>($a: Iter<T>, $b: Iter<T>): arr<T> { [..all_of($a), ..all_of($b)] }
 fn keys<K, V>($m: Iter<(K, V)>): arr<K> { $m.map(|($k, _)| $k) }
 fn lazy<T: Num>($n: T, $xs: Iter<T>): seq<T> { for $x in $xs { yield $x * $n + 1 } }
-fn nested($xs: arr<Iter<i64>>): i64 { $xs.map(|$x| total($x)).fold(0, |$a, $b| $a + $b) }
-fn colors($xs: Iter<Color>): u64 { $xs.count() }
+fn nested($xs: arr<Iter<int>>): int { $xs.map(|$x| total($x)).fold(0, |$a, $b| $a + $b) }
+fn colors($xs: Iter<Color>): int { $xs.count() }
 fn lowest<T: Ord>($xs: Iter<T>): option<T> {
   $low := $xs.first()
   for $x in $xs { if $low is some($l) and $x < $l { $low = some($x) } }
@@ -97,9 +97,9 @@ fn main() {
   print(($xs.first(), $xs.last(), $xs.count()))               //> (some(3), some(2), 3)
   print($xs.take_while(|$x| $x > 2))                          //> [3]
   print($xs.flat_map(|$x| [$x, $x]))                          //> [3, 3, 1, 1, 2, 2]
-  $none: arr<i64> = []
+  $none: arr<int> = []
   print(($none.first(), $none.last(), $none.take(3))) //> (none, none, [])
-  $bytes: arr<u8> = [1, 2, 3]
+  $bytes: arr<int> = [1, 2, 3]
   print(($bytes.take(2), $bytes.last(), $bytes.flat_map(|$b| [$b, 9]))) //> ([1, 2], some(3), [1, 9, 2, 9, 3, 9])
 
   // A `seq` and a range stay lazy, unless the trait is asked.
@@ -108,7 +108,7 @@ fn main() {
 
   // As parameters.
   print((total([1, 2]), total(1...4), total($ages.values()), total((1...9).filter(|$x| $x > 5)), total([]))) //> (3, 10, 96, 30, 0)
-  print((sum([1.5, 2.5]), sum(1u8...3), sum([1f32]), sum([1, 2])))                                           //> (4.0, 6, 1.0, 3)
+  print((sum([1.5, 2.5]), sum(1u64...3), sum([1f32]), sum([1, 2])))                                          //> (4.0, 6, 1.0, 3)
   print((has?([1, 2], 2), has?(["a": 1], ("a", 1)), has?([0.0 / 0.0], 0.0 / 0.0)))                           //> (true, true, false)
   print((all_of('a'...'c'), all_of(Lines { text: "x|y" }), all_of($ages)))                                   //> (['a', 'b', 'c'], ["x", "y"], [("Ana", 31), ("Bo", 25), ("Cy", 40)])
   print((Lines { text: "" }.count(), Iter.count(Lines { text: "" })))                                        //> (99, 99)

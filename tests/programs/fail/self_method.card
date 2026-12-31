@@ -1,7 +1,7 @@
 struct P {
-  x: i64,
+  x: int,
 
-  fn a($self): i64 { self.b() } //! `b` is a method
-  fn b($self): i64 { 1 }        //! call it on a value: `$self.b(..)`
+  fn a($self): int { self.b() } //! `b` is a method
+  fn b($self): int { 1 }        //! call it on a value: `$self.b(..)`
 }
 fn main() {}

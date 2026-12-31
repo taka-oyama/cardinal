@@ -1,12 +1,12 @@
 // The interpreter puts small functions and closures where they are called. Nothing may show it.
 struct Point {
-  mut x: i64,
-  mut y: i64,
+  mut x: int,
+  mut y: int,
 
-  fn sum($self): i64 { $self.x + $self.y }
-  fn grow!(&$self, $by: i64) { $self.x += $by; $self.y += $by }
-  fn moved($self, $by: i64): self { $self.x += $by; $self }
-  fn larger?($self, $than: i64): bool { $self.sum() > $than }
+  fn sum($self): int { $self.x + $self.y }
+  fn grow!(&$self, $by: int) { $self.x += $by; $self.y += $by }
+  fn moved($self, $by: int): self { $self.x += $by; $self }
+  fn larger?($self, $than: int): bool { $self.sum() > $than }
 }
 
 struct Line {
@@ -14,42 +14,42 @@ struct Line {
   mut to: Point,
   mut names: arr<str>,
 
-  fn name!(&$self, $name: str): u64 { $self.names.push!($name); $self.names.len() }
+  fn name!(&$self, $name: str): int { $self.names.push!($name); $self.names.len() }
   fn last($self): option<str> { $self.names.get(1) }
 }
 
-fn say($text: str, $n: i64): i64 { print($text); $n }
-fn first($a: i64, $b: i64): i64 { $a }
-fn pair($a: i64, $b: i64): (i64, i64) { ($b, $a) }
-fn add_one(&$n: i64): i64 { $n += 1; $n }
-fn both(&$n: i64, $old: i64): i64 { $n = 100; $old + $n }
-fn own($xs: arr<i64>): arr<i64> { $xs.push!(9); $xs }
-fn sign($n: i64): str {
+fn say($text: str, $n: int): int { print($text); $n }
+fn first($a: int, $b: int): int { $a }
+fn pair($a: int, $b: int): (int, int) { ($b, $a) }
+fn add_one(&$n: int): int { $n += 1; $n }
+fn both(&$n: int, $old: int): int { $n = 100; $old + $n }
+fn own($xs: arr<int>): arr<int> { $xs.push!(9); $xs }
+fn sign($n: int): str {
   if $n < 0 { return "below" }
   if $n == 0 { return "zero" }
   "above"
 }
 
-fn index($xs: arr<i64>, $want: i64): option<i64> {
+fn index($xs: arr<int>, $want: int): option<int> {
   for $x in $xs { if $x == $want { return some($x) } }
   none
 }
 
-fn half($n: i64): result<i64, str> { if $n % 2 == 0 { ok($n / 2) } else { err($"{$n} is odd") } }
-fn quarter($n: i64): result<i64, str> { half(try half($n)) }
-fn wide($n: i64, $by: i64 = $n * 2): i64 { $n + $by }
+fn half($n: int): result<int, str> { if $n % 2 == 0 { ok($n / 2) } else { err($"{$n} is odd") } }
+fn quarter($n: int): result<int, str> { half(try half($n)) }
+fn wide($n: int, $by: int = $n * 2): int { $n + $by }
 fn shout($s: str): str { $t := $s; $t += "!"; $t }
-fn count_to($n: i64): seq<i64> { for $i in 0..<$n { yield first($i, 0) } }
-fn even?($n: i64): bool { if $n == 0 { true } else { odd?($n - 1) } }
-fn odd?($n: i64): bool { if $n == 0 { false } else { even?($n - 1) } }
+fn count_to($n: int): seq<int> { for $i in 0..<$n { yield first($i, 0) } }
+fn even?($n: int): bool { if $n == 0 { true } else { odd?($n - 1) } }
+fn odd?($n: int): bool { if $n == 0 { false } else { even?($n - 1) } }
 
 // The loops keep these functions out of their callers.
 fn same<T>($v: T): T { $v }
-fn beside<T>($v: T, $n: i64 = 5): (T, i64) { ($v, $n) }
+fn beside<T>($v: T, $n: int = 5): (T, int) { ($v, $n) }
 fn give_nothing(): str { for _ in 0..<1 { return $"{same(nothing)}" }; "" }
 fn nothing_and_default(): str { for _ in 0..<1 { return $"{beside(nothing)}" }; "" }
 
-fn call_changing($f: fn(i64, i64): (i64, i64)): (i64, i64) { $i := 1; $f($i, add_one(&$i)) }
+fn call_changing($f: fn(int, int): (int, int)): (int, int) { $i := 1; $f($i, add_one(&$i)) }
 fn call_shouting($f: fn(str, str): str): str { $s := "a word that is rather long"; $f($s, shout!(&$s)) }
 fn shout!(&$s: str): str { $s += "!"; $s }
 
@@ -114,7 +114,7 @@ fn main() {
   $words := ["ccc", "a", "bb"]
   $words.sort_by!(|$w| $w.len())
   print($words) //> ["a", "bb", "ccc"]
-  $adders := [1, 2].map(|$x| fn($y: i64): i64 { $x + $y })
+  $adders := [1, 2].map(|$x| fn($y: int): int { $x + $y })
   print($adders[1](5) + $adders[0](5))          //> 13
   print(some(4).map(|$x| $x + 1).unwrap_or(0))  //> 5
   print(count_to(3).map(|$x| $x * $x).to_arr()) //> [0, 1, 4]

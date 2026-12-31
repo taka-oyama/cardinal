@@ -11,7 +11,8 @@ use std::net::Ipv6Addr;
 pub struct Uri<T> {
     pub scheme: Option<T>,
     pub host: Option<T>,
-    pub port: Option<u16>,
+    /// Any number, if the program has put it there. One from a text is a port.
+    pub port: Option<i64>,
     pub path: T,
     /// What follows the `?`.
     pub search: T,
@@ -152,8 +153,11 @@ pub fn parse(text: &str) -> Result<Uri<String>, String> {
                 _ => (place, ""),
             };
             if !port.is_empty() {
-                let number = port.parse().ok().filter(|_| port.bytes().all(|b| b.is_ascii_digit()));
-                uri.port = Some(number.ok_or_else(|| format!("{port:?} is not a port"))?);
+                let number = port
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|_| port.bytes().all(|b| b.is_ascii_digit()));
+                uri.port = Some(number.map(i64::from).ok_or_else(|| format!("{port:?} is not a port"))?);
             }
             uri.scheme = Some(scheme(name)?);
             uri.host = Some(host(name_)?);

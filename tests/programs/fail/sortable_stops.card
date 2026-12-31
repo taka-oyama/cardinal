@@ -1,5 +1,5 @@
-struct P { n: i64 }
-extend P impl Ord<i64> { pub fn order($self): i64 { 10 / $self.n } } //! division by zero
+struct P { n: int }
+extend P impl Ord<int> { pub fn order($self): int { 10 / $self.n } } //! division by zero
 fn main() {
   $ps := [P { n: 1 }, P { n: 0 }]
   $ps.sort!()

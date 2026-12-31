@@ -455,7 +455,7 @@ fn adt_info(id: u32, a: Adt, equal: Option<u32>) -> ir::AdtInfo {
 /// The error for an `Iter` that does not name its items.
 fn no_item(span: Span) -> Diag {
     Diag::new(span, "this does not say what the items of the `Iter` are")
-        .help("write their type, as in `Iter<i64>`, or use a type parameter: `Iter<T>`")
+        .help("write their type, as in `Iter<int>`, or use a type parameter: `Iter<T>`")
 }
 
 /// A call without arguments.
@@ -574,7 +574,7 @@ impl<'a> Checker<'a> {
         let expected_traits = [
             (ORD, "Ord"),
             (CODEC, "Codec"),
-            (INT, "Int"),
+            (INT, "Integer"),
             (FLOAT, "Float"),
             (NUM, "Num"),
             (EQ, "Eq"),
@@ -947,7 +947,7 @@ impl<'a> Checker<'a> {
             for b in &g.bounds {
                 bounds.push(self.bound(&b.name)?);
                 if bounds.contains(&ANY_INT) && bounds.contains(&ANY_FLOAT) {
-                    return Err(Diag::new(b.name.span, "no type is both an `Int` and a `Float`")
+                    return Err(Diag::new(b.name.span, "no type is both an `Integer` and a `Float`")
                         .help("write a function for each"));
                 }
             }
@@ -1372,7 +1372,7 @@ impl<'a> Checker<'a> {
                 let gives = fns.get("to_seq").map(|(fid, _)| &self.fns[*fid as usize].ret);
                 let item = match gives {
                     Some(Ty::Adt(SEQ, item)) => self.show(&item[0]),
-                    _ => "i64".into(),
+                    _ => "int".into(),
                 };
                 let msg = format!("this does not say what the items of `{}` are", self.show(&owner.ty));
                 return Err(Diag::new(trait_.name.span, msg).help(format!("write `impl Iter<{item}>`")));
@@ -1382,7 +1382,7 @@ impl<'a> Checker<'a> {
         let (type_, head) = (owner.name, owner.head);
         let ast::Ident { name, span } = &trait_.name;
         if tid == INT {
-            return err(*span, "only the built-in types from `i8` to `u128` are an `Int`");
+            return err(*span, "only `int`, `i128`, `u64` and `u128` are an `Integer`");
         }
         if tid == FLOAT {
             return err(*span, "only the built-in types `f32` and `f64` are a `Float`");
@@ -1764,12 +1764,12 @@ impl<'a> Checker<'a> {
         let fid = self.fn_names[&self.own("main")];
         let sig = &self.fns[fid as usize];
         // Any other number or value would be lost.
-        let is_code = |t: &Ty| matches!(t, Ty::Unit | Ty::Int(IntTy::U8));
+        let is_code = |t: &Ty| matches!(t, Ty::Unit | Ty::Int(IntTy::Int));
         let ret_ok = is_code(&sig.ret) || matches!(&sig.ret, Ty::Adt(RESULT, of) if is_code(&of[0]));
         if !sig.inputs.is_empty() || !sig.params.is_empty() || !ret_ok {
             self.diags.push(Diag::new(
                 span,
-                "`main` takes no parameters and returns nothing, a `u8` or a `result` with one of them",
+                "`main` takes no parameters and returns nothing, an `int` or a `result` with one of them",
             ));
         }
         Some((fid, span))

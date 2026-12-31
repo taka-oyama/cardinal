@@ -2,21 +2,21 @@ mod time
 
 native fn __sleep($nanos: i128)
 // A clock that never goes back, in nanoseconds since the program started.
-native fn __clock(): i64
+native fn __clock(): int
 
 // A date is a number of days since 1970, and a time of the day a number of nanoseconds.
-native fn __parse_date($text: str): result<i64, str>
-native fn __date($days: i64): (i64, i64, i64)
-native fn __day($year: i64, $month: i64, $day: i64): result<i64, str>
-native fn __time($hour: i64, $minute: i64, $second: i64, $nanosecond: i64): result<i64, str>
-native fn __add_months($days: i64, $months: i64): i64
+native fn __parse_date($text: str): result<int, str>
+native fn __date($days: int): (int, int, int)
+native fn __day($year: int, $month: int, $day: int): result<int, str>
+native fn __time($hour: int, $minute: int, $second: int, $nanosecond: int): result<int, str>
+native fn __add_months($days: int, $months: int): int
 
 // `__parse_local` gives the nanoseconds since 1970 as the clocks of a zone show them, and `__shown` takes them.
 // The time in a zone is the nanoseconds since 1970 in UTC, the seconds that the zone is ahead, and its name.
 native fn __parse_local($text: str): result<i128, str>
-native fn __parse_zoned($text: str): result<(i128, i64, str), str>
-native fn __zoned($zone: str, $nanos: i128): result<(i128, i64, str), str>
-native fn __shown($zone: str, $nanos: i128): result<(i128, i64, str), str>
+native fn __parse_zoned($text: str): result<(i128, int, str), str>
+native fn __zoned($zone: str, $nanos: i128): result<(i128, int, str), str>
+native fn __shown($zone: str, $nanos: i128): result<(i128, int, str), str>
 native fn __zone($name: str): result<str, str>
 native fn __local_zone(): str
 
@@ -24,9 +24,9 @@ const DAY: i128 = 86_400_000_000_000
 const FAR: str = "the time is out of range"
 const FAR_DAY: str = "the date is out of range"
 
-fn floor_div($a: i128, $b: i128): i64 {
+fn floor_div($a: i128, $b: i128): int {
   $down := if $a % $b < 0 { 1 } else { 0 }
-  ($a / $b - $down) as i64
+  ($a / $b - $down) as int
 }
 
 // Waits for at least that long, by a clock that is never set. If it is zero or negative, as for a
@@ -95,7 +95,7 @@ pub struct OffsetClock impl Clock {
 // measured.
 pub struct Stopwatch {
   running: bool
-  base: i64
+  base: int
 
   pub fn start(): self { self { running: true, base: __clock() } }
 
@@ -122,7 +122,7 @@ pub struct Stopwatch {
 
 // Counts down a duration by a clock that never goes back.
 pub struct Timer {
-  started: i64
+  started: int
   duration: dur
 
   pub fn start($duration: dur): self {
@@ -156,25 +156,25 @@ pub enum Weekday impl Codec {
 // A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`. There are days for all
 // instants, and one more at each end, as the first and the last one can be on that day in some
 // time zone.
-pub struct Date impl Ord<i64>, Codec<str> {
-  days: i64
+pub struct Date impl Ord<int>, Codec<str> {
+  days: int
 
   pub const MIN: self = self { days: -106_751_991_167_302 }
   pub const MAX: self = self { days: 106_751_991_167_301 }
 
-  pub fn new($year: i64, $month: i64, $day: i64): result<self, str> {
+  pub fn new($year: int, $month: int, $day: int): result<self, str> {
     __day($year, $month, $day).map(|$n| self { days: $n })
   }
   pub fn parse($text: str): result<self, str> { __parse_date($text).map(|$n| self { days: $n }) }
 
-  fn checked($days: i64): option<self> {
+  fn checked($days: int): option<self> {
     if $days < -106_751_991_167_302 or $days > 106_751_991_167_301 { none } else { some(self { days: $days }) }
   }
 
-  pub fn year($self): i64 { __date($self.days).0 }
-  pub fn month($self): i64 { __date($self.days).1 }
-  pub fn day($self): i64 { __date($self.days).2 }
-  pub fn days_in_month($self): i64 {
+  pub fn year($self): int { __date($self.days).0 }
+  pub fn month($self): int { __date($self.days).1 }
+  pub fn day($self): int { __date($self.days).2 }
+  pub fn days_in_month($self): int {
     $first := $self.days - $self.day() + 1
     __add_months($first, 1) - $first
   }
@@ -193,27 +193,27 @@ pub struct Date impl Ord<i64>, Codec<str> {
 
   // `none` if there is no such day. A `$n` that is longer than all of them is cut to a length that
   // still is, so that the math cannot overflow.
-  pub fn checked_add_days($self, $n: i64): option<self> { self.checked($self.days + $n.max(-300_000_000_000_000).min(300_000_000_000_000)) }
+  pub fn checked_add_days($self, $n: int): option<self> { self.checked($self.days + $n.max(-300_000_000_000_000).min(300_000_000_000_000)) }
   // The last day of the month, if it is too short.
-  pub fn checked_add_months($self, $n: i64): option<self> { self.checked(__add_months($self.days, $n)) }
-  pub fn checked_add_years($self, $n: i64): option<self> { $self.checked_add_months($n.max(-600_000_000_000).min(600_000_000_000) * 12) }
+  pub fn checked_add_months($self, $n: int): option<self> { self.checked(__add_months($self.days, $n)) }
+  pub fn checked_add_years($self, $n: int): option<self> { $self.checked_add_months($n.max(-600_000_000_000).min(600_000_000_000) * 12) }
 
   // `MIN` or `MAX` then.
-  pub fn saturating_add_days($self, $n: i64): self {
+  pub fn saturating_add_days($self, $n: int): self {
     $d := ($self.days + $n.max(-300_000_000_000_000).min(300_000_000_000_000)).max(self.MIN.days).min(self.MAX.days)
     self { days: $d }
   }
-  pub fn saturating_add_months($self, $n: i64): self {
+  pub fn saturating_add_months($self, $n: int): self {
     self { days: __add_months($self.days, $n).max(self.MIN.days).min(self.MAX.days) }
   }
-  pub fn saturating_add_years($self, $n: i64): self {
+  pub fn saturating_add_years($self, $n: int): self {
     $self.saturating_add_months($n.max(-600_000_000_000).min(600_000_000_000) * 12)
   }
 
   // These stop the program then.
-  pub fn add_days($self, $n: i64): self { $self.checked_add_days($n).unwrap_or_else(|| panic(FAR_DAY)) }
-  pub fn add_months($self, $n: i64): self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR_DAY)) }
-  pub fn add_years($self, $n: i64): self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR_DAY)) }
+  pub fn add_days($self, $n: int): self { $self.checked_add_days($n).unwrap_or_else(|| panic(FAR_DAY)) }
+  pub fn add_months($self, $n: int): self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR_DAY)) }
+  pub fn add_years($self, $n: int): self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR_DAY)) }
 
   // The nearer end if it is outside the two. Without one of them, there is no limit on that side.
   pub fn clamp($self, $earliest: self = self.MIN, $latest: self = self.MAX): self {
@@ -223,22 +223,22 @@ pub struct Date impl Ord<i64>, Codec<str> {
   }
 
   // These count what is complete. They are negative if `$other` is the later one.
-  pub fn days_since($self, $other: self): i64 { $self.days - $other.days }
-  pub fn months_since($self, $other: self): i64 {
+  pub fn days_since($self, $other: self): int { $self.days - $other.days }
+  pub fn months_since($self, $other: self): int {
     ($year, $month, $day) := __date($self.days)
     ($other_year, $other_month, $other_day) := __date($other.days)
     $months := ($year - $other_year) * 12 + $month - $other_month
     // No month has 32 days, so the days alone never make up for one.
     ($months * 32 + $day - $other_day) / 32
   }
-  pub fn years_since($self, $other: self): i64 { $self.months_since($other) / 12 }
+  pub fn years_since($self, $other: self): int { $self.months_since($other) / 12 }
 
   pub fn at(
     $self,
-    $hour: i64 = 0,
-    $minute: i64 = 0,
-    $second: i64 = 0,
-    $nanosecond: i64 = 0,
+    $hour: int = 0,
+    $minute: int = 0,
+    $second: int = 0,
+    $nanosecond: int = 0,
     $zone: TimeZone = TimeZone.UTC,
   ): result<DateTime, str> {
     $time := try __time($hour, $minute, $second, $nanosecond)
@@ -252,7 +252,7 @@ pub struct Date impl Ord<i64>, Codec<str> {
     }
   }
 
-  pub fn order($self): i64 { $self.days }
+  pub fn order($self): int { $self.days }
 
   pub fn encode($self): str { $"{$self}" }
   pub fn decode($text: str): result<self, str> { self.parse($text) }
@@ -285,7 +285,7 @@ pub struct TimeZone impl Codec<str> {
 // `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
 pub struct DateTime impl Ord<i128>, Codec<str> {
   nanos: i128
-  offset: i64
+  offset: int
   zone: TimeZone
 
   // As for an instant, in UTC.
@@ -294,13 +294,13 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
   pub const FAR_FUTURE: self = self { nanos: 253_402_300_799_999_999_000, offset: 0, zone: TimeZone.UTC }
 
   pub fn new(
-    $year: i64,
-    $month: i64,
-    $day: i64,
-    $hour: i64 = 0,
-    $minute: i64 = 0,
-    $second: i64 = 0,
-    $nanosecond: i64 = 0,
+    $year: int,
+    $month: int,
+    $day: int,
+    $hour: int = 0,
+    $minute: int = 0,
+    $second: int = 0,
+    $nanosecond: int = 0,
     $zone: TimeZone = TimeZone.UTC,
   ): result<self, str> {
     $date := try Date.new($year, $month, $day)
@@ -322,30 +322,30 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
     __shown($zone.name, try __parse_local($text)).map(|$t| self.from($t))
   }
 
-  pub fn from_epoch_secs($n: i64, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_secs($n), $zone) }
-  pub fn from_epoch_millis($n: i64, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_millis($n), $zone) }
-  pub fn from_epoch_micros($n: i64, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_micros($n), $zone) }
+  pub fn from_epoch_secs($n: int, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_secs($n), $zone) }
+  pub fn from_epoch_millis($n: int, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_millis($n), $zone) }
+  pub fn from_epoch_micros($n: int, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_micros($n), $zone) }
   pub fn from_epoch_nanos($n: i128, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_nanos($n), $zone) }
-  pub fn to_epoch_secs($self): i64 { $self.instant().to_epoch_secs() }
-  pub fn to_epoch_millis($self): i64 { $self.instant().to_epoch_millis() }
-  pub fn to_epoch_micros($self): i64 { $self.instant().to_epoch_micros() }
+  pub fn to_epoch_secs($self): int { $self.instant().to_epoch_secs() }
+  pub fn to_epoch_millis($self): int { $self.instant().to_epoch_millis() }
+  pub fn to_epoch_micros($self): int { $self.instant().to_epoch_micros() }
   pub fn to_epoch_nanos($self): i128 { $self.nanos }
 
-  fn from($t: (i128, i64, str)): self { self { nanos: $t.0, offset: $t.1, zone: TimeZone { name: $t.2 } } }
+  fn from($t: (i128, int, str)): self { self { nanos: $t.0, offset: $t.1, zone: TimeZone { name: $t.2 } } }
 
   // What the clocks show, in nanoseconds since 1970 began there, and since the day did.
   fn shown($self): i128 { $self.nanos + $self.offset as i128 * 1_000_000_000 }
-  fn time($self): i64 { ($self.shown() - $self.date().days as i128 * DAY) as i64 }
+  fn time($self): int { ($self.shown() - $self.date().days as i128 * DAY) as int }
 
   pub fn date($self): Date { Date { days: floor_div($self.shown(), DAY) } }
-  pub fn year($self): i64 { $self.date().year() }
-  pub fn month($self): i64 { $self.date().month() }
-  pub fn day($self): i64 { $self.date().day() }
+  pub fn year($self): int { $self.date().year() }
+  pub fn month($self): int { $self.date().month() }
+  pub fn day($self): int { $self.date().day() }
   pub fn weekday($self): Weekday { $self.date().weekday() }
-  pub fn hour($self): i64 { $self.time() / 3_600_000_000_000 }
-  pub fn minute($self): i64 { $self.time() / 60_000_000_000 % 60 }
-  pub fn second($self): i64 { $self.time() / 1_000_000_000 % 60 }
-  pub fn nanosecond($self): i64 { $self.time() % 1_000_000_000 }
+  pub fn hour($self): int { $self.time() / 3_600_000_000_000 }
+  pub fn minute($self): int { $self.time() / 60_000_000_000 % 60 }
+  pub fn second($self): int { $self.time() / 1_000_000_000 % 60 }
+  pub fn nanosecond($self): int { $self.time() % 1_000_000_000 }
 
   pub fn zone($self): TimeZone { $self.zone }
   pub fn offset($self): dur { dur.from_secs($self.offset) }
@@ -377,29 +377,29 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
   }
 
   // These keep the time that the clocks show, also if a day has 23 or 25 hours.
-  pub fn checked_add_days($self, $n: i64): option<self> { $self.on($self.date().checked_add_days($n)) }
-  pub fn checked_add_months($self, $n: i64): option<self> { $self.on($self.date().checked_add_months($n)) }
-  pub fn checked_add_years($self, $n: i64): option<self> { $self.on($self.date().checked_add_years($n)) }
+  pub fn checked_add_days($self, $n: int): option<self> { $self.on($self.date().checked_add_days($n)) }
+  pub fn checked_add_months($self, $n: int): option<self> { $self.on($self.date().checked_add_months($n)) }
+  pub fn checked_add_years($self, $n: int): option<self> { $self.on($self.date().checked_add_years($n)) }
   fn on($self, $date: option<Date>): option<self> {
     $days := match $date { some($d) => $d.days, none => return none }
     if $days == $self.date().days { return some($self) }
     __shown($self.zone.name, $days as i128 * DAY + $self.time() as i128).ok().map(|$t| self.from($t))
   }
 
-  fn end($self, $n: i64): self { if $n < 0 { self.min($self.zone) } else { self.max($self.zone) } }
-  pub fn saturating_add_days($self, $n: i64): self {
+  fn end($self, $n: int): self { if $n < 0 { self.min($self.zone) } else { self.max($self.zone) } }
+  pub fn saturating_add_days($self, $n: int): self {
     $self.checked_add_days($n).unwrap_or_else(|| $self.end($n))
   }
-  pub fn saturating_add_months($self, $n: i64): self {
+  pub fn saturating_add_months($self, $n: int): self {
     $self.checked_add_months($n).unwrap_or_else(|| $self.end($n))
   }
-  pub fn saturating_add_years($self, $n: i64): self {
+  pub fn saturating_add_years($self, $n: int): self {
     $self.checked_add_years($n).unwrap_or_else(|| $self.end($n))
   }
 
-  pub fn add_days($self, $n: i64): self { $self.checked_add_days($n).unwrap_or_else(|| panic(FAR)) }
-  pub fn add_months($self, $n: i64): self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR)) }
-  pub fn add_years($self, $n: i64): self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR)) }
+  pub fn add_days($self, $n: int): self { $self.checked_add_days($n).unwrap_or_else(|| panic(FAR)) }
+  pub fn add_months($self, $n: int): self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR)) }
+  pub fn add_years($self, $n: int): self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR)) }
 
   pub fn order($self): i128 { $self.nanos }
 

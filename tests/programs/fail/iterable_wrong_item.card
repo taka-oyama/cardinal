@@ -1,5 +1,5 @@
-struct Bag impl Iter<i64> {
+struct Bag impl Iter<int> {
   items: arr<str>
-  pub fn to_seq($self): seq<str> { $self.items.to_seq() } //! the trait declares `fn to_seq($self): seq<i64>`
+  pub fn to_seq($self): seq<str> { $self.items.to_seq() } //! the trait declares `fn to_seq($self): seq<int>`
 }
 fn main() {}

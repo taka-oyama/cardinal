@@ -2,7 +2,7 @@ use http.{Method, Request, Route, handle}
 
 #[Json.case(.camel)]
 struct User impl Codec {
-  #[Json.key("ID")] id: i64
+  #[Json.key("ID")] id: int
   first_name: str
   #[Json.skip] note: option<str>
 }
@@ -39,13 +39,13 @@ fn main() {
   print($v.get("i").unwrap().null?())                                                            //> false
   print($v.get("b").and_then(|$x| $x.as_bool()))                                                 //> some(true)
   print($v.get("f").and_then(|$x| $x.as_bool()))                                                 //> some(false)
-  print($v.get("i").and_then(|$x| $x.as_i64()))                                                  //> some(42)
+  print($v.get("i").and_then(|$x| $x.as_int()))                                                  //> some(42)
   print($v.get("i").and_then(|$x| $x.as_f64()))                                                  //> some(42.0)
-  print($v.get("neg").and_then(|$x| $x.as_i64()))                                                //> some(0)
-  print($v.get("big").and_then(|$x| $x.as_i64()))                                                //> some(9007199254740993)
-  print($v.get("min").and_then(|$x| $x.as_i64()))                                                //> some(-9223372036854775808)
-  print($v.get("max").and_then(|$x| $x.as_i64()))                                                //> some(9223372036854775807)
-  print($v.get("d").and_then(|$x| $x.as_i64()))                                                  //> none
+  print($v.get("neg").and_then(|$x| $x.as_int()))                                                //> some(0)
+  print($v.get("big").and_then(|$x| $x.as_int()))                                                //> some(9007199254740993)
+  print($v.get("min").and_then(|$x| $x.as_int()))                                                //> some(-9223372036854775808)
+  print($v.get("max").and_then(|$x| $x.as_int()))                                                //> some(9223372036854775807)
+  print($v.get("d").and_then(|$x| $x.as_int()))                                                  //> none
   print($v.get("d").and_then(|$x| $x.as_f64()))                                                  //> some(1.5)
   print($v.get("e").and_then(|$x| $x.as_f64()))                                                  //> some(100.0)
   print($v.get("huge").unwrap() is .float(_))                                                    //> true
@@ -53,7 +53,7 @@ fn main() {
   print($v.get("a").and_then(|$x| $x.at(1)).and_then(|$x| $x.as_str()))                          //> some("two")
   print($v.get("a").and_then(|$x| $x.at(3)).and_then(|$x| $x.at(0)).and_then(|$x| $x.as_bool())) //> some(true)
   print($v.get("a").and_then(|$x| $x.at(99)))                                                    //> none
-  print($v.get("o").and_then(|$x| $x.get("x")).and_then(|$x| $x.as_i64()))                       //> some(2)
+  print($v.get("o").and_then(|$x| $x.get("x")).and_then(|$x| $x.as_int()))                       //> some(2)
   print($v.get("missing"))                                                                       //> none
   print($v.at(0))                                                                                //> none
   print(Json.Value.int(1).get("k"))                                                              //> none
@@ -135,6 +135,6 @@ fn main() {
   $res := handle($req)
   print(($res.status, $res.body))
   //> (200, "{\"echo\":{\"kind\":\"ping\",\"n\":5},\"kind\":\"ping\"}")
-  print($res.decode<Json.Value>().unwrap().get("echo").and_then(|$e| $e.get("n")).and_then(|$n| $n.as_i64()))
+  print($res.decode<Json.Value>().unwrap().get("echo").and_then(|$e| $e.get("n")).and_then(|$n| $n.as_int()))
   //> some(5)
 }

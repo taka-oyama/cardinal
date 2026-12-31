@@ -1,2 +1,2 @@
-const N: i64 = spawn { 1 }.wait() //! a constant cannot call functions
+const N: int = spawn { 1 }.wait() //! a constant cannot call functions
 fn main() { print(N) }

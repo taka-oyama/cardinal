@@ -1,3 +1,0 @@
-fn main() {
-  print(5s * 2u8) //! expected `i64`, found `u8`
-}

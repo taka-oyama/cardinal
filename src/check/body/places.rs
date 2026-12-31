@@ -307,8 +307,9 @@ impl<'a> Checker<'a> {
                     .help("change the items by their index, or store the slice in a variable"));
             }
             Operand::Value(..) => {
-                return Err(Diag::new(span, format!("cannot {action} a temporary value"))
-                    .help("store it in a variable first"));
+                return Err(
+                    Diag::new(span, format!("cannot {action} a temporary value")).help("store it in a variable first")
+                );
             }
         };
         self.check_free(&p, span)?;
@@ -456,7 +457,7 @@ impl<'a> Checker<'a> {
                     return Ok((e, None));
                 }
                 self.need(&t, Need::Int, i.span);
-                Ok((e, Some(Ty::Int(IntTy::U8))))
+                Ok((e, Some(Ty::Int(IntTy::Int))))
             }
             Ty::Map(k, v) => {
                 let (e, _) = self.expr(i, &Want::Ty((*k).clone()))?;

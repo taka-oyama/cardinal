@@ -1,10 +1,10 @@
 struct Player { name: str, mut at: (f64, f64) }
-enum Shape { dot, box((i64, i64), (i64, i64)) }
-enum Id { id(i64) }
+enum Shape { dot, box((int, int), (int, int)) }
+enum Id { id(int) }
 
-const ORIGIN: (i64, i64) = (0, 0)
+const ORIGIN: (int, int) = (0, 0)
 
-fn min_max($xs: arr<i64>): option<(i64, i64)> {
+fn min_max($xs: arr<int>): option<(int, int)> {
   $out := ($xs.get(0), $xs.get(0))
   for $x in $xs {
     $out = match $out {
@@ -17,25 +17,25 @@ fn min_max($xs: arr<i64>): option<(i64, i64)> {
 
 fn swap<A, B>(($a, $b): (A, B)): (B, A) { ($b, $a) }
 
-fn scaled(_: str, ($x, $y): (i64, i64), $by: i64): seq<i64> {
+fn scaled(_: str, ($x, $y): (int, int), $by: int): seq<int> {
   yield $x * $by
   yield $y * $by
 }
 
-fn numbered<T>($xs: arr<T>): seq<(u64, T)> {
-  $i: u64 = 0
+fn numbered<T>($xs: arr<T>): seq<(int, T)> {
+  $i: int = 0
   for $x in $xs {
     yield ($i, $x)
     $i += 1
   }
 }
 
-fn move_right!(&$p: (i64, i64), $by: i64) { $p.0 += $by }
-fn apply(&$p: (i64, i64), $f: fn(&$(i64, i64))) { $f(&$p) }
+fn move_right!(&$p: (int, int), $by: int) { $p.0 += $by }
+fn apply(&$p: (int, int), $f: fn(&$(int, int))) { $f(&$p) }
 
 fn exchange!(&$a: f64, &$b: f64) { ($a, $b) = ($b, $a) }
 
-fn load($n: i64): result<(i64, str), str> { if $n > 0 { ok(($n, "fine")) } else { err("bad") } }
+fn load($n: int): result<(int, str), str> { if $n > 0 { ok(($n, "fine")) } else { err("bad") } }
 
 fn run(): result<nothing, str> {
   ($n, $text) := try load(3)
@@ -57,7 +57,7 @@ fn main() {
   print($t)              //> (1, "a", 2.5)
   print($t.0 + 1)        //> 2
   print($t.1.to_upper()) //> A
-  $deep: ((i8, u8), arr<(str, bool)>) = ((1, 2), [("x", true)])
+  $deep: ((int, int), arr<(str, bool)>) = ((1, 2), [("x", true)])
   print($deep.0.1)    //> 2
   print($deep.1[0].0) //> x
   print((5, 6).1)     //> 6
@@ -70,7 +70,7 @@ fn main() {
   print($long)                          //> (1, 2)
   print(swap((1, "b")))                 //> ("b", 1)
   print(scaled("", (1, 2), 3).to_arr()) //> [3, 6]
-  $fns := (|$x: i64| $x + 1, 10)
+  $fns := (|$x: int| $x + 1, 10)
   print($fns.0($fns.1))                     //> 11
   for $i in $long.0..<$long.1 { print($i) } //> 1
 
@@ -98,7 +98,7 @@ fn main() {
   print($"{$a} {$b}") //> 1 xy
   (($c, _), $d) := ((3, 4), 5)
   print($c + $d) //> 8
-  ($small, $big): (u8, f32) = (255, 0.5)
+  ($small, $big): (int, f32) = (255, 0.5)
   print($"{$small} {$big}") //> 255 0.5
   (.id($raw), $label) := (Id.id(9), "nine")
   print($"{$raw} {$label}") //> 9 nine
@@ -129,7 +129,7 @@ fn main() {
   $xs := [1, 2, 3]
   ($xs[0], ($xs[2], _)) = ($xs[2], ($xs[0], "unused"))
   print($xs) //> [3, 2, 1]
-  $m: map<str, i64> = [:]
+  $m: map<str, int> = [:]
   ($m["a"], $x) = (1, 2)
   print($m) //> ["a": 1]
 
@@ -156,7 +156,7 @@ fn main() {
   print($pairs)                                    //> [(10, "a"), (20, "b")]
   print($pairs.map(|($n, _)| $n + 1))              //> [11, 21]
   print($pairs.fold(0, |$sum, ($n, _)| $sum + $n)) //> 30
-  $add := fn(($l, $r): (i64, i64)): i64 { $l + $r }
+  $add := fn(($l, $r): (int, int)): int { $l + $r }
   print($add((2, 3))) //> 5
   $flip := |($l, $r)| ($r, $l)
   print($flip((1, true))) //> (true, 1)

@@ -1,1 +1,1 @@
-fn main() { print(Json.encode<i64>(1)) } //! `encode` takes no type arguments
+fn main() { print(Json.encode<int>(1)) } //! `encode` takes no type arguments

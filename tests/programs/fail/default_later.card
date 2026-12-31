@@ -1,2 +1,2 @@
-fn f($a: i64 = $b, $b: i64 = 1): i64 { $a + $b } //! a default can only use the parameters before its own
+fn f($a: int = $b, $b: int = 1): int { $a + $b } //! a default can only use the parameters before its own
 fn main() { print(f()) }

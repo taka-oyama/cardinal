@@ -1,2 +1,2 @@
-enum Status: i64 { open = 1, closed = 1 } //! `open` and `closed` have the same value
+enum Status: int { open = 1, closed = 1 } //! `open` and `closed` have the same value
 fn main() {}

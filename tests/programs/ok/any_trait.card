@@ -11,25 +11,25 @@ struct App {
 }
 
 trait Clock {
-  fn now($self): i64
+  fn now($self): int
   fn tag($self, $prefix: str = "t"): str { $"{$prefix}={$self.now()}" }
 }
 
 struct RealClock impl Clock {
-  base: i64
-  fn now($self): i64 { $self.base }
+  base: int
+  fn now($self): int { $self.base }
 }
 
 struct FixedClock impl Clock {
-  at: i64
-  fn now($self): i64 { $self.at }
+  at: int
+  fn now($self): int { $self.at }
   over fn tag($self, $prefix: str): str { $"fixed:{$prefix}={$self.at}" }
 }
 
 // Implementor holding a closure (not `Eq`), proving `any Trait` does not require `Eq`.
 struct FnClock impl Clock {
-  get: fn(): i64
-  fn now($self): i64 { ($self.get)() }
+  get: fn(): int
+  fn now($self): int { ($self.get)() }
 }
 
 trait Shape {
@@ -47,27 +47,27 @@ struct Circle impl Shape {
 }
 
 trait Counter {
-  fn value($self): i64
-  fn inc!(&$self, $by: i64 = 1)
+  fn value($self): int
+  fn inc!(&$self, $by: int = 1)
 }
 
 struct Step impl Counter {
-  mut n: i64
-  fn value($self): i64 { $self.n }
-  fn inc!(&$self, $by: i64) { $self.n += $by }
+  mut n: int
+  fn value($self): int { $self.n }
+  fn inc!(&$self, $by: int) { $self.n += $by }
 }
 
 struct Double impl Counter {
-  mut n: i64
-  fn value($self): i64 { $self.n }
-  fn inc!(&$self, $by: i64) { $self.n += $by * 2 }
+  mut n: int
+  fn value($self): int { $self.n }
+  fn inc!(&$self, $by: int) { $self.n += $by * 2 }
 }
 
 trait Prints {
   fn show($self): str
 }
 
-extend i64 impl Prints {
+extend int impl Prints {
   fn show($self): str { $"int:{$self}" }
 }
 
@@ -83,11 +83,11 @@ enum Source {
 const DEFAULT_SHAPE: any Shape = Square { side: 3.0 }
 
 // Returning `any Trait` from `if`/`else` and `match`.
-fn make_clock($fixed: bool, $at: i64): any Clock {
+fn make_clock($fixed: bool, $at: int): any Clock {
   if $fixed { FixedClock { at: $at } } else { RealClock { base: 100 } }
 }
 
-fn match_clock($kind: i64): any Clock {
+fn match_clock($kind: int): any Clock {
   match $kind {
     0 => RealClock { base: 10 }
     1 => FixedClock { at: 20 }
@@ -96,12 +96,12 @@ fn match_clock($kind: i64): any Clock {
 }
 
 // Default parameter of type `any Trait`.
-fn read_clock($c: any Clock = RealClock { base: 42 }): i64 { $c.now() }
+fn read_clock($c: any Clock = RealClock { base: 42 }): int { $c.now() }
 
 // Passing `any Trait` by immutable reference (`&$`) and mutable reference (`&@`).
-fn peek_clock(&$c: any Clock): i64 { $c.now() }
+fn peek_clock(&$c: any Clock): int { $c.now() }
 
-fn advance_and_read!(&$c: any Counter, $by: i64): i64 {
+fn advance_and_read!(&$c: any Counter, $by: int): int {
   $c.inc!($by)
   $c.value()
 }
@@ -121,12 +121,12 @@ fn apply_ref($f: fn(&$any Shape): f64, &$s: any Shape): f64 { $f(&$s) }
 fn apply_mut!($f: fn(&$any Counter), &$c: any Counter) { $f(&$c) }
 
 // Contextual `any` does not break functions named `any` or variables named `$any`.
-fn any($n: i64): i64 { $n + 1 }
+fn any($n: int): int { $n + 1 }
 
 // Web API route sharing `App { clock: any Clock }` with super-user per-request override.
 #[Route.get("/now")]
 fn route_now(&$app: App, $req: Request): str {
-  $clock := match $req.header("X-As-Of").and_then(|$s| $s.parse<i64>().ok()) {
+  $clock := match $req.header("X-As-Of").and_then(|$s| $s.parse<int>().ok()) {
     some($t) => FixedClock { at: $t } as any Clock
     none => $app.clock
   }

@@ -1,5 +1,5 @@
-const SIZES: arr<i64> = [1, 2, 3]
-const PORTS: map<str, u16> = ["http": 80]
+const SIZES: arr<int> = [1, 2, 3]
+const PORTS: map<str, int> = ["http": 80]
 fn main() {
   PORTS["ftp"] = 21 //! cannot change the constant `PORTS`
 }

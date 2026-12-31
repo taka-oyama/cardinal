@@ -44,7 +44,7 @@ fn main() {
   print($u.fresh?())    //> true
   print($u.first_tag()) //> none
   $xs := [1, 2]
-  print(has?<i64>($xs, 2)) //> true
+  print(has?<int>($xs, 2)) //> true
   clear!(&$xs)
   print($xs)             //> []
   print($u.name != "Cy") //> false

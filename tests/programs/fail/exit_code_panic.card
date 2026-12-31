@@ -1,6 +1,6 @@
 use proc
 
-fn main(): u8 {
+fn main(): int {
   $codes := [proc.EXIT_OK]
   $codes[1] //! runtime error: index 1
 }

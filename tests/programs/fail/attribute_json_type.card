@@ -1,4 +1,4 @@
-struct P { n: i64 }
+struct P { n: int }
 extend P impl Codec
-#[Json.key("a")] struct Q { n: i64 } //! this does nothing, as `Q` is not `Codec`
+#[Json.key("a")] struct Q { n: int } //! this does nothing, as `Q` is not `Codec`
 fn main() {}                         //! write `struct Q impl Codec`

@@ -10,7 +10,7 @@ use crate::vm::{Fail, Vm, panic};
 use std::rc::Rc;
 
 fn number(n: u32) -> Value {
-    Value::int(IntTy::U32, n as i128)
+    Value::int(IntTy::Int, n as i128)
 }
 
 fn to_place(v: &Value) -> usize {

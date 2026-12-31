@@ -1,4 +1,4 @@
-//! Enums whose variants stand for values, as in `enum Status: i64 { not_found = 404 }`.
+//! Enums whose variants stand for values, as in `enum Status: int { not_found = 404 }`.
 
 use super::*;
 use crate::ir::{Builtin as B, Expr as E};

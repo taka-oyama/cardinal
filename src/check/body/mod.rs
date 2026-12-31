@@ -156,7 +156,7 @@ impl Lit {
     pub(super) fn value(self, ty: &Ty) -> Option<Value> {
         Some(match (self, ty) {
             (Lit::Int { neg, value }, Ty::Int(it)) => Value::int(*it, it.join_parts(neg, value)?),
-            // For a `Num`, where only small ones are allowed.
+            // For a `Num`.
             (Lit::Int { neg: false, value }, Ty::F32) => Value::F32(value as f32),
             (Lit::Int { neg: false, value }, Ty::F64) => Value::F64(value as f64),
             (Lit::Float(f), Ty::F32) if (f as f32).is_finite() => Value::F32(f as f32),
@@ -779,12 +779,12 @@ impl<'a> Checker<'a> {
                     return Err(d.help(match &self.params[p as usize] {
                         p if p.unnamed => {
                             format!(
-                                "0 to 127 do; for others, write `<T: {}>` and put `as T` after the number",
+                                "0 to `int.MAX` do; for others, write `<T: {}>` and put `as T` after the number",
                                 p.name
                             )
                         }
                         p => format!(
-                            "0 to 127 do; `as {}` after another one stops the program if it does not fit",
+                            "0 to `int.MAX` do; `as {}` after another one stops the program if it does not fit",
                             p.name
                         ),
                     }));

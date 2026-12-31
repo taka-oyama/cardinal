@@ -344,7 +344,7 @@ fn bodies_that_are_no_text() {
         r#"
         use http.{Multipart, Raw}
         fn main() {
-          $all := bin.from_arr((0...255).to_arr().map(|$n| $n as u8))
+          $all := bin.from_arr((0...255).to_arr())
           $at := $"http://{proc.args()[0]}/"
           print(Client.new().post($at, Raw.new($all, content_type: "image/png")).unwrap().body)
           $form := Multipart.new().with_field("a", "é").with_file("f", $all, filename: "x.png", content_type: "image/png")
@@ -549,7 +549,7 @@ fn packed_answers() {
           $api := Client.new(base_url: $"http://{proc.args()[0]}")
           $gzip := $api.get("/gzip").unwrap()
           print(($gzip.status, $gzip.headers, $gzip.body))
-          print($api.get("/zstd").unwrap().decode<(i64, str)>().unwrap())
+          print($api.get("/zstd").unwrap().decode<(int, str)>().unwrap())
           for $path in ["/plain", "/none"] {
             $r := $api.get($path).unwrap()
             print(($r.body, $r.header("content-encoding"), $r.header("content-length")))
@@ -596,8 +596,8 @@ fn how_long_connections_stay_open() {
         use time
         fn main() {
           $at := $"http://{proc.args()[0]}/"
-          $get := |$c: Client| $c.get($at).unwrap().body.parse<i64>().unwrap()
-          $keeps := |$time: dur, $max: u32| {
+          $get := |$c: Client| $c.get($at).unwrap().body.parse<int>().unwrap()
+          $keeps := |$time: dur, $max: int| {
             Client.new(session: Session.new(keep_alive_timeout: $time, max_connections: $max))
           }
           $api := $keeps(300ms, 9)
@@ -1010,7 +1010,7 @@ fn a_client_with_a_limit() {
         r#"
         $api := Client.new(base_url: $at, session: Session.new(max_connections: 3))
         $all := (1...60).to_arr().map(|$i| spawn $api.get($"/{$i}").unwrap())
-        $used: map<str, i64> = [:]
+        $used: map<str, int> = [:]
         for $t in $all { $used[$t.wait().body] = 1 }
         $keys := $used.keys()
         $keys.sort!()
@@ -1359,7 +1359,7 @@ fn many_wait_at_the_same_time() {
         r#"
         fn main() {
           $url := $"http://{proc.args()[0]}/"
-          $tasks := (1...100).to_arr().map(|$_| spawn { Client.new().get($url).unwrap().body.parse<i64>().unwrap() })
+          $tasks := (1...100).to_arr().map(|$_| spawn { Client.new().get($url).unwrap().body.parse<int>().unwrap() })
           print($tasks.map(|$t| $t.wait()).to_seq().fold(0, |$a, $b| $a + $b))
         }"#,
     );

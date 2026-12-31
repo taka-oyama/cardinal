@@ -9,7 +9,7 @@ fn run($job: Job): str {
   $job.name
 }
 
-fn ticks($n: i64): seq<i64> {
+fn ticks($n: int): seq<int> {
   for $i in 1...$n {
     yield $i
     time.sleep(dur.from_millis(5))

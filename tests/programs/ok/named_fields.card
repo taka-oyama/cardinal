@@ -1,34 +1,34 @@
 // Fields of variants with names, in all the ways to make and match them.
 enum Block {
-  card(title: str, page: i64 = 1)
+  card(title: str, page: int = 1)
   divider
 }
 
 enum Move {
-  step(x: i64, y: i64)
-  jump(i64, i64)
+  step(x: int, y: int)
+  jump(int, int)
   rest(
-    hours: i64 = 8,
-    until: i64 = $hours + 1,
+    hours: int = 8,
+    until: int = $hours + 1,
   )
 }
 
 enum Page<T> {
   full(items: arr<T>, next: option<T> = none)
-  counted(items: arr<T>, count: u64 = $items.len())
+  counted(items: arr<T>, count: int = $items.len())
 }
 
-enum Tree { leaf, node(value: i64, left: Tree = .leaf, right: Tree = .leaf) }
+enum Tree { leaf, node(value: int, left: Tree = .leaf, right: Tree = .leaf) }
 
 enum Amount<T: Num> { of(value: T, more: T = 1) }
 
-enum Handler { on(name: str, run: fn(i64): i64 = |$x| $x * 2) }
+enum Handler { on(name: str, run: fn(int): int = |$x| $x * 2) }
 
-struct Count { n: i64 }
+struct Count { n: int }
 
 const FIRST: Block = .card("First")
 const SECOND: Block = Block.card(page: 2, title: "Second")
-const EMPTY: Page<i64> = .full([])
+const EMPTY: Page<int> = .full([])
 const TREE: Tree = .node(1, right: .node(2))
 
 fn say($b: Block): str {
@@ -51,12 +51,12 @@ fn go($m: Move): str {
   }
 }
 
-fn loud($n: i64): i64 {
+fn loud($n: int): int {
   print($"arg {$n}")
   $n
 }
 
-fn sum($t: Tree): i64 {
+fn sum($t: Tree): int {
   match $t {
     .leaf => 0
     .node($value, $left, $right) => $value + sum($left) + sum($right)
@@ -89,7 +89,7 @@ fn main() {
 
   print(Page.counted(["a", "b"]))                             //> counted(items: ["a", "b"], count: 2)
   print(wrap([true]))                                         //> counted(items: [true], count: 9)
-  print((next(1u8), next(2.5)))                               //> (of(value: 1, more: 1), of(value: 2.5, more: 1.0))
+  print((next(1u64), next(2.5)))                              //> (of(value: 1, more: 1), of(value: 2.5, more: 1.0))
   if Handler.on("twice") is .on(run: $run) { print($run(4)) } //> 8
 
   $m := Move.step(3, 4)

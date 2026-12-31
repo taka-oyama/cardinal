@@ -18,7 +18,7 @@ fn old($r: Request): Response { Response.new($r).with_redirect("/new?from=old", 
 fn kept($r: Request): Response { Response.new($r).with_redirect("/count", status: 307) }
 
 #[Route.put("/count")]
-fn count($r: Request): u64 { $r.body.len() }
+fn count($r: Request): int { $r.body.len() }
 
 #[Route.get("/new")]
 fn new($from: str): str { $from }
@@ -104,7 +104,7 @@ fn main() {
   print(($late.status, $late.request.unwrap().path)) //> (504, "http://localhost:28376/slow")
   $never := Client.new(timeout: 0s).get(AT).err().unwrap()
   print(($never.status, $never.request.unwrap().path)) //> (504, "http://localhost:28376/")
-  $wrong := (try! $api.get("/new?from=a")).decode<i64>().err().unwrap()
+  $wrong := (try! $api.get("/new?from=a")).decode<int>().err().unwrap()
   print($wrong.request.unwrap().path) //> http://localhost:28376/new
 
   // Nobody gets to see it.

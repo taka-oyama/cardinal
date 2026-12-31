@@ -1,1 +1,1 @@
-fn main() { print(Type.of(1).attributes<i64>()) } //! an attribute is a struct or an enum, not `i64`
+fn main() { print(Type.of(1).attributes<int>()) } //! an attribute is a struct or an enum, not `int`

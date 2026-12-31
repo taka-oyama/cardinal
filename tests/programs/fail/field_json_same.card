@@ -1,3 +1,3 @@
 #[Json.case(.camel)]
-enum Block impl Codec { card(page_no: i64, pageNo: i64) } //! `page_no` and `pageNo` have the same key in JSON, `pageNo`
+enum Block impl Codec { card(page_no: int, pageNo: int) } //! `page_no` and `pageNo` have the same key in JSON, `pageNo`
 fn main() {}

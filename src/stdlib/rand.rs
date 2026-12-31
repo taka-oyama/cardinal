@@ -198,10 +198,10 @@ pub fn shuffle<T>(bits: &mut impl Bits, items: &mut [T]) -> Result<(), String> {
 }
 
 /// The most bytes that a token can have.
-const LONGEST: u64 = 65_536;
+const LONGEST: i64 = 65_536;
 
 /// Bytes that nobody can guess, as hex text.
-pub fn token(bytes: u64) -> Result<String, String> {
+pub fn token(bytes: i64) -> Result<String, String> {
     if !(1..=LONGEST).contains(&bytes) {
         return Err(format!("a token has from 1 to {LONGEST} bytes, not {bytes}"));
     }
@@ -276,7 +276,7 @@ mod tests {
         for _ in 0..240_000 {
             faces[up_to(bits, 5).unwrap() as usize] += 1;
             tenths[(decimal(bits, (0.0, 1.0, false), 53, |x| x).unwrap() * 10.0) as usize] += 1;
-            let mut items = [0, 1, 2, 3].map(|n| Value::Int(IntTy::I64, n));
+            let mut items = [0, 1, 2, 3].map(|n| Value::Int(IntTy::Int, n));
             shuffle(bits, &mut items).unwrap();
             let at = |n| {
                 items

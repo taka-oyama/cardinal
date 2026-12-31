@@ -1,5 +1,5 @@
 struct S {
-  c: once<i64>
+  c: once<int>
   fn leak($self) {
     $x := $self.c //! the `once` field `c` can only be accessed via `$self.c.get()`, `.get_or_init(..)` or `.get_or_try_init(..)`
   }

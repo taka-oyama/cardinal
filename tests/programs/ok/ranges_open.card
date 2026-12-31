@@ -1,4 +1,4 @@
-fn sign($n: i64): str {
+fn sign($n: int): str {
   match $n {
     ..<0 => "minus",
     0 => "zero",
@@ -6,7 +6,7 @@ fn sign($n: i64): str {
   }
 }
 
-fn grade($score: u8): str {
+fn grade($score: int): str {
   match $score {
     90... => "A",
     70..<90 => "B",
@@ -36,10 +36,10 @@ fn main() {
   print($r.take(3).to_arr())                       //> [1, 2, 3]
   print($r.map(|$x| $x * $x).find(|$x| $x > 50))   //> some(64)
   print((10...).take_while(|$x| $x < 13).to_arr()) //> [10, 11, 12]
-  $last: seq<u8> = 253...
-  print($last.take(3).to_arr()) //> [253, 254, 255]
-  $low: seq<i8> = -128...
-  print($low.first()) //> some(-128)
+  $last: seq<int> = 9223372036854775805...
+  print($last.take(3).to_arr()) //> [9223372036854775805, 9223372036854775806, 9223372036854775807]
+  $low: seq<int> = -9223372036854775808...
+  print($low.first()) //> some(-9223372036854775808)
   $big: seq<u128> = 340282366920938463463374607431768211454...
   print($big.take(2).count()) //> 2
   $lists := [1..., 2...3]
@@ -49,9 +49,9 @@ fn main() {
   print([-5, 0, 5].map(sign))                //> ["minus", "zero", "plus"]
   print([255, 90, 89, 70, 69, 0].map(grade)) //> ["A", "A", "B", "B", "C", "C"]
   print([-0.1, 0.0, 99.9, 100.0].map(heat))  //> ["ice", "water", "water", "steam"]
-  $edges: arr<i8> = [-128, 127]
+  $edges: arr<int> = [int.MIN, int.MAX]
   for $e in $edges {
-    print(match $e { ...-1 => "low", 0...127 => "high" })
+    print(match $e { ...-1 => "low", 0...9223372036854775807 => "high" })
   }
   //> low
   //> high

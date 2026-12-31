@@ -59,61 +59,61 @@ pub struct Header {
 
 // What the registry of HTTP has, but for those that are no longer in use.
 pub struct Status {
-  pub const OK: u16 = 200
-  pub const CREATED: u16 = 201
-  pub const ACCEPTED: u16 = 202
-  pub const NON_AUTHORITATIVE_INFORMATION: u16 = 203
-  pub const NO_CONTENT: u16 = 204
-  pub const RESET_CONTENT: u16 = 205
-  pub const PARTIAL_CONTENT: u16 = 206
-  pub const MULTI_STATUS: u16 = 207
-  pub const ALREADY_REPORTED: u16 = 208
-  pub const IM_USED: u16 = 226
-  pub const MULTIPLE_CHOICES: u16 = 300
-  pub const MOVED_PERMANENTLY: u16 = 301
-  pub const FOUND: u16 = 302
-  pub const SEE_OTHER: u16 = 303
-  pub const NOT_MODIFIED: u16 = 304
-  pub const TEMPORARY_REDIRECT: u16 = 307
-  pub const PERMANENT_REDIRECT: u16 = 308
-  pub const BAD_REQUEST: u16 = 400
-  pub const UNAUTHORIZED: u16 = 401
-  pub const PAYMENT_REQUIRED: u16 = 402
-  pub const FORBIDDEN: u16 = 403
-  pub const NOT_FOUND: u16 = 404
-  pub const METHOD_NOT_ALLOWED: u16 = 405
-  pub const NOT_ACCEPTABLE: u16 = 406
-  pub const PROXY_AUTHENTICATION_REQUIRED: u16 = 407
-  pub const REQUEST_TIMEOUT: u16 = 408
-  pub const CONFLICT: u16 = 409
-  pub const GONE: u16 = 410
-  pub const LENGTH_REQUIRED: u16 = 411
-  pub const PRECONDITION_FAILED: u16 = 412
-  pub const CONTENT_TOO_LARGE: u16 = 413
-  pub const URI_TOO_LONG: u16 = 414
-  pub const UNSUPPORTED_MEDIA_TYPE: u16 = 415
-  pub const RANGE_NOT_SATISFIABLE: u16 = 416
-  pub const EXPECTATION_FAILED: u16 = 417
-  pub const MISDIRECTED_REQUEST: u16 = 421
-  pub const UNPROCESSABLE_CONTENT: u16 = 422
-  pub const LOCKED: u16 = 423
-  pub const FAILED_DEPENDENCY: u16 = 424
-  pub const TOO_EARLY: u16 = 425
-  pub const UPGRADE_REQUIRED: u16 = 426
-  pub const PRECONDITION_REQUIRED: u16 = 428
-  pub const TOO_MANY_REQUESTS: u16 = 429
-  pub const REQUEST_HEADER_FIELDS_TOO_LARGE: u16 = 431
-  pub const UNAVAILABLE_FOR_LEGAL_REASONS: u16 = 451
-  pub const INTERNAL_SERVER_ERROR: u16 = 500
-  pub const NOT_IMPLEMENTED: u16 = 501
-  pub const BAD_GATEWAY: u16 = 502
-  pub const SERVICE_UNAVAILABLE: u16 = 503
-  pub const GATEWAY_TIMEOUT: u16 = 504
-  pub const HTTP_VERSION_NOT_SUPPORTED: u16 = 505
-  pub const VARIANT_ALSO_NEGOTIATES: u16 = 506
-  pub const INSUFFICIENT_STORAGE: u16 = 507
-  pub const LOOP_DETECTED: u16 = 508
-  pub const NETWORK_AUTHENTICATION_REQUIRED: u16 = 511
+  pub const OK: int = 200
+  pub const CREATED: int = 201
+  pub const ACCEPTED: int = 202
+  pub const NON_AUTHORITATIVE_INFORMATION: int = 203
+  pub const NO_CONTENT: int = 204
+  pub const RESET_CONTENT: int = 205
+  pub const PARTIAL_CONTENT: int = 206
+  pub const MULTI_STATUS: int = 207
+  pub const ALREADY_REPORTED: int = 208
+  pub const IM_USED: int = 226
+  pub const MULTIPLE_CHOICES: int = 300
+  pub const MOVED_PERMANENTLY: int = 301
+  pub const FOUND: int = 302
+  pub const SEE_OTHER: int = 303
+  pub const NOT_MODIFIED: int = 304
+  pub const TEMPORARY_REDIRECT: int = 307
+  pub const PERMANENT_REDIRECT: int = 308
+  pub const BAD_REQUEST: int = 400
+  pub const UNAUTHORIZED: int = 401
+  pub const PAYMENT_REQUIRED: int = 402
+  pub const FORBIDDEN: int = 403
+  pub const NOT_FOUND: int = 404
+  pub const METHOD_NOT_ALLOWED: int = 405
+  pub const NOT_ACCEPTABLE: int = 406
+  pub const PROXY_AUTHENTICATION_REQUIRED: int = 407
+  pub const REQUEST_TIMEOUT: int = 408
+  pub const CONFLICT: int = 409
+  pub const GONE: int = 410
+  pub const LENGTH_REQUIRED: int = 411
+  pub const PRECONDITION_FAILED: int = 412
+  pub const CONTENT_TOO_LARGE: int = 413
+  pub const URI_TOO_LONG: int = 414
+  pub const UNSUPPORTED_MEDIA_TYPE: int = 415
+  pub const RANGE_NOT_SATISFIABLE: int = 416
+  pub const EXPECTATION_FAILED: int = 417
+  pub const MISDIRECTED_REQUEST: int = 421
+  pub const UNPROCESSABLE_CONTENT: int = 422
+  pub const LOCKED: int = 423
+  pub const FAILED_DEPENDENCY: int = 424
+  pub const TOO_EARLY: int = 425
+  pub const UPGRADE_REQUIRED: int = 426
+  pub const PRECONDITION_REQUIRED: int = 428
+  pub const TOO_MANY_REQUESTS: int = 429
+  pub const REQUEST_HEADER_FIELDS_TOO_LARGE: int = 431
+  pub const UNAVAILABLE_FOR_LEGAL_REASONS: int = 451
+  pub const INTERNAL_SERVER_ERROR: int = 500
+  pub const NOT_IMPLEMENTED: int = 501
+  pub const BAD_GATEWAY: int = 502
+  pub const SERVICE_UNAVAILABLE: int = 503
+  pub const GATEWAY_TIMEOUT: int = 504
+  pub const HTTP_VERSION_NOT_SUPPORTED: int = 505
+  pub const VARIANT_ALSO_NEGOTIATES: int = 506
+  pub const INSUFFICIENT_STORAGE: int = 507
+  pub const LOOP_DETECTED: int = 508
+  pub const NETWORK_AUTHENTICATION_REQUIRED: int = 511
 }
 
 const JSON: (str, str) = (Header.CONTENT_TYPE, "application/json")
@@ -232,7 +232,7 @@ pub struct Uri impl Address, Codec<str> {
   pub scheme: option<str>
   pub host: option<str>
   // Only if it is written out.
-  pub port: option<u16>
+  pub port: option<int>
   pub path: str
   search: str
   pub fragment: option<str>
@@ -241,11 +241,11 @@ pub struct Uri impl Address, Codec<str> {
     ($scheme, $host, $port, $path, $search, $fragment) := try __parse_uri($text)
     ok(self { scheme: $scheme, host: $host, port: $port, path: $path, search: $search, fragment: $fragment })
   }
-  pub fn new($host: str, $path: str = "", $scheme: str = "https", $port: option<u16> = none): self {
+  pub fn new($host: str, $path: str = "", $scheme: str = "https", $port: option<int> = none): self {
     self {
       scheme: some(uri_part("scheme", $scheme)),
       host: some(uri_part("host", $host)),
-      port: $port,
+      port: $port.map(checked_port),
       path: uri_part("path", $path),
       search: "",
       fragment: none,
@@ -264,8 +264,8 @@ pub struct Uri impl Address, Codec<str> {
     $scheme := if $self.scheme is none { some("https") } else { $self.scheme }
     $self with { host: some(uri_part("host", $host)), scheme: $scheme }
   }
-  pub fn with_port($self, $port: u16): self {
-    $self with { port: some($port) }
+  pub fn with_port($self, $port: int): self {
+    $self with { port: some(checked_port($port)) }
   }
   // In place of the whole path. A `/` in it divides it, and `%20` stays as it is.
   pub fn with_path($self, $path: str): self {
@@ -297,6 +297,11 @@ pub struct Uri impl Address, Codec<str> {
   pub fn decode($text: str): result<self, str> { self.parse($text) }
 }
 
+fn checked_port($port: int): int {
+  if not $port.between?(0...65_535) { panic($"{$port} is not a port, which is from 0 to 65535") }
+  $port
+}
+
 fn uri_part($part: str, $text: str): str {
   match __uri_part($part, $text) { ok($s) => $s, err($why) => panic($why) }
 }
@@ -321,7 +326,7 @@ pub struct Request {
   binary: option<bin>
   // These go before the options of the client that sends it.
   timeout: option<dur>
-  max_redirects: option<u32>
+  max_redirects: option<int>
   any_status: bool
   secret_headers: arr<str>
 
@@ -387,8 +392,8 @@ pub struct Request {
     if $timeout < 0s { panic("`timeout` cannot be negative") }
     $self with { timeout: some($timeout) }
   }
-  pub fn with_max_redirects($self, $max: u32): self {
-    $self with { max_redirects: some($max) }
+  pub fn with_max_redirects($self, $max: int): self {
+    $self with { max_redirects: some(at_least(0, $max, "max_redirects")) }
   }
   // Any answer is `ok` then, and not only one with a status from 200 to 299.
   pub fn with_any_status($self): self {
@@ -401,7 +406,7 @@ pub struct Request {
 
 // Each of its `with_..` gives a new one, so there is nothing to finish it with.
 pub struct Response {
-  pub status: u16
+  pub status: int
   pub headers: arr<(str, str)>
   pub body: str
   // Only counts while `body` is empty, see `Raw`.
@@ -427,7 +432,7 @@ pub struct Response {
     })
   }
 
-  pub fn with_status($self, $status: u16): self {
+  pub fn with_status($self, $status: int): self {
     $self with { status: $status }
   }
   // Takes the place of one with the same name.
@@ -459,7 +464,7 @@ pub struct Response {
   pub fn with_html($self, $html: str): self {
     $self.with_body(Raw.new($html, content_type: "text/html; charset=utf-8"))
   }
-  pub fn with_redirect($self, $to: Address, $status: u16 = 302): self {
+  pub fn with_redirect($self, $to: Address, $status: int = 302): self {
     $self.with_status($status).with_header(Header.LOCATION, $to.address())
   }
 }
@@ -467,14 +472,14 @@ pub struct Response {
 // Why a request gets no answer. A route sends it as `{"error": message}`. The client gives one too, whose
 // status is what a route should answer then, and not that of the other server.
 pub struct Error {
-  pub status: u16
+  pub status: int
   pub message: str
   pub headers: arr<(str, str)>
   // What another server has answered, and what it was asked. A route never sends them.
   pub response: option<Response>
   pub request: option<Request>
 
-  pub fn new($status: u16, $message: str, $headers: arr<(str, str)> = []): self {
+  pub fn new($status: int, $message: str, $headers: arr<(str, str)> = []): self {
     self { status: $status, message: $message, headers: $headers, response: none, request: none }
   }
   pub fn bad_request($message: str = "bad request"): self { self.new(400, $message) }
@@ -552,6 +557,11 @@ fn answer_all_shared() {
   while __next_request() is some($request) { spawn { __respond(handle_shared($request)) } }
 }
 
+fn at_least($least: int, $n: int, $name: str): int {
+  if $n < $least { panic($"`{$name}` must be at least {$least}") }
+  $n
+}
+
 fn not_negative($keep_alive_timeout: dur): i128 {
   if $keep_alive_timeout < 0s { panic("`keep_alive_timeout` cannot be negative") }
   __dur_nanos($keep_alive_timeout)
@@ -560,26 +570,30 @@ fn not_negative($keep_alive_timeout: dur): i128 {
 // Both return once the program is told to stop, by Ctrl+C or `SIGTERM`, and the last answers are sent.
 
 pub fn serve(
-  $port: u16 = 8080,
+  $port: int = 8080,
   $host: str = "127.0.0.1",
-  $max_body: u64 = 2_097_152,
+  $max_body: int = 2_097_152,
   $keep_alive_timeout: dur = 75s,
   $gzip: bool = false,
 ) {
-  if __listen($host, $port, $max_body, not_negative($keep_alive_timeout), $gzip) is err($why) { panic($why) }
+  $max_body := at_least(0, $max_body, "max_body")
+  $listening := __listen($host, checked_port($port), $max_body, not_negative($keep_alive_timeout), $gzip)
+  if $listening is err($why) { panic($why) }
   answer_all()
   __done()
 }
 
 pub fn serve_with<S>(
   &$state: S,
-  $port: u16 = 8080,
+  $port: int = 8080,
   $host: str = "127.0.0.1",
-  $max_body: u64 = 2_097_152,
+  $max_body: int = 2_097_152,
   $keep_alive_timeout: dur = 75s,
   $gzip: bool = false,
 ) {
-  if __listen($host, $port, $max_body, not_negative($keep_alive_timeout), $gzip) is err($why) { panic($why) }
+  $max_body := at_least(0, $max_body, "max_body")
+  $listening := __listen($host, checked_port($port), $max_body, not_negative($keep_alive_timeout), $gzip)
+  if $listening is err($why) { panic($why) }
   __share($state)
   answer_all_shared()
   __unshare($state)
@@ -602,7 +616,7 @@ fn env_proxy($names: arr<str>): option<str> {
   $found.map(|$f| $f.1)
 }
 
-const NO_LIMIT: u32 = 4_294_967_295
+const NO_LIMIT: int = int.MAX
 
 // Only the interpreter can look into this. Copies are the same one, and once the last is gone, so is all it holds.
 struct Kept { state: nothing }
@@ -611,8 +625,9 @@ struct Kept { state: nothing }
 pub struct Session {
   kept: Kept
 
-  pub fn new($max_connections: u32 = NO_LIMIT, $keep_alive_timeout: dur = 30s, $cache_size: u64 = 0): self {
-    if $max_connections == 0 { panic("`max_connections` must be at least 1") }
+  pub fn new($max_connections: int = NO_LIMIT, $keep_alive_timeout: dur = 30s, $cache_size: int = 0): self {
+    $max_connections := at_least(1, $max_connections, "max_connections")
+    $cache_size := at_least(0, $cache_size, "cache_size")
     self { kept: __session($max_connections, not_negative($keep_alive_timeout), true, $cache_size) }
   }
   // For a client that gets none. It only has connections.
@@ -640,7 +655,7 @@ pub struct Client {
   timeout: dur
   headers: arr<(str, str)>
   secret_headers: arr<str>
-  max_redirects: u32
+  max_redirects: int
   extra_ca: str
   // For addresses with `http` and with `https`. An empty one means none. They can hold a password.
   http_proxy: secret
@@ -653,7 +668,7 @@ pub struct Client {
     $base_url: Address = "",
     $timeout: dur = 30s,
     $headers: arr<(str, str)> = [],
-    $max_redirects: u32 = 10,
+    $max_redirects: int = 10,
     $extra_ca: str = "",
     $proxy: option<str> = none,
     $session: Session = Session.of_client(),
@@ -669,7 +684,7 @@ pub struct Client {
       timeout: $timeout,
       headers: $headers,
       secret_headers: [],
-      max_redirects: $max_redirects,
+      max_redirects: at_least(0, $max_redirects, "max_redirects"),
       extra_ca: $extra_ca,
       http_proxy: secret.new($proxy),
       https_proxy: secret.new($proxy),
@@ -767,7 +782,7 @@ pub struct Client {
 }
 
 // The server. It gets its limits, and hands out one request after the other until it has to stop.
-native fn __listen($host: str, $port: u16, $max_body: u64, $keep_alive_nanos: i128, $gzip: bool): result<nothing, str>
+native fn __listen($host: str, $port: int, $max_body: int, $keep_alive_nanos: i128, $gzip: bool): result<nothing, str>
 native fn __next_request(): option<Request>
 native fn __respond($response: Response)
 native fn __done()
@@ -792,14 +807,14 @@ native fn __check_client(
   $extra_ca: str,
 ): option<str>
 native fn __check_proxy($proxy: str): option<str>
-native fn __session($max_connections: u32, $keep_alive_nanos: i128, $keeps: bool, $cache_size: u64): Kept
+native fn __session($max_connections: int, $keep_alive_nanos: i128, $keeps: bool, $cache_size: int): Kept
 native fn __cookies($kept: Kept): arr<(str, str, str, str)>
 native fn __clear_cookies($kept: Kept)
 native fn __close_connections($kept: Kept)
 native fn __send(
   $request: Request,
   $timeout_nanos: i128,
-  $redirects: u32,
+  $redirects: int,
   $base_url: str,
   $headers: (arr<(str, str)>, arr<str>),
   $extra_ca: str,
@@ -809,7 +824,7 @@ native fn __send(
 
 // Addresses.
 native fn __query($search: str, $name: str): arr<str>
-native fn __parse_uri($text: str): result<(option<str>, option<str>, option<u16>, str, str, option<str>), str>
+native fn __parse_uri($text: str): result<(option<str>, option<str>, option<int>, str, str, option<str>), str>
 native fn __uri_part($part: str, $text: str): result<str, str>
 native fn __uri_query($search: str, $name: str, $value: str, $add: bool): str
 native fn __unquoted($json: str): str

@@ -101,7 +101,7 @@ impl<'a> Checker<'a> {
                     if self.is_built_in(&adt.module) {
                         let shown = &adt.shown;
                         return Some(format!(
-                            "say what to write, as in `extend {shown} impl Codec<i64> {{ .. }}`"
+                            "say what to write, as in `extend {shown} impl Codec<int> {{ .. }}`"
                         ));
                     }
                     let by = match adt.kind {

@@ -1,4 +1,4 @@
 fn main() {
-  $double := |$x: i64| -> i64 { $x * 2 }     //! write `: i64`
+  $double := |$x: int| -> int { $x * 2 }     //! write `: int`
   print($double(2))
 }

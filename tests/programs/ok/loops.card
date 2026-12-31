@@ -1,9 +1,9 @@
-const LIMIT: i64 = 40
-fn numbers($from: i64): seq<i64> { $n := $from; loop { yield $n; $n += 1 } }
-fn small(): seq<i64> { for $x in [1, 2, 3] { yield $x } }
+const LIMIT: int = 40
+fn numbers($from: int): seq<int> { $n := $from; loop { yield $n; $n += 1 } }
+fn small(): seq<int> { for $x in [1, 2, 3] { yield $x } }
 
 // The value of a `loop` can be a function's result.
-fn first_square($above: i64): i64 {
+fn first_square($above: int): int {
   $n := 1
   loop {
     if $n * $n > $above { break $n * $n }
@@ -11,11 +11,11 @@ fn first_square($above: i64): i64 {
   }
 }
 
-fn parse_first($words: arr<str>): result<i64, str> {
+fn parse_first($words: arr<str>): result<int, str> {
   $i := 0
   $n := loop {
-    if $i as u64 == $words.len() { return err("none of them") }
-    match $words[$i].parse<i64>() { ok($n) => break $n, err(_) => { $i += 1 } }
+    if $i == $words.len() { return err("none of them") }
+    match $words[$i].parse<int>() { ok($n) => break $n, err(_) => { $i += 1 } }
   }
   ok($n * 2)
 }
@@ -26,10 +26,10 @@ fn main() {
   print(first_square(50))              //> 64
   print(parse_first(["a", "21", "b"])) //> ok(42)
   print(parse_first(["a"]))            //> err("none of them")
-  $y: u8 = loop { break 7 }
+  $y: int = loop { break 7 }
   print($y)                       //> 7
   print(loop { break LIMIT } + 2) //> 42
-  $found: option<i64> = loop { if $y > 7 { break some(1) } else { break none } }
+  $found: option<int> = loop { if $y > 7 { break some(1) } else { break none } }
   print($found) //> none
   loop { break }
 
@@ -71,7 +71,7 @@ fn main() {
   }
   print($"{$grid} {$steps}") //> [[10, 20], [30, 0], [50, -6]] 14
 
-  $log: arr<i64> = []
+  $log: arr<int> = []
   'all: for $n in numbers(1).filter(|$n| $n % 2 == 1) {
     for $m in small().map(|$m| $m * $n) {
       if $m == 6 { continue 'all }

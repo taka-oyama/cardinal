@@ -1,4 +1,4 @@
-fn f(): i64 {
-  loop { break } //! expected `i64`, found `nothing`
+fn f(): int {
+  loop { break } //! expected `int`, found `nothing`
 }
 fn main() {}

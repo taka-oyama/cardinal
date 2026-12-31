@@ -141,7 +141,7 @@ impl<'a> Checker<'a> {
     /// gives.
     fn no_form(&mut self, tid: u32, owner: &Owner, trait_: &ast::TraitName, fns: &Fns<'a>) -> Diag {
         let (name, what, usual) = match tid {
-            ORD => ("order", "sorted by", "i64"),
+            ORD => ("order", "sorted by", "int"),
             _ => ("encode", "written as", "str"),
         };
         let form = match fns.get(name) {
@@ -164,7 +164,7 @@ impl<'a> Checker<'a> {
         let msg = format!("`{}` has private fields, which this would show", self.show(ty));
         Err(Diag::new(span, msg).help(match self.is_built_in(&adt.module) {
             true => format!(
-                "say what to write, as in `extend {} impl Codec<i64> {{ .. }}`",
+                "say what to write, as in `extend {} impl Codec<int> {{ .. }}`",
                 adt.shown
             ),
             false => format!("write this in the module `{place}`"),

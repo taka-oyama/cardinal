@@ -1,0 +1,1 @@
+fn main() { print((1...3).skip(-2).to_arr()) } //! cannot skip -2 items

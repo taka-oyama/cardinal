@@ -1,2 +1,2 @@
-enum Status: i64 { from = 1 } //! an enum backed by values has `value()` and `from(..)`
+enum Status: int { from = 1 } //! an enum backed by values has `value()` and `from(..)`
 fn main() {}

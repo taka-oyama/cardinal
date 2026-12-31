@@ -6,14 +6,14 @@ use rand
 use time
 
 struct Deck {
-  mut cards: arr<i64>
+  mut cards: arr<int>
 
   fn shuffle!(&$self) { $self.cards.reverse!() }
   fn shuffle($self): self {
     $self.shuffle!()
     $self
   }
-  fn count($self): u64 { $self.cards.len() }
+  fn count($self): int { $self.cards.len() }
 }
 
 struct Songs impl Iter<str> {
@@ -22,12 +22,12 @@ struct Songs impl Iter<str> {
   pub fn to_seq($self): seq<str> { $self.names.to_seq() }
 }
 
-fn save($n: i64): i64 {
+fn save($n: int): int {
   print($n)
   $n
 }
 
-fn load(): option<i64> { some(3) }
+fn load(): option<int> { some(3) }
 
 fn later<T>($f: fn(): T): T { $f() }
 
@@ -54,7 +54,7 @@ fn copies() {
   $deck.shuffle() //? `shuffle` gives a copy, which is not used
 }
 
-fn values($a: i64, $b: i64) {
+fn values($a: int, $b: int) {
   $a == $b   //? this value is not used
   $a + $b    //? this value is not used
   $"{$a}"    //? this value is not used
@@ -68,7 +68,7 @@ fn values($a: i64, $b: i64) {
   later(|| $a)
 }
 
-fn half($n: i64) { $n / 2 } //? this value is not used
+fn half($n: int) { $n / 2 } //? this value is not used
 
 // All of this may do more than give a value.
 fn calls() {
@@ -108,7 +108,7 @@ fn main() {
 }
 
 test("stops") {
-  $xs: arr<i64> = []
+  $xs: arr<int> = []
   assert(panics?($xs[1]))
   assert(panics?({ $xs[1]; nothing }))
   assert(panics?({ $x := $xs[1] }))

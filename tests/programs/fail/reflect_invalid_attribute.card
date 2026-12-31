@@ -1,4 +1,4 @@
-struct S { x: i64 }
+struct S { x: int }
 fn main() {
-  print(Type.of<S>().attribute<option<i64>>()) //! an attribute is a struct or an enum
+  print(Type.of<S>().attribute<option<int>>()) //! an attribute is a struct or an enum
 }

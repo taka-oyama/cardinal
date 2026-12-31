@@ -257,8 +257,9 @@ impl<'a> Checker<'a> {
         };
         let id = *id;
         if id == RANGE {
-            return Err(Diag::new(base.span, "a range cannot be updated with `with`")
-                .help("write `lo...hi` or `lo..<hi`"));
+            return Err(
+                Diag::new(base.span, "a range cannot be updated with `with`").help("write `lo...hi` or `lo..<hi`")
+            );
         }
         let AdtKind::Struct(decl) = &self.adts[id as usize].kind else {
             return err(

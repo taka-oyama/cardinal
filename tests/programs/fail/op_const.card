@@ -1,5 +1,5 @@
 struct Money impl Add {
-  cents: i64
+  cents: int
   pub fn add($self, $other: self): self { self { cents: $self.cents + $other.cents } }
 }
 const TWO: Money = Money { cents: 1 } + Money { cents: 1 } //! a constant cannot call functions

@@ -115,7 +115,7 @@ fn main() {
   assert(/\d+/.replace_first("a1 b22 c333", "X") == "aX b22 c333")
   assert(/(\w+)=(\d+)/.replace_with("x=2 y=10", |$hit: regex.Match| {
     $k := $hit.group(1).unwrap().to_upper()
-    $n := $hit.group(2).unwrap().parse<i64>().unwrap() * 2
+    $n := $hit.group(2).unwrap().parse<int>().unwrap() * 2
     $"{$k}:{$n}"
   }) == "X:4 Y:20")
   assert(/a*/.replace_with("bb", |$hit| "-") == "-b-b-")

@@ -45,39 +45,39 @@ use shop . { a,b as c , }
 
 
 #[Json.case( .camel ),]
-pub   struct Player<T:Ord+Hash>impl Prints,Ord<( i64,str )>
+pub   struct Player<T:Ord+Hash>impl Prints,Ord<( int,str )>
 {
 
 name:str,mut hp:i32
-pub mut  x : map<str,arr<arr<i64> >>
-over fn weaken!( &$self,$by:i64=- 1 ){$self.hp-=10;}
+pub mut  x : map<str,arr<arr<int> >>
+over fn weaken!( &$self,$by:int=- 1 ){$self.hp-=10;}
 fn or($self,$o:self):self{$self}
 }
-enum E{a(x:i64),b,match(i64)}
-extend ( i64,str ) impl Slug{}
+enum E{a(x:int),b,match(int)}
+extend ( int,str ) impl Slug{}
 extend<T>arr<T>impl Slug
-const X:i64=1<<3>>1;
-fn g($f:deferred fn(&$i64):i64,
-$c:any Clock,$t:fn(&$(i64,str))
-):fn(i64):i64{ |$x|$x }",
+const X:int=1<<3>>1;
+fn g($f:deferred fn(&$int):int,
+$c:any Clock,$t:fn(&$(int,str))
+):fn(int):int{ |$x|$x }",
         "\
 mod shop.cart
 use shop.{a, b as c}
 
 #[Json.case(.camel)]
-pub struct Player<T: Ord + Hash> impl Prints, Ord<(i64, str)> {
+pub struct Player<T: Ord + Hash> impl Prints, Ord<(int, str)> {
   name: str, mut hp: i32
-  pub mut x: map<str, arr<arr<i64>>>
-  over fn weaken!(&$self, $by: i64 = -1) { $self.hp -= 10 }
+  pub mut x: map<str, arr<arr<int>>>
+  over fn weaken!(&$self, $by: int = -1) { $self.hp -= 10 }
   fn or($self, $o: self): self { $self }
 }
-enum E { a(x: i64), b, match(i64) }
-extend (i64, str) impl Slug {}
+enum E { a(x: int), b, match(int) }
+extend (int, str) impl Slug {}
 extend<T> arr<T> impl Slug
-const X: i64 = 1 << 3 >> 1
-fn g($f: deferred fn(&$i64): i64,
-  $c: any Clock, $t: fn(&$(i64, str)),
-): fn(i64): i64 { |$x| $x }
+const X: int = 1 << 3 >> 1
+fn g($f: deferred fn(&$int): int,
+  $c: any Clock, $t: fn(&$(int, str)),
+): fn(int): int { |$x| $x }
 ",
     );
 }
@@ -96,10 +96,10 @@ fn statements() {
 \telse if $x is 1...5|..<0 { 1 }
 \telse { 2 }
 \t'outer :for ( $i , _ ) in [ 1,..$more ,- 2 ].enumerate( ) { break 'outer }
-\t$m:map<str,i64> =[ : ]
+\t$m:map<str,int> =[ : ]
 \t$f:=|$a,&$b| $a|$b
 \t$g:=|  |{1}
-\t$v := try?  parse<u16>( $x )
+\t$v := try?  parse<int>( $x )
 \t$q := try! (load)()
 \t$p := Player{name:\"x\",hp:1}with{ hp:2 }
 \tmatch $x{
@@ -133,10 +133,10 @@ fn main() {
   } else if $x is 1...5 | ..<0 { 1 }
   else { 2 }
   'outer: for ($i, _) in [1, ..$more, -2].enumerate() { break 'outer }
-  $m: map<str, i64> = [:]
+  $m: map<str, int> = [:]
   $f := |$a, &$b| $a | $b
   $g := | | { 1 }
-  $v := try? parse<u16>($x)
+  $v := try? parse<int>($x)
   $q := try! (load)()
   $p := Player { name: \"x\", hp: 1 } with { hp: 2 }
   match $x {

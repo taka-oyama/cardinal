@@ -7,11 +7,11 @@
 use http
 use http.{Error, Request, Response, Route, Status}
 
-struct Task impl Codec { id: i64, title: str, done: bool }
+struct Task impl Codec { id: int, title: str, done: bool }
 
 struct NewTask impl Codec { title: str }
 
-struct App { mut tasks: map<i64, Task>, mut last_id: i64 }
+struct App { mut tasks: map<int, Task>, mut last_id: int }
 
 fn new_app(): App { App { tasks: [:], last_id: 0 } }
 
@@ -22,7 +22,7 @@ fn list_tasks(&$app: App, $done: option<bool>): arr<Task> {
 }
 
 #[Route.get("/tasks/{id}")]
-fn show_task(&$app: App, $id: i64): option<Task> { $app.tasks.get($id) }
+fn show_task(&$app: App, $id: int): option<Task> { $app.tasks.get($id) }
 
 // `$new` is the body, read as JSON.
 #[Route.post("/tasks")]
@@ -35,14 +35,14 @@ fn add_task(&$app: App, $request: Request, $new: NewTask): result<Response, Erro
 }
 
 #[Route.put("/tasks/{id}/done")]
-fn finish_task(&$app: App, $id: i64): result<Task, Error> {
+fn finish_task(&$app: App, $id: int): result<Task, Error> {
   if not $app.tasks.contains_key?($id) { return err(Error.not_found($"there is no task {$id}")) }
   $app.tasks[$id] = $app.tasks[$id] with { done: true }
   ok($app.tasks[$id])
 }
 
 #[Route.delete("/tasks/{id}")]
-fn remove_task(&$app: App, $id: i64) { $app.tasks.remove!($id) }
+fn remove_task(&$app: App, $id: int) { $app.tasks.remove!($id) }
 
 fn main() {
   $app := new_app()

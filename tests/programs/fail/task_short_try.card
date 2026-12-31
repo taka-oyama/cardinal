@@ -1,4 +1,4 @@
-fn load(): result<i64, str> { ok(1) }
+fn load(): result<int, str> { ok(1) }
 fn main(): result<nothing, str> {
   $t := spawn try load()     //! `spawn` takes a call without `try`
   ok()

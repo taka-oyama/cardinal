@@ -1,4 +1,4 @@
-struct S impl Codec { //! `S` cannot be `Codec`, as its field `c` holds `once<i64>`
-  c: once<i64>
+struct S impl Codec { //! `S` cannot be `Codec`, as its field `c` holds `once<int>`
+  c: once<int>
 }
 fn main() {}

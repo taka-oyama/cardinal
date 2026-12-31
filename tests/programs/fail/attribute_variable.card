@@ -1,3 +1,3 @@
-struct Max { n: i64 }
-struct P { #[Max { n: $x }] n: i64 } //! unknown variable `$x`
+struct Max { n: int }
+struct P { #[Max { n: $x }] n: int } //! unknown variable `$x`
 fn main() {}

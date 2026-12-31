@@ -1,4 +1,4 @@
-struct P { n: i64 }
+struct P { n: int }
 fn main() {
   $ps := [P { n: 1 }]
   print($ps.sort()) //! `P` cannot be ordered

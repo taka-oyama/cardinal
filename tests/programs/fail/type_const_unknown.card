@@ -1,2 +1,2 @@
-struct Player { hp: i32, const MAX_HP: i32 = 100 }
+struct Player { hp: int, const MAX_HP: int = 100 }
 fn main() { print(Player.MIN_HP) } //! `Player` has no constant `MIN_HP`

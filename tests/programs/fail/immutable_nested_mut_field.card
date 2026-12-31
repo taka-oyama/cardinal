@@ -1,4 +1,4 @@
-struct Inner { mut n: i64 }
+struct Inner { mut n: int }
 struct Outer { inner: Inner }
 fn main() {
   $o := Outer { inner: Inner { n: 1 } }

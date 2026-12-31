@@ -3,15 +3,15 @@ enum Reply { ok, late }
 
 const FINE: result<nothing, str> = ok()
 
-struct Job { id: i64, done: result<nothing, str> }
+struct Job { id: int, done: result<nothing, str> }
 
-fn check($n: i64): result<nothing, str> {
+fn check($n: int): result<nothing, str> {
   if $n < 0 { return err("negative") }
   if $n == 0 { return ok() }
   ok()
 }
 
-fn both($a: i64, $b: i64): result<nothing, str> {
+fn both($a: int, $b: int): result<nothing, str> {
   try check($a)
   try check($b)
   return .ok()

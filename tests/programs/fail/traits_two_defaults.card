@@ -1,7 +1,7 @@
-trait Prints { fn show($self, $by: i64 = 1): i64 }
-trait Draws { fn show($self, $by: i64 = 2): i64 }
+trait Prints { fn show($self, $by: int = 1): int }
+trait Draws { fn show($self, $by: int = 2): int }
 struct Card impl Prints, Draws {
-  n: i64,
-  fn show($self, $by: i64): i64 { $by } //! `Prints` and `Draws` both give `by` a default
+  n: int,
+  fn show($self, $by: int): int { $by } //! `Prints` and `Draws` both give `by` a default
 }
 fn main() {} //! write a `show` for each, one of them in an `extend`

@@ -1,4 +1,4 @@
 struct P {
-  n: i64 m: i64 //! expected `,`, a new line or `}`, found `m`
+  n: int m: int //! expected `,`, a new line or `}`, found `m`
 }
 fn main() {}

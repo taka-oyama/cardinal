@@ -12,7 +12,7 @@ struct Same impl Generator {
 // Gives the same numbers over and over.
 struct Fixed impl Generator {
   numbers: arr<u64>
-  mut at: u64
+  mut at: int
 
   pub fn next!(&$self): u64 {
     $n := $self.numbers[$self.at % $self.numbers.len()]
@@ -22,22 +22,22 @@ struct Fixed impl Generator {
 }
 
 fn picks(&$from: Generator): str {
-  $dice: arr<i64> = []
+  $dice: arr<int> = []
   for _ in 0..<8 { $dice.push!($from.pick!(1...6)) }
-  $byte: u8 = $from.pick!(0...255)
+  $byte: int = $from.pick!(0...255)
   $wide: i128 = $from.pick!(-1_000_000_000_000_000_000_000_000...1_000_000_000_000_000_000_000_000)
   $decimals := ($from.pick!(0.0..<1.0), $from.pick!(-5.0f32...5.0))
   $other := ($from.pick!('a'...'z'), $from.pick!('\u{d700}'...'\u{e100}'), $from.sample!(["Ann", "Bo", "Cy"]))
   $"{$dice} {$byte} {$wide} {$decimals} {$other}"
 }
 
-fn mixed(&$from: Generator, $items: arr<i64>): arr<i64> {
+fn mixed(&$from: Generator, $items: arr<int>): arr<int> {
   $items := $items
   $from.shuffle!(&$items)
   $from.shuffled!($items)
 }
 
-fn sorted($items: arr<i64>): arr<i64> {
+fn sorted($items: arr<int>): arr<int> {
   $items.sort!()
   $items
 }
@@ -90,7 +90,7 @@ fn main() {
   // Without a seed.
   $secure := Secure.new()
   $list := (1...50).to_arr()
-  $all: map<i64, bool> = [:]
+  $all: map<int, bool> = [:]
   $inside := true
   for _ in 0..<2000 {
     $a := rand.pick(1...6)
@@ -106,7 +106,7 @@ fn main() {
   rand.shuffle!(&$cards)
   print($cards != $list and sorted($cards) == $list) //> true
   print(sorted(mixed(&$secure, $list)) == $list)     //> true
-  $drawn: arr<i64> = []
+  $drawn: arr<int> = []
   while rand.sample!(&$cards) is some($card) { $drawn.push!($card) }
   print(($drawn != $list and sorted($drawn) == $list, $cards, rand.sample!(&$cards))) //> (true, [], none)
   print(picks(&$secure) == picks(&$secure))                                           //> false

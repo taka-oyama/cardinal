@@ -1,7 +1,7 @@
 mod time
 
 pub struct Instant {
-  pub frame: i64,
+  pub frame: int,
 
   pub fn now(): self { self { frame: 7 } }
 }

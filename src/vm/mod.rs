@@ -106,7 +106,14 @@ pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn 
         v => v,
     };
     match v {
-        Value::Int(IntTy::U8, code) => (*code as u8, None),
+        Value::Int(_, code) => match u8::try_from(*code) {
+            Ok(code) => (code, None),
+            Err(_) => {
+                let msg = format!("{code} is not an exit code, which is from 0 to 255");
+                let (span, notes) = (*span, vec![]);
+                (EXIT_PANIC, Some(Panic { span, msg, notes }))
+            }
+        },
         _ => (EXIT_OK, None),
     }
 }
@@ -644,9 +651,9 @@ impl<'m> Vm<'m> {
             ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {
                 'done: {
                     match (get!($a), get!($b)) {
-                        (Value::Int(IntTy::I64, $x), Value::Int(_, $y)) => {
+                        (Value::Int(IntTy::Int, $x), Value::Int(_, $y)) => {
                             if let Some(n) = $int {
-                                set!($dst, Value::Int(IntTy::I64, n));
+                                set!($dst, Value::Int(IntTy::Int, n));
                                 break 'done;
                             }
                         }
@@ -677,9 +684,9 @@ impl<'m> Vm<'m> {
                 'done: {
                     let $y = &($n as i64);
                     match get!($a) {
-                        Value::Int(IntTy::I64, $x) => {
+                        Value::Int(IntTy::Int, $x) => {
                             if let Some(n) = $int {
-                                set!($dst, Value::Int(IntTy::I64, n));
+                                set!($dst, Value::Int(IntTy::Int, n));
                                 break 'done;
                             }
                         }
@@ -701,16 +708,16 @@ impl<'m> Vm<'m> {
                 }
             };
         }
-        /// Math in an `unchecked`. The result is cut down for types of less than 64 bits.
+        /// Math in an `unchecked`.
         macro_rules! wrap {
             ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {
                 match (get!($a), get!($b)) {
-                    (Value::Int(IntTy::I64, $x), Value::Int(_, $y)) => {
-                        set!($dst, Value::Int(IntTy::I64, $int));
+                    (Value::Int(IntTy::Int, $x), Value::Int(_, $y)) => {
+                        set!($dst, Value::Int(IntTy::Int, $int));
                     }
                     (Value::F64(x), Value::F64(y)) => set!($dst, Value::F64(x $sign y)),
                     (Value::Int(t, $x), Value::Int(_, $y)) => {
-                        set!($dst, Value::Int(*t, t.cut($int)));
+                        set!($dst, Value::Int(*t, $int));
                     }
                     _ => self.wrapping(BinOp::$op, base, code, [$dst, $a, $b], span!())?,
                 }
@@ -720,11 +727,11 @@ impl<'m> Vm<'m> {
             ($op:ident, $dst:expr, $a:expr, $n:expr, $x:ident, $y:ident, $int:expr) => {{
                 let $y = &($n as i64);
                 match get!($a) {
-                    Value::Int(IntTy::I64, $x) => {
-                        set!($dst, Value::Int(IntTy::I64, $int));
+                    Value::Int(IntTy::Int, $x) => {
+                        set!($dst, Value::Int(IntTy::Int, $int));
                     }
                     Value::Int(t, $x) => {
-                        set!($dst, Value::Int(*t, t.cut($int)));
+                        set!($dst, Value::Int(*t, $int));
                     }
                     Value::Dur(_) => {
                         let v = with_int(BinOp::$op, get!($a), $n, span!())?;
@@ -817,7 +824,7 @@ impl<'m> Vm<'m> {
                     (Value::Int(t, x), Value::Int(_, y)) if *y != 0 => {
                         let n = match t {
                             IntTy::U64 => (*x as u64 / *y as u64) as i64,
-                            _ => t.cut(x.wrapping_div(*y)),
+                            _ => x.wrapping_div(*y),
                         };
                         set!(dst, Value::Int(*t, n));
                     }
@@ -853,7 +860,7 @@ impl<'m> Vm<'m> {
                 Op::Cast { dst, a, to } => {
                     let to = &self.prog.pool[to as usize];
                     let v = match (get!(a), to) {
-                        (Value::Int(IntTy::I64, n), Value::F64(_)) => Value::F64(*n as f64),
+                        (Value::Int(IntTy::Int, n), Value::F64(_)) => Value::F64(*n as f64),
                         (v, to) => fits!(builtins::cast(v, to).or_else(|m| panic(span!(), m))),
                     };
                     set!(dst, v);
@@ -906,7 +913,7 @@ impl<'m> Vm<'m> {
                 }
                 Op::Index { dst, src, i } => {
                     let v = match get!(src) {
-                        Value::Bin(b) => Value::Int(IntTy::U8, b[index(get!(i), b.len(), span!())?] as i64),
+                        Value::Bin(b) => Value::Int(IntTy::Int, b[index(get!(i), b.len(), span!())?] as i64),
                         src => copy(item(self.prog, src, get!(i), span!())?),
                     };
                     set!(dst, v);
@@ -914,7 +921,7 @@ impl<'m> Vm<'m> {
                 Op::IndexTwo { dst, src, i, j } => {
                     let row = item(self.prog, get!(src), get!(i), span!())?;
                     let v = match row {
-                        Value::Bin(b) => Value::Int(IntTy::U8, b[index(get!(j), b.len(), code.spans[pc!()])?] as i64),
+                        Value::Bin(b) => Value::Int(IntTy::Int, b[index(get!(j), b.len(), code.spans[pc!()])?] as i64),
                         row => copy(item(self.prog, row, get!(j), code.spans[pc!()])?),
                     };
                     set!(dst, v);
@@ -1223,7 +1230,7 @@ impl<'m> Vm<'m> {
                     let v = grab!(val);
                     match (window!(arr, 1), v) {
                         ([Value::Arr(a)], v) => unique(a).push(v),
-                        ([Value::Bin(b)], v) => Rc::make_mut(b).push(v.as_byte()),
+                        ([Value::Bin(b)], v) => Rc::make_mut(b).push(v.as_byte().or_else(|m| panic(span!(), m))?),
                         ([s @ (Value::Short(_) | Value::Str(_))], Value::Char(c)) => {
                             s.append(c.encode_utf8(&mut [0; 4]), c.is_ascii());
                         }
@@ -1349,7 +1356,7 @@ impl<'m> Vm<'m> {
                 Op::Iter { at } => {
                     let v = self.iterate(take!(at));
                     set!(at, v);
-                    set!(at + 1, Value::Int(IntTy::I64, 0));
+                    set!(at + 1, Value::Int(IntTy::Int, 0));
                 }
                 Op::Next { at, key, var, to } => {
                     let Value::Int(_, i) = *get!(at + 1) else {
@@ -1360,7 +1367,7 @@ impl<'m> Vm<'m> {
                     if let Value::Arr(a) = get!(at) {
                         if let Some(v) = a.get(i) {
                             let v = copy(v);
-                            set!(at + 1, Value::Int(IntTy::I64, i as i64 + 1));
+                            set!(at + 1, Value::Int(IntTy::Int, i as i64 + 1));
                             set!(var, v);
                             ip = op_at!(to);
                         } else {
@@ -1370,8 +1377,8 @@ impl<'m> Vm<'m> {
                     }
                     if let Value::Bin(b) = get!(at) {
                         if let Some(&byte) = b.get(i) {
-                            set!(at + 1, Value::Int(IntTy::I64, i as i64 + 1));
-                            set!(var, Value::Int(IntTy::U8, byte as i64));
+                            set!(at + 1, Value::Int(IntTy::Int, i as i64 + 1));
+                            set!(var, Value::Int(IntTy::Int, byte as i64));
                             ip = op_at!(to);
                         } else {
                             set!(at, Value::Unit);
@@ -1419,7 +1426,7 @@ impl<'m> Vm<'m> {
                     };
                     match next {
                         Some((v, i)) => {
-                            set!(at + 1, Value::Int(IntTy::I64, i as i64));
+                            set!(at + 1, Value::Int(IntTy::Int, i as i64));
                             set!(var, v);
                             ip = op_at!(to);
                         }

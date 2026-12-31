@@ -1,4 +1,4 @@
-struct Player { hp: i32, const MAX_HP: i32 = 100 }
+struct Player { hp: int, const MAX_HP: int = 100 }
 fn main() {
   $p := Player { hp: 1 }
   print($p.MAX_HP) //! `Player` has no field `MAX_HP`

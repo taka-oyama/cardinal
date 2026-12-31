@@ -1,1 +1,1 @@
-fn main() { print(Type.name<i64>()) } //! `Type` has no function `name`
+fn main() { print(Type.name<int>()) } //! `Type` has no function `name`

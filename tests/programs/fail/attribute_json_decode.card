@@ -1,4 +1,4 @@
-struct P { a: i64, #[Json.skip] b: i64 }
+struct P { a: int, #[Json.skip] b: int }
 extend P impl Codec
 fn main() { print(Json.decode<arr<P>>("[]")) } //! `P` cannot be decoded, as its field `b` is left out
 //! make it an `option`, which is `none` then

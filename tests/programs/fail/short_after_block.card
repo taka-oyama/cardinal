@@ -1,4 +1,4 @@
-fn name($n: i64): str {
+fn name($n: int): str {
   match $n { 1 => "one", _ => "many" }
   .to_upper() //! to go on from its value, put it in parentheses
 }

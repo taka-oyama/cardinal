@@ -2,7 +2,7 @@ use fs
 use fs.Path
 use time
 
-fn write($n: i64): result<str, fs.Error> {
+fn write($n: int): result<str, fs.Error> {
   $path := Path.new($"{$n}.txt")
   try fs.write($path, $"file {$n}")
   try fs.append($path, "!")

@@ -1,2 +1,2 @@
-fn f(): result<i64, str> { ok() } //! `ok()` is missing its value, which is of type `i64`
+fn f(): result<int, str> { ok() } //! `ok()` is missing its value, which is of type `int`
 fn main() { print(f()) }

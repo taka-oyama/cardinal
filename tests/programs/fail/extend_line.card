@@ -1,4 +1,4 @@
 trait A {}
 trait B {}
-extend i64 impl A extend str impl B //! expected `{` or a new line, found `extend`
+extend int impl A extend str impl B //! expected `{` or a new line, found `extend`
 fn main() {}

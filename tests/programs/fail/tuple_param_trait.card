@@ -1,2 +1,2 @@
-trait T { fn f($self, ($a, $b): (i64, i64)) }  //! nothing here uses the parts of this tuple
+trait T { fn f($self, ($a, $b): (int, int)) }  //! nothing here uses the parts of this tuple
 fn main() {}

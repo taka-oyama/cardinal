@@ -11,17 +11,17 @@ struct Vec2 impl Add, Sub, Mul<f64>, Div<f64>, Neg {
   pub fn neg($self): self { self { x: -$self.x, y: -$self.y } }
 }
 
-struct Money impl Add, Sub, Mul<i64>, Rem<i64>, Ord<i64> {
-  cents: i64
+struct Money impl Add, Sub, Mul<int>, Rem<int>, Ord<int> {
+  cents: int
 
   pub fn add($self, $other: self): self { self { cents: $self.cents + $other.cents } }
   pub fn sub($self, $other: self): self { self { cents: $self.cents - $other.cents } }
-  pub fn mul($self, $times: i64): self { self { cents: $self.cents * $times } }
-  pub fn rem($self, $by: i64): self { self { cents: $self.cents % $by } }
-  pub fn order($self): i64 { $self.cents }
+  pub fn mul($self, $times: int): self { self { cents: $self.cents * $times } }
+  pub fn rem($self, $by: int): self { self { cents: $self.cents % $by } }
+  pub fn order($self): int { $self.cents }
 }
 
-fn cents($n: i64): Money { Money { cents: $n } }
+fn cents($n: int): Money { Money { cents: $n } }
 
 enum Turn impl Add {
   none_, left, right
@@ -42,10 +42,10 @@ extend<T: Add> Pair<T> impl Add {
   pub fn add($self, $other: self): self { self { a: $self.a + $other.a, b: $self.b + $other.b } }
 }
 
-struct Board impl Add<(i64, str)> {
-  cells: map<i64, str>
+struct Board impl Add<(int, str)> {
+  cells: map<int, str>
 
-  pub fn add($self, $cell: (i64, str)): self {
+  pub fn add($self, $cell: (int, str)): self {
     $cells := $self.cells
     $cells[$cell.0] = $cell.1
     self { cells: $cells }
@@ -62,7 +62,7 @@ fn math<T: Sub + Mul + Div + Rem>($a: T, $b: T): (T, T, T, T) { ($a - $b, $a * $
 fn flip<T: Neg>($x: T): T { -$x }
 fn next<T: Num>($x: T): T { sum($x, [1, $x]) }
 
-fn say($s: str, $n: u64): u64 { print($s); $n }
+fn say($s: str, $n: int): int { print($s); $n }
 fn said($s: str, $v: Vec2): Vec2 { print($s); $v }
 
 fn main() {
@@ -107,16 +107,16 @@ fn main() {
   print($seen) //> Money { cents: 6 }
 
   // Generic code works for numbers and text too.
-  print((sum(0, [1, 2, 3]), sum(0.5, [1.0]), sum("", ["a", "b"]), sum(1u8, [2]))) //> (6, 1.5, "ab", 3)
-  print(sum(cents(0), [cents(1), cents(2)]))                                      //> Money { cents: 3 }
-  print(sum(Pair { a: 0, b: 0 }, [Pair { a: 1, b: 2 }]))                          //> Pair { a: 1, b: 2 }
-  twice("ab")                                                                     //> abab
-  twice(4i128)                                                                    //> 8
-  twice($v)                                                                       //> Vec2 { x: 2.0, y: 4.0 }
-  print((math(7, 2), math(7.5, 2.0)))                                             //> ((5, 14, 3, 1), (5.5, 15.0, 3.75, 1.5))
-  print((flip(5), flip(-2.5f32), flip($v)))                                       //> (-5, 2.5, Vec2 { x: -1.0, y: -2.0 })
-  print((next(3u8), next(0.5)))                                                   //> (7, 2.0)
-  print([$v, $w].fold(-$v, |$a, $b| $a + $b))                                     //> Vec2 { x: 0.5, y: -1.0 }
+  print((sum(0, [1, 2, 3]), sum(0.5, [1.0]), sum("", ["a", "b"]), sum(1u64, [2]))) //> (6, 1.5, "ab", 3)
+  print(sum(cents(0), [cents(1), cents(2)]))                                       //> Money { cents: 3 }
+  print(sum(Pair { a: 0, b: 0 }, [Pair { a: 1, b: 2 }]))                           //> Pair { a: 1, b: 2 }
+  twice("ab")                                                                      //> abab
+  twice(4i128)                                                                     //> 8
+  twice($v)                                                                        //> Vec2 { x: 2.0, y: 4.0 }
+  print((math(7, 2), math(7.5, 2.0)))                                              //> ((5, 14, 3, 1), (5.5, 15.0, 3.75, 1.5))
+  print((flip(5), flip(-2.5f32), flip($v)))                                        //> (-5, 2.5, Vec2 { x: -1.0, y: -2.0 })
+  print((next(3u64), next(0.5)))                                                   //> (7, 2.0)
+  print([$v, $w].fold(-$v, |$a, $b| $a + $b))                                      //> Vec2 { x: 0.5, y: -1.0 }
 
   // The methods can be called as well.
   print($v.add($w).mul(2.0) == Mul.mul(Add.add($v, $w), 2.0)) //> true

@@ -3,7 +3,7 @@ use http
 use http.{Body, Client, Error, Form, Multipart, Raw, Request, Route}
 use time
 
-struct User impl Codec { id: i64, name: str }
+struct User impl Codec { id: int, name: str }
 
 struct Csv impl Body {
   rows: arr<arr<str>>
@@ -24,7 +24,7 @@ struct Lines<T: Prints> impl Body {
   pub fn to_bin($self): bin { $self.items.map(|$i| $i.show()).join(";").to_bin() }
 }
 trait Prints { fn show($self): str }
-extend i64 impl Prints { fn show($self): str { $"<{$self}>" } }
+extend int impl Prints { fn show($self): str { $"<{$self}>" } }
 
 fn any<T: Codec>($value: T): Request { Request.new(.post, "/").with_body($value) }
 fn own($value: Body): Request { Request.new(.post, "/").with_body($value) }
@@ -40,7 +40,7 @@ fn echo_patch($r: Request): str { $"patch {$r.body}" }
 #[Route.query("/echo")]
 fn echo_query($r: Request): str { $"query {$r.body}" }
 #[Route.post("/users")]
-fn add($user: User): i64 { $user.id }
+fn add($user: User): int { $user.id }
 
 const AT: str = "http://localhost:28374"
 
@@ -124,7 +124,7 @@ fn main() {
   print((try! $api.patch("/echo", Level.low)).decode<str>())         //> ok("patch level low")
   print((try! $api.query("/echo", $form.with_field("z", true))).decode<str>())
   //> ok("query name=Ana%20%26%20%C3%A9%3D&a%5B%5D=1&a%5B%5D=2.5&z=true")
-  print((try! $api.post("/users", $ana)).decode<i64>()) //> ok(7)
+  print((try! $api.post("/users", $ana)).decode<int>()) //> ok(7)
   $late := Request.new(.post, "/echo").with_body($raw).with_header("Content-Type", "c/d")
   print((try! $api.send($late)).decode<str>()) //> ok("post c/d: x")
   $server.wait_for(0s)

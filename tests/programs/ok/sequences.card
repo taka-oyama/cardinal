@@ -11,11 +11,11 @@ trait Steps {
   }
 }
 
-extend i64 impl Steps {
+extend int impl Steps {
   fn steps($self): seq<str> { for $i in 0..<$self { yield $"step {$i}" } }
 }
 
-fn noisy($n: i64): seq<i64> {
+fn noisy($n: int): seq<int> {
   print("start")
   for $i in 0..<$n {
     print($"make {$i}")
@@ -24,7 +24,7 @@ fn noisy($n: i64): seq<i64> {
   print("end")
 }
 
-fn find($xs: seq<i64>, $want: i64): option<i64> {
+fn find($xs: seq<int>, $want: int): option<int> {
   $at := 0
   for $x in $xs {
     if $x == $want { return some($at) }
@@ -34,8 +34,8 @@ fn find($xs: seq<i64>, $want: i64): option<i64> {
 }
 
 // The loops here belong to different functions, and each stops only itself.
-fn chunks($xs: seq<i64>, $size: u64): seq<arr<i64>> {
-  $chunk: arr<i64> = []
+fn chunks($xs: seq<int>, $size: int): seq<arr<int>> {
+  $chunk: arr<int> = []
   for $x in $xs {
     $chunk.push!($x)
     if $chunk.len() < $size { continue }
@@ -46,25 +46,25 @@ fn chunks($xs: seq<i64>, $size: u64): seq<arr<i64>> {
   yield $chunk
 }
 
-fn doubled($xs: arr<i64>): seq<i64> {
+fn doubled($xs: arr<int>): seq<int> {
   $own := $xs
   for &$x in &$own {
     $x *= 2
     yield $x
   }
-  yield 0 - ($own.len() as i64)
+  yield 0 - $own.len()
 }
 
-fn add_all(&$total: i64, $xs: seq<i64>) {
+fn add_all(&$total: int, $xs: seq<int>) {
   for $x in $xs { $total += $x }
 }
 
-fn pick($first: bool): seq<i64> { if $first { noisy(1) } else { [7, 8].to_seq() } }
+fn pick($first: bool): seq<int> { if $first { noisy(1) } else { [7, 8].to_seq() } }
 
-fn first_two($xs: seq<i64>): result<i64, str> {
+fn first_two($xs: seq<int>): result<int, str> {
   for $x in $xs {
     $s := $"{$x}"
-    $n := try (if $x == 1 { "bad" } else { $s }).parse<i64>()
+    $n := try (if $x == 1 { "bad" } else { $s }).parse<int>()
     print($"parsed {$n}")
   }
   ok(0)
@@ -123,7 +123,7 @@ fn main() {
   print([1, 2, 3].to_seq().take(0).count()) //> 0
   print(first_two([0, 1, 2].to_seq()))
   //> parsed 0
-  //> err("\"bad\" is not a valid i64")
+  //> err("\"bad\" is not a valid int")
   print($s) //> seq(..)
 
   // A seq keeps the values it was made with.

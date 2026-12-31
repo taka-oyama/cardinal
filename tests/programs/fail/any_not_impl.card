@@ -1,6 +1,6 @@
-trait Clock { fn now($self): i64 }
+trait Clock { fn now($self): int }
 fn main() {
-  $c: any Clock = 42 //! expected `any Clock`, found `i64`
-  //! `i64` does not implement `Clock`
+  $c: any Clock = 42 //! expected `any Clock`, found `int`
+  //! `int` does not implement `Clock`
   print($c.now())
 }

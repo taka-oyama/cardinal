@@ -25,7 +25,7 @@ pub fn shuffle<T>($items: arr<T>): arr<T> {
 pub fn shuffle!<T>(&$items: arr<T>) { $items.__shuffle!() }
 
 // This many random bytes as hex text, so twice as many letters.
-pub fn token($bytes: u64): str { __token($bytes) }
+pub fn token($bytes: int): str { __token($bytes) }
 
 // Makes random numbers. All it needs is `next!`, for which any `u64` must be equally likely.
 //
@@ -77,7 +77,7 @@ pub struct Secure impl Generator {
   pub fn next!(&$self): u64 { pick(ANY) }
   pub over fn pick!<T>(&$self, $range: range<T>): T { pick($range) }
   pub over fn shuffle!<T>(&$self, &$items: arr<T>) { shuffle!(&$items) }
-  pub fn token($self, $bytes: u64): str { token($bytes) }
+  pub fn token($self, $bytes: int): str { token($bytes) }
 }
 
 // xoshiro256** by David Blackman and Sebastiano Vigna. It gives the same for a seed on every run and

@@ -1,2 +1,2 @@
-enum Status: i64 { open = "a" } //! expected `i64`, found `str`
+enum Status: int { open = "a" } //! expected `int`, found `str`
 fn main() {}

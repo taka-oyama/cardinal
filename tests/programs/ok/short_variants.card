@@ -16,12 +16,12 @@ enum Status {
   fn default(): self { .open }
 }
 
-enum Size { small, big(i64, i64) }
+enum Size { small, big(int, int) }
 enum Tree<T> {
   leaf,
   node(Tree<T>, T, Tree<T>),
 
-  fn depth($self): i64 {
+  fn depth($self): int {
     match $self {
       .leaf => 0,
       .node($l, _, $r) => 1 + $l.depth().max($r.depth()),
@@ -44,7 +44,7 @@ fn show($s: Status): str {
 }
 
 // Each arm is on a line of its own, without commas.
-fn lines($s: Status, $x: i64): i64 {
+fn lines($s: Status, $x: int): int {
   match $s {
     .open => $x
     .sent("a")
@@ -57,14 +57,14 @@ fn lines($s: Status, $x: i64): i64 {
     }
     .sent($t)
       if $t.len() == 3 => [$x, 2]
-      .len() as i64
+      .len()
     .sent(_) => if $x > 1 { 7 } else { 8 }
     .closed => 0
   }
 }
 
 // A statement that ends in a block does not go on in the next line.
-fn early($n: i64): Status {
+fn early($n: int): Status {
   if $n > 10 { return .closed }
   if $n > 5 { print("big") } else { print("small") }
   for $i in 0..<1 { print($i) }
@@ -75,9 +75,9 @@ fn early($n: i64): Status {
   .open
 }
 
-fn wrapped($n: i32): Status {
+fn wrapped($n: int): Status {
   unchecked {
-    $m := $n + 2147483647
+    $m := $n + int.MAX
     if $m < 0 { .closed } else { .open }
   }
 }
@@ -124,7 +124,7 @@ fn main() {
   $m: map<str, Status> = ["a": .open, "b": .sent("c")]
   print($m)                             //> ["a": open, "b": sent("c")]
   print($m.get("z").unwrap_or(.closed)) //> closed
-  $tree: Tree<i64> = .node(.leaf, 1, .node(.leaf, 2, .leaf))
+  $tree: Tree<int> = .node(.leaf, 1, .node(.leaf, 2, .leaf))
   print($tree.depth()) //> 2
 
   // Arguments, results and closures.
@@ -137,9 +137,9 @@ fn main() {
   print(load(true))          //> ok(open)
   print(load(false))         //> err(big(1, 2))
   print(all().to_arr())      //> [open, sent("all")]
-  $f: fn(i64): Status = |$n| if $n > 1 { .open } else { .closed }
+  $f: fn(int): Status = |$n| if $n > 1 { .open } else { .closed }
   print($f(2)) //> open
-  $pick := |$n: i64|: Status { .sent($"{$n}") }
+  $pick := |$n: int|: Status { .sent($"{$n}") }
   print($pick(4))                                        //> sent("4")
   print($xs.map(|$x| match $x { .closed => 1, _ => 2 })) //> [1, 1, 2]
 

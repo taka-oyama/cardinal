@@ -1,4 +1,4 @@
-struct Max { n: i64 }
-fn f(): i64 { 1 }
-struct P { #[Max { n: f() }] n: i64 } //! an attribute cannot call functions
+struct Max { n: int }
+fn f(): int { 1 }
+struct P { #[Max { n: f() }] n: int } //! an attribute cannot call functions
 fn main() {}

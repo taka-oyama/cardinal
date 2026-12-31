@@ -1,2 +1,2 @@
-struct Int { x: i64 } //! type `Int` already exists
+struct Integer { x: int } //! type `Integer` already exists
 fn main() { print("a") }

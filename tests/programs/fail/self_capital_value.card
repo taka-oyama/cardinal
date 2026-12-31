@@ -1,7 +1,7 @@
 struct P {
-  x: i64,
+  x: int,
 
-  const X: i64 = 1
-  fn a($self): i64 { Self.X } //! write `self`
+  const X: int = 1
+  fn a($self): int { Self.X } //! write `self`
 }
 fn main() {}

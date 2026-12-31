@@ -384,7 +384,7 @@ impl Parser {
         let name = self.ident("a constant name")?;
         if self.is("=") || self.is(":=") {
             return Err(Diag::new(name.span, "a constant needs its type").help(format!(
-                "write it after the name, as in `const {}: i64 = ..`",
+                "write it after the name, as in `const {}: int = ..`",
                 name.name
             )));
         }
@@ -460,7 +460,7 @@ impl Parser {
             ty.span,
             format!("an enum is backed by `str` or an integer type, not by `{ty}`"),
         )
-        .help("write it as in `enum Status: i64 { .. }`; traits go after `impl`"))
+        .help("write it as in `enum Status: int { .. }`; traits go after `impl`"))
     }
 
     /// What a variant stands for, as in `not_found = 404`. All of them say it if the enum has a `backing`.
@@ -483,7 +483,7 @@ impl Parser {
             None if self.is("=") => {
                 let ty = match self.peek_at(1) {
                     Tok::Str(_) => "str",
-                    _ => "i64",
+                    _ => "int",
                 };
                 Err(Diag::new(
                     self.span(),
@@ -848,7 +848,7 @@ impl Parser {
         Ok(ty)
     }
 
-    /// The value after a parameter's type that a call can leave out, as in `$tries: i64 = 3`.
+    /// The value after a parameter's type that a call can leave out, as in `$tries: int = 3`.
     pub(super) fn default_value(&mut self, mode: &Mode) -> R<Option<Expr>> {
         if !self.eat("=") {
             return Ok(None);
@@ -948,7 +948,7 @@ impl Parser {
             let at = self.prev_span();
             let form = match self.ty() {
                 Ok(ty) => format!("write `: {ty}`"),
-                Err(_) => "write `:` and the type, as in `fn load($id: i64): str`".into(),
+                Err(_) => "write `:` and the type, as in `fn load($id: int): str`".into(),
             };
             return Err(Diag::new(at, "the type of a result stands after a `:`, not a `->`").help(form));
         }

@@ -1,2 +1,2 @@
-fn sign<T: Num>($x: T): i64 { match $x { ..<0 => 1, 0... => 2 } } //! this `match` does not cover `_`
+fn sign<T: Num>($x: T): int { match $x { ..<0 => 1, 0... => 2 } } //! this `match` does not cover `_`
 fn main() { print(sign(1)) }

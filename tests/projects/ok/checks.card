@@ -1,6 +1,6 @@
 mod checks
 
-pub enum Check { min(i64), max(i64) }
+pub enum Check { min(int), max(int) }
 
 pub const ADULT: Check = Check.min(18)
 
@@ -9,7 +9,7 @@ pub fn problems<T>($value: T): arr<str> {
   $out: arr<str> = []
   for $f in Type.of($value).fields {
     for $check in $f.attributes<Check>() {
-      $n := $f.get<i64>($value).unwrap()
+      $n := $f.get<int>($value).unwrap()
       $fine := match $check { .min($low) => $n >= $low, .max($high) => $n <= $high }
       if not $fine { $out.push!($"{$f.name} is {$n}") }
     }

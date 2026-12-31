@@ -1,4 +1,4 @@
 mod util
 
-pub const HALF: i64 = QUARTER * 2 + 1
-const QUARTER: i64 = 2
+pub const HALF: int = QUARTER * 2 + 1
+const QUARTER: int = 2

@@ -7,7 +7,7 @@ fn slow($name: str, $time: dur): str {
   $name
 }
 
-fn both(): i64 {
+fn both(): int {
   spawn { slow("inner 1", 100ms) }
   $t := spawn { spawn { slow("inner 2", 100ms) }; slow("inner 3", 100ms); 2 }
   $t.wait()
@@ -55,7 +55,7 @@ fn main() {
   print($tasks.map(|$t| $t.wait_for(1ms)).filter(|$r| $r.some?()).len()) //> 1000
 
   // The result of the task can be an `err`.
-  $r := spawn { "x".parse<i64>() }
+  $r := spawn { "x".parse<int>() }
   print($r.wait_for(1s).unwrap().err?()) //> true
 }
 

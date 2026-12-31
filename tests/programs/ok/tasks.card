@@ -1,22 +1,22 @@
 use time
 use time.Stopwatch
 
-fn after($ms: i64) { time.sleep(dur.from_millis($ms)) }
+fn after($ms: int) { time.sleep(dur.from_millis($ms)) }
 
-fn load($id: i64, $ms: i64): result<i64, str> {
+fn load($id: int, $ms: int): result<int, str> {
   after($ms)
   print($"loaded {$id}")
   if $id == 13 { err("bad") } else { ok($id * 10) }
 }
 
-fn both($a: i64, $b: i64): result<i64, str> {
+fn both($a: int, $b: int): result<int, str> {
   $x := spawn { load($a, 20) }
   $y := spawn { load($b, 60) }
   ok(try $x.wait() + try $y.wait())
 }
 
 // Every way out waits for the tasks.
-fn early($n: i64): i64 {
+fn early($n: int): int {
   spawn { after(10); print($"early {$n}") }
   if $n == 1 { return 10 }
   for $i in 0..<3 {
@@ -81,7 +81,7 @@ fn main() {
   print(sum([0.5, 0.25], 0.0))   //> 0.75
 
   // `return` and `try` leave the task.
-  $r: task<result<i64, str>> = spawn {
+  $r: task<result<int, str>> = spawn {
     $v := try load(13, 1)
     return ok($v + 1)
   }
@@ -120,7 +120,7 @@ fn main() {
   $twice := [1, 2].map(|$n| spawn { $slow.wait() * $n })
   print($twice.map(|$t| $t.wait())) //> [7, 14]
 
-  $some: option<task<i64>> = none
+  $some: option<task<int>> = none
   $some = some(spawn { 3 })
   print($some.map(|$t| $t.wait())) //> some(3)
 

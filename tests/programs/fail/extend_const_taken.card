@@ -1,4 +1,4 @@
 trait A {}
-extend S impl A { const ONE: i64 = 1 } //! `ONE` already exists on `S`
-struct S { const ONE: i64 = 1 }
+extend S impl A { const ONE: int = 1 } //! `ONE` already exists on `S`
+struct S { const ONE: int = 1 }
 fn main() {}

@@ -84,7 +84,7 @@ fn it_holds_up_all_in_a_function_that_compares() {
         "compares",
         r#"
         struct Asked impl Ord<str> {
-          n: i64
+          n: int
           pub fn order($self): str { read_line().unwrap_or("") }
         }
         fn main() {
@@ -108,7 +108,7 @@ fn large_input_beside_a_task() {
         fn main() {
           $count := spawn {
             $n := 0
-            $size: u64 = 0
+            $size: int = 0
             while read_line() is some($line) { $n += 1; $size += $line.len() }
             ($n, $size)
           }

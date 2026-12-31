@@ -1,4 +1,4 @@
-enum Block { card(title: str, page: i64), divider }
+enum Block { card(title: str, page: int), divider }
 fn main() {
   $b := Block.divider
   match $b { //! `Block.card(page: 1...)`

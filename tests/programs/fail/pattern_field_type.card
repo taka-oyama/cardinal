@@ -1,8 +1,8 @@
-enum Block { card(title: str, page: i64 = 1), divider, sent(str) }
+enum Block { card(title: str, page: int = 1), divider, sent(str) }
 fn main() {
   $b := Block.divider
   match $b {
-    .card(page: "1") => print("one") //! expected `i64`, found `str`
+    .card(page: "1") => print("one") //! expected `int`, found `str`
     _ => print("other")
   }
 }

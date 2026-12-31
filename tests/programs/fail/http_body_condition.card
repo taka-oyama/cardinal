@@ -7,5 +7,5 @@ extend<T: Prints + Codec> Lines<T> impl Body {
   pub fn to_bin($self): bin { $self.items.map(|$i| $i.show()).join("\n").to_bin() }
 }
 fn main() {
-  print(Request.new(.post, "/").with_body(Lines { items: [1] })) //! `Lines<i64>` cannot be sent as a body
+  print(Request.new(.post, "/").with_body(Lines { items: [1] })) //! `Lines<int>` cannot be sent as a body
 }

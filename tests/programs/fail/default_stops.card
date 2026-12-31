@@ -1,2 +1,2 @@
-fn first($xs: arr<i64>, $x: i64 = $xs[0]): i64 { $x } //! index 0 is out of range for length 0
+fn first($xs: arr<int>, $x: int = $xs[0]): int { $x } //! index 0 is out of range for length 0
 fn main() { _ = first([]) }

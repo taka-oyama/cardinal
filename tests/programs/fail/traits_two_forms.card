@@ -1,6 +1,6 @@
 trait Shop { fn order($self, $what: str): str }
-struct Cart impl Shop, Ord<i64> {
-  n: i64,
+struct Cart impl Shop, Ord<int> {
+  n: int,
   pub fn order($self, $what: str): str { $what } //! `order` does not match `Ord`
 }
-fn main() {} //! `extend Cart impl Ord<i64>` can have a version of its own
+fn main() {} //! `extend Cart impl Ord<int>` can have a version of its own

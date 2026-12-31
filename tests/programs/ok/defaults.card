@@ -1,42 +1,42 @@
 // Parameters can have a default, and arguments can be given by name.
 
-struct Response { path: str, timeout: i64, retries: i64 }
+struct Response { path: str, timeout: int, retries: int }
 struct Client {
   mut host: str,
-  mut tries: i64,
+  mut tries: int,
 
-  const TIMEOUT: i64 = 30
+  const TIMEOUT: int = 30
 
   fn new($host: str = "localhost"): self { self { host: $host, tries: 0 } }
 
-  fn get($self, $path: str, $timeout: i64 = self.TIMEOUT, $retries: i64 = LIMIT): Response {
+  fn get($self, $path: str, $timeout: int = self.TIMEOUT, $retries: int = LIMIT): Response {
     Response { path: $self.host + $path, timeout: $timeout, retries: $retries }
   }
 
-  fn retry!(&$self, $times: i64 = 1) { $self.tries += $times }
+  fn retry!(&$self, $times: int = 1) { $self.tries += $times }
 
   // A default can use the parameters before it, `self` too.
   fn label($self, $sep: str = ":", $text: str = $"{$self.host}{$sep}{$self.tries}"): str { $text }
 }
 
-const LIMIT: i64 = 3
+const LIMIT: int = 3
 
-fn step($n: i64): i64 {
+fn step($n: int): int {
   print($"step {$n}")
   $n
 }
 
 fn greet($name: str = "you", $mark: str = "!"): str { $"hi {$name}{$mark}" }
 
-fn area($w: i64, $h: i64 = $w): i64 { $w * $h }
+fn area($w: int, $h: int = $w): int { $w * $h }
 
 // Worked out again for every call.
-fn add($x: i64, $to: arr<i64> = []): arr<i64> {
+fn add($x: int, $to: arr<int> = []): arr<int> {
   $to.push!($x)
   $to
 }
 
-fn three($a: i64, $b: i64 = step(20), $c: i64 = step(30)): str { $"{$a} {$b} {$c}" }
+fn three($a: int, $b: int = step(20), $c: int = step(30)): str { $"{$a} {$b} {$c}" }
 
 fn list<T>($xs: arr<T> = [], $more: option<T> = none): arr<T> {
   match $more { some($x) => [..$xs, $x], none => $xs }
@@ -44,50 +44,50 @@ fn list<T>($xs: arr<T> = [], $more: option<T> = none): arr<T> {
 
 fn twice<T>($x: T, $y: T = $x): (T, T) { ($x, $y) }
 
-fn apply($n: i64, $f: fn(i64): i64 = |$x| $x * 2, $keep: deferred fn(i64): i64 = |$x| $x + $n): i64 {
+fn apply($n: int, $f: fn(int): int = |$x| $x * 2, $keep: deferred fn(int): int = |$x| $x + $n): int {
   $keep($f($n))
 }
 
-fn count($from: i64 = 1, $to: i64 = $from + 2): seq<i64> {
+fn count($from: int = 1, $to: int = $from + 2): seq<int> {
   for $i in $from...$to { yield $i }
 }
 
-fn move!(&$p: Client, $by: i64 = 5, $host: str = $p.host) {
+fn move!(&$p: Client, $by: int = 5, $host: str = $p.host) {
   $p.tries += $by
   $p.host = $host + "!"
 }
 
-fn parts(($a, $b): (i64, i64) = (1, 2), $sum: i64 = $a + $b): i64 { $sum }
+fn parts(($a, $b): (int, int) = (1, 2), $sum: int = $a + $b): int { $sum }
 
 fn flags($a: bool = false, $b: bool = not $a, $c: nothing = nothing): str { $"{$a} {$b} {$c}" }
 
-fn deep($n: i64, $acc: i64 = 1): i64 { if $n < 2 { $acc } else { deep($n - 1, acc: $acc * $n) } }
+fn deep($n: int, $acc: int = 1): int { if $n < 2 { $acc } else { deep($n - 1, acc: $acc * $n) } }
 
 enum Speed { slow, fast }
 fn ship($to: str, $speed: Speed = .slow): str { $"{$to} {$speed}" }
 
-fn checked_length($s: str, $max: i64 = match $s.len() { 0 => 1, _ => 9 }): bool { $s.len() as i64 < $max }
+fn checked_length($s: str, $max: int = match $s.len() { 0 => 1, _ => 9 }): bool { $s.len() < $max }
 
 // A trait gives the defaults for every type.
 trait Shape {
-  fn size($self): i64
-  fn draw($self, $scale: i64 = 1, $name: str = $"shape {$self.size() * $scale}"): str
-  fn grow!(&$self, $by: i64 = 2)
-  fn twice($self, $n: i64 = $self.size()): i64 { $n * 2 }
+  fn size($self): int
+  fn draw($self, $scale: int = 1, $name: str = $"shape {$self.size() * $scale}"): str
+  fn grow!(&$self, $by: int = 2)
+  fn twice($self, $n: int = $self.size()): int { $n * 2 }
 }
 
-struct Square { mut side: i64 }
+struct Square { mut side: int }
 extend Square impl Shape {
-  fn size($self): i64 { $self.side * $self.side }
+  fn size($self): int { $self.side * $self.side }
   // The names here are its own. Calls go by those of the trait.
-  fn draw($self, $s: i64, $n: str): str { $"{$n} at {$s}" }
-  fn grow!(&$self, $by: i64) { $self.side += $by }
+  fn draw($self, $s: int, $n: str): str { $"{$n} at {$s}" }
+  fn grow!(&$self, $by: int) { $self.side += $by }
 }
 
-extend i64 impl Shape {
-  fn size($self): i64 { $self }
-  fn draw($self, $scale: i64, $name: str): str { $"{$name}, a number, at {$scale}" }
-  fn grow!(&$self, $by: i64) { $self += $by }
+extend int impl Shape {
+  fn size($self): int { $self }
+  fn draw($self, $scale: int, $name: str): str { $"{$name}, a number, at {$scale}" }
+  fn grow!(&$self, $by: int) { $self += $by }
 }
 
 fn draw_all<T: Shape>($shapes: arr<T>): arr<str> { $shapes.map(|$s| $s.draw(scale: 2)) }

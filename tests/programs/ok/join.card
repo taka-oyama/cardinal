@@ -22,7 +22,7 @@ trait Prints {
 }
 
 struct Card impl Prints {
-  id: i64
+  id: int
 
   fn show($self): str { $"#{$self.id}" }
 }

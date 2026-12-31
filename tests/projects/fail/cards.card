@@ -5,16 +5,16 @@ pub trait Prints {
   fn line($self): str { $self.show() + "\\n" }
 }
 pub trait Draws { fn show($self): str }
-trait Counts { fn count($self): i64 }
-trait Weighs { fn weigh($self): i64 }
+trait Counts { fn count($self): int }
+trait Weighs { fn weigh($self): int }
 
 // `show` needs the `pub`, as its trait has one. `count` can have one without that, and `weigh` has none.
 pub struct Card impl Prints, Counts, Weighs {
   pub title: str,
 
   pub fn show($self): str { "card " + $self.title }
-  pub fn count($self): i64 { 1 }
-  fn weigh($self): i64 { 5 }
+  pub fn count($self): int { 1 }
+  fn weigh($self): int { 5 }
 }
 extend Card impl Draws {
   const MARK: str = "*"

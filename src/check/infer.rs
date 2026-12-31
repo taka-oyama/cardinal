@@ -9,9 +9,9 @@ use std::rc::Rc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum VarKind {
     Any,
-    /// Any number type, `i64` if nothing else decides.
+    /// Any number type, `int` if nothing else decides.
     Number,
-    /// An integer literal: any integer type, `i64` if nothing else decides.
+    /// An integer literal: any integer type, `int` if nothing else decides.
     Int,
     /// A decimal literal: `f32` or `f64`, `f64` if nothing else decides.
     Float,
@@ -141,7 +141,7 @@ impl Checker<'_> {
         if var.bound.is_none() {
             var.bound = match var.kind {
                 VarKind::Any => None,
-                VarKind::Int | VarKind::Number => Some(Ty::Int(IntTy::I64)),
+                VarKind::Int | VarKind::Number => Some(Ty::Int(IntTy::Int)),
                 VarKind::Float => Some(Ty::F64),
             };
         }
@@ -240,7 +240,7 @@ impl Checker<'_> {
         // The bound that a number without a known type needs.
         let bound_of = |t: &Ty| match t {
             Ty::Var(v) => match self.cx.vars[*v as usize].kind {
-                VarKind::Int => Some("Int"),
+                VarKind::Int => Some("Integer"),
                 VarKind::Float => Some("Float"),
                 VarKind::Number => Some("Num"),
                 VarKind::Any => None,
@@ -277,7 +277,7 @@ impl Checker<'_> {
             if !is_num(&param) {
                 d = self.add_bound(d, *p, bound);
             } else if !self.is_int(&param) && !self.is_float(&param) {
-                d = d.help("its type may be an integer; a whole number from 0 to 127 fits every type");
+                d = d.help("its type may be an integer; a whole number from 0 to `int.MAX` fits every type");
             }
         } else if is_num(&want) && is_num(&got) {
             d = d.help(format!("convert it with `as {}`", self.show(&want)));
@@ -427,8 +427,8 @@ impl Checker<'_> {
         let p = &self.params[param as usize];
         match p.name.as_str() {
             "self" => None,
-            // An `Int` or a `Float` is a `Num` already.
-            "Num" if p.unnamed && matches!(bound, "Int" | "Float") => {
+            // An `Integer` or a `Float` is a `Num` already.
+            "Num" if p.unnamed && matches!(bound, "Integer" | "Float") => {
                 Some(format!("write `{bound}`, or take a type parameter: `<T: {bound}>`"))
             }
             name if p.unnamed => Some(format!("take a type parameter: `<T: {name} + {bound}>`")),
@@ -574,7 +574,7 @@ impl Checker<'_> {
             (Need::Arith(_) | Need::Int | Need::Code | Need::Number | Need::Negate, Ty::Param(p)) if !is_num => {
                 let bound = match need {
                     Need::Arith(BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr) | Need::Int => {
-                        "Int"
+                        "Integer"
                     }
                     Need::Negate => "Float",
                     _ => "Num",
@@ -584,7 +584,7 @@ impl Checker<'_> {
             // No `Float` can be a key.
             (Need::Bound(Bound::Hash), t) if is_num => match self.is_float(t) {
                 true => d,
-                false => d.help("decimal numbers cannot be one; use `Int`"),
+                false => d.help("decimal numbers cannot be one; use `Integer`"),
             },
             (Need::Bound(Bound::Text), Ty::Secret) => d.help("`reveal()` gives its text"),
             (Need::Bound(Bound::Text), _) => d.help(TEXT_TYPES),
@@ -608,8 +608,8 @@ impl Checker<'_> {
         match t {
             Ty::Adt(TASK, _) => d.help("`wait()` gives its result"),
             Ty::Adt(id, _) if *id > LAZY => d.help(format!(
-                "write {} with `pub fn to_seq($self): seq<i64>`, or with another type",
-                self.impl_for(*id, "Iter<i64>", " { .. }")
+                "write {} with `pub fn to_seq($self): seq<int>`, or with another type",
+                self.impl_for(*id, "Iter<int>", " { .. }")
             )),
             _ => d,
         }
@@ -627,8 +627,8 @@ impl Checker<'_> {
             Ty::Adt(id, args) if *id > RANGE => {
                 if !self.impls.contains_key(&(ORD, Head::Adt(*id))) {
                     return Some(format!(
-                        "write {} with `pub fn order($self): i64`, or with another type",
-                        self.impl_for(*id, "Ord<i64>", " { .. }")
+                        "write {} with `pub fn order($self): int`, or with another type",
+                        self.impl_for(*id, "Ord<int>", " { .. }")
                     ));
                 }
                 if !self.satisfies(t, EQUAL, &mut vec![]) {

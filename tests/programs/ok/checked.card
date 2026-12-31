@@ -1,10 +1,10 @@
 // `checked` gives `none` if math in it overflows, instead of stopping the program.
-struct Item { mut price: u32, count: u32 }
+struct Item { mut price: int, count: int }
 
-fn double($n: i64): i64 { $n * 2 }
-fn total($items: arr<Item>): option<u32> {
+fn double($n: int): int { $n * 2 }
+fn total($items: arr<Item>): option<int> {
   checked {
-    $sum := 0u32
+    $sum := 0
     for $item in $items { $sum += $item.price * $item.count }
     $sum
   }
@@ -20,35 +20,35 @@ fn main() {
   print(checked(-$max - 2))                                                                                        //> none
   print(checked($max * 2).unwrap_or(0))                                                                            //> 0
   print($"{checked(-$low)} {checked($low / -1)} {checked($low % -1)} {checked($low.abs())} {checked($one.abs())}") //> none none some(0) none some(1)
-  print($"{checked(10.pow(18))} {checked(10.pow(19))} {checked(2u8.pow(7) * 2)}")                                  //> some(1000000000000000000) none none
+  print($"{checked(10.pow(18))} {checked(10.pow(19))} {checked(2u64.pow(63) * 2)}")                                //> some(1000000000000000000) none none
   print($"{checked(0i128 - 170_141_183_460_469_231_731_687_303_715_884_105_727 - 1)}")                             //> some(-170141183460469231731687303715884105728)
   print($"{checked((0i128 - 170_141_183_460_469_231_731_687_303_715_884_105_727 - 1) % -1)}")                      //> some(0)
   // Other types, and conversions.
   $big := 300
-  print($"{checked($big as u8)} {checked(200 as u8)} {checked($big as u8 as i64 + 1)} {checked((0 - 1) as char)}") //> none some(200) none none
-  print($"{checked(1e30 as i64)} {checked(200u8 + 100)} {checked(5u8 - 6)} {checked(1i128 + 1)}")                  //> none none none some(2)
+  print($"{checked((0 - $big) as u64)} {checked(200 as u64)} {checked((0 - $big) as u64 as int + 1)} {checked((0 - 1) as char)}") //> none some(200) none none
+  print($"{checked(1e30 as int)} {checked(18_446_744_073_709_551_600u64 + 100)} {checked(5u64 - 6)} {checked(1i128 + 1)}")        //> none none none some(2)
   if checked($max + $one) is none {
     print("too much") //> too much
   }
   print(match checked($big * $big) { some($n) => $n, none => 0 }) //> 90000
   // Any expression, and blocks.
-  print(total([Item { price: 5, count: 3 }, Item { price: 1, count: 1 }]))             //> some(16)
-  print(total([Item { price: 5, count: 3 }, Item { price: 4_000_000_000, count: 2 }])) //> none
-  print(checked($max + 1 > 0))                                                         //> none
-  print(checked(double(4) + 1))                                                        //> some(9)
-  print(checked(if $one == 1 { $one + 1 } else { $max + 1 }))                          //> some(2)
-  print(checked { $max + 1 }.unwrap_or(7))                                             //> 7
+  print(total([Item { price: 5, count: 3 }, Item { price: 1, count: 1 }]))                         //> some(16)
+  print(total([Item { price: 5, count: 3 }, Item { price: 5_000_000_000_000_000_000, count: 2 }])) //> none
+  print(checked($max + 1 > 0))                                                                     //> none
+  print(checked(double(4) + 1))                                                                    //> some(9)
+  print(checked(if $one == 1 { $one + 1 } else { $max + 1 }))                                      //> some(2)
+  print(checked { $max + 1 }.unwrap_or(7))                                                         //> 7
   // One in another.
   print(checked($max - 1 + checked($max + 1).unwrap_or(1))) //> some(9223372036854775807)
   print(checked($max - 1 + checked($max + 1).unwrap_or(2))) //> none
   // What changed before the overflow stays.
-  $xs := [100u8, 200, 50]
+  $xs := [100u64, 18_446_744_073_709_551_600, 50]
   $all := checked { for &$x in &$xs { $x += 60 }; 1 }
-  print($"{$all} {$xs}") //> none [160, 200, 50]
-  $item := Item { price: 4_000_000_000, count: 1 }
+  print($"{$all} {$xs}") //> none [160, 18446744073709551600, 50]
+  $item := Item { price: 5_000_000_000_000_000_000, count: 1 }
   print(checked { $item.price *= 2; $item.price }) //> none
-  print($item)                                     //> Item { price: 4000000000, count: 1 }
+  print($item)                                     //> Item { price: 5000000000000000000, count: 1 }
   // In a closure it works like anywhere else.
-  $twice := |$x: i64| checked($x * 2)
+  $twice := |$x: int| checked($x * 2)
   print($"{$twice(4)} {$twice($max)} {[1, 2].map(|$x| checked($x + $max - 1))}") //> some(8) none [none, none]
 }

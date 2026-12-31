@@ -1,3 +1,3 @@
-trait Clock { fn now($self): i64 }
+trait Clock { fn now($self): int }
 struct App impl Codec { clock: any Clock } //! `App` cannot be `Codec`, as its field `clock` holds `any Clock`
 fn main() {}

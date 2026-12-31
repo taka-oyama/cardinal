@@ -19,6 +19,6 @@ fn main() {
   print($m.empty?())                        //> true
   print((0.0 / 0.0).nan?())                 //> true
   print([some(1).some?(), some(1).none?()]) //> [true, false]
-  $r := "1".parse<i64>()
+  $r := "1".parse<int>()
   print([$r.ok?(), $r.err?()]) //> [true, false]
 }

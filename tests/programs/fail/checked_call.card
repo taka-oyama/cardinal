@@ -1,3 +1,3 @@
-fn f($n: i64): i64 { $n + 1 }
+fn f($n: int): int { $n + 1 }
 fn main() { print(checked(f(1))) } //! nothing here can overflow
 //! `checked` is for the math written in it, not that in functions and closures

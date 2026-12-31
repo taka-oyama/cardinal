@@ -1,4 +1,4 @@
 fn main() {
-  $x := (5 as i64, true)
+  $x := (5, true)
   match $x { (..<0, _) => 1, (0..., false) => 2 } //! does not cover `(0..., true)`
 }

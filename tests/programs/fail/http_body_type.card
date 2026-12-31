@@ -1,5 +1,5 @@
 use http.Client
-struct User { id: i64 }
+struct User { id: int }
 fn main() {
   _ = Client.new().post("http://localhost", User { id: 1 }) //! `User` cannot be sent as a body
   //! write `struct User impl Codec` to go by its fields, or implement `http.Body` to send it in another way

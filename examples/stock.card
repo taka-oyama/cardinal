@@ -12,6 +12,6 @@ fn main() {
   //> fig: 2
   //> apple: 7
 
-  $none: map<str, i64> = [:]
+  $none: map<str, int> = [:]
   print($none.len()) //> 0
 }

@@ -1,4 +1,4 @@
-struct C { n: i64 }
+struct C { n: int }
 extend C impl Codec<arr<C>> {
   pub fn encode($self): arr<C> { [$self] }
   pub fn decode($x: arr<C>): result<C, str> { err("") }

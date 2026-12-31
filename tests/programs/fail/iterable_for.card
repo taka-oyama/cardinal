@@ -1,5 +1,5 @@
-struct Bag { items: arr<i64> }
+struct Bag { items: arr<int> }
 fn main() {
   $bag := Bag { items: [] }
-  for $x in $bag {} //! write `struct Bag impl Iter<i64> { .. }` with `pub fn to_seq($self): seq<i64>`
+  for $x in $bag {} //! write `struct Bag impl Iter<int> { .. }` with `pub fn to_seq($self): seq<int>`
 }

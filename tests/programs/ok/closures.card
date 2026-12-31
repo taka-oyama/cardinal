@@ -1,9 +1,9 @@
 struct Route { path: str, handler: fn(str): str }
 struct Player {
-  mut hp: i64,
+  mut hp: int,
   mut name: str,
 
-  fn healer($self): fn(i64): i64 { |$n| $self.hp + $n }
+  fn healer($self): fn(int): int { |$n| $self.hp + $n }
   fn label!(&$self, $f: fn(str): str) { $self.name = $f($self.name) }
 }
 
@@ -11,12 +11,12 @@ fn hello($who: str): str { $"hello {$who}" }
 fn same<T>($x: T): T { $x }
 fn hurt(&$p: Player) { $p.hp -= 1 }
 fn change(&$p: Player, $f: fn(&$Player)) { $f(&$p) }
-fn look(&$p: Player, $f: fn(&$Player): i64): i64 { $f(&$p) }
+fn look(&$p: Player, $f: fn(&$Player): int): int { $f(&$p) }
 fn run<T>($f: fn(): T): T { $f() }
 fn compose<A, B, C>($f: deferred fn(A): B, $g: deferred fn(B): C): fn(A): C { |$x| $g($f($x)) }
-fn count(): seq<i64> { $n := 0; loop { yield $n; $n += 1 } }
+fn count(): seq<int> { $n := 0; loop { yield $n; $n += 1 } }
 
-const TRIPLE: fn(i64): i64 = |$x| $x * 3
+const TRIPLE: fn(int): int = |$x| $x * 3
 
 fn main() {
   // Captured variables are copies made when the closure is.
@@ -36,10 +36,10 @@ fn main() {
   //> /loud HELLO BO!
   $by_name := ["hi": hello]
   print($by_name["hi"]("cy")) //> hello cy
-  $id: fn(i64): i64 = same
+  $id: fn(int): int = same
   print($id(4))                                       //> 4
   print(TRIPLE(2))                                    //> 6
-  print(compose(|$x: i64| $x + 1, |$x| $"<{$x}>")(1)) //> <2>
+  print(compose(|$x: int| $x + 1, |$x| $"<{$x}>")(1)) //> <2>
 
   // References work as in any call.
   $p := Player { hp: 10, name: "ana" }
@@ -53,23 +53,23 @@ fn main() {
   print($p.name) //> ANA!
 
   // `return` and `try` belong to the closure.
-  $check := fn($x: i64): str {
+  $check := fn($x: int): str {
     if $x > 5 { return "big" }
     "small"
   }
   print([1, 9].map($check)) //> ["small", "big"]
-  $half := |$s: str| { $n := try $s.parse<i64>(); ok($n / 2) }
-  print([$half("8"), $half("x")]) //> [ok(4), err("\"x\" is not a valid i64")]
+  $half := |$s: str| { $n := try $s.parse<int>(); ok($n / 2) }
+  print([$half("8"), $half("x")]) //> [ok(4), err("\"x\" is not a valid int")]
   print(run(|| 5) + 1)            //> 6
   run(|| print("side"))           //> side
   $sum := |$a, $b| $a + $b
   print($sum(1.5, 2.0)) //> 3.5
-  $nested := |$a: i64| |$b: i64| $a * 10 + $b + $n
+  $nested := |$a: int| |$b: int| $a * 10 + $b + $n
   print($nested(1)(2))      //> 14
-  print(run(||: i64 { 3 })) //> 3
+  print(run(||: int { 3 })) //> 3
 
   // Closures can yield.
-  $evens := fn($to: i64): seq<i64> { for $i in 0..<$to { if $i % 2 == 0 { yield $i + $n } } }
+  $evens := fn($to: int): seq<int> { for $i in 0..<$to { if $i % 2 == 0 { yield $i + $n } } }
   print($evens(5).to_arr()) //> [2, 4, 6]
 
   // Methods that take functions.
@@ -81,14 +81,14 @@ fn main() {
   print($xs.map(|_| 0))                                                      //> [0, 0, 0]
   print(count().map(|$x| $x * $x).filter(|$x| $x % 2 == 1).take(3).to_arr()) //> [1, 9, 25]
   print(count().take_while(|$x| $x < 4).fold(0, |$a, $b| $a + $b))           //> 6
-  print($xs.to_seq().flat_map(|$x| count().take($x as u64)).to_arr())        //> [0, 1, 2, 0, 0, 1]
+  print($xs.to_seq().flat_map(|$x| count().take($x)).to_arr())               //> [0, 1, 2, 0, 0, 1]
   print(["a": 1, "b": 2].filter(|($k, $v)| $v > 1 or $k == "z"))             //> ["b": 2]
   print(["a": 1].map_values(|$v| [$v]))                                      //> ["a": [1]]
   print(some(2).map(|$x| $x + 1))                                            //> some(3)
   print(some(2).and_then(|$x| if $x > 2 { some("y") } else { none }))        //> none
-  print("7".parse<i64>().map(|$x| $x * 2))                                   //> ok(14)
-  print("q".parse<i64>().map_err(|$e| $e.len()))                             //> err(22)
-  print("q".parse<i64>().unwrap_or_else(|_| 0))                              //> 0
+  print("7".parse<int>().map(|$x| $x * 2))                                   //> ok(14)
+  print("q".parse<int>().map_err(|$e| $e.len()))                             //> err(22)
+  print("q".parse<int>().unwrap_or_else(|_| 0))                              //> 0
   $ps := [Player { hp: 2, name: "b" }, Player { hp: 1, name: "c" }, Player { hp: 2, name: "a" }]
   $ps.sort_by!(|$p| $p.hp)
   print($ps.map(|$p| $p.name)) //> ["c", "b", "a"]

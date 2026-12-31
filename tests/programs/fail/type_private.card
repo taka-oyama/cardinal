@@ -1,2 +1,2 @@
-struct P { n: i64 }
+struct P { n: int }
 fn main() { print(Type.of<P>().place) } //! the field `place` of `Type` is private to the interpreter

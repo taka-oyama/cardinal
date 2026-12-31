@@ -1,5 +1,5 @@
 struct S {
-  c: once<i64>
+  c: once<int>
 }
 fn main() {
   $s := S { c: { once.new() } } //! `once.new()` can only be used to initialize a private struct field

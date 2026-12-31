@@ -1,5 +1,5 @@
-trait Boxed { fn count($self): u64 }
-extend<T> arr<T> impl Boxed { fn count($self): u64 { $self.len() } }
+trait Boxed { fn count($self): int }
+extend<T> arr<T> impl Boxed { fn count($self): int { $self.len() } }
 fn main() {
   $t := spawn { 1 }
   $b: any Boxed = [$t] //! a trait object cannot hold a task

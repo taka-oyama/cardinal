@@ -2,7 +2,7 @@
 
 // Goes by the fields.
 struct Order impl Codec {
-  id: i64
+  id: int
   status: Status
   total: Money
   note: option<str>
@@ -13,19 +13,19 @@ enum Status impl Codec { open, sent(str) }
 
 // Is written as a `str`, by functions of its own.
 struct Money impl Codec<str> {
-  cents: i64
+  cents: int
 
   pub fn encode($self): str { $"{$self.cents / 100}.{$self.cents % 100 / 10}{$self.cents % 10}" }
 
   pub fn decode($value: str): result<Money, str> {
-    match $value.replace(".", "").parse<i64>() {
+    match $value.replace(".", "").parse<int>() {
       ok($cents) => ok(Money { cents: $cents }),
       err(_) => err($"`{$value}` is not an amount of money"),
     }
   }
 }
 
-fn total($body: str): result<i64, str> {
+fn total($body: str): result<int, str> {
   $orders := try Json.decode<arr<Order>>($body)
   ok($orders.fold(0, |$sum, $o| $sum + $o.total.cents))
 }

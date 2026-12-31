@@ -1,7 +1,7 @@
 //! Turns source text into tokens.
 
 use crate::source::{Diag, Span};
-use crate::types::{IntTy, Ty};
+use crate::types::{IntTy, Ty, other_number_type};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::rc::Rc;
@@ -52,7 +52,7 @@ const KEYWORDS: &[&str] = &[
 ];
 
 // Longest first. `..`, `..=`, `->`, `&&` and `||` are only here to say what to write instead.
-// `>>` is left out so that `arr<arr<i64>>` closes both lists;
+// `>>` is left out so that `arr<arr<int>>` closes both lists;
 // the parser joins two adjacent `>` into a shift.
 const PUNCTS: &[&str] = &[
     "...", "..<", "..=", "**=", "#[", ":=", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "<<", "**", "+=", "-=",
@@ -340,7 +340,7 @@ impl Lexer<'_> {
                 if !name.is_empty() {
                     Tok::Var(name)
                 } else if self.peek() == Some('(') {
-                    // `fn(&$(i64, str))` takes a tuple by reference.
+                    // `fn(&$(int, str))` takes a tuple by reference.
                     Tok::Punct("$")
                 } else {
                     return Err(Diag::new(self.span(start), "expected a variable name after `$`"));
@@ -618,7 +618,7 @@ impl Lexer<'_> {
         unit.map(|(_, nanos)| *nanos)
     }
 
-    /// The type at the end of a number, as in `5u8`.
+    /// The type at the end of a number, as in `5u64`.
     fn suffix(&mut self, float: bool) -> Result<Option<Ty>, Diag> {
         let start = self.pos;
         let name = self.take_while(|c| c.is_alphanumeric() || c == '_');
@@ -635,8 +635,12 @@ impl Lexer<'_> {
             _ => {
                 let d = match unit_help(&name) {
                     Some(help) => Diag::new(self.span(start), format!("`{name}` is not a unit of time")).help(help),
+                    None if other_number_type(&name) == Some("int") => {
+                        Diag::new(self.span(start), format!("`{name}` is not a number type"))
+                            .help("remove it, as a whole number is an `int`")
+                    }
                     None => Diag::new(self.span(start), format!("`{name}` is not a number type")).help(
-                        "a number can end in its type, as in `5u8` or `2.5f32`, or in a unit of time, as in `250ms`",
+                        "a number can end in its type, as in `5u64` or `2.5f32`, or in a unit of time, as in `250ms`",
                     ),
                 };
                 Err(d)

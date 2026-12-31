@@ -398,7 +398,9 @@ impl Checker<'_> {
                     let d = Diag::new(span, format!("the module `{full}` has no {what} `{item}`"));
                     self.moved(d, full, item)
                 }),
-                _ if matches!(space, "Type" | "Json" | "regex" | "str") => Diag::new(span, format!("unknown {what} `{name}`")),
+                _ if matches!(space, "Type" | "Json" | "regex" | "str") => {
+                    Diag::new(span, format!("unknown {what} `{name}`"))
+                }
                 _ => self.not_used(Diag::new(span, format!("unknown module `{space}`")), space),
             };
         }

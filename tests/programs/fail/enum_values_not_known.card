@@ -1,2 +1,2 @@
-enum Status: i64 { open = 1 + 2 } //! this has to be known before the program runs
+enum Status: int { open = 1 + 2 } //! this has to be known before the program runs
 fn main() {}

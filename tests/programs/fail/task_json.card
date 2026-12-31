@@ -1,1 +1,1 @@
-fn main() { print(Json.encode(spawn { 1 })) } //! `task<i64>` cannot be encoded or decoded
+fn main() { print(Json.encode(spawn { 1 })) } //! `task<int>` cannot be encoded or decoded

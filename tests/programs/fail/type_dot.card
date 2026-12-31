@@ -1,2 +1,2 @@
-struct Type.Fields { n: i64 } //! the name of a new type has no `.`
+struct Type.Fields { n: int } //! the name of a new type has no `.`
 fn main() {}

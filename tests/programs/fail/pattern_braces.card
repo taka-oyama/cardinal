@@ -1,4 +1,4 @@
-enum Move { step(x: i64, y: i64), stay }
+enum Move { step(x: int, y: int), stay }
 fn main() {
   $m := Move.stay
   match $m {

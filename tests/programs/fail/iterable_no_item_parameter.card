@@ -1,2 +1,2 @@
-fn f($xs: Iter) {} //! write their type, as in `Iter<i64>`
+fn f($xs: Iter) {} //! write their type, as in `Iter<int>`
 fn main() {}

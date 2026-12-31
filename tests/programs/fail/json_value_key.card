@@ -1,4 +1,4 @@
 fn main() {
-  $m: map<Json.Value, i64> = [:] //! `Json.Value` cannot be a map key
+  $m: map<Json.Value, int> = [:] //! `Json.Value` cannot be a map key
   print($m)
 }

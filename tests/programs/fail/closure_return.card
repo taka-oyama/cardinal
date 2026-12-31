@@ -1,2 +1,2 @@
-fn f(): i64 { [1].map(|$x| { return "a" }); 2 }
-fn main() { $x: arr<i64> = [1].map(|$x| "a") } //! expected `arr<i64>`, found `arr<str>`
+fn f(): int { [1].map(|$x| { return "a" }); 2 }
+fn main() { $x: arr<int> = [1].map(|$x| "a") } //! expected `arr<int>`, found `arr<str>`

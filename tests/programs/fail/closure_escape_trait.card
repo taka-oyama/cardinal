@@ -1,4 +1,4 @@
 trait Runs { fn run($self, $f: fn()) }
-struct A { x: i64 }
+struct A { x: int }
 extend A impl Runs { fn run($self, $f: deferred fn()) {} } //! the trait
 fn main() {}

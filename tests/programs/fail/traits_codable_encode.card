@@ -1,5 +1,5 @@
 struct P impl Codec { //! this does not say what `P` is written as
-  n: i64,
-  pub fn encode($self): i64 { $self.n }
+  n: int,
+  pub fn encode($self): int { $self.n }
 }
-fn main() {} //! write `impl Codec<i64>`
+fn main() {} //! write `impl Codec<int>`

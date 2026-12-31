@@ -1,2 +1,2 @@
-const A: i64 = match 1 { A => 1, _ => 2 } //! the constant `A` needs its own value
+const A: int = match 1 { A => 1, _ => 2 } //! the constant `A` needs its own value
 fn main() { print(A) }

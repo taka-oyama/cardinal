@@ -22,7 +22,7 @@ enum Pet impl Names, Labels {
   over fn name($self): str { $"the {$self}" }
 }
 
-extend i64 impl Shape {
+extend int impl Shape {
   fn area($self): f64 { 0.0 }
   over fn describe($self): str { $"the number {$self}" }
 }
@@ -31,11 +31,11 @@ extend str impl Labels
 fn describe<T: Shape>($x: T): str { $x.describe() }
 
 // `value` comes from the enum itself, so nothing can mark it.
-trait Valued { fn value($self): i64 { 0 } }
-enum Level: i64 impl Valued { low = 1, high = 9 }
+trait Valued { fn value($self): int { 0 } }
+enum Level: int impl Valued { low = 1, high = 9 }
 
 // `over` only means something in front of `fn`.
-struct Score { over: i64, pub override: i64 }
+struct Score { over: int, pub override: int }
 enum Phase {
   open
   over
@@ -45,10 +45,10 @@ enum Game {
   won
   override
 
-  pub fn over($self): i64 { 5 }
+  pub fn over($self): int { 5 }
 }
 
-fn over($n: i64): i64 { $n + 1 }
+fn over($n: int): int { $n + 1 }
 
 fn main() {
   $circle := Circle { r: 1.0 }

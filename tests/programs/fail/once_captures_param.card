@@ -1,6 +1,6 @@
 struct S {
-  c: once<i64>
-  fn get($self, $x: i64): i64 {
+  c: once<int>
+  fn get($self, $x: int): int {
     $self.c.get_or_init(|| $x) //! a `once` initializer can only use `self`, not other variables or parameters
   }
 }

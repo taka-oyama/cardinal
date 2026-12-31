@@ -1,2 +1,2 @@
-enum Status: i64 { open = 1 }
-fn main() { print(Status.open as i64) } //! `.value()` gives the value of a variant
+enum Status: int { open = 1 }
+fn main() { print(Status.open as int) } //! `.value()` gives the value of a variant

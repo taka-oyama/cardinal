@@ -1,3 +1,3 @@
-enum E { a(result<i64, str>), b }
-extend E impl Codec //! its variant `a` holds `result<i64, str>`
+enum E { a(result<int, str>), b }
+extend E impl Codec //! its variant `a` holds `result<int, str>`
 fn main() {}

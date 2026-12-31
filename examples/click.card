@@ -5,7 +5,7 @@ struct Button<S> {
   on_click: fn(&$S)
 }
 
-struct App { mut count: i64 }
+struct App { mut count: int }
 
 fn main() {
   $buttons: arr<Button<App>> = [

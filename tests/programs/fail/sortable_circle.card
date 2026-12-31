@@ -1,5 +1,5 @@
-struct A { n: i64 }
-struct B { n: i64 }
+struct A { n: int }
+struct B { n: int }
 extend A impl Ord<B> { pub fn order($self): B { B { n: $self.n } } } //! this sorts `A` by itself, over and over
 extend B impl Ord<A> { pub fn order($self): A { A { n: $self.n } } }
 fn main() {}

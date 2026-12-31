@@ -7,7 +7,7 @@ extend Money impl Sub, Eq {
 }
 
 // A type of the program goes before the trait of this name.
-struct Add { by: i64 }
+struct Add { by: int }
 trait Neg { fn neg?($self): bool }
 extend Money impl Neg { fn neg?($self): bool { $self.cents < 0 } }
 

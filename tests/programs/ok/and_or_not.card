@@ -1,4 +1,4 @@
-fn even?($n: i64): bool { $n % 2 == 0 }
+fn even?($n: int): bool { $n % 2 == 0 }
 
 fn say($b: bool): bool { print($"said {$b}"); $b }
 
@@ -44,7 +44,7 @@ fn main() {
   print($long) //> true
 
   // They can still be the names of methods.
-  $none: option<i64> = none
+  $none: option<int> = none
   print($none.or(some(2)))                  //> some(2)
   print($none.or(some(2)).some?() and true) //> true
 }

@@ -1,2 +1,2 @@
-enum Status: i64 { sent(str) = 1 } //! `sent` stands for a value, so it cannot hold others
+enum Status: int { sent(str) = 1 } //! `sent` stands for a value, so it cannot hold others
 fn main() {}

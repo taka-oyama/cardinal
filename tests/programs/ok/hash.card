@@ -16,7 +16,7 @@ struct Signer {
 fn sign($text: str, $key: HmacKey): bin { hash.hmac_sha256($text.to_bin(), key: $key) }
 
 // The bytes 0 to 250 over and over.
-fn bytes($len: u64): bin { bin.from_arr((0..<$len).map(|$i| ($i % 251) as u8).to_arr()) }
+fn bytes($len: int): bin { bin.from_arr((0..<$len).map(|$i| $i % 251).to_arr()) }
 
 fn main() {
   // The examples of FIPS 180-2.
@@ -39,7 +39,7 @@ fn main() {
 
   // XXH3 works in other ways for short and long data, so this goes through many lengths.
   $all := bytes(2100)
-  ($short, $wide, $seeded, $crc) := (0u64, 0u128, 0u64, 0u32)
+  ($short, $wide, $seeded, $crc) := (0u64, 0u128, 0u64, 0)
   for $len in 0...2100 {
     $part := $all[0..<$len]
     $short = $short ^ hash.xxh3($part)
@@ -58,7 +58,7 @@ fn main() {
   print($signature.to_hex()) //> 5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843
   assert(hash.hmac_sha256($jefe, key: secret.new("Jefe")) == $signature)
   assert(hash.hmac_sha256($jefe, key: b"Jefe") == $signature)
-  $key := bin.from_arr((0..<131).map(|_| 0xaau8).to_arr())
+  $key := bin.from_arr((0..<131).map(|_| 0xaa).to_arr())
   $text := b"Test Using Larger Than Block-Size Key - Hash Key First"
   print(hash.hmac_sha256($text, key: $key).to_hex())
   //> 60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54

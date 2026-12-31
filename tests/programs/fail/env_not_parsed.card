@@ -1,4 +1,4 @@
 use env
 fn main() {
-  $port: u16 = env.require("PORT") //! expected `u16`, found `str`
+  $port: int = env.require("PORT") //! expected `int`, found `str`
 }

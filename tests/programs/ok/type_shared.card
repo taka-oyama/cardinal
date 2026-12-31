@@ -1,15 +1,15 @@
 // What `Type.of` gives is made once and shared, and `get` with `unwrap` makes no `option`.
-enum Tag { a, b(i64) }
+enum Tag { a, b(int) }
 #[Tag.a, Other { n: 1 }]
 struct P {
-  #[Tag.b(1), Tag.b(2)] x: i64,
+  #[Tag.b(1), Tag.b(2)] x: int,
   #[Tag.a, Other { n: 2 }] y: str,
-  z: arr<i64>,
+  z: arr<int>,
 }
-struct Other { n: i64 }
-enum Shape { dot, circle(i64), label(str, i64) }
+struct Other { n: int }
+enum Shape { dot, circle(int), label(str, int) }
 
-fn numbers<T>($x: T): arr<option<i64>> { Type.of($x).fields.map(|$f| $f.get<i64>($x)) }
+fn numbers<T>($x: T): arr<option<int>> { Type.of($x).fields.map(|$f| $f.get<int>($x)) }
 
 fn main() {
   $p := P { x: 5, y: "why", z: [1, 2] }
@@ -23,14 +23,14 @@ fn main() {
   print($"{$none} {$type.fields[2].attributes<Tag>()} {$type.fields[2].attributes<Other>()}")                     //> [b(9)] [] []
   print($"{$type.fields[1].attributes<Tag>()} {$type.fields[1].attributes<Other>()} {$type.attributes<Other>()}") //> [a] [Other { n: 2 }] [Other { n: 1 }]
   // `get` with `unwrap` gives a copy.
-  $z := $type.fields[2].get<arr<i64>>($p).unwrap()
+  $z := $type.fields[2].get<arr<int>>($p).unwrap()
   $z.push!(3)
-  print($"{$z} {$p.z} {$type.fields[2].get<arr<i64>>($p).unwrap()}")                                          //> [1, 2, 3] [1, 2] [1, 2]
-  print($"{$type.fields[0].get<i64>($p).unwrap() + 1} {$type.fields[1].get<str>($p).unwrap()} {numbers($p)}") //> 6 why [some(5), none, none]
+  print($"{$z} {$p.z} {$type.fields[2].get<arr<int>>($p).unwrap()}")                                          //> [1, 2, 3] [1, 2] [1, 2]
+  print($"{$type.fields[0].get<int>($p).unwrap() + 1} {$type.fields[1].get<str>($p).unwrap()} {numbers($p)}") //> 6 why [some(5), none, none]
   $s := Shape.label("big", 7)
   $label := Type.of($s).variants[2].fields
-  print($"{$label[0].get<str>($s).unwrap()} {$label[1].get<i64>($s).unwrap()} {$label[1].get<str>($s)}") //> big 7 none
-  print($"{$label[1].get<i64>(Shape.circle(2))} {$label[1].get<i64>(Shape.dot)}")                        //> none none
+  print($"{$label[0].get<str>($s).unwrap()} {$label[1].get<int>($s).unwrap()} {$label[1].get<str>($s)}") //> big 7 none
+  print($"{$label[1].get<int>(Shape.circle(2))} {$label[1].get<int>(Shape.dot)}")                        //> none none
   $o := Type.of(5)
-  print($"{$o.name} {Type.of<arr<i64>>().name} {Type.of<arr<i64>>().fields} {Type.of("x").name}") //> i64 arr [] str
+  print($"{$o.name} {Type.of<arr<int>>().name} {Type.of<arr<int>>().fields} {Type.of("x").name}") //> int arr [] str
 }

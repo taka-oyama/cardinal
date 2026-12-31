@@ -1,12 +1,12 @@
-const LEFT: i64 = 10 -
+const LEFT: int = 10 -
   4
 
-fn sign($n: i64): i64 {
+fn sign($n: int): int {
   if $n >= 0 { return 1 }
   -1
 }
 
-fn negated($n: i64): i64 {
+fn negated($n: int): int {
   $m := $n
   -$m
 }

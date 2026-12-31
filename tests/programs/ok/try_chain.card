@@ -19,8 +19,8 @@ struct Response {
   fn decode<T: Codec>($self): result<T, str> { Json.decode<T>($self.body) }
   fn check_status($self): result<nothing, str> { if $self.body.empty?() { err("empty") } else { ok() } }
 }
-struct Point impl Codec { x: i64, y: i64 }
-struct Maker { make: fn(i64): result<i64, str> }
+struct Point impl Codec { x: int, y: int }
+struct Maker { make: fn(int): result<int, str> }
 
 fn user($name: str): result<User, str> {
   if $name == "?" { return err("no such user") }
@@ -40,17 +40,17 @@ fn renamed($name: str, $to: str): result<str, str> {
     .rename(said($to))
     .greet(said("Joe")))
 }
-fn size($name: str): result<u64, str> { ok(1 + try user($name).name.len() * 2) }
+fn size($name: str): result<int, str> { ok(1 + try user($name).name.len() * 2) }
 
 // Fields, indexes, parts of tuples and calls of a value.
-fn tag($name: str, $i: i64): result<str, str> { ok(try user($name).tags[$i]) }
+fn tag($name: str, $i: int): result<str, str> { ok(try user($name).tags[$i]) }
 fn first_tags($name: str): result<arr<str>, str> { ok(try user($name).tags[0..<1]) }
-fn pair($n: i64): result<(i64, str), str> { if $n > 0 { ok(($n, "p")) } else { err("low") } }
-fn part($n: i64): result<str, str> { ok(try pair($n).1) }
-fn adder($n: i64): result<fn(i64): i64, str> { if $n > 0 { ok(|$x| $x + $n) } else { err("no adder") } }
-fn add($n: i64): result<i64, str> { ok(try adder($n)(10)) }
+fn pair($n: int): result<(int, str), str> { if $n > 0 { ok(($n, "p")) } else { err("low") } }
+fn part($n: int): result<str, str> { ok(try pair($n).1) }
+fn adder($n: int): result<fn(int): int, str> { if $n > 0 { ok(|$x| $x + $n) } else { err("no adder") } }
+fn add($n: int): result<int, str> { ok(try adder($n)(10)) }
 fn maker(): result<Maker, str> { ok(Maker { make: |$x| if $x > 0 { ok($x) } else { err("bad") } }) }
-fn make($n: i64): result<i64, str> { ok(try (maker().make)($n)) }
+fn make($n: int): result<int, str> { ok(try (maker().make)($n)) }
 
 // What `result` has itself is called on the `result`.
 fn own($name: str): result<str, str> { ok(try user($name).map_err(|$e| $"{$e}!").map(|$u| $u.name).to_upper()) }
@@ -59,7 +59,7 @@ fn inner_map($name: str): result<str, str> { ok((try user($name)).map()) }
 // The same for `option`, also from a variable.
 fn zip($user: option<User>): option<str> { some(try $user.address.zip.slice(0, 3)) }
 fn domain($email: option<str>): option<str> { some(try $email.split("@").get(1).split(".").get(0).to_upper()) }
-fn nested($x: option<option<i64>>): option<i64> { some(try $x.pow(2)) }
+fn nested($x: option<option<int>>): option<int> { some(try $x.pow(2)) }
 
 // In a closure it leaves the closure.
 fn all($names: arr<str>): arr<result<str, str>> { $names.map(|$n|: result<str, str> { ok(try user($n).greet("all")) }) }
