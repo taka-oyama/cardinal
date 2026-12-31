@@ -4,7 +4,7 @@
 use super::forms::Wanted;
 use super::infer::{subst, type_args};
 use super::*;
-use crate::ast::{BinOp, Expr};
+use crate::ast::{BinOp, Expr, ExprKind, Piece};
 use crate::ir::{Expr as E, Step};
 use body::Want;
 
@@ -157,6 +157,30 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         tid.is_some_and(|tid| self.operator(tid, t).is_some())
+    }
+
+    /// Whether it is an `fs.Path`.
+    pub(super) fn is_path(&self, t: &Ty) -> bool {
+        matches!(t, Ty::Adt(id, _) if self.adts[*id as usize].look == ir::Look::Path)
+    }
+
+    /// The value on the right side of an operator of `left`, which wants a `want` there.
+    pub(super) fn right_side(&mut self, tid: u32, left: &Ty, want: Ty, right: &'a Expr) -> R<E> {
+        self.expr(right, &Want::Ty(want)).map(|(e, _)| e).map_err(|d| {
+            if d.span != right.span || !self.is_path(&self.shallow(left)) {
+                return d;
+            }
+            match self.expr(right, &Want::Any).map(|(_, t)| self.shallow(&t)) {
+                Ok(t) if tid == DIV && self.is_path(&t) => d.help("`+` joins two paths, and `/` adds a `str`"),
+                Ok(Ty::Str) if tid == ADD => match &right.kind {
+                    ExprKind::Str(p) if matches!(p.first(), Some(Piece::Lit(s)) if s.starts_with('.')) => {
+                        d.help("to add this to the name, write `$path.with_name($path.name() + ..)`")
+                    }
+                    _ => d.help("`/` adds a `str` to a path, and `+` joins two paths"),
+                },
+                _ => d,
+            }
+        })
     }
 
     /// Calls the function for an operator. The first value has the type `t`, which has the operator.

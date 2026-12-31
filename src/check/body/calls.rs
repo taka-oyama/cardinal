@@ -1501,7 +1501,7 @@ impl<'a> Checker<'a> {
                         name.name
                     )));
                 }
-                if matches!(&ty, Ty::Adt(id, _) if self.adts[*id as usize].look == ir::Look::Path) {
+                if self.is_path(&ty) {
                     match name.name.as_str() {
                         "extension" => return Err(d.help("write `suffix()`, which gives the `.` too")),
                         "with_extension" => return Err(d.help("write `with_suffix(\".jpg\")`, with the `.`")),

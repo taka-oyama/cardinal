@@ -1343,7 +1343,7 @@ impl<'a> Checker<'a> {
         if let Some(tid) = operators::of(op)
             && let Some(rt) = self.operator(tid, &lt)
         {
-            let ri = self.expr(r, &Want::Ty(rt))?.0;
+            let ri = self.right_side(tid, &lt, rt, r)?;
             return self.call_operator(tid, &lt, vec![li, ri], span);
         }
         if self.shallow(&lt) == Ty::Instant {
@@ -1499,7 +1499,7 @@ impl<'a> Checker<'a> {
             if let Some(tid) = operators::of(op)
                 && let Some(right) = self.operator(tid, &p.ty)
             {
-                let v = self.expr(value, &Want::Ty(right))?.0;
+                let v = self.right_side(tid, &p.ty, right, value)?;
                 return self.assign_operator(tid, p.ir, &p.ty, v, span);
             }
             self.no_math_with_adt(op, &p.ty, span)?;

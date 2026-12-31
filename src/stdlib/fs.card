@@ -25,7 +25,7 @@ native fn __fs_remove_all($path: str): result<nothing, (u8, str, str)>
 
 // Where a file or folder is, whether there is one or not. Two paths are equal if they have the same parts, so it
 // never has a `//`, a `/` at the end, or a `.` between others.
-pub struct Path impl Div<str>, Ord<str>, Codec<str> {
+pub struct Path impl Add, Div<str>, Ord<str>, Codec<str> {
   text: str
 
   /// The path in a text.
@@ -55,6 +55,12 @@ pub struct Path impl Div<str>, Ord<str>, Codec<str> {
     if $more.empty?() { return $self }
     self { text: if $own.empty?() or $own == "/" { $own + $more } else { $"{$own}/{$more}" } }
   }
+
+  /// Two paths in one, where the second goes on from the first. This is so too if that starts with a `/`.
+  ///
+  /// fs.Path.new("backup") + fs.Path.new("photos/cat.png")   //> backup/photos/cat.png
+  /// fs.Path.new("backup") + fs.Path.new("/etc/hosts")       //> backup/etc/hosts
+  pub fn add($self, $other: self): self { $self / $other.text }
 
   /// As `/`, for a name from someone else. It is an error if that does not lead to something in this path.
   ///

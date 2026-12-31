@@ -14,6 +14,12 @@ fn main() {
   $dir := Path.new("photos")
   print([$dir / "a", $dir / "a/b/", $dir / "/a", $dir / "../a", $dir / "", $dir / "."])                             //> [photos/a, photos/a/b, photos/a, photos/../a, photos, photos]
   print([Path.new("/") / "a", Path.new(".") / "a", Path.new("..") / "a", Path.new("") / "/a", Path.new("/") / "/"]) //> [/a, a, ../a, a, /]
+  $rest := ["a/b", "/a", "/", ".", "", "../a", ".."].map(|$t| Path.new($t))
+  print($rest.map(|$p| $dir + $p))                                                   //> [photos/a/b, photos/a, photos, photos, photos, photos/../a, photos/..]
+  print(["/", ".", "", ".."].map(|$t| Path.new($t) + Path.new("a") + Path.new("b"))) //> [/a/b, a/b, a/b, ../a/b]
+  $joined := $dir
+  $joined += Path.new("a")
+  print(($joined, $dir)) //> (photos/a, photos)
   $dir /= "2026"
   print($dir) //> photos/2026
 

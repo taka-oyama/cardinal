@@ -1,7 +1,8 @@
 use fs.Path
 
 fn main() {
-  print(Path.new("a") / Path.new("b"))
+  $path := Path.new("a")
+  print($path / Path.new("b"))
   //! expected `str`, found `Path`
-  //! `.to_str()` gives the text of a `Path`
+  //! `+` joins two paths, and `/` adds a `str`
 }

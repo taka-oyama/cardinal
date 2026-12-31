@@ -3847,7 +3847,7 @@ While the disk works, other [tasks](#15-tasks) run. A task that is [cancelled](#
 
 #### Paths
 
-An `fs.Path` says where a file or folder is, whether there is one or not. It is made from a text, and `/` adds to it:
+An `fs.Path` says where a file or folder is, whether there is one or not. It is made from a text, `/` adds a text to it, and `+` another path:
 
 ```
 use fs.Path
@@ -3859,6 +3859,7 @@ fn main() {
   print($cat.suffix())                 //> .png
   print($cat.parent())                 //> some(photos/2026)
   print($cat.with_suffix(".jpg"))      //> photos/2026/cat.jpg
+  print(Path.new("backup") + $cat)     //> backup/photos/2026/cat.png
   print($cat.absolute?())              //> false
 }
 ```
@@ -3867,6 +3868,7 @@ fn main() {
 | --- | --- |
 | `Path.new($text: str): Path` | The path in a text |
 | `$path / $more`, where `$more: str` | The path with more behind it. A `/` at the start of `$more` changes nothing, so it still goes on from the first |
+| `$path + $other`, where `$other: Path` | Two paths in one, in the same way, so `Path.new("backup") + Path.new("/etc/hosts")` is `backup/etc/hosts` |
 | `child($name: str): result<Path, Error>` | The same for a [name from someone else](#paths-from-others) |
 | `name(): str` | The last part |
 | `stem(): str`, `suffix(): str` | The name up to its last `.`, and the rest with that `.`, so both together are always the name. `cat` and `.env` have the suffix `""` |
@@ -3885,7 +3887,7 @@ fn main() {
 - In JSON, a `Path` is text, so a type with `Codec` can have one as a field.
 - A `~` has no meaning.
 - A path without a name, such as `..`, stops the program in `with_name` and `with_suffix`.
-- To add one path to another, write `$a / $b.to_str()`.
+- `/` takes only a `str` and `+` only a `Path`. To add something to the name itself, write `$path.with_name($path.name() + ".bak")`.
 - A constant cannot be a `Path`, as it can call no function. Write a function in its place, such as `fn photos(): Path { Path.new("photos") }`.
 
 A `str` where a path belongs is an error before the program runs:
