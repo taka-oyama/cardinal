@@ -5,63 +5,43 @@ use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IntTy {
-    /// The usual one, with 64 bits and a sign.
+    /// 64 bits and a sign.
     Int,
-    I128,
-    U128,
+    /// 128 bits and a sign, for nanoseconds. Only the files that come with the interpreter can use it.
+    Wide,
 }
 
 use IntTy::*;
 
 impl IntTy {
-    pub const ALL: [IntTy; 3] = [Int, I128, U128];
-
     pub fn name(self) -> &'static str {
         match self {
             Int => "int",
-            I128 => "i128",
-            U128 => "u128",
+            Wide => "__i128",
         }
     }
 
     pub fn bits(self) -> u32 {
         match self {
             Int => 64,
-            I128 | U128 => 128,
+            Wide => 128,
         }
     }
 
-    /// The largest number, as it is stored.
     pub fn max(self) -> i128 {
-        if self.signed() {
-            i128::MAX >> (128 - self.bits())
-        } else {
-            (u128::MAX >> (128 - self.bits())) as i128
-        }
+        i128::MAX >> (128 - self.bits())
     }
 
-    pub fn signed(self) -> bool {
-        matches!(self, Int | I128)
-    }
-
-    /// Cuts `v` down to this type's bits. A `u128` is kept as the `i128` with the same bits.
+    /// Cuts `v` down to this type's bits.
     pub fn wrap(self, v: i128) -> i128 {
         match self {
             Int => v as i64 as i128,
-            I128 | U128 => v,
+            Wide => v,
         }
     }
 
-    /// The bits of a stored value, without the ones that only extend its sign.
-    pub fn bit_pattern(self, v: i128) -> u128 {
-        v as u128 & (u128::MAX >> (128 - self.bits()))
-    }
-
-    /// The stored form of a number given as sign and magnitude, if it fits.
+    /// The number with this sign and magnitude, if it fits.
     pub fn join_parts(self, neg: bool, mag: u128) -> Option<i128> {
-        if self == U128 {
-            return (!neg || mag == 0).then_some(mag as i128);
-        }
         let v = if neg {
             0i128.checked_sub_unsigned(mag)?
         } else {
@@ -69,21 +49,13 @@ impl IntTy {
         };
         (self.wrap(v) == v).then_some(v)
     }
-
-    /// Sign and magnitude of a stored value.
-    pub fn parts(self, v: i128) -> (bool, u128) {
-        if self == U128 {
-            (false, v as u128)
-        } else {
-            (v < 0, v.unsigned_abs())
-        }
-    }
 }
 
 /// What to write instead of a number type that other languages have.
 pub fn other_number_type(name: &str) -> Option<&'static str> {
     Some(match name {
-        "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64" | "usize" | "integer" => "int",
+        "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+        | "integer" | "Int" | "Integer" => "int",
         "f32" | "f64" | "double" => "float",
         _ => return None,
     })
@@ -193,21 +165,17 @@ pub const JSON_FLOAT: u16 = 3;
 pub const JSON_STR: u16 = 4;
 pub const JSON_ARR: u16 = 5;
 pub const JSON_OBJ: u16 = 6;
-/// The traits `Ord`, `Codec`, `Integer` and `Num`, which come first too, and then
-/// those for operators.
+/// The traits `Ord`, `Codec` and `Num`, which come first too, and then those for operators.
 pub const ORD: u32 = 0;
 pub const CODEC: u32 = 1;
-pub const INT: u32 = 2;
-pub const NUM: u32 = 3;
-pub const EQ: u32 = 4;
-pub const ADD: u32 = 5;
-pub const SUB: u32 = 6;
-pub const MUL: u32 = 7;
-pub const DIV: u32 = 8;
-pub const REM: u32 = 9;
-pub const POW: u32 = 10;
-pub const NEG: u32 = 11;
+pub const NUM: u32 = 2;
+pub const EQ: u32 = 3;
+pub const ADD: u32 = 4;
+pub const SUB: u32 = 5;
+pub const MUL: u32 = 6;
+pub const DIV: u32 = 7;
+pub const REM: u32 = 8;
+pub const POW: u32 = 9;
+pub const NEG: u32 = 10;
 /// What a `for` can go through.
-pub const ITER: u32 = 12;
-/// `int` and `i128`. Only the prelude names it, for its `native` methods.
-pub const SIGNED: u32 = 13;
+pub const ITER: u32 = 11;

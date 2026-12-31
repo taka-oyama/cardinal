@@ -1,1 +1,1 @@
-fn main() { print("ab".pad_start(9_000_000_000_000_000_000u128, 'é')) } //! there is not enough memory for a text of this length
+fn main() { print("ab".pad_start(9_000_000_000_000_000_000, 'é')) } //! there is not enough memory for a text of this length

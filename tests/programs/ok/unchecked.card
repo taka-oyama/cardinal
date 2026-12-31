@@ -13,29 +13,26 @@ fn mixed($n: int): int {
 fn main() {
   $max := 9_223_372_036_854_775_807
   $low := -$max - 1
-  print(unchecked($max + 1))                                                                                                         //> -9223372036854775808
-  print(unchecked { $max * 2 })                                                                                                      //> -2
-  print($"{unchecked(-$low)} {unchecked($low / -1)} {unchecked($low.abs())} {unchecked(3.pow(50))} {unchecked(3u128.pow(100))}")     //> -9223372036854775808 -9223372036854775808 -9223372036854775808 6048575297968530377 137198176105529391099388226870764377041
-  print($"{unchecked(u128.MAX + 100)} {unchecked(5u128 - 6)} {unchecked(int.MAX * 3)} {unchecked(200u128 / 3)} {unchecked(7 % -2)}") //> 99 340282366920938463463374607431768211455 9223372036854775805 66 1
-  print($"{unchecked(340_282_366_920_938_463_463_374_607_431_768_211_455u128 + 2)} {unchecked(0i128 - 5)}")                          //> 1 -5
-  // Conversions between integers.
-  print($"{unchecked(u128.MAX as int)} {unchecked((0 - 1) as u128)} {unchecked($max as i128)} {unchecked($low as u128)}") //> -1 340282366920938463463374607431768211455 9223372036854775807 340282366920938463454151235394913435648
-  print(hash("hello"))                                                                                                    //> -6615550055289275125
-  print($"{mixed(3_000_000)} {mixed($low)}")                                                                              //> 8553255926290448384 -9223372036854775808
+  print(unchecked($max + 1))                                                                                                 //> -9223372036854775808
+  print(unchecked { $max * 2 })                                                                                              //> -2
+  print($"{unchecked(-$low)} {unchecked($low / -1)} {unchecked($low.abs())} {unchecked(3.pow(50))} {unchecked(3.pow(100))}") //> -9223372036854775808 -9223372036854775808 -9223372036854775808 6048575297968530377 -2984622845537545263
+  print($"{unchecked($max + 100)} {unchecked($low - 6)} {unchecked(int.MAX * 3)} {unchecked(200 / 3)} {unchecked(7 % -2)}")  //> -9223372036854775709 9223372036854775802 9223372036854775805 66 1
+  print(hash("hello"))                                                                                                       //> -6615550055289275125
+  print($"{mixed(3_000_000)} {mixed($low)}")                                                                                 //> 8553255926290448384 -9223372036854775808
   // Parts of a value.
   $p := P { n: int.MAX }
   unchecked { $p.n += 10 }
   print($p) //> P { n: -9223372036854775799 }
-  $xs := [u128.MAX, 1]
+  $xs := [int.MAX, 1]
   unchecked { for &$x in &$xs { $x += 10 }; $xs[1] -= 20 }
-  print($xs) //> [9, 340282366920938463463374607431768211447]
+  print($xs) //> [-9223372036854775799, -9]
   // It reaches into closures.
-  print(unchecked([u128.MAX, 100].map(|$x| $x * 2)))    //> [340282366920938463463374607431768211454, 200]
+  print(unchecked([int.MAX, 100].map(|$x| $x * 2)))     //> [-2, 200]
   print(unchecked { $f := |$x: int| $x + $max; $f(5) }) //> -9223372036854775804
   // With `checked`, the inner one counts.
   print(unchecked($max + 1 + checked($max + 1).unwrap_or(0))) //> -9223372036854775808
   print(checked($max + unchecked($max * 2)))                  //> some(9223372036854775805)
   // Other values work as ever.
-  print(unchecked { $s := "a"; $s += "b"; $"{$s} {1.5 * -2.0} {(1.5).pow(2.0)} {(-1.5).abs()} {u128.MAX + 2}" }) //> ab -3.0 2.25 1.5 1
-  print(unchecked { $max + 1 }.wrapping_sub(1))                                                                  //> 9223372036854775807
+  print(unchecked { $s := "a"; $s += "b"; $"{$s} {1.5 * -2.0} {(1.5).pow(2.0)} {(-1.5).abs()} {int.MAX + 2}" }) //> ab -3.0 2.25 1.5 -9223372036854775807
+  print(unchecked { $max + 1 }.wrapping_sub(1))                                                                 //> 9223372036854775807
 }

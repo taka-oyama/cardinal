@@ -1,6 +1,6 @@
 mod time
 
-native fn __sleep($nanos: i128)
+native fn __sleep($nanos: __i128)
 // A clock that never goes back, in nanoseconds since the program started.
 native fn __clock(): int
 
@@ -13,18 +13,18 @@ native fn __add_months($days: int, $months: int): int
 
 // `__parse_local` gives the nanoseconds since 1970 as the clocks of a zone show them, and `__shown` takes them.
 // The time in a zone is the nanoseconds since 1970 in UTC, the seconds that the zone is ahead, and its name.
-native fn __parse_local($text: str): result<i128, str>
-native fn __parse_zoned($text: str): result<(i128, int, str), str>
-native fn __zoned($zone: str, $nanos: i128): result<(i128, int, str), str>
-native fn __shown($zone: str, $nanos: i128): result<(i128, int, str), str>
+native fn __parse_local($text: str): result<__i128, str>
+native fn __parse_zoned($text: str): result<(__i128, int, str), str>
+native fn __zoned($zone: str, $nanos: __i128): result<(__i128, int, str), str>
+native fn __shown($zone: str, $nanos: __i128): result<(__i128, int, str), str>
 native fn __zone($name: str): result<str, str>
 native fn __local_zone(): str
 
-const DAY: i128 = 86_400_000_000_000
+const DAY: __i128 = 86_400_000_000_000
 const FAR: str = "the time is out of range"
 const FAR_DAY: str = "the date is out of range"
 
-fn floor_div($a: i128, $b: i128): int {
+fn floor_div($a: __i128, $b: __i128): int {
   $down := if $a % $b < 0 { 1 } else { 0 }
   ($a / $b - $down) as int
 }
@@ -133,18 +133,18 @@ pub struct Timer {
   pub fn duration($self): dur { $self.duration }
   pub fn elapsed($self): dur { dur.from_nanos(__clock() - $self.started) }
   pub fn remaining($self): dur {
-    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as i128
+    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as __i128
     if $left > 0 { __dur_from_nanos($left) } else { dur.ZERO }
   }
   pub fn expired?($self): bool {
-    (__clock() - $self.started) as i128 >= __dur_nanos($self.duration)
+    (__clock() - $self.started) as __i128 >= __dur_nanos($self.duration)
   }
   pub fn wait($self) {
-    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as i128
+    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as __i128
     __sleep($left)
   }
   pub fn wait_or_stop($self): bool {
-    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as i128
+    $left := __dur_nanos($self.duration) - (__clock() - $self.started) as __i128
     not __stop_requested($left)
   }
 }
@@ -242,7 +242,7 @@ pub struct Date impl Ord<int>, Codec<str> {
     $zone: TimeZone = TimeZone.UTC,
   ): result<DateTime, str> {
     $time := try __time($hour, $minute, $second, $nanosecond)
-    __shown($zone.name, $self.days as i128 * DAY + $time as i128).map(|$t| DateTime.from($t))
+    __shown($zone.name, $self.days as __i128 * DAY + $time as __i128).map(|$t| DateTime.from($t))
   }
   // Midnight, or the first time after it that the clocks of `$zone` show.
   pub fn start_of_day($self, $zone: TimeZone = TimeZone.UTC): DateTime {
@@ -283,15 +283,15 @@ pub struct TimeZone impl Codec<str> {
 // A point in time as the clocks of a time zone show it. `offset` is how many seconds they are
 // ahead of UTC then. The interpreter shows it as RFC 9557 has it,
 // `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
-pub struct DateTime impl Ord<i128>, Codec<str> {
-  nanos: i128
+pub struct DateTime impl Ord<instant>, Codec<str> {
+  utc: instant
   offset: int
   zone: TimeZone
 
   // As for an instant, in UTC.
-  pub const EPOCH: self = self { nanos: 0, offset: 0, zone: TimeZone.UTC }
-  pub const FAR_PAST: self = self { nanos: -30_610_224_000_000_000_000, offset: 0, zone: TimeZone.UTC }
-  pub const FAR_FUTURE: self = self { nanos: 253_402_300_799_999_999_000, offset: 0, zone: TimeZone.UTC }
+  pub const EPOCH: self = self { utc: instant.EPOCH, offset: 0, zone: TimeZone.UTC }
+  pub const FAR_PAST: self = self { utc: instant.FAR_PAST, offset: 0, zone: TimeZone.UTC }
+  pub const FAR_FUTURE: self = self { utc: instant.FAR_FUTURE, offset: 0, zone: TimeZone.UTC }
 
   pub fn new(
     $year: int,
@@ -325,17 +325,17 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
   pub fn from_epoch_secs($n: int, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_secs($n), $zone) }
   pub fn from_epoch_millis($n: int, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_millis($n), $zone) }
   pub fn from_epoch_micros($n: int, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_micros($n), $zone) }
-  pub fn from_epoch_nanos($n: i128, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_nanos($n), $zone) }
+  pub fn from_epoch_nanos($n: int, $zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.from_epoch_nanos($n), $zone) }
   pub fn to_epoch_secs($self): int { $self.instant().to_epoch_secs() }
   pub fn to_epoch_millis($self): int { $self.instant().to_epoch_millis() }
   pub fn to_epoch_micros($self): int { $self.instant().to_epoch_micros() }
-  pub fn to_epoch_nanos($self): i128 { $self.nanos }
+  pub fn to_epoch_nanos($self): int { $self.utc.to_epoch_nanos() }
 
-  fn from($t: (i128, int, str)): self { self { nanos: $t.0, offset: $t.1, zone: TimeZone { name: $t.2 } } }
+  fn from($t: (__i128, int, str)): self { self { utc: __instant_from_nanos($t.0), offset: $t.1, zone: TimeZone { name: $t.2 } } }
 
   // What the clocks show, in nanoseconds since 1970 began there, and since the day did.
-  fn shown($self): i128 { $self.nanos + $self.offset as i128 * 1_000_000_000 }
-  fn time($self): int { ($self.shown() - $self.date().days as i128 * DAY) as int }
+  fn shown($self): __i128 { __instant_nanos($self.utc) + $self.offset as __i128 * 1_000_000_000 }
+  fn time($self): int { ($self.shown() - $self.date().days as __i128 * DAY) as int }
 
   pub fn date($self): Date { Date { days: floor_div($self.shown(), DAY) } }
   pub fn year($self): int { $self.date().year() }
@@ -350,7 +350,7 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
   pub fn zone($self): TimeZone { $self.zone }
   pub fn offset($self): dur { dur.from_secs($self.offset) }
   pub fn to_zone($self, $zone: TimeZone): self { self.from_instant($self.instant(), $zone) }
-  pub fn instant($self): instant { __instant_from_nanos($self.nanos) }
+  pub fn instant($self): instant { $self.utc }
 
   // These go by the time that passes, and have the limits of `instant`.
   pub fn add($self, $duration: dur): self { self.from_instant($self.instant().add($duration), $self.zone) }
@@ -383,7 +383,7 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
   fn on($self, $date: option<Date>): option<self> {
     $days := match $date { some($d) => $d.days, none => return none }
     if $days == $self.date().days { return some($self) }
-    __shown($self.zone.name, $days as i128 * DAY + $self.time() as i128).ok().map(|$t| self.from($t))
+    __shown($self.zone.name, $days as __i128 * DAY + $self.time() as __i128).ok().map(|$t| self.from($t))
   }
 
   fn end($self, $n: int): self { if $n < 0 { self.min($self.zone) } else { self.max($self.zone) } }
@@ -401,7 +401,7 @@ pub struct DateTime impl Ord<i128>, Codec<str> {
   pub fn add_months($self, $n: int): self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR)) }
   pub fn add_years($self, $n: int): self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR)) }
 
-  pub fn order($self): i128 { $self.nanos }
+  pub fn order($self): instant { $self.utc }
 
   pub fn encode($self): str { $"{$self}" }
   pub fn decode($text: str): result<self, str> { self.parse($text) }

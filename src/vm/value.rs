@@ -36,9 +36,9 @@ pub enum Value {
     /// A `str` that is short enough to be kept in place.
     Short(Short),
     // The values up to here are plain, see `is_plain`.
-    /// An `i128` or `u128`, which is stored as the `i128` with the same bits. It is kept
-    /// elsewhere, as most programs have few of them and every value would need the space.
-    Wide(IntTy, Rc<i128>),
+    /// Nanoseconds in the files that come with the interpreter, which programs never see. They are kept elsewhere,
+    /// as every value would need the space.
+    Wide(Rc<i128>),
     /// Any other `str`. A text is never both, so the two need not be compared.
     Str(Rc<Text>),
     /// A byte buffer (`bin`).
@@ -350,12 +350,7 @@ impl Range {
 
     /// Whether `i`, which is not below the start, is in the range.
     pub fn holds(&self, i: i128) -> bool {
-        let less = if self.ty == Some(IntTy::U128) {
-            (i as u128) < self.hi as u128
-        } else {
-            i < self.hi
-        };
-        less || self.inclusive && i == self.hi
+        i < self.hi || self.inclusive && i == self.hi
     }
 
     /// The last item, if there is one.
@@ -458,22 +453,21 @@ impl Value {
         }
     }
 
-    /// An integer, given as `num` gives it.
+    /// An integer of a type that it fits.
     #[inline]
     pub fn int(t: IntTy, v: i128) -> Value {
-        if t.bits() == 128 {
-            Value::Wide(t, Rc::new(v))
-        } else {
-            Value::Int(v as i64)
+        match t {
+            IntTy::Int => Value::Int(v as i64),
+            IntTy::Wide => Value::Wide(Rc::new(v)),
         }
     }
 
-    /// The type and value of an integer. Only a `u128` may not fit, and gives the same bits.
+    /// The type and value of an integer.
     #[inline]
     pub fn num(&self) -> Option<(IntTy, i128)> {
         match self {
             Value::Int(v) => Some((IntTy::Int, *v as i128)),
-            Value::Wide(t, v) => Some((*t, **v)),
+            Value::Wide(v) => Some((IntTy::Wide, **v)),
             _ => None,
         }
     }
@@ -522,7 +516,7 @@ impl Value {
             Value::Bool(_) => Head::Bool,
             Value::Char(_) => Head::Char,
             Value::Int(_) => Head::Int(IntTy::Int),
-            Value::Wide(t, _) => Head::Int(*t),
+            Value::Wide(_) => Head::Int(IntTy::Wide),
             Value::F64(_) => Head::F64,
             Value::Short(_) | Value::Str(_) => Head::Str,
             Value::Bin(_) => Head::Bin,
@@ -542,8 +536,7 @@ impl Value {
 
     pub fn compare(&self, other: &Value) -> Option<Ordering> {
         match (self, other) {
-            (Value::Wide(IntTy::U128, a), Value::Wide(_, b)) => Some((**a as u128).cmp(&(**b as u128))),
-            (Value::Wide(_, a), Value::Wide(_, b)) => Some(a.cmp(b)),
+            (Value::Wide(a), Value::Wide(b)) => Some(a.cmp(b)),
             (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
             (Value::Short(_) | Value::Str(_), _) => Some(self.text().cmp(&other.text())),
@@ -606,8 +599,7 @@ impl Value {
         match self {
             Value::Unit | Value::Missing => out.push_str("nothing"),
             Value::Bool(b) => write!(out, "{b}").unwrap(),
-            Value::Wide(IntTy::U128, v) => write!(out, "{}", **v as u128).unwrap(),
-            Value::Wide(_, v) => write!(out, "{v}").unwrap(),
+            Value::Wide(v) => write!(out, "{v}").unwrap(),
             Value::Int(v) => show_int(*v, out),
             Value::F64(f) => write!(out, "{f:?}").unwrap(),
             Value::Char(c) if top => out.push(*c),
@@ -649,7 +641,7 @@ impl Value {
                 let info = &prog.adts[*id as usize];
                 match (info.look, &fields[..]) {
                     (Look::Date, [Value::Int(days)]) => return time::show_date(*days, out),
-                    (Look::DateTime, [Value::Wide(_, nanos), Value::Int(offset), Value::Struct(_, zone)]) => {
+                    (Look::DateTime, [Value::Instant(nanos), Value::Int(offset), Value::Struct(_, zone)]) => {
                         return zone::show(**nanos, *offset, zone[0].text().unwrap_or(""), out);
                     }
                     (Look::Range, [start, Value::Enum(_, _, end), Value::Bool(inclusive)]) => {
@@ -859,7 +851,7 @@ impl Value {
                 (Value::Bool(a), Value::Bool(b)) => return a == b,
                 (Value::Char(a), Value::Char(b)) => return a == b,
                 (Value::Int(a), Value::Int(b)) => return a == b,
-                (Value::Wide(_, a), Value::Wide(_, b)) => return a == b,
+                (Value::Wide(a), Value::Wide(b)) => return a == b,
                 (Value::F64(a), Value::F64(b)) => return a == b,
                 (Value::Short(a), Value::Short(b)) => return a == b,
                 (Value::Str(a), Value::Str(b)) => return Rc::ptr_eq(a, b) || a == b,
@@ -923,7 +915,7 @@ impl Hash for Value {
                 Value::Bool(b) => return b.hash(h),
                 Value::Char(c) => return c.hash(h),
                 Value::Int(v) => return v.hash(h),
-                Value::Wide(_, v) => return v.hash(h),
+                Value::Wide(v) => return v.hash(h),
                 // 16 bytes at once are hashed faster than a text of any length.
                 Value::Short(s) => {
                     let mut all = [0; 16];

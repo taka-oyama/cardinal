@@ -53,7 +53,7 @@ impl Vm<'_> {
             Value::Unit | Value::Missing | Value::Enum(OPTION, _, None) => out.push_str("null"),
             // JSON has no way to write these.
             Value::F64(f) if !f.is_finite() => out.push_str("null"),
-            Value::Bool(_) | Value::Int(..) | Value::Wide(..) | Value::F64(_) => v.show(self.prog, true, out),
+            Value::Bool(_) | Value::Int(..) | Value::Wide(_) | Value::F64(_) => v.show(self.prog, true, out),
             Value::Char(c) => write_text(c.encode_utf8(&mut [0; 4]), out),
             Value::Short(_) | Value::Str(_) => write_text(builtins::text(v), out),
             Value::Bin(b) => write_text(&STANDARD.encode(b.as_slice()), out),

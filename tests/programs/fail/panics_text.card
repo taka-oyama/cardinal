@@ -1,2 +1,2 @@
-test("text") { assert(panics?([1][5], 5)) } //! expected `str`, found `integer`
+test("text") { assert(panics?([1][5], 5)) } //! expected `str`, found `int`
 fn main() {}

@@ -23,8 +23,8 @@ extend<T> seq<T> impl Counted { fn counted($self): str { $"{$self.count()} items
 const ADULT: range<int> = 18...64
 const FIRST: int = 1
 
-fn total<T: Integer>($r: range<T>): T {
-  $sum := 0 as T
+fn total($r: range<int>): int {
+  $sum := 0
   for $x in $r { $sum += $x }
   $sum
 }
@@ -60,11 +60,11 @@ fn main() {
   print((0.5.between?(0.0...1.0), 1.0.between?(0.0..<1.0), 1.0.between?(0.5...))) //> (true, false, true)
   print((0.0 / 0.0).between?(0.0...))                                             //> false
   print(('b'.between?('a'...'c'), 'd'.between?('a'...'c')))                       //> (true, false)
-  $wide: u128 = 340282366920938463463374607431768211455
-  print(($wide.between?(5...), 3u128.between?(4...340282366920938463463374607431768211455))) //> (true, false)
-  print(15.between?(Band.TEEN))                                                              //> true
-  print(Band { ages: 1...3, name: "a" }.fits?(4))                                            //> false
-  print((clamp(5, 1...9), clamp(5, 6...9), clamp(0.5, 0.0...1.0)))                           //> (5, 6, 0.5)
+  $wide := int.MAX
+  print(($wide.between?(5...), 3.between?(4...int.MAX)))           //> (true, false)
+  print(15.between?(Band.TEEN))                                    //> true
+  print(Band { ages: 1...3, name: "a" }.fits?(4))                  //> false
+  print((clamp(5, 1...9), clamp(5, 6...9), clamp(0.5, 0.0...1.0))) //> (5, 6, 0.5)
 
   // All ends are worked out, in the order in which they are written.
   print(noted(2).between?(noted(3)...noted(4)))
@@ -102,7 +102,7 @@ fn main() {
   for $x in $open { if $x > 6 { break }; print($x) }
   //> 5
   //> 6
-  print((total(1...4), total(1u128..<4)))                       //> (10, 6)
+  print((total(1...4), total(-1..<4)))                          //> (10, 5)
   print($r.map(|$x| $x * $x).to_arr())                          //> [1, 4, 9, 16]
   print(($r.count(), $r.first(), $r.fold(0, |$a, $x| $a + $x))) //> (4, some(1), 10)
   print($r.to_seq().take(2).to_arr())                           //> [1, 2]

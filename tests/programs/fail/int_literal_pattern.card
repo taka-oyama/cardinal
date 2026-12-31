@@ -1,2 +1,0 @@
-fn odd?<T: Integer>($x: T): bool { $x is -1 } //! this number does not fit in every integer type
-fn main() { print(odd?(1)) }

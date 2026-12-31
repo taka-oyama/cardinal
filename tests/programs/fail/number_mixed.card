@@ -1,3 +1,3 @@
 fn main() {
-  print(5u128 + 5int) //! expected `u128`, found `int`
+  print(5float + 5int) //! expected `float`, found `int`
 }

@@ -623,7 +623,7 @@ impl<'m> Vm<'m> {
                 return Ok(Some(builtins::option((!line.is_empty()).then(|| Value::str(end)))));
             }
             Builtin::Sleep => {
-                let Value::Wide(_, nanos) = &self.stack[args] else {
+                let Value::Wide(nanos) = &self.stack[args] else {
                     unreachable!("checked: this is a duration")
                 };
                 if woken {
@@ -640,7 +640,7 @@ impl<'m> Vm<'m> {
                 self.tasks.sleep(end_of(length));
             }
             Builtin::StopRequested => {
-                let Value::Wide(_, nanos) = &self.stack[args] else {
+                let Value::Wide(nanos) = &self.stack[args] else {
                     unreachable!("checked: this is a number of nanoseconds")
                 };
                 let nanos = **nanos;
@@ -662,7 +662,7 @@ impl<'m> Vm<'m> {
                 self.tasks.own.until_signal = Some((w.turn, vec![]));
             }
             Builtin::NextSignal => {
-                let (Value::Arr(wanted), Value::Wide(_, nanos)) = (&self.stack[args], &self.stack[args + 1]) else {
+                let (Value::Arr(wanted), Value::Wide(nanos)) = (&self.stack[args], &self.stack[args + 1]) else {
                     unreachable!("checked: these are signals and a number of nanoseconds")
                 };
                 let (wanted, nanos) = (wanted.clone(), **nanos);
@@ -819,7 +819,7 @@ impl<'m> Vm<'m> {
                 }));
             }
             Builtin::HttpSend => {
-                let Value::Wide(_, nanos) = &self.stack[args + 1] else {
+                let Value::Wide(nanos) = &self.stack[args + 1] else {
                     unreachable!("checked: this is a number of nanoseconds")
                 };
                 let nanos = **nanos;

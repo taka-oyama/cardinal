@@ -22,7 +22,7 @@ enum Color: str impl Codec { red = "r", blue = "b", none = "" }
 // With and without a line of its own, and with names that methods and built-in variants have.
 enum Small: int { value = 0, some = 0xff }
 extend Small impl Named { fn value($self): str { $"small {$self.value()}" } }
-enum Wide: u128 impl Codec { top = 340282366920938463463374607431768211455, low = 0 }
+enum Wide: int impl Codec { top = 9223372036854775807, low = 0 }
 enum Lone: int {}
 enum Tagged<T: Codec>: str { a = "x" }
 
@@ -80,7 +80,7 @@ fn main() {
   $text := Json.encode($item)
   print($text)                          //> {"status":200,"color":"b","by":{"410":"r"}}
   print(read<Item>($text) == ok($item)) //> true
-  print(Json.encode([Wide.top, .low]))  //> [340282366920938463463374607431768211455,0]
+  print(Json.encode([Wide.top, .low]))  //> [9223372036854775807,0]
   print(Json.decode<Wide>("0"))         //> ok(low)
   print(Json.decode<Status>("999"))
   //> err("expected `200`, `404`, `410` or `-1`, found 999 (line 1, column 1)")

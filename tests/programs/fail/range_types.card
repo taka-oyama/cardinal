@@ -1,5 +1,5 @@
 fn main() {
-  $a: u128 = 1
+  $a := 'a'
   $b: int = 5
-  for $x in $a...$b { print($x) } //! expected `u128`, found `int`
+  for $x in $a...$b { print($x) } //! expected `char`, found `int`
 }

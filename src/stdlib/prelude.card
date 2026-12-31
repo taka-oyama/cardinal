@@ -61,18 +61,18 @@ native fn unchecked<T>($math: T): T
 // since 1970.
 native fn __token($bytes: int): str
 native fn __env($name: str): option<str>
-native fn __now(): i128
+native fn __now(): __i128
 
 // Whether the program is asked to stop. It waits for that for at most this many nanoseconds.
-native fn __stop_requested($wait: i128): bool
+native fn __stop_requested($wait: __i128): bool
 
-native fn __dur_nanos($duration: dur): i128
-native fn __dur_from_nanos($nanos: i128): dur
+native fn __dur_nanos($duration: dur): __i128
+native fn __dur_from_nanos($nanos: __i128): dur
 native fn __dur_parse($text: str): result<dur, str>
 
-native fn __instant_nanos($instant: instant): i128
-native fn __instant_from_nanos($nanos: i128): instant
-native fn __parse_instant($text: str): result<i128, str>
+native fn __instant_nanos($instant: instant): __i128
+native fn __instant_from_nanos($nanos: __i128): instant
+native fn __parse_instant($text: str): result<__i128, str>
 
 native fn __regex_new(
   $pattern: str,
@@ -558,80 +558,11 @@ trait Ord {}
 // `pub fn decode($value: str): result<Color, str>`.
 trait Codec {}
 
-// What `int`, `i128` and `u128` have in common. No other type can have it.
-trait Integer {
-  /// The number multiplied by itself that many times. A negative exponent stops the program.
-  ///
-  /// 2.pow(10)   //> 1024
-  native fn pow($self, $exponent: int): self
-
-  /// Adds without the bits that do not fit, so that it goes on at the other end.
-  ///
-  /// int.MAX.wrapping_add(1) == int.MIN   //> true
-  native fn wrapping_add($self, $other: self): self
-
-  /// Subtracts without the bits that do not fit, so that it goes on at the other end.
-  ///
-  /// 5u128.wrapping_sub(10)   //> 340282366920938463463374607431768211451
-  native fn wrapping_sub($self, $other: self): self
-
-  /// Multiplies without the bits that do not fit.
-  ///
-  /// int.MAX.wrapping_mul(3)   //> 9223372036854775805
-  native fn wrapping_mul($self, $other: self): self
-
-  /// Adds, or gives `none` if the result does not fit.
-  ///
-  /// 2.checked_add(3)         //> some(5)
-  /// int.MAX.checked_add(1)   //> none
-  native fn checked_add($self, $other: self): option<self>
-
-  /// Subtracts, or gives `none` if the result does not fit.
-  ///
-  /// 5.checked_sub(10)        //> some(-5)
-  /// 5u128.checked_sub(10)    //> none
-  native fn checked_sub($self, $other: self): option<self>
-
-  /// Multiplies, or gives `none` if the result does not fit.
-  ///
-  /// 100.checked_mul(3)       //> some(300)
-  /// int.MAX.checked_mul(2)   //> none
-  native fn checked_mul($self, $other: self): option<self>
-
-  /// The number in base 16, in lowercase and without a prefix. A negative one shows its bits.
-  ///
-  /// 255.to_hex()    //> ff
-  /// (-1).to_hex()   //> ffffffffffffffff
-  native fn to_hex($self): str
-
-  /// The number in base 2, without a prefix. A negative one shows its bits.
-  ///
-  /// 5.to_binary()             //> 101
-  /// (-1).to_binary().len()   //> 64
-  native fn to_binary($self): str
-}
-
 extend float {
   const INF: self = __float_inf
   const NAN: self = __float_nan
   const MIN: self = __float_min
   const MAX: self = __float_max
-
-  /// The number without its sign.
-  ///
-  /// (-1.5).abs()   //> 1.5
-  native fn abs($self): self
-
-  /// `1.0` for a positive number and `-1.0` for a negative one. Zeros have a sign too, and NaN stays NaN.
-  ///
-  /// (-2.5).signum()   //> -1.0
-  /// 0.0.signum()      //> 1.0
-  native fn signum($self): self
-
-  /// The number raised to this power.
-  ///
-  /// 2.0.pow(0.5)   //> 1.4142135623730951
-  native fn pow($self, $exponent: self): self
 
   /// The square root, or NaN for a negative number.
   ///
@@ -809,6 +740,27 @@ trait Num {
   /// 0.5.between?(1.0...)    //> false
   native fn between?($self, $range: range<self>): bool
 
+  /// The number without its sign. It stops the program for `int.MIN`, as that is too large then.
+  ///
+  /// (-5).abs()      //> 5
+  /// (-1.5).abs()    //> 1.5
+  /// int.MIN.abs()   //! the result does not fit in `int`
+  native fn abs($self): self
+
+  /// 1 for a positive number, -1 for a negative one, and 0 for an `int` of zero. A `float` of zero has a sign
+  /// too, and NaN stays NaN.
+  ///
+  /// (-5).signum()     //> -1
+  /// (-2.5).signum()   //> -1.0
+  /// 0.0.signum()      //> 1.0
+  native fn signum($self): self
+
+  /// The number raised to this power, as `**` does. A negative one stops the program for an `int`.
+  ///
+  /// 2.pow(10)      //> 1024
+  /// 2.0.pow(0.5)   //> 1.4142135623730951
+  native fn pow($self, $exponent: self): self
+
   /// Whether it is zero.
   ///
   /// 0.zero?()   //> true
@@ -888,22 +840,6 @@ trait Iter<T> {
     for $x in $self { if not $f($x) { return false } }
     true
   }
-}
-
-// What only `int` and `i128` have in common. A `T: Integer` may be unsigned, so it has none of this. It is just for
-// this file, and must come after the traits above.
-trait __Signed {
-  /// The number without its sign. It stops the program for the smallest number of a type, as that is too large
-  /// then.
-  ///
-  /// (-5).abs()      //> 5
-  /// int.MIN.abs()   //! the result does not fit in `int`
-  native fn abs($self): self
-
-  /// 1 for a positive number, -1 for a negative one, and 0 for zero.
-  ///
-  /// (-5).signum()   //> -1
-  native fn signum($self): self
 }
 
 // What numbers do for a `T: Add` and the like, and `+` for a `str` too, as the run looks at the values.
@@ -1007,16 +943,51 @@ extend bin impl Iter<int> {
 extend int {
   const MIN: self = -9_223_372_036_854_775_808
   const MAX: self = 9_223_372_036_854_775_807
-}
 
-extend i128 {
-  const MIN: self = -170_141_183_460_469_231_731_687_303_715_884_105_728
-  const MAX: self = 170_141_183_460_469_231_731_687_303_715_884_105_727
-}
+  /// Adds without the bits that do not fit, so that it goes on at the other end.
+  ///
+  /// int.MAX.wrapping_add(1) == int.MIN   //> true
+  native fn wrapping_add($self, $other: self): self
 
-extend u128 {
-  const MIN: self = 0
-  const MAX: self = 340_282_366_920_938_463_463_374_607_431_768_211_455
+  /// Subtracts without the bits that do not fit, so that it goes on at the other end.
+  ///
+  /// int.MIN.wrapping_sub(1) == int.MAX   //> true
+  native fn wrapping_sub($self, $other: self): self
+
+  /// Multiplies without the bits that do not fit.
+  ///
+  /// int.MAX.wrapping_mul(3)   //> 9223372036854775805
+  native fn wrapping_mul($self, $other: self): self
+
+  /// Adds, or gives `none` if the result does not fit.
+  ///
+  /// 2.checked_add(3)         //> some(5)
+  /// int.MAX.checked_add(1)   //> none
+  native fn checked_add($self, $other: self): option<self>
+
+  /// Subtracts, or gives `none` if the result does not fit.
+  ///
+  /// 5.checked_sub(10)        //> some(-5)
+  /// int.MIN.checked_sub(1)   //> none
+  native fn checked_sub($self, $other: self): option<self>
+
+  /// Multiplies, or gives `none` if the result does not fit.
+  ///
+  /// 100.checked_mul(3)       //> some(300)
+  /// int.MAX.checked_mul(2)   //> none
+  native fn checked_mul($self, $other: self): option<self>
+
+  /// The number in base 16, in lowercase and without a prefix. A negative one shows its bits.
+  ///
+  /// 255.to_hex()    //> ff
+  /// (-1).to_hex()   //> ffffffffffffffff
+  native fn to_hex($self): str
+
+  /// The number in base 2, without a prefix. A negative one shows its bits.
+  ///
+  /// 5.to_binary()             //> 101
+  /// (-1).to_binary().len()   //> 64
+  native fn to_binary($self): str
 }
 
 extend char {
@@ -1144,13 +1115,13 @@ extend str {
   ///
   /// "cardinal".slice(0, 3)   //> car
   /// "car".slice(0, 5)        //! index 5 is out of range for length 3
-  native fn slice($self, $start: Integer, $end: Integer): str
+  native fn slice($self, $start: int, $end: int): str
 
   /// The text this many times, one after the other.
   ///
   /// "ab".repeat(3)   //> ababab
   /// "ab".repeat(0)   //>
-  native fn repeat($self, $times: Integer): str
+  native fn repeat($self, $times: int): str
 
   /// The text with `$fill` in front of it, as often as it takes to have `$len` `char`s. One that has as many
   /// already stays as it is.
@@ -1158,13 +1129,13 @@ extend str {
   /// "7".pad_start(3, '0')      //> 007
   /// "7".pad_start(3)           //>   7
   /// "2026".pad_start(3, '0')   //> 2026
-  native fn pad_start($self, $len: Integer, $fill: char = ' '): str
+  native fn pad_start($self, $len: int, $fill: char = ' '): str
 
   /// As `pad_start`, with `$fill` behind the text.
   ///
   /// "Ann".pad_end(6, '.') + "12"   //> Ann...12
   /// "Ann".pad_end(6) + "12"        //> Ann   12
-  native fn pad_end($self, $len: Integer, $fill: char = ' '): str
+  native fn pad_end($self, $len: int, $fill: char = ' '): str
 
   /// What to sort by so that the numbers in a text go by their value. It can be compared and
   /// sorted, but is no text.
@@ -1244,13 +1215,13 @@ extend bin {
   ///
   /// b"hi".get(0)   //> some(104)
   /// b"hi".get(2)   //> none
-  native fn get($self, $index: Integer): option<int>
+  native fn get($self, $index: int): option<int>
 
   /// The bytes from position `$start` up to `$end`, without the one at `$end`. A position that is not in it stops
   /// the program.
   ///
   /// h"01020304".slice(1, 3)   //> bin(0203)
-  native fn slice($self, $start: Integer, $end: Integer): bin
+  native fn slice($self, $start: int, $end: int): bin
 
   /// Whether these bytes are anywhere in it, next to each other.
   ///
@@ -1342,11 +1313,6 @@ extend uuid {
   /// uuid.from_bin(b"short").ok?()                      //> false
   native fn from_bin($bytes: bin): result<uuid, str>
 
-  /// Makes one of its 128 bits.
-  ///
-  /// uuid.from_u128(1)   //> 00000000-0000-0000-0000-000000000001
-  native fn from_u128($bits: u128): uuid
-
   /// Whether it is `uuid.NIL`, with only zeros.
   ///
   /// uuid.NIL.nil?()   //> true
@@ -1356,11 +1322,6 @@ extend uuid {
   ///
   /// uuid.v4().to_bin().len()   //> 16
   native fn to_bin($self): bin
-
-  /// Its 128 bits as a number.
-  ///
-  /// uuid.from_u128(5).to_u128()   //> 5
-  native fn to_u128($self): u128
 
   /// The version by RFC 9562, which says how it was made. `uuid.NIL`, `uuid.MAX` and those of other kinds have
   /// none.
@@ -1476,13 +1437,13 @@ extend regex {
 extend dur {
   const ZERO: self = __dur_zero
 
-  pub fn from_days($n: int): self { __dur_from_nanos($n as i128 * 86_400_000_000_000) }
-  pub fn from_hours($n: int): self { __dur_from_nanos($n as i128 * 3_600_000_000_000) }
-  pub fn from_mins($n: int): self { __dur_from_nanos($n as i128 * 60_000_000_000) }
-  pub fn from_secs($n: int): self { __dur_from_nanos($n as i128 * 1_000_000_000) }
-  pub fn from_millis($n: int): self { __dur_from_nanos($n as i128 * 1_000_000) }
-  pub fn from_micros($n: int): self { __dur_from_nanos($n as i128 * 1_000) }
-  pub fn from_nanos($n: int): self { __dur_from_nanos($n as i128) }
+  pub fn from_days($n: int): self { __dur_from_nanos($n as __i128 * 86_400_000_000_000) }
+  pub fn from_hours($n: int): self { __dur_from_nanos($n as __i128 * 3_600_000_000_000) }
+  pub fn from_mins($n: int): self { __dur_from_nanos($n as __i128 * 60_000_000_000) }
+  pub fn from_secs($n: int): self { __dur_from_nanos($n as __i128 * 1_000_000_000) }
+  pub fn from_millis($n: int): self { __dur_from_nanos($n as __i128 * 1_000_000) }
+  pub fn from_micros($n: int): self { __dur_from_nanos($n as __i128 * 1_000) }
+  pub fn from_nanos($n: int): self { __dur_from_nanos($n as __i128) }
   pub fn parse($text: str): result<self, str> { __dur_parse($text) }
 
   // These leave out what is less than one of the unit.
@@ -1501,14 +1462,14 @@ extend dur {
   pub fn div($self, $n: int): self { $self / $n }
 }
 
-fn __instant_at($nanos: i128): instant {
+fn __instant_at($nanos: __i128): instant {
   if $nanos < -9_223_372_036_854_775_808_000_000_000 or $nanos > 9_223_372_036_854_775_807_999_999_999 {
     panic("the time is out of range")
   }
   __instant_from_nanos($nanos)
 }
 
-fn __instant_checked($nanos: i128): option<instant> {
+fn __instant_checked($nanos: __i128): option<instant> {
   if $nanos < -9_223_372_036_854_775_808_000_000_000 or $nanos > 9_223_372_036_854_775_807_999_999_999 {
     none
   } else {
@@ -1516,13 +1477,21 @@ fn __instant_checked($nanos: i128): option<instant> {
   }
 }
 
-fn __instant_limited($duration: dur): i128 {
+fn __instant_limited($duration: dur): __i128 {
   __dur_nanos($duration)
     .max(-18_446_744_073_709_551_616_000_000_000)
     .min(18_446_744_073_709_551_616_000_000_000)
 }
 
-fn __instant_floor_div($a: i128, $b: i128): int {
+// What there is of the time in an `int`, for `to_epoch_nanos`.
+fn __nanos_in_int($nanos: __i128): int {
+  if $nanos < int.MIN as __i128 or $nanos > int.MAX as __i128 {
+    panic("the nanoseconds since 1970 only fit in an `int` from 1677 to 2262")
+  }
+  $nanos as int
+}
+
+fn __instant_floor_div($a: __i128, $b: __i128): int {
   $down := if $a % $b < 0 { 1 } else { 0 }
   ($a / $b - $down) as int
 }
@@ -1536,16 +1505,17 @@ extend instant {
 
   pub fn now(): self { __instant_from_nanos(__now()) }
   pub fn parse($text: str): result<self, str> { __parse_instant($text).map(|$n| __instant_from_nanos($n)) }
-  pub fn from_epoch_secs($n: int): self { __instant_at($n as i128 * 1_000_000_000) }
-  pub fn from_epoch_millis($n: int): self { __instant_at($n as i128 * 1_000_000) }
-  pub fn from_epoch_micros($n: int): self { __instant_at($n as i128 * 1_000) }
-  pub fn from_epoch_nanos($n: i128): self { __instant_at($n) }
+  pub fn from_epoch_secs($n: int): self { __instant_at($n as __i128 * 1_000_000_000) }
+  pub fn from_epoch_millis($n: int): self { __instant_at($n as __i128 * 1_000_000) }
+  pub fn from_epoch_micros($n: int): self { __instant_at($n as __i128 * 1_000) }
+  pub fn from_epoch_nanos($n: int): self { __instant_from_nanos($n as __i128) }
 
   // All round down, also before 1970.
   pub fn to_epoch_secs($self): int { __instant_floor_div(__instant_nanos($self), 1_000_000_000) }
   pub fn to_epoch_millis($self): int { __instant_floor_div(__instant_nanos($self), 1_000_000) }
   pub fn to_epoch_micros($self): int { __instant_floor_div(__instant_nanos($self), 1_000) }
-  pub fn to_epoch_nanos($self): i128 { __instant_nanos($self) }
+  // Only from 1677 to 2262 does the number fit.
+  pub fn to_epoch_nanos($self): int { __nanos_in_int(__instant_nanos($self)) }
 
   pub fn checked_add($self, $duration: dur): option<self> {
     __instant_checked(__instant_nanos($self) + __instant_limited($duration))
@@ -1595,13 +1565,13 @@ extend<T> arr<T> {
   ///
   /// ["a", "b"].get(1)   //> some("b")
   /// ["a", "b"].get(2)   //> none
-  native fn get($self, $index: Integer): option<T>
+  native fn get($self, $index: int): option<T>
 
   /// The items from position `$start` up to `$end`, without the one at `$end`. A position that is not in the `arr`
   /// stops the program.
   ///
   /// [1, 2, 3, 4].slice(1, 3)   //> [2, 3]
-  native fn slice($self, $start: Integer, $end: Integer): arr<T>
+  native fn slice($self, $start: int, $end: int): arr<T>
 
   /// The items, one after the other, for methods that work out only what is asked for.
   ///
@@ -1628,14 +1598,14 @@ extend<T> arr<T> {
   /// $xs := [1, 3]
   /// $xs.insert!(1, 2)
   /// $xs   //> [1, 2, 3]
-  native fn insert!(&$self, $index: Integer, $item: T)
+  native fn insert!(&$self, $index: int, $item: T)
 
   /// Takes out the item at this position. If there is none, it stops the program.
   ///
   /// $xs := [1, 2, 3]
   /// $xs.remove!(0)   //> 1
   /// $xs              //> [2, 3]
-  native fn remove!(&$self, $index: Integer): T
+  native fn remove!(&$self, $index: int): T
 
   /// Removes all items.
   ///

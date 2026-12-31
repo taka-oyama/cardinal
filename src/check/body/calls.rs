@@ -20,6 +20,7 @@ impl<'a> Checker<'a> {
         let simple = [
             ("bool", Head::Bool),
             ("char", Head::Char),
+            ("int", Head::Int(IntTy::Int)),
             ("float", Head::F64),
             ("str", Head::Str),
             ("bin", Head::Bin),
@@ -31,8 +32,7 @@ impl<'a> Checker<'a> {
             ("arr", Head::Arr),
             ("map", Head::Map),
         ];
-        let ints = IntTy::ALL.iter().map(|t| (t.name(), Head::Int(*t)));
-        let found = simple.into_iter().chain(ints).find(|(n, _)| *n == name);
+        let found = simple.into_iter().find(|(n, _)| *n == name);
         found
             .map(|(_, head)| head)
             .or_else(|| self.find_adt(name).map(Head::Adt))

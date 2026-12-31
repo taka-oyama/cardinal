@@ -91,7 +91,7 @@ pub const TOO_DEEP: &str = "stack overflow: this value is nested too deeply";
 pub const BY_ZERO: &str = "division by zero";
 pub const NEG_EXP: &str = "exponent cannot be negative";
 
-fn int_pow_u128(t: IntTy, x: i128, mut n: u128) -> Result<i128, String> {
+fn int_pow(t: IntTy, x: i128, mut n: u128) -> Result<i128, String> {
     let (mut result, mut base) = (Some(1i128), Some(x));
     while n > 0 {
         if n & 1 == 1 {
@@ -108,7 +108,7 @@ fn int_pow_u128(t: IntTy, x: i128, mut n: u128) -> Result<i128, String> {
     result.ok_or_else(|| format!("the result does not fit in `{}`", t.name()))
 }
 
-fn wrapping_int_pow_u128(t: IntTy, x: i128, mut n: u128) -> i128 {
+fn wrapping_int_pow(t: IntTy, x: i128, mut n: u128) -> i128 {
     let (mut result, mut base) = (1i128, x);
     while n > 0 {
         if n & 1 == 1 {
@@ -122,17 +122,6 @@ fn wrapping_int_pow_u128(t: IntTy, x: i128, mut n: u128) -> i128 {
 
 /// The exact result of an integer operation, or `None` if it does not fit.
 fn int_op(op: BinOp, t: IntTy, a: i128, b: i128) -> Option<i128> {
-    if t == IntTy::U128 {
-        let (a, b) = (a as u128, b as u128);
-        let r = match op {
-            BinOp::Add => a.checked_add(b),
-            BinOp::Sub => a.checked_sub(b),
-            BinOp::Mul => a.checked_mul(b),
-            BinOp::Div => a.checked_div(b),
-            _ => a.checked_rem(b),
-        };
-        return r.map(|r| r as i128);
-    }
     let r = match op {
         BinOp::Add => a.checked_add(b),
         BinOp::Sub => a.checked_sub(b),
@@ -145,31 +134,23 @@ fn int_op(op: BinOp, t: IntTy, a: i128, b: i128) -> Option<i128> {
 }
 
 pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
-    if let (Some((t, x)), Some((u, y))) = (a.num(), b.num()) {
+    if let (Some((t, x)), Some((_, y))) = (a.num(), b.num()) {
         let v = match op {
             BinOp::BitAnd => x & y,
             BinOp::BitOr => x | y,
             BinOp::BitXor => x ^ y,
             BinOp::Shl | BinOp::Shr => {
-                let (neg, by) = u.parts(y);
-                if neg || by >= t.bits() as u128 {
-                    let shown = if neg { format!("-{by}") } else { format!("{by}") };
-                    return Err(format!("cannot shift an `{}` by {shown}", t.name()));
+                if !(0..t.bits() as i128).contains(&y) {
+                    return Err(format!("cannot shift an `{}` by {y}", t.name()));
                 }
                 match op {
-                    BinOp::Shl => t.wrap(x << by),
-                    _ if t == IntTy::U128 => ((x as u128) >> by) as i128,
-                    _ => x >> by,
+                    BinOp::Shl => t.wrap(x << y),
+                    _ => x >> y,
                 }
             }
             BinOp::Div | BinOp::Rem if y == 0 => return Err(BY_ZERO.into()),
-            BinOp::Pow => {
-                let (neg, n) = u.parts(y);
-                if neg {
-                    return Err(NEG_EXP.into());
-                }
-                int_pow_u128(t, x, n)?
-            }
+            BinOp::Pow if y < 0 => return Err(NEG_EXP.into()),
+            BinOp::Pow => int_pow(t, x, y as u128)?,
             _ => match int_op(op, t, x, y) {
                 Some(v) => v,
                 None => return Err(format!("the result does not fit in `{}`", t.name())),
@@ -237,15 +218,9 @@ pub fn wrapping(op: BinOp, t: IntTy, x: i128, y: i128) -> Result<Value, String> 
         BinOp::Add => x.wrapping_add(y),
         BinOp::Sub => x.wrapping_sub(y),
         BinOp::Mul => x.wrapping_mul(y),
-        BinOp::Pow => {
-            let (neg, n) = t.parts(y);
-            if neg {
-                return Err(NEG_EXP.into());
-            }
-            return Ok(Value::int(t, wrapping_int_pow_u128(t, x, n)));
-        }
+        BinOp::Pow if y < 0 => return Err(NEG_EXP.into()),
+        BinOp::Pow => return Ok(Value::int(t, wrapping_int_pow(t, x, y as u128))),
         _ if y == 0 => return Err(BY_ZERO.into()),
-        _ if t == IntTy::U128 => (x as u128 / y as u128) as i128,
         _ => x.wrapping_div(y),
     };
     Ok(Value::int(t, t.wrap(r)))
@@ -255,14 +230,6 @@ pub fn wrapping_negate(v: &Value) -> Result<Value, String> {
     match v.num() {
         Some((t, x)) => Ok(Value::int(t, t.wrap(x.wrapping_neg()))),
         None => negate(v),
-    }
-}
-
-/// Only integers wrap. Other values stop the program if they do not fit.
-pub fn wrapping_cast(v: &Value, to: &Value) -> Result<Value, String> {
-    match (v.num(), to.num()) {
-        (Some((_, x)), Some((t, _))) => Ok(Value::int(t, t.wrap(x))),
-        _ => cast(v, to),
     }
 }
 
@@ -280,22 +247,19 @@ pub fn negate(v: &Value) -> Result<Value, String> {
 }
 
 pub fn cast(v: &Value, to: &Value) -> Result<Value, String> {
-    if let Some((from, v)) = v.num() {
-        let (neg, mag) = from.parts(v);
-        let sign = if neg { "-" } else { "" };
+    if let Some((_, v)) = v.num() {
         if let Some((to, _)) = to.num() {
-            return match to.join_parts(neg, mag) {
-                Some(v) => Ok(Value::int(to, v)),
-                None => Err(format!("{sign}{mag} does not fit in `{}`", to.name())),
-            };
+            if to.wrap(v) != v {
+                return Err(format!("{v} does not fit in `{}`", to.name()));
+            }
+            return Ok(Value::int(to, v));
         }
         return match to {
             Value::Char(_) => {
-                let c = u32::try_from(mag).ok().and_then(char::from_u32).filter(|_| !neg);
+                let c = u32::try_from(v).ok().and_then(char::from_u32);
                 c.map(Value::Char)
-                    .ok_or_else(|| format!("{sign}{mag} is not the number of a `char`"))
+                    .ok_or_else(|| format!("{v} is not the number of a `char`"))
             }
-            Value::F64(_) if from == IntTy::U128 => Ok(Value::F64(mag as f64)),
             Value::F64(_) => Ok(Value::F64(v as f64)),
             _ => unreachable!("checked: an integer can become this"),
         };
@@ -313,17 +277,11 @@ pub fn cast(v: &Value, to: &Value) -> Result<Value, String> {
 /// Drops the fraction, then requires the whole part to fit.
 fn float_to_int(f: f64, to: IntTy) -> Result<Value, String> {
     let whole = f.trunc();
-    let max = 2f64.powi(to.bits() as i32 - to.signed() as i32);
-    let min = if to.signed() { -max } else { 0.0 };
-    if !(whole >= min && whole < max) {
+    let max = 2f64.powi(to.bits() as i32 - 1);
+    if !(whole >= -max && whole < max) {
         return Err(format!("{f:?} does not fit in `{}`", to.name()));
     }
-    let v = if to == IntTy::U128 {
-        whole as u128 as i128
-    } else {
-        whole as i128
-    };
-    Ok(Value::int(to, v))
+    Ok(Value::int(to, whole as i128))
 }
 
 fn int(n: i64) -> Value {
@@ -331,7 +289,7 @@ fn int(n: i64) -> Value {
 }
 
 fn wide(n: i128) -> Value {
-    Value::int(IntTy::I128, n)
+    Value::Wide(Rc::new(n))
 }
 
 fn zoned((nanos, offset, zone): zone::Zoned) -> Value {
@@ -460,8 +418,6 @@ fn parse(s: &str, to: &Value) -> Value {
     }
     let v = match to {
         // Rust also accepts a leading `+`; both signs are fine here.
-        Value::Wide(IntTy::U128, _) => s.parse::<u128>().ok().map(|v| Value::int(IntTy::U128, v as i128)),
-        Value::Wide(t, _) => s.parse().ok().map(|v| Value::int(*t, v)),
         Value::Int(_) => s.parse().ok().map(Value::Int),
         Value::F64(_) => s.parse().ok().map(Value::F64),
         Value::Char(_) => s.parse().ok().map(Value::Char),
@@ -470,7 +426,6 @@ fn parse(s: &str, to: &Value) -> Value {
     };
     let name = match to {
         Value::Int(_) => IntTy::Int.name(),
-        Value::Wide(t, _) => t.name(),
         Value::F64(_) => "float",
         Value::Char(_) => "char",
         Value::Uuid(_) => "uuid",
@@ -489,53 +444,43 @@ fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, Strin
     use Builtin::*;
     let checked = |op| option(int_op(op, t, x, y).map(|v| Value::int(t, v)));
     Some(Ok(match b {
-        Abs if t.signed() && x < 0 => return Some(negate(&Value::int(t, x))),
+        Abs if x < 0 => return Some(negate(&Value::int(t, x))),
         Abs => Value::int(t, x),
         Signum => Value::int(t, x.signum()),
         IsZero => Value::Bool(x == 0),
-        IsPositive => {
-            let (neg, mag) = t.parts(x);
-            Value::Bool(!neg && mag > 0)
-        }
-        IsNegative => Value::Bool(t.parts(x).0),
+        IsPositive => Value::Bool(x > 0),
+        IsNegative => Value::Bool(x < 0),
         Pow | WrappingPow if y < 0 => return Some(Err(NEG_EXP.into())),
-        Pow => return Some(int_pow_u128(t, x, y as u128).map(|v| Value::int(t, v))),
-        WrappingAbs if t.signed() && x < 0 => return Some(wrapping_negate(&Value::int(t, x))),
+        Pow => return Some(int_pow(t, x, y as u128).map(|v| Value::int(t, v))),
+        WrappingAbs if x < 0 => return Some(wrapping_negate(&Value::int(t, x))),
         WrappingAbs => Value::int(t, x),
-        WrappingPow => Value::int(t, wrapping_int_pow_u128(t, x, y as u128)),
+        WrappingPow => Value::int(t, wrapping_int_pow(t, x, y as u128)),
         WrappingAdd => return Some(wrapping(BinOp::Add, t, x, y)),
         WrappingSub => return Some(wrapping(BinOp::Sub, t, x, y)),
         WrappingMul => return Some(wrapping(BinOp::Mul, t, x, y)),
         CheckedAdd => checked(BinOp::Add),
         CheckedSub => checked(BinOp::Sub),
         CheckedMul => checked(BinOp::Mul),
-        ToHex => Value::str(format!("{:x}", t.bit_pattern(x))),
-        ToBinary => Value::str(format!("{:b}", t.bit_pattern(x))),
+        ToHex => Value::str(format!("{:x}", x as i64)),
+        ToBinary => Value::str(format!("{:b}", x as i64)),
         _ => return None,
     }))
 }
 
-/// Checks the ends of a slice.
-/// How many are asked for, and whether that is negative.
-fn how_many(n: &Value) -> (bool, u128) {
-    let (t, n) = n.num().expect("checked: it is an integer");
-    t.parts(n)
-}
-
 /// An empty text with room for this many bytes. It is `None` if they were too many to count.
-fn with_room(bytes: Option<u128>, span: Span) -> Result<String, Fail> {
+fn with_room(bytes: Option<usize>, span: Span) -> Result<String, Fail> {
     let mut s = String::new();
-    match bytes.and_then(|n| usize::try_from(n).ok()) {
+    match bytes {
         Some(n) if s.try_reserve_exact(n).is_ok() => Ok(s),
         _ => panic(span, "there is not enough memory for a text of this length"),
     }
 }
 
+/// Checks the ends of a slice.
 fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize), Fail> {
     let end = |v: &Value| match v {
         // One past the last index is a valid end.
         Value::Int(i) if *i == len as i64 => Ok(len),
-        Value::Wide(_, i) if **i == len as i128 => Ok(len),
         _ => index(v, len, span),
     };
     let (a, b) = (end(a)?, end(b)?);
@@ -677,8 +622,8 @@ impl Vm<'_> {
             (AddMonths, [Value::Int(days), Value::Int(n)]) => int(time::add_months(*days, *n)),
             (FindZone, [s]) => result(zone::find(text(s)).map(Value::str).map_err(Value::str)),
             (LocalZone, _) => Value::str(zone::local()),
-            (ZonedAt, [z, Value::Wide(_, n)]) => result(zone::at(text(z), **n).map(zoned).map_err(Value::str)),
-            (ZonedShown, [z, Value::Wide(_, n)]) => result(zone::shown(text(z), **n).map(zoned).map_err(Value::str)),
+            (ZonedAt, [z, Value::Wide(n)]) => result(zone::at(text(z), **n).map(zoned).map_err(Value::str)),
+            (ZonedShown, [z, Value::Wide(n)]) => result(zone::shown(text(z), **n).map(zoned).map_err(Value::str)),
 
             (HttpListen, [host, rest @ ..]) => {
                 let (host, rest) = (text(host).to_owned(), rest.to_vec());
@@ -750,21 +695,19 @@ impl Vm<'_> {
                     .map(|u| Value::Uuid(Rc::new(u)))
                     .map_err(Value::str),
             ),
-            (UuidFromU128, [Value::Wide(_, n)]) => Value::Uuid(Rc::new(**n as u128)),
             (UuidIsNil, [Value::Uuid(u)]) => Value::Bool(**u == 0),
             (UuidToBin, [Value::Uuid(u)]) => Value::bin(uuid::to_bytes(**u)),
-            (UuidToU128, [Value::Uuid(u)]) => Value::int(IntTy::U128, **u as i128),
             (UuidVersion, [Value::Uuid(u)]) => option(uuid::version(**u).map(|v| Value::Int(v as i64))),
             (UuidTimestamp, [Value::Uuid(u)]) => option(uuid::timestamp_nanos(**u).map(|n| Value::Instant(Rc::new(n)))),
-            (DurNanos, [Value::Dur(n)]) => Value::int(IntTy::I128, **n),
-            (DurFromNanos, [Value::Wide(_, n)]) => Value::Dur(Rc::clone(n)),
+            (DurNanos, [Value::Dur(n)]) => Value::Wide(Rc::clone(n)),
+            (DurFromNanos, [Value::Wide(n)]) => Value::Dur(Rc::clone(n)),
             (DurParse, [s]) => result(
                 time::parse_iso_duration(text(s))
                     .map(|n| Value::Dur(Rc::new(n)))
                     .map_err(Value::str),
             ),
-            (InstantNanos, [Value::Instant(n)]) => Value::int(IntTy::I128, **n),
-            (InstantFromNanos, [Value::Wide(_, n)]) => Value::Instant(Rc::clone(n)),
+            (InstantNanos, [Value::Instant(n)]) => Value::Wide(Rc::clone(n)),
+            (InstantFromNanos, [Value::Wide(n)]) => Value::Instant(Rc::clone(n)),
 
             (SecretNew, [s]) => Value::Secret(Rc::new(text(s).into())),
             (Reveal, [Value::Secret(s)]) => Value::str(s.as_str()),
@@ -879,10 +822,8 @@ impl Vm<'_> {
             (Sha256, [data]) => Value::bin(digest::sha256(data.as_bytes())),
             (Sha512, [data]) => Value::bin(digest::sha512(data.as_bytes())),
             (Crc32, [data]) => Value::Int(digest::crc32(data.as_bytes()) as i64),
-            (Xxh3, [data, Value::Int(seed)]) => {
-                Value::int(IntTy::U128, digest::xxh3(data.as_bytes(), *seed as u64) as i128)
-            }
-            (Xxh3Wide, [data]) => Value::int(IntTy::U128, digest::xxh3_128(data.as_bytes()) as i128),
+            (Xxh3, [data, Value::Int(seed)]) => Value::Int(digest::xxh3(data.as_bytes(), *seed as u64) as i64),
+            (Xxh3Wide, [data]) => Value::bin(digest::xxh3_128(data.as_bytes()).to_be_bytes().into()),
             (HmacSha256, [data, key]) => Value::bin(digest::hmac_sha256(data.as_bytes(), key.as_bytes())),
             (VerifyHmacSha256, [data, Value::Bin(signature), key]) => {
                 Value::Bool(digest::verify_hmac_sha256(data.as_bytes(), signature, key.as_bytes()))
@@ -1055,33 +996,34 @@ impl Vm<'_> {
                     }
                 }
             }
-            (Repeat, [v, n]) => {
-                let (s, (neg, n)) = (text(v), how_many(n));
-                if neg {
-                    return panic(span, format!("cannot repeat a text -{n} times"));
+            (Repeat, [v, Value::Int(n)]) => {
+                let (s, n) = (text(v), *n);
+                if n < 0 {
+                    return panic(span, format!("cannot repeat a text {n} times"));
                 }
                 if s.is_empty() || n == 1 {
                     return Ok(v.clone());
                 }
-                let mut out = with_room(n.checked_mul(s.len() as u128), span)?;
+                let mut out = with_room((n as usize).checked_mul(s.len()), span)?;
                 for _ in 0..n {
                     out.push_str(s);
                 }
                 Value::str_known(out, v.is_ascii())
             }
-            (PadStart | PadEnd, [v, len, fill @ ..]) => {
+            (PadStart | PadEnd, [v, Value::Int(len), fill @ ..]) => {
                 let s = text(v);
-                let own = if v.is_ascii() { s.len() } else { s.chars().count() } as u128;
-                let missing = match how_many(len) {
-                    (false, n) if n > own => n - own,
-                    _ => return Ok(v.clone()),
-                };
+                let own = if v.is_ascii() { s.len() } else { s.chars().count() };
+                // It is negative if there is nothing to add.
+                let missing = len.saturating_sub(own as i64);
+                if missing <= 0 {
+                    return Ok(v.clone());
+                }
                 let fill = match fill {
                     [Value::Char(c)] => *c,
                     _ => ' ',
                 };
-                let room = missing.checked_mul(fill.len_utf8() as u128);
-                let mut out = with_room(room.and_then(|n| n.checked_add(s.len() as u128)), span)?;
+                let room = (missing as usize).checked_mul(fill.len_utf8());
+                let mut out = with_room(room.and_then(|n| n.checked_add(s.len())), span)?;
                 if b == PadEnd {
                     out.push_str(s);
                 }

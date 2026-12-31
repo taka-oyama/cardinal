@@ -1,2 +1,0 @@
-fn flip<T: Num + Neg>($x: T): T { -$x }
-fn main() { print(flip(5u128)) } //! `u128`

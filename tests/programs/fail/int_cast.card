@@ -1,5 +1,0 @@
-fn more<T: Integer>($x: T): T { $x + 9_223_372_036_854_775_808u128 as T } //! 9223372036854775808 does not fit in `int`
-fn main() {
-  print(more(1u128)) //> 9223372036854775809
-  print(more(1))
-}

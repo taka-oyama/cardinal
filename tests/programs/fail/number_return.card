@@ -1,0 +1,3 @@
+fn one(): Num { 1 } //! `Num` is a trait, not a type
+//! take a type parameter: `<T: Num>`
+fn main() { print(one()) }

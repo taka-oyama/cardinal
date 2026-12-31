@@ -3,8 +3,8 @@ mod hash
 native fn __sha256($data: bin): bin
 native fn __sha512($data: bin): bin
 native fn __crc32($data: bin): int
-native fn __xxh3($data: bin, $seed: int): u128
-native fn __xxh3_128($data: bin): u128
+native fn __xxh3($data: bin, $seed: int): int
+native fn __xxh3_128($data: bin): bin
 native fn __hmac_sha256($data: bin, $key: bin): bin
 native fn __verify_hmac_sha256($data: bin, $signature: bin, $key: bin): bool
 
@@ -14,11 +14,11 @@ pub fn sha512($data: bin): bin { __sha512($data) }
 // The one of gzip, zip and PNG.
 pub fn crc32($data: bin): int { __crc32($data) }
 
-// The same on every machine and in every version of the interpreter, as programs store it. An `int`
-// would be too small for the upper half of what the first one gives. Of a seed all 64 bits count, so
-// -1 is the largest one of other languages.
-pub fn xxh3($data: bin, $seed: int = 0): u128 { __xxh3($data, $seed) }
-pub fn xxh3_128($data: bin): u128 { __xxh3_128($data) }
+// The same on every machine and in every version of the interpreter, as programs store it. The first
+// one gives the 64 bits as an `int`, so the upper half of what other languages show is negative here. Of a
+// seed all 64 bits count too, so -1 is the largest one of other languages.
+pub fn xxh3($data: bin, $seed: int = 0): int { __xxh3($data, $seed) }
+pub fn xxh3_128($data: bin): bin { __xxh3_128($data) }
 
 // What can be the key of an HMAC. The method has a name of its own, as it gives out what is in a `secret`.
 pub trait HmacKey { fn to_hmac_key($self): bin }

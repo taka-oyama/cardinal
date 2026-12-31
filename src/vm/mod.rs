@@ -806,11 +806,6 @@ impl<'m> Vm<'m> {
                     let v = builtins::wrapping_negate(get!(a)).or_else(|m| panic(span!(), m))?;
                     set!(dst, v);
                 }
-                Op::WrapCast { dst, a, to } => {
-                    let to = &self.prog.pool[to as usize];
-                    let v = builtins::wrapping_cast(get!(a), to).or_else(|m| panic(span!(), m))?;
-                    set!(dst, v);
-                }
                 Op::Binary { op, dst, a, b } => {
                     let v = builtins::binary(op, get!(a), get!(b)).or_else(|m| panic(span!(), m))?;
                     done!(a);

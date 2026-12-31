@@ -1,0 +1,3 @@
+fn plain($a: Num): int { $a } //! expected `int`, found `Num`
+//! convert it with `as int`
+fn main() { print(plain(1)) }

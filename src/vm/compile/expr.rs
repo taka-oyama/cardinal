@@ -374,12 +374,7 @@ impl<'p> Compiler<'p> {
             }
             Expr::Cast(x, to, span) => {
                 let a = self.operand(x, &[]);
-                let (wraps, to) = (matches!(self.overflow, Overflow::Wraps), *to);
-                let op = if wraps {
-                    Op::WrapCast { dst, a, to }
-                } else {
-                    Op::Cast { dst, a, to }
-                };
+                let op = Op::Cast { dst, a, to: *to };
                 self.emit(op, *span);
                 self.on_overflow();
             }

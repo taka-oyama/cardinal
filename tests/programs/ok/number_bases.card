@@ -3,24 +3,21 @@ fn main() {
   print(0xff == 255 and 0b1010 == 10 and 0o17 == 15)          //> true
   print(0xDEAD_beef)                                          //> 3735928559
   print(match 0x1f { 0x00..<0x20 => "control", _ => "text" }) //> control
-  $flags := 0b0110u128
+  $flags := 0b0110
   print($flags & 0b0010 != 0) //> true
 
   // As text, without a prefix or zeros in front.
-  print(255.to_hex())                         //> ff
-  print(10.to_binary())                       //> 1010
-  print($"0x{0xBEEF.to_hex().to_upper()}")    //> 0xBEEF
-  print([0u128, 1, 16].map(|$n| $n.to_hex())) //> ["0", "1", "10"]
-  print('é' as int)                           //> 233
-  print(('é' as int).to_hex())                //> e9
+  print(255.to_hex())                      //> ff
+  print(10.to_binary())                    //> 1010
+  print($"0x{0xBEEF.to_hex().to_upper()}") //> 0xBEEF
+  print([0, 1, 16].map(|$n| $n.to_hex()))  //> ["0", "1", "10"]
+  print('é' as int)                        //> 233
+  print(('é' as int).to_hex())             //> e9
 
-  // A negative number shows its bits, so its size matters.
-  print((-1).to_hex())     //> ffffffffffffffff
-  print((-2).to_binary())  //> 1111111111111111111111111111111111111111111111111111111111111110
-  print((-1i128).to_hex()) //> ffffffffffffffffffffffffffffffff
-  $low: i128 = -170141183460469231731687303715884105728
-  print($low.to_hex()) //> 80000000000000000000000000000000
-  $high: u128 = 340282366920938463463374607431768211455
-  print($high.to_hex())  //> ffffffffffffffffffffffffffffffff
-  print(127.to_binary()) //> 1111111
+  // A negative number shows its bits, all 64 of them.
+  print((-1).to_hex())    //> ffffffffffffffff
+  print((-2).to_binary()) //> 1111111111111111111111111111111111111111111111111111111111111110
+  print(int.MIN.to_hex()) //> 8000000000000000
+  print(int.MAX.to_hex()) //> 7fffffffffffffff
+  print(127.to_binary())  //> 1111111
 }

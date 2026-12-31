@@ -1,5 +1,5 @@
 trait Prints { fn show($self): str }
 extend int impl Prints { fn show($self): str { "i" } }
-fn next($x: Prints): str { ($x + 1).show() } //! expected `Prints`, found `integer`
-//! take a type parameter: `<T: Prints + Integer>`
+fn next($x: Prints): str { ($x + 1).show() } //! expected `Prints`, found `int`
+//! take a type parameter: `<T: Prints + Num>`
 fn main() { print(next(1)) }

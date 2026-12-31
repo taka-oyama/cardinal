@@ -1,2 +1,0 @@
-fn half<T: Integer>($x: T): T { $x + 0.5 } //! expected `T`, found `float`
-fn main() { print(half(1)) }

@@ -1,0 +1,3 @@
+fn next<T>($x: T): T { $x + 1 } //! expected `T`, found `int`
+//! add a bound: `<T: Num>`
+fn main() { print(next(1)) }

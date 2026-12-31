@@ -1,2 +1,2 @@
-test("types") { assert(panics?(1 + "a")) } //! expected `integer`, found `str`
+test("types") { assert(panics?(1 + "a")) } //! expected `int`, found `str`
 fn main() {}

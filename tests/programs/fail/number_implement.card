@@ -1,2 +1,2 @@
-struct Money impl Num { cents: int } //! only the built-in number types are a `Num`
+struct Money impl Num { cents: int } //! only `int` and `float` are a `Num`
 fn main() { print(1) }

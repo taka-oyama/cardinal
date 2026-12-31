@@ -1,0 +1,3 @@
+fn odd?<T: Num>($x: T): bool { $x & 1 == 1 } //! `T` cannot be used with bit operators
+//! write `int` in place of `T`
+fn main() { print(odd?(1)) }

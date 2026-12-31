@@ -1047,7 +1047,7 @@ impl<'a> Checker<'a> {
                 }
                 let (i, t) = self.expr(inner, &Want::Any)?;
                 let need = match to_ty {
-                    _ if self.is_int(&to_ty) => Need::Code,
+                    Ty::Int(_) => Need::Code,
                     _ if self.is_num(&to_ty) => Need::Number,
                     Ty::Char => Need::Int,
                     _ => {
@@ -1059,7 +1059,10 @@ impl<'a> Checker<'a> {
                     }
                 };
                 self.need(&t, need, inner.span);
-                self.math(&to_ty);
+                // It never wraps, but gives `none` in a `checked`.
+                if !self.cx.f.wraps {
+                    self.math(&to_ty);
+                }
                 (E::Cast(Box::new(i), self.zero(&to_ty, span), span), to_ty)
             }
             ExprKind::Try(kind, inner) => self.try_expr(*kind, inner, span)?,

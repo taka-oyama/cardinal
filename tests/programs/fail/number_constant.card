@@ -1,4 +1,4 @@
-struct Money<T: Integer> {
+struct Money<T: Num> {
   cents: T
   const ADD: fn(int): int = |$x| ($x as T) as int //! so it cannot make a `T`
 }

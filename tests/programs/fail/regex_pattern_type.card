@@ -4,4 +4,4 @@ fn main() {
     _ => 2
   }
   print($n)
-} //! expected `integer`, found `str`
+} //! expected `int`, found `str`

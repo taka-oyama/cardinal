@@ -1,0 +1,3 @@
+fn next($x: i128): i128 { $x + 1 } //! unknown type `i128`
+//! write `int`
+fn main() { print(next(1)) }

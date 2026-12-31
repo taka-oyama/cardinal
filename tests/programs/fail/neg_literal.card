@@ -1,3 +1,0 @@
-fn main() {
-  $x: u128 = -1 //! this number does not fit in `u128`
-}

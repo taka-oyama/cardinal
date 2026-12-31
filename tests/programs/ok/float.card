@@ -1,4 +1,4 @@
-// Decimal numbers, which have the one type `float`. It is a `Num`, but no `Integer`.
+// Decimal numbers, which have the one type `float`.
 
 fn half($x: float): float { $x / 2.0 }
 fn mean($xs: arr<float>): float {
@@ -9,13 +9,13 @@ fn mean($xs: arr<float>): float {
 fn length($x: float, $y: float): float { ($x * $x + $y * $y).sqrt() }
 fn minus($x: float): str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
 fn methods($x: float): (float, float, float, float, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
-fn from($x: Integer): float { $x as float }
+fn from($x: int): float { $x as float }
 fn kind($x: float): str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small", _ => "other" } }
 fn largest($xs: arr<float>): float { $xs := $xs; $xs.sort!(); $xs[$xs.len() - 1] }
 fn shown($x: float = 2.5): str { $"{$x}" }
-// With both bounds, a generic number can be negated.
-fn flip<T: Num + Neg>($x: T): T { if $x.zero?() { $x } else { -$x } }
-fn flip_int<T: Integer + Neg>($x: T): T { -$x * 2 }
+// A generic number can be negated.
+fn flip<T: Num>($x: T): T { if $x.zero?() { $x } else { -$x } }
+fn flip_twice<T: Num + Neg>($x: T): T { -$x * 2 }
 
 fn main() {
   print((half(3.0), half(5float)))                                                    //> (1.5, 2.5)
@@ -24,11 +24,11 @@ fn main() {
   print((minus(2.0), minus(-2.0)))                                                    //> ("-2.0 2.0 1.0", "2.0 2.0 -4.0")
   print((methods(1.5), methods(0.25)))                                                //> ((1.0, 2.0, 2.25, 1.0, false), (0.0, 1.0, 0.0625, 0.5, false))
   print((3.9 as int, -3.9 as int))                                                    //> (3, -3)
-  print((from(9007199254740993), from(7u128), from(u128.MAX)))                        //> (9007199254740992.0, 7.0, 3.402823669209385e38)
+  print((from(9007199254740993), from(7), from(int.MAX)))                             //> (9007199254740992.0, 7.0, 9.223372036854776e18)
   print([-1.0, 0.5, 7.0].map(kind))                                                   //> ["negative", "small", "other"]
   print(("0.1".parse<float>(), "x".parse<float>().ok()))                              //> (ok(0.1), none)
   print((Json.decode<arr<float>>("[1.5]"), Json.encode(0.5), Json.encode(float.NAN))) //> (ok([1.5]), "0.5", "null")
   print((largest([1.0, 3.0, 2.0]), 2.25 % 1.0))                                       //> (3.0, 0.25)
   print((shown(), shown(1.0)))                                                        //> ("2.5", "1.0")
-  print((flip(2.5), flip(-3), flip(4i128), flip(0), flip_int(5), flip_int(-5i128)))   //> (-2.5, 3, -4, 0, -10, 10)
+  print((flip(2.5), flip(-3), flip(4), flip(0), flip_twice(5), flip_twice(-5.5)))     //> (-2.5, 3, -4, 0, -10, 11.0)
 }

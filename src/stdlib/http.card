@@ -562,7 +562,7 @@ fn at_least($least: int, $n: int, $name: str): int {
   $n
 }
 
-fn not_negative($keep_alive_timeout: dur): i128 {
+fn not_negative($keep_alive_timeout: dur): __i128 {
   if $keep_alive_timeout < 0s { panic("`keep_alive_timeout` cannot be negative") }
   __dur_nanos($keep_alive_timeout)
 }
@@ -782,7 +782,7 @@ pub struct Client {
 }
 
 // The server. It gets its limits, and hands out one request after the other until it has to stop.
-native fn __listen($host: str, $port: int, $max_body: int, $keep_alive_nanos: i128, $gzip: bool): result<nothing, str>
+native fn __listen($host: str, $port: int, $max_body: int, $keep_alive_nanos: __i128, $gzip: bool): result<nothing, str>
 native fn __next_request(): option<Request>
 native fn __respond($response: Response)
 native fn __done()
@@ -807,13 +807,13 @@ native fn __check_client(
   $extra_ca: str,
 ): option<str>
 native fn __check_proxy($proxy: str): option<str>
-native fn __session($max_connections: int, $keep_alive_nanos: i128, $keeps: bool, $cache_size: int): Kept
+native fn __session($max_connections: int, $keep_alive_nanos: __i128, $keeps: bool, $cache_size: int): Kept
 native fn __cookies($kept: Kept): arr<(str, str, str, str)>
 native fn __clear_cookies($kept: Kept)
 native fn __close_connections($kept: Kept)
 native fn __send(
   $request: Request,
-  $timeout_nanos: i128,
+  $timeout_nanos: __i128,
   $redirects: int,
   $base_url: str,
   $headers: (arr<(str, str)>, arr<str>),

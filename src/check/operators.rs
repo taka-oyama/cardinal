@@ -117,11 +117,15 @@ impl<'a> Checker<'a> {
     pub(super) fn declare_built_in_operators(&mut self) {
         for tid in ADD..=NEG {
             let fid = self.fn_names[&format!("__{}", method(tid))];
-            let ints = IntTy::ALL.into_iter().filter(|t| tid != NEG || t.signed());
             let text = (tid == ADD).then_some(Head::Str);
             let bin = (tid == ADD).then_some(Head::Bin);
             let dur = matches!(tid, ADD | SUB).then_some(Head::Dur);
-            for head in ints.map(Head::Int).chain([Head::F64]).chain(text).chain(bin).chain(dur) {
+            for head in [Head::Int(IntTy::Int), Head::F64]
+                .into_iter()
+                .chain(text)
+                .chain(bin)
+                .chain(dur)
+            {
                 self.impl_fns.insert((tid, head), vec![fid]);
             }
         }
@@ -340,7 +344,7 @@ impl<'a> Checker<'a> {
             Ty::F64 => out.decimal = true,
             // Nothing should be left open. If it is, looking at everything is right in any case.
             Ty::Var(_) => out.decimal = true,
-            Ty::Param(_) if self.is_int(t) || self.supports(t, Bound::Hash) => {}
+            Ty::Param(_) if self.supports(t, Bound::Hash) => {}
             Ty::Param(p) => out.open.push(*p),
             Ty::Arr(e) => self.look_in(e, seen, out),
             // The keys hold neither.

@@ -1,3 +1,3 @@
-fn next($x: Int): str { $"{$x + 1}" } //! unknown type `Int`
-//! write `Integer`
+fn next($x: Integer): str { $"{$x + 1}" } //! unknown type `Integer`
+//! write `int`
 fn main() { print(next(1)) }

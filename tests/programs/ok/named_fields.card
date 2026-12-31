@@ -89,7 +89,7 @@ fn main() {
 
   print(Page.counted(["a", "b"]))                             //> counted(items: ["a", "b"], count: 2)
   print(wrap([true]))                                         //> counted(items: [true], count: 9)
-  print((next(1u128), next(2.5)))                             //> (of(value: 1, more: 1), of(value: 2.5, more: 1.0))
+  print((next(1), next(2.5)))                                 //> (of(value: 1, more: 1), of(value: 2.5, more: 1.0))
   if Handler.on("twice") is .on(run: $run) { print($run(4)) } //> 8
 
   $m := Move.step(3, 4)

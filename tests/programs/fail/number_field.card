@@ -1,0 +1,2 @@
+struct Point { x: Num } //! `Num` is a trait, not a type
+fn main() { print(Point { x: 1 }) }

@@ -1,0 +1,130 @@
+// Functions, types and traits that take any `Num`.
+
+fn double<T: Num>($x: T): T { $x + $x }
+fn next<T: Num>($x: T): T { $x + 1 }
+
+fn gcd<T: Num>($a: T, $b: T): T {
+  if $b == 0 { $a } else { gcd($b, $a % $b) }
+}
+
+fn sum<T: Num>($xs: arr<T>): T {
+  $sum: T = 0
+  for $x in $xs { $sum += $x }
+  $sum
+}
+
+// `none` instead of an overflow.
+fn factorial<T: Num>($n: T): option<T> {
+  $out: T = 1
+  $i: T = 2
+  while $i <= $n { $out = try checked($out * $i); $i += 1 }
+  some($out)
+}
+
+// Each `Num` can be another type.
+fn bigger?($a: Num, $b: Num): bool { $a as float > $b as float }
+fn hex($x: int, $prefix: str = "0x"): str { $prefix + $x.to_hex() }
+fn count($n: Num = 3): str { $"{$n} {$n + 1}" }
+fn all($xs: arr<Num>, $m: map<int, str>): int {
+  $n := 0
+  for $x in $xs { if $m.contains_key?(1) and $x > 0 { $n += $x as int } }
+  $n
+}
+fn raise!(&$x: Num) { $x += 1 }
+fn named<T: Num>($x: Num, $y: T): T { $y + ($x as T) }
+
+fn kind<T: Num>($x: T): str {
+  match $x {
+    0 => "zero"
+    1 | 2 => "few"
+    3...9 => "some"
+    ..<0 => "negative"
+    _ => "many"
+  }
+}
+fn sign($x: Num): str { match $x { ..<0 => "-", _ => "+" } }
+fn split($pair: (Num, bool)): bool { $pair is (7, true) }
+
+fn read<T: Num>($text: str): option<T> { $text.parse<T>().ok() }
+fn load<T: Num>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }
+fn thousand<T: Num>(): T { 1000 as T }
+fn bits($x: int): int { ($x << 1 | 1) & 15 ^ 2 }
+fn opposite<T: Num>($x: T): T { if $x is -1 { -100 } else { -$x.abs() * $x.signum() } }
+fn wrap<T: Num>($x: T): T { unchecked($x + 100) }
+fn check<T: Num>($x: T): option<T> { checked($x * 100 - 1) }
+fn evens<T: Num>($to: T): seq<T> {
+  $i: T = 0
+  while $i <= $to { yield $i; $i += 2 }
+}
+fn adder<T: Num>($n: T): fn(T): T { |$x| $x + $n + 1 }
+fn through<T: Num>($x: T): T { [$x, 5].map(next).fold(0, |$a, $b| $a + $b) }
+fn decimal($x: Num): float { $x as float / 2.0 }
+fn cube($x: Num): float { $x.pow(3) as float }
+fn letter($x: int): char { ($x + 1) as char }
+fn sorted<T: Num>($xs: arr<T>): arr<T> { $xs := $xs; $xs.sort!(); $xs }
+fn counts($xs: arr<int>): str {
+  $m: map<int, int> = [:]
+  for $x in $xs { $m[$x] = $m.get($x).unwrap_or(0) + 1 }
+  Json.encode($m)
+}
+
+struct Point<T: Num> {
+  x: T
+  y: T
+
+  fn unit(): self { self { x: 1, y: 1 } }
+  fn grow($self, $by: Num): self { self { x: $self.x * ($by as T), y: $self.y + 1 } }
+}
+
+trait Total { fn total($self, $more: Num = 0): float }
+extend<T: Num> arr<T> impl Total {
+  fn total($self, $more: Num): float { (sum($self) + 1) as float + ($more + 1) as float }
+}
+trait Scales {
+  fn factor<T: Num>($self, $x: T): T { $x * 3 }
+}
+struct Plain impl Scales {}
+struct Own impl Scales { over fn factor<U: Num>($self, $x: U): U { $x * 4 } }
+fn scale<S: Scales>($s: S, $x: Num): str { $"{$s.factor($x)}" }
+
+fn main() {
+  print((double(1), double(4.5)))                       //> (2, 9.0)
+  print((next(4), next(-1), next(-1.5)))                //> (5, 0, -0.5)
+  print((gcd(48, 18), gcd(-48, 18), gcd(270.0, 192.0))) //> (6, 6, 6.0)
+  print((sum([1, 2, 3]), sum([1.5, -2.0])))             //> (6, -0.5)
+  print((factorial(5), factorial(35), factorial(5.0)))  //> (some(120), none, some(120.0))
+  print((bigger?(3, -4.5), bigger?(1.0, 2)))            //> (true, false)
+  print((hex(255), hex(-1, "")))                        //> ("0xff", "ffffffffffffffff")
+  print((count(), count(9.5)))                          //> ("3 4", "9.5 10.5")
+  print((all([1, 2], [1: "a"]), all([1.5], [1: "a"])))  //> (3, 1)
+  ($n, $f) := (41, 0.5)
+  raise!(&$n)
+  raise!(&$f)
+  print(($n, $f))                                                                //> (42, 1.5)
+  print((named(3.9, 4), named<float>(300 - 200, 4.0)))                           //> (7, 104.0)
+  print([0, 2, 9, 10].map(kind))                                                 //> ["zero", "few", "some", "many"]
+  print((kind(-5), kind(3.0), kind(200.5)))                                      //> ("negative", "some", "many")
+  print((sign(-5), sign(5.0)))                                                   //> ("-", "+")
+  print((split((7, true)), split((8.0, true))))                                  //> (true, false)
+  print((read<int>("255"), read<int>("9223372036854775808"), read<float>("-1"))) //> (some(255), none, some(-1.0))
+  print((load<int>("[1, 2]"), load<int>("[-1.5]").ok?()))                        //> (ok([1, 2]), false)
+  print((thousand<int>(), thousand<float>()))                                    //> (1000, 1000.0)
+  print((bits(1), bits(5)))                                                      //> (1, 9)
+  print((opposite(-1), opposite(-1.0), opposite(-7), opposite(2.5)))             //> (-100, -100.0, 7, -2.5)
+  print((wrap(int.MAX), wrap(1), wrap(1.5)))                                     //> (-9223372036854775709, 101, 101.5)
+  print((check(2), check(400_000_000_000_000_000), check(3.0)))                  //> (some(199), none, some(299.0))
+  print((evens(5).to_arr(), evens(4.0).to_arr()))                                //> ([0, 2, 4], [0.0, 2.0, 4.0])
+  print((adder(1)(2), adder(-1.5)(2.0)))                                         //> (4, 1.5)
+  print((through(1), through(-1.5)))                                             //> (8, 5.5)
+  print((decimal(5), decimal(-3.0)))                                             //> (2.5, -1.5)
+  print((cube(3), cube(0.5)))                                                    //> (27.0, 0.125)
+  print((letter(96), letter(97)))                                                //> ('a', 'b')
+  print((sorted([3, 1, 2]), sorted([3.0, -1.5])))                                //> ([1, 2, 3], [-1.5, 3.0])
+  print(counts([1, 2, 1]))                                                       //> {"1":2,"2":1}
+  $p: Point<float> = Point.unit()
+  print($p.grow(7))                                   //> Point { x: 7.0, y: 2.0 }
+  print(Point { x: 1, y: 2 }.grow(3.5).x)             //> 3
+  print(([1, 2].total(), [1.5, 2.0].total(5)))        //> (5.0, 10.5)
+  print((scale(Plain {}, 5), scale(Own {}, 5.5)))     //> ("15", "22.0")
+  print((5.min(3), double(3).max(1), next(2).pow(2))) //> (3, 6, 9)
+}

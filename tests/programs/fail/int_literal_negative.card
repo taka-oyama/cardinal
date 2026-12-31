@@ -1,3 +1,0 @@
-fn less($x: Integer): bool { $x == -1 } //! this number does not fit in every integer type
-//! 0 to `int.MAX` do; for others, write `<T: Integer>` and put `as T` after the number
-fn main() { print(less(1)) }

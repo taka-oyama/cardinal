@@ -1,6 +1,6 @@
-struct Status { const OK: u128 = 200 }
+struct Status { const OK: float = 200.0 }
 fn main() {
   $n: int = 200
-  match $n { Status.OK => print("ok"), _ => {} } //! expected `int`, found `u128`
+  match $n { Status.OK => print("ok"), _ => {} } //! expected `int`, found `float`
 }
-//! convert the value that is compared, with `as u128`
+//! convert the value that is compared, with `as float`

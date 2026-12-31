@@ -1,0 +1,2 @@
+extend str impl Num //! only `int` and `float` are a `Num`
+fn main() { print("a") }

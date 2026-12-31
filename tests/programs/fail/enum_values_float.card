@@ -1,2 +1,2 @@
-enum Status: float { open = 1.0 } //! an enum is backed by `str` or an integer type, not by `float`
+enum Status: float { open = 1.0 } //! an enum is backed by `str` or `int`, not by `float`
 fn main() {}

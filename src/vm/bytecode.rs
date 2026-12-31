@@ -260,11 +260,6 @@ pub enum Op {
         a: Reg,
         to: u32,
     },
-    WrapCast {
-        dst: Reg,
-        a: Reg,
-        to: u32,
-    },
 
     // Jumps. Those with `when` jump if the condition has that value.
     Jump {

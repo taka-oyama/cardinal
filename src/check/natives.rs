@@ -14,23 +14,17 @@ use crate::ir::{Builtin as B, CharKind, Expr as E, FileOp};
 /// Which code runs for each of them, sorted by name. It is `None` where the checker looks at a call by
 /// itself, as the signature cannot say all: the code in an `assert`, or the type that `Json.decode` needs.
 const PARTS: &[(&str, Option<B>)] = &[
-    ("Integer.checked_add", Some(B::CheckedAdd)),
-    ("Integer.checked_mul", Some(B::CheckedMul)),
-    ("Integer.checked_sub", Some(B::CheckedSub)),
-    ("Integer.pow", Some(B::Pow)),
-    ("Integer.to_binary", Some(B::ToBinary)),
-    ("Integer.to_hex", Some(B::ToHex)),
-    ("Integer.wrapping_add", Some(B::WrappingAdd)),
-    ("Integer.wrapping_mul", Some(B::WrappingMul)),
-    ("Integer.wrapping_sub", Some(B::WrappingSub)),
     ("Json.decode", None),
     ("Json.encode", None),
+    ("Num.abs", Some(B::Abs)),
     ("Num.between?", Some(B::Between)),
     ("Num.clamp", Some(B::Clamp)),
     ("Num.max", Some(B::Max)),
     ("Num.min", Some(B::Min)),
     ("Num.negative?", Some(B::IsNegative)),
     ("Num.positive?", Some(B::IsPositive)),
+    ("Num.pow", Some(B::Pow)),
+    ("Num.signum", Some(B::Signum)),
     ("Num.zero?", Some(B::IsZero)),
     ("Type.Field.attribute", None),
     ("Type.Field.attributes", None),
@@ -44,8 +38,6 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("Type.kind", Some(B::TypeKind)),
     ("Type.of", None),
     ("Type.variant_of", Some(B::VariantOf)),
-    ("__Signed.abs", Some(B::Abs)),
-    ("__Signed.signum", Some(B::Signum)),
     ("__add_months", Some(B::AddMonths)),
     ("__args", Some(B::Args)),
     ("__body", Some(B::HttpBody)),
@@ -184,7 +176,6 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("char.whitespace?", Some(B::CharIs(CharKind::Whitespace))),
     ("checked", None),
     ("eprint", Some(B::EPrint)),
-    ("float.abs", Some(B::Abs)),
     ("float.acos", Some(B::Acos)),
     ("float.asin", Some(B::Asin)),
     ("float.atan", Some(B::Atan)),
@@ -205,9 +196,7 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("float.log10", Some(B::Log10)),
     ("float.log2", Some(B::Log2)),
     ("float.nan?", Some(B::IsNan)),
-    ("float.pow", Some(B::Pow)),
     ("float.round", Some(B::Round)),
-    ("float.signum", Some(B::Signum)),
     ("float.sin", Some(B::Sin)),
     ("float.sinh", Some(B::Sinh)),
     ("float.sqrt", Some(B::Sqrt)),
@@ -216,6 +205,14 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("float.to_degrees", Some(B::ToDegrees)),
     ("float.to_radians", Some(B::ToRadians)),
     ("float.trunc", Some(B::Trunc)),
+    ("int.checked_add", Some(B::CheckedAdd)),
+    ("int.checked_mul", Some(B::CheckedMul)),
+    ("int.checked_sub", Some(B::CheckedSub)),
+    ("int.to_binary", Some(B::ToBinary)),
+    ("int.to_hex", Some(B::ToHex)),
+    ("int.wrapping_add", Some(B::WrappingAdd)),
+    ("int.wrapping_mul", Some(B::WrappingMul)),
+    ("int.wrapping_sub", Some(B::WrappingSub)),
     ("map.clear!", Some(B::Clear)),
     ("map.contains_key?", Some(B::ContainsKey)),
     ("map.empty?", Some(B::IsEmpty)),
@@ -272,12 +269,10 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("task.wait_or_stop", Some(B::WaitOrStop)),
     ("unchecked", None),
     ("uuid.from_bin", Some(B::UuidFromBin)),
-    ("uuid.from_u128", Some(B::UuidFromU128)),
     ("uuid.nil?", Some(B::UuidIsNil)),
     ("uuid.parse", Some(B::UuidParse)),
     ("uuid.timestamp", Some(B::UuidTimestamp)),
     ("uuid.to_bin", Some(B::UuidToBin)),
-    ("uuid.to_u128", Some(B::UuidToU128)),
     ("uuid.v4", Some(B::UuidV4)),
     ("uuid.v7", Some(B::UuidV7)),
     ("uuid.version", Some(B::UuidVersion)),
@@ -403,14 +398,11 @@ impl<'a> Checker<'a> {
     }
 
     /// Where the `native` methods of a type can stand.
-    fn homes(&self, t: &Ty) -> [Option<Home>; 3] {
+    fn homes(&self, t: &Ty) -> [Option<Home>; 2] {
         let of = |tid| Some(Home::Trait(tid));
         match t {
-            Ty::Int(i) if i.signed() => [of(INT), of(SIGNED), of(NUM)],
-            t if self.is_int(t) => [of(INT), of(NUM), None],
-            Ty::F64 => [Some(Home::Type(Head::F64)), of(NUM), None],
-            t if self.is_num(t) => [of(NUM), None, None],
-            t => [t.head().map(Home::Type), None, None],
+            t if self.is_num(t) => [t.head().map(Home::Type), of(NUM)],
+            t => [t.head().map(Home::Type), None],
         }
     }
 
@@ -491,11 +483,7 @@ impl<'a> Checker<'a> {
             let t = match types.get(p) {
                 Some(t) => t.clone(),
                 None => {
-                    let kind = match Ty::Param(*p) {
-                        t if self.is_int(&t) => VarKind::Int,
-                        _ => VarKind::Any,
-                    };
-                    let t = self.fresh(kind, span);
+                    let t = self.fresh(VarKind::Any, span);
                     types.insert(*p, t.clone());
                     t
                 }
@@ -504,8 +492,7 @@ impl<'a> Checker<'a> {
                 continue;
             }
             for b in self.params[*p as usize].bounds.clone() {
-                let need = if b == ANY_INT { Need::Int } else { Need::Bound(b) };
-                self.need(&t, need, span);
+                self.need(&t, Need::Bound(b), span);
             }
         }
         self.apply_targs(sig, &types, targs, span)?;

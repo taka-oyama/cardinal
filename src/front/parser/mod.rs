@@ -7,7 +7,6 @@
 use crate::ast::*;
 use crate::lexer::{StrPart, Tok, Token, lex, lex_with_comments};
 use crate::source::{Diag, Span};
-use crate::types::IntTy;
 mod expr;
 mod items;
 mod patterns;

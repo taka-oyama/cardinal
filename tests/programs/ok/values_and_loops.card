@@ -1,6 +1,6 @@
 // Values of all kinds, long literals and loops inside loops. The output is what the first
 // interpreter, which walked the syntax tree, printed.
-struct S { mut a: arr<arr<int>>, mut m: map<int, arr<int>>, mut w: u128 }
+struct S { mut a: arr<arr<int>>, mut m: map<int, arr<int>>, mut w: int }
 fn f(&$a: arr<int>, $i: int): int { $a[$i] += 1; $a[$i] }
 fn over(&$a: int, &$b: int): int { $a += 1; $a + $b }
 fn seqs($n: int): seq<(int, char)> { $c := 'a'; for $i in 0...$n { yield ($i, $c); if $i % 2 == 0 { $c = 'b' } else { $c = 'c' } } }
@@ -15,7 +15,7 @@ fn main() {
   $t := $s
   print(f(&$s.a[1], 0))
   print(f(&$s.m[8], 1))
-  $s.w = $s.w * 1000000000000000000000000
+  $s.w = $s.w * 1000000000000000000
   print($s); print($t)
   $i := 0
   $xs := [1, 2, 3, 4]
@@ -49,7 +49,7 @@ fn main() {
   $words := "b c a b".split(" ")
   $words.sort!(); print($words); print($words.join("-"))
   $fl := [2.5, -1.0, 3.0]; $fl.sort!(); $fl[0] /= 2.0; $fl[1] -= 0.5; print($fl)
-  $us := [250u128, 3]; $us[1] = $us[1] << 2; print($us); print(7 / 2 * 3 % 4); print(-7 / 2); print(-7 % 3); print(-7 / 2)
+  $us := [250, 3]; $us[1] = $us[1] << 2; print($us); print(7 / 2 * 3 % 4); print(-7 / 2); print(-7 % 3); print(-7 / 2)
   $n := [1: ["x": 1.5]]; $n[2] = ["y": 2.0]; $n[1]["x"] *= 2.0; print($n)
   $pops := [1, 2, 3]; print($pops.pop!()); $pops.insert!(1, $pops[0] + 5); print($pops.remove!(0)); print($pops)
   $acc: arr<str> = []
@@ -62,7 +62,7 @@ fn main() {
 
 //> 4
 //> 4
-//> S { a: [[1, 2], [4]], m: [7: [1], 8: [2, 4]], w: 5000000000000000000000000 }
+//> S { a: [[1, 2], [4]], m: [7: [1], 8: [2, 4]], w: 5000000000000000000 }
 //> S { a: [[1, 2], [3]], m: [7: [1], 8: [2, 3]], w: 5 }
 //> 4
 //> (0, 'a')

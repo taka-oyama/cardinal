@@ -95,7 +95,7 @@ fn nanos(number: &str, unit: u128) -> Result<i128, (&'static str, &'static str)>
         "this is finer than a nanosecond",
         "a duration is a whole number of nanoseconds",
     );
-    let too_long = ("this duration is too long", "its nanoseconds have to fit in an `i128`");
+    let too_long = ("this duration is too long", "its nanoseconds have to fit in 128 bits");
     // Even of an hour, no more decimals than these can be whole nanoseconds.
     if part.len() > 13 {
         return Err(too_fine);
@@ -618,19 +618,15 @@ impl Lexer<'_> {
         unit.map(|(_, nanos)| *nanos)
     }
 
-    /// The type at the end of a number, as in `5i128`.
+    /// The type at the end of a number, as in `5float`.
     fn suffix(&mut self, float: bool) -> Result<Option<Ty>, Diag> {
         let start = self.pos;
         let name = self.take_while(|c| c.is_alphanumeric() || c == '_');
-        let int = IntTy::ALL.into_iter().find(|t| t.name() == name);
-        match (name.as_str(), int) {
-            ("", _) => Ok(None),
-            ("float", _) => Ok(Some(Ty::F64)),
-            (_, Some(_)) if float => Err(Diag::new(
-                self.span(start),
-                format!("a decimal number cannot be `{name}`"),
-            )),
-            (_, Some(t)) => Ok(Some(Ty::Int(t))),
+        match name.as_str() {
+            "" => Ok(None),
+            "float" => Ok(Some(Ty::F64)),
+            "int" if float => Err(Diag::new(self.span(start), "a decimal number cannot be `int`")),
+            "int" => Ok(Some(Ty::Int(IntTy::Int))),
             _ => {
                 let d = match unit_help(&name) {
                     Some(help) => Diag::new(self.span(start), format!("`{name}` is not a unit of time")).help(help),
@@ -642,9 +638,8 @@ impl Lexer<'_> {
                         Diag::new(self.span(start), format!("`{name}` is not a number type"))
                             .help("write `float`, or nothing after a number with a point")
                     }
-                    None => Diag::new(self.span(start), format!("`{name}` is not a number type")).help(
-                        "a number can end in its type, as in `5i128` or `5float`, or in a unit of time, as in `250ms`",
-                    ),
+                    None => Diag::new(self.span(start), format!("`{name}` is not a number type"))
+                        .help("a number can end in its type, as in `5float`, or in a unit of time, as in `250ms`"),
                 };
                 Err(d)
             }

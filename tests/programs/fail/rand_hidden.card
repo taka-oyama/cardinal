@@ -1,4 +1,4 @@
 use rand
 fn main() {
-  print((1...6).__pick()) //! `range<integer>` has no method `__pick`
+  print((1...6).__pick()) //! `range<int>` has no method `__pick`
 }

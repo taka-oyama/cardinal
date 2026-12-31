@@ -60,7 +60,7 @@ impl<'a> Checker<'a> {
         match t {
             Ty::Str | Ty::Char | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Bool | Ty::Int(_) => true,
             Ty::F64 => float,
-            Ty::Param(_) => self.is_int(t) || float && self.is_num(t),
+            Ty::Param(_) => float && self.is_num(t),
             Ty::Adt(id, _) => match (self.form(CODEC, t), &self.adts[*id as usize].kind) {
                 (Some(form), _) => {
                     if seen.contains(t) || seen.len() > 200 {
@@ -86,7 +86,7 @@ impl<'a> Checker<'a> {
         match t {
             Ty::Arr(e) => self.codable_help(e),
             Ty::Map(k, _) if !self.is_text_key(k) => Some(format!(
-                "`{}` cannot be a key here; use `str`, `char`, `bool`, `uuid` or an integer",
+                "`{}` cannot be a key here; use `str`, `char`, `bool`, `uuid` or `int`",
                 self.show(k)
             )),
             Ty::Map(_, v) => self.codable_help(v),

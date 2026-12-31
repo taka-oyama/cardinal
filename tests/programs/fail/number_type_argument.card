@@ -1,0 +1,3 @@
+struct Point<T: Num> { x: T }
+fn show($p: Point<str>): str { $p.x } //! `str` does not implement `Num`
+fn main() { print("a") }

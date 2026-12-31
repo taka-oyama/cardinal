@@ -1,0 +1,5 @@
+fn main() {
+  $last := instant.from_epoch_nanos(int.MAX)
+  print($last.to_epoch_nanos())         //> 9223372036854775807
+  print(($last + 1ns).to_epoch_nanos()) //! the nanoseconds since 1970 only fit in an `int` from 1677 to 2262
+}

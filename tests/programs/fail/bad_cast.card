@@ -1,4 +1,4 @@
 fn main() {
   $x := -300
-  print($x as u128) //! -300 does not fit in `u128`
+  print($x as char) //! -300 is not the number of a `char`
 }

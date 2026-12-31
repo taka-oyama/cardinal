@@ -1,0 +1,3 @@
+fn add($a: Num, $b: int): int { ($a + $b) as int } //! expected `Num`, found `int`
+//! write `<T: Num>` and use `T` in its place, to convert this with `as T`
+fn main() { print(add(1, 2)) }

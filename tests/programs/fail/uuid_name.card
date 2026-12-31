@@ -1,2 +1,2 @@
-struct uuid { bits: u128 } //! uuid
+struct uuid { bits: int } //! uuid
 fn main() {}

@@ -1,11 +1,11 @@
 // `repeat`, `pad_start` and `pad_end` make a text longer.
 fn main() {
-  print("-".repeat(10))                                               //> ----------
-  print("né".repeat(3u128))                                           //> nénéné
-  print("ab".repeat(1))                                               //> ab
-  print("ab".repeat(0) == "")                                         //> true
-  print("".repeat(340282366920938463463374607431768211455u128) == "") //> true
-  print("abc".repeat(100_000).len())                                  //> 300000
+  print("-".repeat(10))              //> ----------
+  print("né".repeat(3))              //> nénéné
+  print("ab".repeat(1))              //> ab
+  print("ab".repeat(0) == "")        //> true
+  print("".repeat(int.MAX) == "")    //> true
+  print("abc".repeat(100_000).len()) //> 300000
 
   print("7".pad_start(3, '0'))        //> 007
   print("7".pad_end(3, '0'))          //> 700

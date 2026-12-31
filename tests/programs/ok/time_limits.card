@@ -41,16 +41,21 @@ fn main() {
     }
   }
   $last := DateTime.max($tokyo)
-  print(($last.date(), $last.year(), $last.month(), $last.day(), $last.hour(), $last.weekday()))                       //> (+292277026596-12-05, 292277026596, 12, 5, 0, monday)
-  print(Date.parse("+010000-01-02"))                                                                                   //> ok(+010000-01-02)
-  print(Date.parse("+300000000000-01-01"))                                                                             //> err("the date is out of range")
-  print(Date.new(9_223_372_036_854_775_807, 1, 1))                                                                     //> err("the date is out of range")
-  print([$last.date().checked_add_days(1), $last.date().checked_add_days(-1)])                                         //> [none, some(+292277026596-12-04)]
-  print(Date.parse("-000000-01-01"))                                                                                   //> err("expected a date such as 2026-12-27")
-  print(Date.parse("10000-01-01"))                                                                                     //> err("expected a date such as 2026-12-27")
-  print(DateTime.parse("9999-12-31T23:59:59-05:00").unwrap().instant())                                                //> +010000-01-01T04:59:59Z
-  print(instant.parse("+292277026596-12-04T15:30:08Z"))                                                                //> err("the time is out of range")
-  print((instant.MIN.to_epoch_secs(), instant.MAX.to_epoch_secs(), instant.MAX.to_epoch_nanos()))                      //> (-9223372036854775808, 9223372036854775807, 9223372036854775807999999999)
+  print(($last.date(), $last.year(), $last.month(), $last.day(), $last.hour(), $last.weekday())) //> (+292277026596-12-05, 292277026596, 12, 5, 0, monday)
+  print(Date.parse("+010000-01-02"))                                                             //> ok(+010000-01-02)
+  print(Date.parse("+300000000000-01-01"))                                                       //> err("the date is out of range")
+  print(Date.new(9_223_372_036_854_775_807, 1, 1))                                               //> err("the date is out of range")
+  print([$last.date().checked_add_days(1), $last.date().checked_add_days(-1)])                   //> [none, some(+292277026596-12-04)]
+  print(Date.parse("-000000-01-01"))                                                             //> err("expected a date such as 2026-12-27")
+  print(Date.parse("10000-01-01"))                                                               //> err("expected a date such as 2026-12-27")
+  print(DateTime.parse("9999-12-31T23:59:59-05:00").unwrap().instant())                          //> +010000-01-01T04:59:59Z
+  print(instant.parse("+292277026596-12-04T15:30:08Z"))                                          //> err("the time is out of range")
+  print((instant.MIN.to_epoch_secs(), instant.MAX.to_epoch_secs()))                              //> (-9223372036854775808, 9223372036854775807)
+  // All that an `int` can hold are times.
+  $edges := [int.MIN, int.MAX].map(|$n| instant.from_epoch_nanos($n))
+  print($edges)                                                                                                        //> [1677-09-21T00:12:43.145224192Z, 2262-04-11T23:47:16.854775807Z]
+  print($edges.map(|$t| $t.to_epoch_nanos()))                                                                          //> [-9223372036854775808, 9223372036854775807]
+  print(DateTime.from_epoch_nanos(int.MAX).to_epoch_nanos() == int.MAX)                                                //> true
   print(instant.from_epoch_secs(-9_223_372_036_854_775_808) == instant.MIN)                                            //> true
   print([instant.from_epoch_millis(9_223_372_036_854_775_807), instant.from_epoch_micros(-9_223_372_036_854_775_808)]) //> [+292278994-08-17T07:12:55.807Z, -290308-12-21T19:59:05.224192Z]
 

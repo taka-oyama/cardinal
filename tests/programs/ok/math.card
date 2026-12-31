@@ -37,8 +37,8 @@ fn main() {
   assert(1 + 2 ** 3 == 9)
   assert(2.0 ** -3.0 == 0.125)
   assert(9.0 ** 0.5 == 3.0)
-  assert(2u128 ** 7 == 128u128)
-  assert(2u128 ** 100 == 1_267_650_600_228_229_401_496_703_205_376u128)
+  assert(2 ** 7 == 128)
+  assert(2 ** 62 == 4_611_686_018_427_387_904)
   assert(2.pow(10) == 1024)
 
   // **= compound assignment
@@ -58,12 +58,12 @@ fn main() {
   // checked and unchecked with ** and **=
   assert(checked(2 ** 10) == some(1024))
   assert(checked(2 ** 63) == none)
-  $ov := 2u128
-  assert(checked { $ov **= 128u128 } == none)
-  assert(unchecked(2u128 ** 128u128) == 0u128)
-  $wb := 3u128
-  unchecked { $wb **= 90u128 }
-  assert($wb == 61_138_932_561_776_519_302_173_459_304_484_406_505u128)
+  $ov := 2
+  assert(checked { $ov **= 64 } == none)
+  assert(unchecked(2 ** 64) == 0)
+  $wb := 3
+  unchecked { $wb **= 90 }
+  assert($wb == -4_388_919_238_503_463_703)
 
   // Pow trait (generic + custom structs)
   assert(cube(3, 3) == 27)
@@ -80,8 +80,6 @@ fn main() {
   assert(float.NAN.nan?() and not float.NAN.finite?() and not float.NAN.inf?())
   assert(float.MAX.finite?() and float.MIN < 0.0 and float.MIN == -float.MAX)
   assert(int.MIN == -9_223_372_036_854_775_808 and int.MAX == 9_223_372_036_854_775_807)
-  assert(i128.MIN < 0i128 and i128.MAX > 0i128)
-  assert(u128.MIN == 0u128 and u128.MAX == 340_282_366_920_938_463_463_374_607_431_768_211_455u128)
 
   // clamp & signum
   assert(5.clamp(0, 10) == 5)
@@ -96,10 +94,8 @@ fn main() {
   assert(classify(0) == (true, false, false))
   assert(classify(5) == (false, true, false))
   assert(classify(-5) == (false, false, true))
-  assert(classify(0u128) == (true, false, false))
-  assert(classify(255u128) == (false, true, false))
-  assert(classify(u128.MAX) == (false, true, false))
-  assert(classify(i128.MIN) == (false, false, true))
+  assert(classify(int.MAX) == (false, true, false))
+  assert(classify(int.MIN) == (false, false, true))
   assert(classify(0.0) == (true, false, false))
   assert(classify(-0.0) == (true, false, false))
   assert(classify(1.5) == (false, true, false))

@@ -194,12 +194,12 @@ Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`,
 | Decimal integer | `42`, `1_000_000` |
 | Hex, binary, octal | `0xff`, `0b1010`, `0o17` |
 | Decimal number | `1.5`, `1e3`, `2.5e-3` |
-| With its type | `5i128`, `0xffu128`, `5float` |
+| With its type | `5int`, `0xffint`, `5float` |
 | [dur](#durations) | `5s`, `250ms`, `0.5h` |
 
 `_` groups digits and has no meaning. A decimal number needs a digit on both sides of the point.
 
-An integer literal without a type takes the integer type that its surroundings ask for, or `int` if nothing decides. A decimal literal is a `float`. An integer literal is never a decimal number: `$x: float = 1` is an error, and `1.0` or `1float` is right. A literal that does not fit its type is an error.
+An integer literal is an `int`, and a decimal literal is a `float`. An integer literal is never a decimal number: `$x: float = 1` is an error, and `1.0` or `1float` is right. Only where a type parameter with the trait [`Num`](#num) is asked for, an integer literal takes that type. A literal that does not fit its type is an error.
 
 ### Durations
 
@@ -300,8 +300,6 @@ Both are checked before the program runs and work in constants and patterns.
 | `nothing` | Only `nothing`, what a function without a result gives |
 | `bool` | `true` and `false` |
 | `int` | A whole number of 64 bits with a sign, from -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 |
-| `i128` | A whole number of 128 bits with a sign |
-| `u128` | A whole number of 128 bits without a sign |
 | `float` | A decimal number of 64 bits, as in IEEE 754 |
 | `char` | One Unicode scalar value |
 | `str` | Text |
@@ -325,15 +323,15 @@ Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type
 
 Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<int> = []`.
 
-`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. The other two are for what does not fit, such as a [hash](#hash), a very large id or the `u128` of a [`uuid`](#uuid). There are no other integer types, as smaller ones would take the same room in memory and not be faster. Where only some numbers make sense, check the range, as in `if not $age.between?(0...150) { .. }`. `float` is the only type for decimal numbers.
+`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. There are no other types for whole numbers, as smaller ones would take the same room in memory and not be faster. What needs more than 64 bits is a `bin`, such as a long [hash](#hash) or the bytes of a [`uuid`](#uuid). Where only some numbers make sense, check the range, as in `if not $age.between?(0...150) { .. }`. `float` is the only type for decimal numbers.
 
-There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Integer`](#integer-and-num), and `float` too with `Num`.
+There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take both number types with [`Num`](#num).
 
 ### Equality, order and keys
 
 | Type | `==` | `<` and `sort!` | Key of a `map` |
 | --- | --- | --- | --- |
-| Integers, `bool`, `char`, `str`, `bin`, `uuid`, `dur`, `instant` | yes | yes | yes |
+| `int`, `bool`, `char`, `str`, `bin`, `uuid`, `dur`, `instant` | yes | yes | yes |
 | `float` | yes | yes | no |
 | `nothing`, `secret` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
@@ -377,7 +375,7 @@ $more := [2, 3]
 print([1, ..$more, 4])   //> [1, 2, 3, 4]
 ```
 
-`$xs[i]` is an item, counted from 0. The index can be of any integer type. An index that is negative or too large stops the program, and `$xs.get(i)` gives an `option` instead. A range gives a [slice](#slices), `$xs[1...3]`.
+`$xs[i]` is an item, counted from 0. The index is an `int`. One that is negative or too large stops the program, and `$xs.get(i)` gives an `option` instead. A range gives a [slice](#slices), `$xs[1...3]`.
 
 ### `map`
 
@@ -504,7 +502,7 @@ From loosest to tightest:
 | `try` `try?` `try!` | |
 | `f(..)` `.name` `[..]` | |
 
-Binary operators group to the left, except `**` which groups to the right. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u128` is an error, as it negates a `u128`.
+Binary operators group to the left, except `**` which groups to the right. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as char` is an error, as it negates a `char`.
 
 ### Arithmetic
 
@@ -525,7 +523,7 @@ print($x + 1)   //! the result does not fit in `int`
 
 Decimal math follows IEEE 754, and gives `inf` and `NaN` rather than an error.
 
-`&`, `|`, `^`, `<<` and `>>` take integers. `<<` drops the bits that do not fit, and `>>` keeps the sign of signed numbers. A shift by a negative number, or by as many bits as the type has or more, stops the program. The count can be of another integer type.
+`&`, `|`, `^`, `<<` and `>>` take `int`s. `<<` drops the bits that do not fit, and `>>` keeps the sign. A shift by a negative number, or by 64 bits or more, stops the program.
 
 ### `checked`
 
@@ -558,32 +556,30 @@ What the code changed before the overflow stays changed. A `checked` without any
 `unchecked(..)` and `unchecked { .. }` make integer math wrap instead: bits that do not fit are dropped. They give the value itself, not an `option`.
 
 ```
-print(unchecked(int.MAX + 1))       //> -9223372036854775808
-print(unchecked(u128.MAX as int))   //> -1
+print(unchecked(int.MAX + 1))   //> -9223372036854775808
 $hash := 5381
 unchecked { for $c in "cardinal language" { $hash = $hash * 33 + $c as int } }
-print($hash)                        //> -5620226210229417945
+print($hash)                    //> -5620226210229417945
 ```
 
-It covers `+`, `-`, `*`, `/`, `**`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, a negative integer exponent, and a decimal number that does not fit in an `as`, still stop the program.
+It covers `+`, `-`, `*`, `/`, `**`, negation, `pow` and `abs` of `int`s. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, a negative integer exponent, and a decimal number that does not fit in an `as`, still stop the program.
 
 If a `checked` and an `unchecked` are inside each other, the inner one counts. An `unchecked` without any math that could overflow is an error. Neither can be used in a constant.
 
 ### Conversions
 
-`value as type` converts between number types, and between integers and `char`. A value that does not fit stops the program.
+`value as type` converts between `int` and `float`, and between `int` and `char`. A value that does not fit stops the program.
 
 | From | To | How |
 | --- | --- | --- |
-| Integer | Integer | Must fit |
-| Integer | `float` | Rounds to the nearest |
-| `float` | Integer | Drops the fraction, and the rest must fit |
-| `char` | Integer | The number of the character |
-| Integer | `char` | Must be the number of a character |
+| `int` | `float` | Rounds to the nearest |
+| `float` | `int` | Drops the fraction, and the rest must fit |
+| `char` | `int` | The number of the character |
+| `int` | `char` | Must be the number of a character |
 
 ```
 print((3.99 as int, 'a' as int, 98 as char))   //> (3, 97, 'b')
-print((2 - 3) as u128)                         //! -1 does not fit in `u128`
+print(1e19 as int)                             //! 1e19 does not fit in `int`
 ```
 
 To turn a value into text, put it in a string: `$"{$n}"`. To read text, use [`parse`](#str-1).
@@ -636,7 +632,7 @@ print(match $n {
 })   //> odd
 ```
 
-The arms must cover every value, which is checked before the program runs. Arms with a guard do not count towards that, nor do [constants](#8-patterns). Integer ranges that together cover every number of the type need no `_`.
+The arms must cover every value, which is checked before the program runs. Arms with a guard do not count towards that, nor do [constants](#8-patterns). Ranges that together cover every `int` need no `_`.
 
 ### Loops
 
@@ -1075,7 +1071,7 @@ Only variants can be this short, not constants or functions of the type. `.some(
 
 ### Enums backed by values
 
-An enum can give each of its variants a value, such as the number that a database or another program uses for it. The type of the values stands after the name, and is `str` or any integer type:
+An enum can give each of its variants a value, such as the number that a database or another program uses for it. The type of the values stands after the name, and is `str` or `int`:
 
 ```
 enum Status: int {
@@ -1110,7 +1106,7 @@ enum Status: int { ok = 200, not_found = 404 }
 
 fn main() {
   $status := Status.ok
-  print($status == 200)   //! expected `Status`, found `integer`
+  print($status == 200)   //! expected `Status`, found `int`
 }
 ```
 
@@ -1359,8 +1355,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Codec` | `Json.encode` and `Json.decode` |
 | `Iter<T>` | `for`, and the methods of [`Iter`](#iter) for items of type `T` |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
-| `Integer` | Everything that all integer types can do, see [below](#integer-and-num) |
-| `Num` | Everything that all number types can do |
+| `Num` | Everything that `int` and `float` can both do, see [below](#num) |
 
 [The table above](#equality-order-and-keys) says which types have `Eq` and `Hash`. `Hash` is not implemented by hand, and `Eq` only to [replace](#operators) the `==` that a type has.
 
@@ -1406,7 +1401,7 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Integer` and `Num`](#integer-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
+This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Num`](#num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
 
 ### Trait objects (`any Trait`)
 
@@ -1440,7 +1435,7 @@ fn main() {
 
 Values of any type implementing `Trait` convert to `any Trait` automatically where `any Trait` is expected, or explicitly with `as any Trait`. `any Trait` also satisfies the `Trait` bound in generic functions. A reference `&$x` does not convert: the variable must already have type `any Trait`, because the callee could replace it with another type.
 
-A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Integer`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
+A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
 
 ### `Ord`
 
@@ -1567,7 +1562,7 @@ fn main() {
 
 The type on the left decides, so `0.5 * $speed` is an error. A type has one version of each operator, and all but `==` give the type itself. What gives something else, such as a dot product, is a method. `+=` and the like come with the operator. `<` and its kind come from [`Ord`](#ord). Other operators cannot be had this way.
 
-As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. All number types have those from `Add` to `Pow`, signed ones and decimals have `Neg`, and `str` has `Add`:
+As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. `int` and `float` have those from `Add` to `Neg`, and `str` has `Add`:
 
 ```
 fn sum<T: Add>($start: T, $items: arr<T>): T {
@@ -1602,38 +1597,9 @@ It is always asked, also for a value and its own copy. A type with `Eq` cannot b
 
 A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Pow` or `Neg`. It then hides the built-in trait in its module.
 
-### `Integer` and `Num`
+### `Num`
 
-`Integer` is a built-in trait that `int`, `i128` and `u128` share. `Num` is one that they share with `float`. Programs cannot give them to other types.
-
-```
-fn sum<T: Integer>($xs: arr<T>): T {
-  $sum: T = 0
-  for $x in $xs { $sum += $x }
-  $sum
-}
-
-fn main() {
-  print(sum([1, 2, 3]))         //> 6
-  print(sum([1i128, -5]))       //> -4
-  print(sum([int.MAX, 1]))      //! the result does not fit in `int`
-}
-```
-
-A `T: Integer` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Ord` and `Codec` allow. It has no negation and no `abs`, as `T` may be unsigned. With `<T: Integer + Neg>` it has negation, but takes no `u128`. If nothing else decides `T`, it is `int`.
-
-A number in the code can be a `T` if it fits in every integer type, so from 0 to `int.MAX`. For any other, `as T` converts it when the program runs, and stops the program if it does not fit:
-
-```
-fn below_zero<T: Integer>($size: T): T { (0i128 - $size as i128) as T }
-
-fn main() {
-  print(below_zero(5))       //> -5
-  print(below_zero(5u128))   //! -5 does not fit in `u128`
-}
-```
-
-A `T: Num` has what integers and `float` have in common: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Ord` and `Codec` allow. It has no negation without `Neg` and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `int`. An `Integer` can be passed on as a `Num`, but not the other way round:
+`Num` is a built-in trait that `int` and `float` share. Programs cannot give it to other types.
 
 ```
 fn sum<T: Num>($xs: arr<T>): T {
@@ -1642,38 +1608,37 @@ fn sum<T: Num>($xs: arr<T>): T {
   $sum
 }
 
+fn main() {
+  print((sum([1, 2]), sum([0.5, 1.0])))   //> (3, 1.5)
+  print(sum([int.MAX, 1]))                //! the result does not fit in `int`
+}
+```
+
+A `T: Num` has what `int` and `float` have in common: `+`, `-`, `*`, `/`, `%`, `**`, negation, the [methods](#numbers-1) that all numbers have, `as` in both directions, `parse`, and what `Ord` and `Codec` allow. It has no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. Where only whole numbers make sense, take an `int`. If nothing else decides `T`, it is `int`.
+
+A whole number in the code can be a `T: Num` if it fits in an `int`. If `T` is `float`, `2` is then `2.0`. A number with a point cannot, as `T` may be `int`. With `as T` it can, but `1.5 as T` is 1 in an `int`. A `match` on a `T: Num` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
+
+Generic code with it runs as fast as code that names the type.
+
+Like other traits, it can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
+
+```
 fn half($x: Num): str { $"{$x / 2}" }
 
 fn main() {
-  print((sum([1, 2]), sum([0.5, 1.0])))    //> (3, 1.5)
-  print((half(7), half(7.0)))              //> ("3", "3.5")
+  print((half(7), half(7.0)))   //> ("3", "3.5")
 }
 ```
 
-A whole number in the code can be a `T: Num` if it fits in every integer type, so from 0 to `int.MAX`. If `T` is `float`, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Num` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
-
-Generic code with these traits runs as fast as code that names the type.
-
-Like other traits, both can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
+So each `Num` can be another type. Math on two of them is an error, and needs one `T` for both:
 
 ```
-fn hex($x: Integer): str { $"0x{$x.to_hex()}" }
-
-fn main() {
-  print(hex(255))        //> 0xff
-  print(hex(4096u128))   //> 0x1000
-}
-```
-
-So each `Integer` can be another type. Math on two of them is an error, and needs one `T` for both:
-
-```
-fn add($a: Integer, $b: Integer): str { $"{$a + $b}" }   //! expected `Integer`, found `Integer`
+fn add($a: Num, $b: Num): str { $"{$a + $b}" }   //! expected `Num`, found `Num`
 
 fn main() { print(add(1, 2)) }
 ```
 
-The method `order` or `encode` of a generic type cannot make a `T`, with a number in the code or with `as T`. It can convert to a type such as `i128` or `float` first.
+The method `order` or `encode` of a generic type cannot make a `T`, with a number in the code or with `as T`. It can convert to a type such as `float` first.
 
 ## 13. Errors
 
@@ -2375,7 +2340,7 @@ In the tables below, methods that end in `!` change the value they are called on
 
 ### Numbers
 
-Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `float.MIN`), and `float` also has `INF` and `NAN`.
+`int` and `float` have the constants `MIN` and `MAX` (as in `int.MAX` and `float.MIN`), and `float` also has `INF` and `NAN`.
 
 | Method | On | |
 | --- | --- | --- |
@@ -2383,8 +2348,8 @@ Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `float.MIN`
 | `clamp($lo, $hi)` | All | Keeps the number between `$lo` and `$hi`. Stops if `$lo > $hi` or either bound is NaN |
 | `between?($range)` | All | Whether it is in a [range](#ranges), as in `$x.between?(1...5)`. NaN never is |
 | `zero?()`, `positive?()`, `negative?()` | All | Whether it is equal to, greater than, or less than zero (`0` is neither positive nor negative; all three are `false` for NaN) |
-| `abs()`, `signum()` | Signed and decimal | |
-| `pow($n)` | All | `$n` is an `int` for integers, which cannot be negative, and the number's own type for decimals |
+| `abs()`, `signum()` | All | The number without its sign, and its sign as 1, -1 or 0. `int.MIN.abs()` does not fit and stops the program |
+| `pow($n)` | All | `$n` has the type of the number. For an `int` it cannot be negative |
 | `sqrt()`, `cbrt()` | Decimal | Square root and cube root |
 | `floor()`, `ceil()`, `trunc()`, `fract()` | Decimal | |
 | `round()` | Decimal | Halves go away from zero |
@@ -2393,9 +2358,9 @@ Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `float.MIN`
 | `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2($x)` | Decimal | Angles are in radians |
 | `sinh()`, `cosh()`, `tanh()` | Decimal | Hyperbolic functions |
 | `hypot($other)`, `to_radians()`, `to_degrees()` | Decimal | |
-| `wrapping_add($x)`, `wrapping_sub($x)`, `wrapping_mul($x)` | Integers | Drops the bits that do not fit |
-| `checked_add($x)`, `checked_sub($x)`, `checked_mul($x)` | Integers | An `option`, `none` on overflow |
-| `to_hex()`, `to_binary()` | Integers | A `str` without a prefix. Negative numbers show their bits |
+| `wrapping_add($x)`, `wrapping_sub($x)`, `wrapping_mul($x)` | `int` | Drops the bits that do not fit |
+| `checked_add($x)`, `checked_sub($x)`, `checked_mul($x)` | `int` | An `option`, `none` on overflow |
+| `to_hex()`, `to_binary()` | `int` | A `str` without a prefix. Negative numbers show their bits |
 
 ### `char`
 
@@ -2409,7 +2374,7 @@ Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `float.MIN`
 
 ### `str`
 
-Positions and lengths count `char`s and are `int`s in results. As arguments they can be of any integer type.
+Positions and lengths count `char`s and are `int`s.
 
 | Method | |
 | --- | --- |
@@ -2509,10 +2474,8 @@ fn main() {
 | `uuid.v7(): uuid` | A UUID that starts with the time. Each is greater than the last one made by the program |
 | `uuid.parse($text: str): result<uuid, str>` | Reads the hyphenated form in either case, as `$text.parse<uuid>()` does |
 | `uuid.from_bin($bytes: bin): result<uuid, str>` | Reads 16 bytes in big-endian order |
-| `uuid.from_u128($n: u128): uuid` | Makes one from its 128 bits |
 | `nil?(): bool` | Whether it is `uuid.NIL` |
 | `to_bin(): bin` | Its 16 bytes in big-endian order |
-| `to_u128(): u128` | Its 128 bits |
 | `version(): option<int>` | The RFC 9562 version, or `none` for `uuid.NIL`, `uuid.MAX` and non-RFC variants |
 | `timestamp(): option<instant>` | The timestamp of a version 7 UUID, `none` for any other |
 
@@ -2649,7 +2612,7 @@ These go before those of [`Iter`](#iter), which would give an `arr`.
 | Method | |
 | --- | --- |
 | `contains?($x)` | Whether it is in the range. NaN never is |
-| `to_seq(): seq<T>` | Only for integers and `char`s |
+| `to_seq(): seq<T>` | Only for `int`s and `char`s |
 | All methods of `seq` | The same |
 
 ### `task<T>`
@@ -2779,11 +2742,11 @@ A point in time, the same everywhere, in nanoseconds since 1970 UTC. It can be [
 | --- | --- |
 | `instant.now()` | The time by the clock of the system, which can be set back |
 | `instant.parse($text): result<instant, str>` | Reads RFC 3339 / ISO 8601, as in `2026-12-27T12:00:00Z`, `2026-12-27 12:00Z` or `2026-12-27T21:00:00.5+09:00`, with up to 9 decimals |
-| `instant.from_epoch_secs($n)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | The time that long after 1970 began in UTC, or before it if `$n` is negative. `$n` is an `int`, and an `i128` for nanoseconds |
+| `instant.from_epoch_secs($n)`, `from_epoch_millis`, `from_epoch_micros`, `from_epoch_nanos` | The time that long after 1970 began in UTC, or before it if `$n` is negative. `$n` is an `int`, so nanoseconds reach from 1677 to 2262 |
 | `instant.EPOCH` | `1970-01-01T00:00:00Z` |
 | `instant.MIN`, `instant.MAX` | `-292277022657-01-27T08:29:52Z` and `+292277026596-12-04T15:30:07.999999999Z` |
 | `instant.FAR_PAST`, `instant.FAR_FUTURE` | `1000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` |
-| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. Milliseconds and microseconds that do not fit in an `int` stop the program, and nanoseconds are an `i128` |
+| `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. What does not fit in an `int` stops the program, which for nanoseconds is a time before 1677 or after 2262 |
 | `$t + $duration: instant`, `$a - $b: dur` | The same as `$t.add($duration)` and `$a.since($b)`. `$t += $duration` works too |
 | `add($duration)`, `sub($duration): instant` | |
 | `checked_add($duration)`, `checked_sub($duration): option<instant>` | |
@@ -4424,9 +4387,9 @@ fn main() {
   print(hash.sha256(b"abc"))              //> bin(ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad)
   print(hash.sha256(b"abc").to_hex())     //> ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
   print(hash.crc32(b"\x89PNG"))           //> 1542176421
-  print(hash.xxh3($user.to_bin()) % 16)   //> 13
+  print(hash.xxh3($user.to_bin()) & 15)   //> 13
   print(hash.xxh3(b"abc"))                //> 8696274497037089104
-  print(hash.xxh3(b"abc", seed: 42))      //> 15583455193834708163
+  print(hash.xxh3(b"abc", seed: 42))      //> -2863288879874843453
 }
 ```
 
@@ -4435,8 +4398,8 @@ fn main() {
 | `hash.sha256($data: bin): bin` | SHA-256, with 32 bytes |
 | `hash.sha512($data: bin): bin` | SHA-512, with 64 bytes |
 | `hash.crc32($data: bin): int` | CRC-32 as in gzip, zip and PNG, not CRC-32C |
-| `hash.xxh3($data: bin, $seed: int = 0): u128` | XXH3 with 64 bits, another one for each seed. It is a `u128`, as half of its numbers are too large for an `int`. A negative seed stands for the one with the same 64 bits, so -1 is the largest one of other languages |
-| `hash.xxh3_128($data: bin): u128` | XXH3 with 128 bits, for so many values that 64 bits might clash by chance |
+| `hash.xxh3($data: bin, $seed: int = 0): int` | XXH3 with 64 bits, another one for each seed. All bits of the `int` count, so half of its numbers are negative, and stand for the ones above `int.MAX` of other languages. To pick one of 16 groups, write `& 15`, as `% 16` can be negative. A seed works the same way: -1 is the largest one of other languages |
+| `hash.xxh3_128($data: bin): bin` | XXH3 with 128 bits, as 16 bytes, for so many values that 64 bits might clash by chance |
 | `hash.hmac_sha256($data: bin, $key: HmacKey): bin` | A signature with 32 bytes, as RFC 2104 defines it |
 | `hash.verify_hmac_sha256?($data: bin, $signature: bin, $key: HmacKey): bool` | Whether this is the signature of the data with that key |
 

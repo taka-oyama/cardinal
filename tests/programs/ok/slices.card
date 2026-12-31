@@ -3,7 +3,7 @@ const SOME: arr<int> = NUMBERS[1...2]
 
 struct Page { rows: arr<str> }
 
-fn middle<T, I: Integer>($xs: arr<T>, $r: range<I>): arr<T> { $xs[$r] }
+fn middle<T>($xs: arr<T>, $r: range<int>): arr<T> { $xs[$r] }
 
 fn main() {
   $xs := [10, 20, 30, 40]
@@ -16,7 +16,7 @@ fn main() {
   print(($xs[2..<2], $xs[3...1], $xs[9..<9])) //> ([], [], [])
   $r := 0...1
   print($xs[$r])                                               //> [10, 20]
-  print(middle(["a", "b", "c"], 1u128...1))                    //> ["b"]
+  print(middle(["a", "b", "c"], 1...1))                        //> ["b"]
   print(($xs[1...3][0], $xs[1...][1...][1], $xs[1..<3].len())) //> (20, 40, 2)
   print((NUMBERS[2...], SOME))                                 //> ([3, 4], [2, 3])
   $page := Page { rows: ["a", "b", "c"] }

@@ -1,2 +1,2 @@
-fn at<T: Num>($x: T): T { $i := 1; print([1, 2][$i]); $x + $i } //! `T` cannot be used where an integer is needed
+fn at<T: Num>($x: T): T { $i := 1; print([1, 2][$i]); $x + $i } //! `T` cannot be used where an `int` is needed
 fn main() { print(at(1)) }

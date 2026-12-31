@@ -69,9 +69,7 @@ enum Bound {
 const EQUAL: Bound = Bound::Trait(EQ);
 /// Has an order: a built-in type, or one that implements `Ord`.
 const ORDERED: Bound = Bound::Trait(ORD);
-/// Is one of the integer types. Programs cannot add others.
-const ANY_INT: Bound = Bound::Trait(INT);
-/// Is one of either.
+/// Is a number type. Programs cannot add others.
 const ANY_NUM: Bound = Bound::Trait(NUM);
 
 /// Something a type must turn out to support once inference is done.
@@ -469,11 +467,12 @@ fn call_of(span: Span) -> ir::Call {
 }
 
 const BUILTIN_TYPES: &[&str] = &[
-    "nothing", "bool", "char", "float", "str", "bin", "uuid", "dur", "instant", "secret", "regex", "arr", "map", "self",
+    "nothing", "bool", "char", "int", "float", "str", "bin", "uuid", "dur", "instant", "secret", "regex", "arr", "map",
+    "self",
 ];
 
 fn is_builtin_type(n: &str) -> bool {
-    BUILTIN_TYPES.contains(&n) || IntTy::ALL.iter().any(|t| t.name() == n)
+    BUILTIN_TYPES.contains(&n)
 }
 
 impl<'a> Checker<'a> {
@@ -571,7 +570,6 @@ impl<'a> Checker<'a> {
         let expected_traits = [
             (ORD, "Ord"),
             (CODEC, "Codec"),
-            (INT, "Integer"),
             (NUM, "Num"),
             (EQ, "Eq"),
             (ADD, "Add"),
@@ -582,7 +580,6 @@ impl<'a> Checker<'a> {
             (POW, "Pow"),
             (NEG, "Neg"),
             (ITER, "Iter"),
-            (SIGNED, "__Signed"),
         ];
         for (id, name) in expected_traits {
             debug_assert_eq!(
@@ -1045,11 +1042,10 @@ impl<'a> Checker<'a> {
             count(0)?;
             return Ok(ty.clone());
         }
-        if let Some(i) = IntTy::ALL.iter().find(|i| i.name() == t.name) {
-            count(0)?;
-            return Ok(Ty::Int(*i));
-        }
         let simple = match t.name.as_str() {
+            "int" => Some(Ty::Int(IntTy::Int)),
+            // As with other names like this, only the files that come with the interpreter have it.
+            "__i128" if self.in_built_in() => Some(Ty::Int(IntTy::Wide)),
             "nothing" => Some(Ty::Unit),
             "bool" => Some(Ty::Bool),
             "char" => Some(Ty::Char),
@@ -1372,11 +1368,8 @@ impl<'a> Checker<'a> {
         };
         let (type_, head) = (owner.name, owner.head);
         let ast::Ident { name, span } = &trait_.name;
-        if tid == INT {
-            return err(*span, "only `int`, `i128` and `u128` are an `Integer`");
-        }
         if tid == NUM {
-            return err(*span, "only the built-in number types are a `Num`");
+            return err(*span, "only `int` and `float` are a `Num`");
         }
         if self.impls.contains_key(&(tid, head)) {
             return err(*span, format!("`{type_}` already implements `{name}`"));

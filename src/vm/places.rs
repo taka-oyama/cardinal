@@ -354,16 +354,11 @@ pub(super) fn no_key<T>(prog: &Program, k: &Value, span: Span) -> R<T> {
 /// Checks an index against a length.
 #[inline]
 pub fn index(i: &Value, len: usize, span: Span) -> R<usize> {
-    if let Value::Int(n) = i
-        && (*n as usize) < len
-    {
-        return Ok(*n as usize);
+    let Value::Int(n) = i else {
+        unreachable!("checked: an index is an int");
+    };
+    match usize::try_from(*n) {
+        Ok(at) if at < len => Ok(at),
+        _ => panic(span, format!("index {n} is out of range for length {len}")),
     }
-    let (t, v) = i.num().expect("checked: an index is an integer");
-    let (neg, mag) = t.parts(v);
-    if neg || mag >= len as u128 {
-        let sign = if neg { "-" } else { "" };
-        return panic(span, format!("index {sign}{mag} is out of range for length {len}"));
-    }
-    Ok(mag as usize)
 }

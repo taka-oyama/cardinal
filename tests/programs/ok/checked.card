@@ -20,13 +20,12 @@ fn main() {
   print(checked(-$max - 2))                                                                                        //> none
   print(checked($max * 2).unwrap_or(0))                                                                            //> 0
   print($"{checked(-$low)} {checked($low / -1)} {checked($low % -1)} {checked($low.abs())} {checked($one.abs())}") //> none none some(0) none some(1)
-  print($"{checked(10.pow(18))} {checked(10.pow(19))} {checked(2u128.pow(127) * 2)}")                              //> some(1000000000000000000) none none
-  print($"{checked(0i128 - 170_141_183_460_469_231_731_687_303_715_884_105_727 - 1)}")                             //> some(-170141183460469231731687303715884105728)
-  print($"{checked((0i128 - 170_141_183_460_469_231_731_687_303_715_884_105_727 - 1) % -1)}")                      //> some(0)
+  print($"{checked(10.pow(18))} {checked(10.pow(19))} {checked(2.pow(62) * 2)}")                                   //> some(1000000000000000000) none none
+  print($"{checked(0 - $max - 1)}")                                                                                //> some(-9223372036854775808)
   // Other types, and conversions.
   $big := 300
-  print($"{checked((0 - $big) as u128)} {checked(200 as u128)} {checked((0 - $big) as u128 as int + 1)} {checked((0 - 1) as char)}")                  //> none some(200) none none
-  print($"{checked(1e30 as int)} {checked(340_282_366_920_938_463_463_374_607_431_768_211_440u128 + 100)} {checked(5u128 - 6)} {checked(1i128 + 1)}") //> none none none some(2)
+  print($"{checked(200.5 as int)} {checked((0 - $big) as char)} {checked(97 as char)}") //> some(200) none some('a')
+  print($"{checked(1e30 as int)} {checked(-1e30 as int + 1)} {checked(1 + 1)}")         //> none none some(2)
   if checked($max + $one) is none {
     print("too much") //> too much
   }
@@ -42,9 +41,9 @@ fn main() {
   print(checked($max - 1 + checked($max + 1).unwrap_or(1))) //> some(9223372036854775807)
   print(checked($max - 1 + checked($max + 1).unwrap_or(2))) //> none
   // What changed before the overflow stays.
-  $xs := [100u128, 340_282_366_920_938_463_463_374_607_431_768_211_440, 50]
+  $xs := [100, 9_223_372_036_854_775_800, 50]
   $all := checked { for &$x in &$xs { $x += 60 }; 1 }
-  print($"{$all} {$xs}") //> none [160, 340282366920938463463374607431768211440, 50]
+  print($"{$all} {$xs}") //> none [160, 9223372036854775800, 50]
   $item := Item { price: 5_000_000_000_000_000_000, count: 1 }
   print(checked { $item.price *= 2; $item.price }) //> none
   print($item)                                     //> Item { price: 5000000000000000000, count: 1 }

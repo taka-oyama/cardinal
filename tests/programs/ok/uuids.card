@@ -53,7 +53,7 @@ fn main() {
   print(uuid.parse("f81d4fae"))           //> err("\"f81d4fae\" is not a valid uuid")
   print(($id.version(), $id.timestamp())) //> (some(1), none)
 
-  // Constants, patterns, bytes and u128 conversions.
+  // Constants, patterns, and bytes.
   print((uuid.NIL, uuid.NIL.nil?(), $id.nil?()))                             //> (00000000-0000-0000-0000-000000000000, true, false)
   print((uuid.MAX, uuid.NIL.version(), uuid.MAX.version()))                  //> (ffffffff-ffff-ffff-ffff-ffffffffffff, none, none)
   print((describe(), describe(EMPTY_ID), describe(uuid.MAX), describe($id))) //> ("nil", "nil", "max", "other")
@@ -67,9 +67,7 @@ fn main() {
   print(uuid.from_bin(b"\x01\x02\x03"))        //> err("a uuid needs 16 bytes, found 3")
   print(uuid.from_bin($bytes + b"\0"))         //> err("a uuid needs 16 bytes, found 17")
 
-  print((uuid.NIL.to_u128(), uuid.from_u128($id.to_u128()) == $id))                      //> (0, true)
-  print(uuid.from_u128(340_282_366_920_938_463_463_374_607_431_768_211_455) == uuid.MAX) //> true
-  print(uuid.from_u128(0).nil?())                                                        //> true
+  print((uuid.NIL.to_bin().to_hex(), uuid.MAX.to_bin().to_hex())) //> ("00000000000000000000000000000000", "ffffffffffffffffffffffffffffffff")
 
   // It can be a key, a field and a type argument.
   $users := [$id: "Ann"]

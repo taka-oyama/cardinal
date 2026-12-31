@@ -1,1 +1,1 @@
-fn main(): result<u128, str> { ok(3) } //! `main` takes no parameters and returns nothing, an `int` or a `result` with one of them
+fn main(): result<float, str> { ok(3.0) } //! `main` takes no parameters and returns nothing, an `int` or a `result` with one of them

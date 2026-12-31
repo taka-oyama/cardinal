@@ -1,2 +1,2 @@
 fn main() { print(Json.encode([(1, 2): 3])) } //! `map<(int, int), int>` cannot be encoded or decoded
-//! `(int, int)` cannot be a key here; use `str`, `char`, `bool`, `uuid` or an integer
+//! `(int, int)` cannot be a key here; use `str`, `char`, `bool`, `uuid` or `int`

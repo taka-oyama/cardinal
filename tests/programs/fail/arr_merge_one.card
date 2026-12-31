@@ -1,1 +1,1 @@
-fn main() { print([1, ..2]) } //! expected `arr<integer>`, found `integer`
+fn main() { print([1, ..2]) } //! expected `arr<int>`, found `int`

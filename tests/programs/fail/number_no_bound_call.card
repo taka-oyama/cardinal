@@ -1,0 +1,4 @@
+fn next<T: Num>($x: T): T { $x + 1 }
+fn twice<T>($x: T): T { next(next($x)) } //! expected `number`, found `T`
+//! add a bound: `<T: Num>`
+fn main() { print(twice(1)) }

@@ -1,4 +1,4 @@
 fn main() {
   $s := [1].to_seq()
-  for &$x in &$s {} //! cannot loop over `seq<integer>` like this
+  for &$x in &$s {} //! cannot loop over `seq<int>` like this
 }

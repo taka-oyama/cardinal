@@ -49,7 +49,7 @@ impl Cut {
             return (Cut::START, Cut::END);
         };
         let last = Cut::before(false, t.max() as u128);
-        let first = Cut::before(t.signed(), if t.signed() { t.max() as u128 + 1 } else { 0 });
+        let first = Cut::before(true, t.max() as u128 + 1);
         (first, last.next())
     }
 }
@@ -169,9 +169,9 @@ impl Checker<'_> {
                 let tail = w.split_off(parts.len());
                 Some([vec![format!("({})", w.join(", "))], tail].concat())
             }
-            // Ranges of whole numbers do not cover what is between them in a decimal type.
-            Ty::Param(_) if !self.is_int(&ty) => rest_of(self),
-            Ty::Int(_) | Ty::Var(_) | Ty::Param(_) if listed => {
+            // Ranges of whole numbers do not cover what is between them in a `float`.
+            Ty::Param(_) => rest_of(self),
+            Ty::Int(_) | Ty::Var(_) if listed => {
                 let (start, end) = Cut::around(&ty);
                 let mut cuts = vec![start, end];
                 for row in &flat {

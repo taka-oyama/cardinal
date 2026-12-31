@@ -1,2 +1,0 @@
-struct Point { x: Integer } //! `Integer` is a trait, not a type
-fn main() { print(Point { x: 1 }) }

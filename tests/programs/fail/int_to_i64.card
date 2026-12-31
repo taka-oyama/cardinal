@@ -1,3 +1,0 @@
-fn plain($a: Integer): int { $a } //! expected `int`, found `Integer`
-//! convert it with `as int`
-fn main() { print(plain(1)) }

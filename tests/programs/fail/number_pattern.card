@@ -1,4 +1,4 @@
 fn main() {
-  $x: int = 5
-  match $x { 5u128 => 1, _ => 2 } //! change the type at the end of the number, or leave it out
+  $x := 'a'
+  match $x { 5int => 1, _ => 2 } //! change the type at the end of the number, or leave it out
 }

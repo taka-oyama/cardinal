@@ -386,7 +386,7 @@ fn test_command() {
     assert!(!ok);
     assert!(out.ends_with("\n\n3 passed, 2 could not be tested\n"), "{out}");
     assert!(
-        errors.contains("expected `integer`") && errors.contains("cannot read nowhere"),
+        errors.contains("expected `int`") && errors.contains("cannot read nowhere"),
         "{errors}"
     );
 

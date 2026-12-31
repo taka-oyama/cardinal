@@ -453,14 +453,13 @@ impl Parser {
             return Ok(None);
         }
         let ty = self.ty()?;
-        if ty.name == "str" || IntTy::ALL.iter().any(|t| t.name() == ty.name) {
+        if matches!(ty.name.as_str(), "str" | "int") {
             return Ok(Some(ty));
         }
-        Err(Diag::new(
-            ty.span,
-            format!("an enum is backed by `str` or an integer type, not by `{ty}`"),
+        Err(
+            Diag::new(ty.span, format!("an enum is backed by `str` or `int`, not by `{ty}`"))
+                .help("write it as in `enum Status: int { .. }`; traits go after `impl`"),
         )
-        .help("write it as in `enum Status: int { .. }`; traits go after `impl`"))
     }
 
     /// What a variant stands for, as in `not_found = 404`. All of them say it if the enum has a `backing`.

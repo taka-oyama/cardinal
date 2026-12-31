@@ -1,3 +1,3 @@
 fn main() {
-  for $x in 0u128..<-300 { print($x) } //! this number does not fit in `u128`
+  for $x in 0..<9_223_372_036_854_775_808 { print($x) } //! this number does not fit in `int`
 }

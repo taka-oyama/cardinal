@@ -1,2 +1,2 @@
-trait Prints { fn show($self): int { $self + 1 } } //! expected `self`, found `integer`
+trait Prints { fn show($self): int { $self + 1 } } //! expected `self`, found `int`
 fn main() { print("a") }

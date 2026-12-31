@@ -1,2 +1,0 @@
-struct Integer { x: int } //! type `Integer` already exists
-fn main() { print("a") }

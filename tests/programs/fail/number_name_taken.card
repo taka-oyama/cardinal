@@ -1,0 +1,2 @@
+struct Num { x: int } //! type `Num` already exists
+fn main() { print("a") }

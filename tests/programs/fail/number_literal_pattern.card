@@ -1,0 +1,2 @@
+fn odd?<T: Num>($x: T): bool { $x is 9_223_372_036_854_775_808 } //! this number does not fit in `int`, which `T` can be
+fn main() { print(odd?(1)) }

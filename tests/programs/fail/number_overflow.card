@@ -1,5 +1,5 @@
-fn double<T: Num>($x: T): T { $x * 2 } //! the result does not fit in `u128`
+fn double<T: Num>($x: T): T { $x * 2 } //! the result does not fit in `int`
 fn main() {
   print(double(1.5)) //> 3.0
-  print(double(200_000_000_000_000_000_000_000_000_000_000_000_000u128))
+  print(double(5_000_000_000_000_000_000))
 }

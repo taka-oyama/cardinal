@@ -1,3 +1,0 @@
-fn add($a: Integer, $b: Integer): int { ($a + $b) as int } //! expected `Integer`, found `Integer`
-//! each `Integer` can be another type; for one type, write `<T: Integer>` and use `T` for both
-fn main() { print(add(1, 2)) }

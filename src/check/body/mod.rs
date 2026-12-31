@@ -157,7 +157,7 @@ impl Lit {
         Some(match (self, ty) {
             (Lit::Int { neg, value }, Ty::Int(it)) => Value::int(*it, it.join_parts(neg, value)?),
             // For a `Num`.
-            (Lit::Int { neg: false, value }, Ty::F64) => Value::F64(value as f64),
+            (Lit::Int { neg, value }, Ty::F64) => Value::F64(if neg { -(value as f64) } else { value as f64 }),
             (Lit::Float(f), Ty::F64) if f.is_finite() => Value::F64(f),
             (Lit::Float(_), _) => return None,
             (_, Ty::Int(it)) => Value::int(*it, 0),
@@ -173,7 +173,7 @@ impl Lit {
 
     /// Whether it fits whatever number type a type parameter turns out to be.
     fn fits_all(self) -> bool {
-        IntTy::ALL.iter().all(|t| self.value(&Ty::Int(*t)).is_some())
+        self.value(&Ty::Int(IntTy::Int)).is_some()
     }
 }
 
@@ -763,19 +763,11 @@ impl<'a> Checker<'a> {
             let t = self.apply(&t);
             if let Ty::Param(p) = t {
                 if !lit.fits_all() {
-                    let d = Diag::new(span, "this number does not fit in every integer type");
-                    return Err(d.help(match &self.params[p as usize] {
-                        p if p.unnamed => {
-                            format!(
-                                "0 to `int.MAX` do; for others, write `<T: {}>` and put `as T` after the number",
-                                p.name
-                            )
-                        }
-                        p => format!(
-                            "0 to `int.MAX` do; `as {}` after another one stops the program if it does not fit",
-                            p.name
-                        ),
-                    }));
+                    let name = &self.params[p as usize].name;
+                    return err(
+                        span,
+                        format!("this number does not fit in `int`, which `{name}` can be"),
+                    );
                 }
                 self.open_lits.insert(i, (t, lit, span));
                 continue;

@@ -1,0 +1,5 @@
+fn more<T: Num>($x: T): T { $x + 1e20 as T } //! 1e20 does not fit in `int`
+fn main() {
+  print(more(1.0)) //> 1e20
+  print(more(1))
+}

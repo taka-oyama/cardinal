@@ -1,4 +1,4 @@
 fn main() {
   $x := 1e40
-  print($x as i128) //! does not fit in `i128`
+  print($x as int) //! does not fit in `int`
 }

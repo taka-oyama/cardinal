@@ -1,2 +1,0 @@
-fn call($f: fn(Integer): bool): bool { $f(1) } //! `Integer` is a trait, not a type
-fn main() { print(call(|$x| $x > 0)) }

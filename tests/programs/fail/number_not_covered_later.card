@@ -1,6 +1,6 @@
 fn sign<T: Num>($x: T): T {
   $y := 5
-  $z := match $y { ..<0 => 1, 0... => 2 } //! `T` cannot be used where an integer is needed
+  $z := match $y { ..<0 => 1, 0... => 2 } //! `T` cannot be used where an `int` is needed
   $x + $y
 }
 fn main() { print(sign(1)) }

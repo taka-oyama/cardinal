@@ -32,25 +32,25 @@ fn main() {
   assert(hash.crc32(b"\x89PNG") == 0x5bebbea5)
 
   print((hash.xxh3(b""), hash.xxh3(b"abc"))) //> (3244421341483603138, 8696274497037089104)
-  print(hash.xxh3(b"abc", seed: 42))         //> 15583455193834708163
-  print(hash.xxh3_128(b"abc"))               //> 8891052093862885505146213044715469136
+  print(hash.xxh3(b"abc", seed: 42))         //> -2863288879874843453
+  print(hash.xxh3_128(b"abc").to_hex())      //> 06b05ab6733a618578af5f94892f3950
   assert(hash.xxh3(b"abc", seed: 0) == hash.xxh3(b"abc"))
   // All bits of a seed count, so this is 2^64 - 1 elsewhere.
   assert(hash.xxh3(b"abc", seed: -1) == 2962310483463817673)
 
   // XXH3 works in other ways for short and long data, so this goes through many lengths.
   $all := bytes(2100)
-  ($short, $wide, $seeded, $crc) := (0u128, 0u128, 0u128, 0)
+  ($short, $wide, $seeded, $crc) := (0, (1...16).map(|_| 0).to_arr(), 0, 0)
   for $len in 0...2100 {
     $part := $all[0..<$len]
     $short = $short ^ hash.xxh3($part)
     $seeded = $seeded ^ hash.xxh3($part, seed: 1_000_000_007)
-    $wide = $wide ^ hash.xxh3_128($part)
+    for ($i, $byte) in hash.xxh3_128($part).enumerate() { $wide[$i] ^= $byte }
     $crc = $crc ^ hash.crc32($part)
   }
   assert($short == 3483994022325926597)
   assert($seeded == 2827329716367264750)
-  assert($wide == 290068357932363811903428829210043789649)
+  assert(bin.from_arr($wide).to_hex() == "da392236a1c7950310e71093df94b151")
   assert($crc == 3338477837)
 
   // RFC 4231, with a key that is longer than a block in the last one.

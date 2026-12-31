@@ -1,2 +1,2 @@
-enum Status: u128 { open = -300 } //! this number does not fit in `u128`
+enum Status: int { open = 9_223_372_036_854_775_808 } //! this number does not fit in `int`
 fn main() { print(Status.open.value()) }

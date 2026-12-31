@@ -1,2 +1,0 @@
-extend str impl Integer //! only `int`, `i128` and `u128` are an `Integer`
-fn main() { print("a") }

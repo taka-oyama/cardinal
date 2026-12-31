@@ -1,4 +1,4 @@
-struct Money<T: Integer> impl Ord<T> {
+struct Money<T: Num> impl Ord<T> {
   cents: T
   pub fn order($self): T { $self.cents + 1 } //! `order` cannot make a `T`, as it only gets the value
 }
