@@ -1,0 +1,5 @@
+use fs.Path
+
+fn main() {
+  print(Path.of("a.txt").with_suffix("md")) //! the suffix `md` has no `.` at its start: write `.md`
+}

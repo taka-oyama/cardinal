@@ -21,17 +21,23 @@ fn main() {
   $all := ["a/cat.png", "a.b/cat", "x.tar.gz", ".env", "a/.env.txt", "end.", "..a", "/", ".", "..", "a/..", ""].map(|$t| Path.of($t))
   print($all.map(|$p| $p.name()))                              //> ["cat.png", "cat", "x.tar.gz", ".env", ".env.txt", "end.", "..a", "/", ".", "..", "..", ""]
   print($all.map(|$p| $p.stem()))                              //> ["cat", "cat", "x.tar", ".env", ".env", "end.", "..a", "/", ".", "..", "..", ""]
-  print($all.map(|$p| $p.extension()))                         //> [some("png"), none, some("gz"), none, some("txt"), none, none, none, none, none, none, none]
+  print($all.map(|$p| $p.suffix()))                            //> [".png", "", ".gz", "", ".txt", "", "", "", "", "", "", ""]
+  print($all.all?(|$p| $p.stem() + $p.suffix() == $p.name()))  //> true
   print($all.map(|$p| $p.parent()))                            //> [some(a), some(a.b), some(.), some(.), some(a), some(.), some(.), none, none, none, none, none]
   print((Path.of("/a").parent(), Path.of("/a/b").parent()))    //> (some(/), some(/a))
   print((Path.of("/a").absolute?(), Path.of("a").absolute?())) //> (true, false)
 
   $cat := Path.of("a.b/é.png")
-  print([$cat.with_extension("jpg"), $cat.with_extension(""), $cat.with_extension("tar.gz")]) //> [a.b/é.jpg, a.b/é, a.b/é.tar.gz]
-  print([Path.of("cat").with_extension("png"), Path.of("/.env").with_extension("old")])       //> [cat.png, /.env.old]
+  print([$cat.with_suffix(".jpg"), $cat.with_suffix(""), $cat.with_suffix(".tar.gz")]) //> [a.b/é.jpg, a.b/é, a.b/é.tar.gz]
+  print([Path.of("cat").with_suffix(".png"), Path.of("/.env").with_suffix(".old")])    //> [cat.png, /.env.old]
 
   print($all.map(|$p| $p.parts()))                                                              //> [["a", "cat.png"], ["a.b", "cat"], ["x.tar.gz"], [".env"], ["a", ".env.txt"], ["end."], ["..a"], ["/"], [], [".."], ["a", ".."], []]
   print([$cat.with_name("a.txt"), Path.of("/é").with_name("..a"), Path.of("a").with_name("b")]) //> [a.b/a.txt, /..a, b]
+
+  // Without `..`.
+  print(["a/../b", "a/b/../../c", "a/..", "a/../..", "../a/../../b", "..", ".", "", "a/b"].map(|$t| Path.of($t).normalize())) //> [b, c, ., .., ../../b, .., ., , a/b]
+  print(["/..", "/../../a", "/a/..", "/a/../../b/./c", "/"].map(|$t| Path.of($t).normalize()))                                //> [/, /a, /, /b/c, /]
+  print(Path.of("a/../b").normalize() == Path.of("b"))                                                                        //> true
 
   // The folder that it is in.
   $inside := |$path: str, $folder: str| (Path.of($path).within?(Path.of($folder)), Path.of($path).relative_to(Path.of($folder)))
@@ -65,7 +71,7 @@ fn main() {
   print([Path.of("b"), Path.of("a/b"), Path.of("a")].sort()) //> [a, a/b, b]
   print(($cat.to_str(), $"{$cat}", $cat.to_str().len()))     //> ("a.b/é.png", "a.b/é.png", 9)
   $json := Json.encode(Photo { file: $cat, title: "Cat" })
-  print($json)                                 //> {"file":"a.b/é.png","title":"Cat"}
-  print(Json.decode<Photo>($json))             //> ok(Photo { file: a.b/é.png, title: "Cat" })
-  print(Path.of("a/..").with_extension("txt")) //! the path `a/..` has no name that could have an extension
+  print($json)                               //> {"file":"a.b/é.png","title":"Cat"}
+  print(Json.decode<Photo>($json))           //> ok(Photo { file: a.b/é.png, title: "Cat" })
+  print(Path.of("a/..").with_suffix(".txt")) //! the path `a/..` has no name that could have a suffix
 }

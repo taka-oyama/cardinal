@@ -3853,9 +3853,9 @@ fn main() {
   $cat := Path.of("photos") / "2026" / "cat.png"
   print($cat)                          //> photos/2026/cat.png
   print(($cat.name(), $cat.stem()))    //> ("cat.png", "cat")
-  print($cat.extension())              //> some("png")
+  print($cat.suffix())                 //> .png
   print($cat.parent())                 //> some(photos/2026)
-  print($cat.with_extension("jpg"))    //> photos/2026/cat.jpg
+  print($cat.with_suffix(".jpg"))      //> photos/2026/cat.jpg
   print($cat.absolute?())              //> false
 }
 ```
@@ -3866,10 +3866,11 @@ fn main() {
 | `$path / $more`, where `$more: str` | The path with more behind it. A `/` at the start of `$more` changes nothing, so it still goes on from the first |
 | `child($name: str): result<Path, Error>` | The same for a [name from someone else](#paths-from-others) |
 | `name(): str` | The last part |
-| `stem(): str`, `extension(): option<str>` | The name up to its last `.`, and what follows that. `.env` has no extension |
+| `stem(): str`, `suffix(): str` | The name up to its last `.`, and the rest with that `.`, so both together are always the name. `cat` and `.env` have the suffix `""` |
 | `parts(): arr<str>` | All names in it, as in `["photos", "cat.png"]`. A path that starts with `/` has that as its first part |
 | `with_name($name: str): Path` | The path with another last part, which has to be one name |
-| `with_extension($extension: str): Path` | The path with another extension, given without the `.`, or with none for `""` |
+| `with_suffix($suffix: str): Path` | The path with another suffix, or with none for `""`. The suffix starts with a `.`, and `with_suffix("jpg")` stops the program |
+| `normalize(): Path` | The path [without each `..`](#paths-with-) that has a name before it |
 | `parent(): option<Path>` | The folder that it is in, which is `.` for `cat.png`. There is `none` for `/`, `.` and what ends in `..`, as the path does not say |
 | `within?($folder: Path): bool` | Whether it is [in that folder](#paths-in-a-folder), or that folder itself |
 | `relative_to($folder: Path): option<Path>` | The way there from that folder, or `none` if it is not in it |
@@ -3880,7 +3881,7 @@ fn main() {
 - Paths are ordered as their text is.
 - In JSON, a `Path` is text, so a type with `Codec` can have one as a field.
 - A `~` has no meaning.
-- A path without a name, such as `..`, stops the program in `with_name` and `with_extension`.
+- A path without a name, such as `..`, stops the program in `with_name` and `with_suffix`.
 - To add one path to another, write `$a / $b.to_str()`.
 - A constant cannot be a `Path`, as it can call no function. Write a function in its place, such as `fn photos(): Path { Path.of("photos") }`.
 
@@ -3912,10 +3913,29 @@ fn main() {
 }
 ```
 
-A `..` after the folder always gives `false` and `none`, also where it might not lead out, as `a` can be a link. Both go by the text alone and do not look at the disk:
+A `..` after the folder always gives `false` and `none`, also where it might not lead out, as `a` can be a link. If that does not matter, [`normalize`](#paths-with-) the path first, and then use that one. Both go by the text alone and do not look at the disk:
 
 - A symbolic link in the folder can lead somewhere else, and the path is still `within?` the folder.
 - A path that starts with `/` is never in one that does not, and the other way round, even if both lead to the same place.
+
+##### Paths with `..`
+
+`normalize` takes each `..` away, together with the name before it:
+
+```
+use fs.Path
+
+fn main() {
+  print(Path.of("photos/2026/../cat.png").normalize())    //> photos/cat.png
+  print(Path.of("photos/..").normalize())                 //> .
+  print(Path.of("../../cat.png").normalize())             //> ../../cat.png
+  print(Path.of("/../etc").normalize())                   //> /etc
+}
+```
+
+A `..` with no name before it stays, except behind a `/` at the start, as nothing is above that.
+
+This goes by the text alone and does not look at the disk, so the new path can lead to another file. If `photos/2026` is a link to `/archive/2026`, then `photos/2026/../cat.png` is `/archive/cat.png` for the system, and not `photos/cat.png`. This is why a path keeps its `..` until `normalize` is called.
 
 #### Replacing a file
 

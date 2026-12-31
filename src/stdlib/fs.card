@@ -78,17 +78,18 @@ pub struct Path impl Div<str>, Ord<str>, Codec<str> {
     $parts.pop!().unwrap_or("")
   }
 
-  /// The name without its extension.
+  /// The name without its suffix.
   ///
   /// fs.Path.of("photos/cat.png").stem()   //> cat
   /// fs.Path.of(".env").stem()             //> .env
   pub fn stem($self): str { split_name($self.name()).0 }
 
-  /// What follows the last `.` in the name. A `.` at its start does not count.
+  /// The name from its last `.` on, or `""` if it has none. A `.` at its start does not count.
   ///
-  /// fs.Path.of("backup.tar.gz").extension()   //> some("gz")
-  /// fs.Path.of(".env").extension()            //> none
-  pub fn extension($self): option<str> { split_name($self.name()).1 }
+  /// fs.Path.of("photos/cat.png").suffix()   //> .png
+  /// fs.Path.of("backup.tar.gz").suffix()    //> .gz
+  /// fs.Path.of(".env").suffix()             //>
+  pub fn suffix($self): str { split_name($self.name()).1 }
 
   /// The folder that it is in. There is `none` for `/`, `.` and what ends in `..`, as the text does not tell.
   ///
@@ -145,17 +146,49 @@ pub struct Path impl Div<str>, Ord<str>, Codec<str> {
     self { text: $self.text.slice(0, $self.text.len() - $own.len()) + $name }
   }
 
-  /// The same with another extension, or with none for `""`.
+  /// The same with another suffix, or with none for `""`.
   ///
-  /// fs.Path.of("photos/cat.png").with_extension("jpg")   //> photos/cat.jpg
-  pub fn with_extension($self, $extension: str): self {
+  /// fs.Path.of("photos/cat.png").with_suffix(".jpg")   //> photos/cat.jpg
+  /// fs.Path.of("photos/cat.png").with_suffix("")       //> photos/cat
+  pub fn with_suffix($self, $suffix: str): self {
     $name := $self.name()
-    if not named?($name) { panic($"the path `{$self}` has no name that could have an extension") }
-    if $extension.starts_with?(".") { panic($"write the extension `{$extension}` without the `.` at its start") }
-    if $extension.contains?("/") { panic($"an extension has no `/`, unlike `{$extension}`") }
-    $stem := $self.stem()
+    if not named?($name) { panic($"the path `{$self}` has no name that could have a suffix") }
+    if $suffix.contains?("/") { panic($"a suffix has no `/`, unlike `{$suffix}`") }
+    if $suffix == "." { panic("a suffix is more than a `.`, as `.jpg` is") }
+    if not $suffix.empty?() and not $suffix.starts_with?(".") {
+      panic($"the suffix `{$suffix}` has no `.` at its start: write `.{$suffix}`")
+    }
     $folder := $self.text.slice(0, $self.text.len() - $name.len())
-    self { text: $folder + if $extension.empty?() { $stem } else { $"{$stem}.{$extension}" } }
+    self { text: $folder + $self.stem() + $suffix }
+  }
+
+  /// The same without each `..` that has a name before it, which goes away with it. This goes by the text, so if
+  /// that name is a link to a folder somewhere else, the new path can lead to another file.
+  ///
+  /// fs.Path.of("photos/2026/../cat.png").normalize()   //> photos/cat.png
+  /// fs.Path.of("photos/../../cat.png").normalize()     //> ../cat.png
+  /// fs.Path.of("/../etc").normalize()                  //> /etc
+  pub fn normalize($self): self {
+    $kept: arr<str> = []
+    for $part in parts_of($self.text) {
+      if $part != ".." {
+        $kept.push!($part)
+      } else if $kept.last().unwrap_or("..") != ".." {
+        $kept.pop!()
+      } else if not $self.absolute?() {
+        $kept.push!($part)
+      }
+    }
+    $text := $kept.join("/")
+    self {
+      text: if $self.absolute?() {
+        "/" + $text
+      } else if $text.empty?() and not $self.text.empty?() {
+        "."
+      } else {
+        $text
+      },
+    }
   }
 
   /// Whether it starts with a `/`, so that it does not depend on the current folder.
@@ -178,12 +211,12 @@ fn parts_of($text: str): arr<str> { $text.split("/").filter(|$p| $p != "" and $p
 // Whether the last part of a path is the name of something.
 fn named?($part: str): bool { $part != "" and $part != "/" and $part != "." and $part != ".." }
 
-// The stem and the extension.
-fn split_name($name: str): (str, option<str>) {
+// The stem and the suffix, which give the name together.
+fn split_name($name: str): (str, str) {
   $parts := $name.split(".")
-  $extension := $parts.pop!().unwrap_or("")
-  if $extension.empty?() or $parts.all?(|$p| $p.empty?()) { return ($name, none) }
-  ($parts.join("."), some($extension))
+  $last := $parts.pop!().unwrap_or("")
+  if $last.empty?() or $parts.all?(|$p| $p.empty?()) { return ($name, "") }
+  ($parts.join("."), $".{$last}")
 }
 
 // Why something with a file has failed.

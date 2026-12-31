@@ -1,5 +1,7 @@
 use fs.Path
 
 fn main() {
-  print(Path.of("a.txt").with_extension(".md")) //! write the extension `.md` without the `.` at its start
+  print(Path.of("a.txt").extension())
+  //! `Path` has no method `extension`
+  //! write `suffix()`, which gives the `.` too
 }
