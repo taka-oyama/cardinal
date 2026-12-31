@@ -10,7 +10,7 @@ native fn __fs_append($path: str, $text: str): result<nothing, (u8, str, str)>
 native fn __fs_exists($path: str): bool
 native fn __fs_resolve($path: str): result<str, (u8, str, str)>
 // The name, the path, a number for `Kind`, whether it is a link, the size, when it was changed, and its mode,
-// owner and group.
+// uid and gid.
 native fn __fs_info($path: str): result<(str, str, u8, bool, u64, instant, u32, u32, u32), (u8, str, str)>
 native fn __fs_list($path: str): result<arr<(str, str, u8, bool, u64, instant, u32, u32, u32)>, (u8, str, str)>
 native fn __fs_glob($pattern: str): result<arr<(str, str, u8, bool, u64, instant, u32, u32, u32)>, (u8, str, str)>
@@ -263,9 +263,9 @@ pub struct Info {
   pub modified: instant
   // Who can do what with it, as in `0o644`.
   pub mode: u32
-  // The numbers that the system has for the user and the group.
-  pub owner: u32
-  pub group: u32
+  // The numbers of the user that owns it, and of its group.
+  pub uid: u32
+  pub gid: u32
 
   pub fn file?($self): bool { $self.kind is .file }
   pub fn dir?($self): bool { $self.kind is .dir }
@@ -305,7 +305,7 @@ fn failed(($kind, $path, $message): (u8, str, str)): Error {
 }
 
 fn info_of(
-  ($name, $path, $kind, $link, $size, $modified, $mode, $owner, $group): (
+  ($name, $path, $kind, $link, $size, $modified, $mode, $uid, $gid): (
     str, str, u8, bool, u64, instant, u32, u32, u32,
   ),
 ): Info {
@@ -318,8 +318,8 @@ fn info_of(
     size: $size,
     modified: $modified,
     mode: $mode,
-    owner: $owner,
-    group: $group,
+    uid: $uid,
+    gid: $gid,
   }
 }
 

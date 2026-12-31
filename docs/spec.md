@@ -4006,7 +4006,7 @@ But to read a file, change the text and write it back takes several steps, and w
 | `size: u64` | In bytes, and 0 for what is not a file |
 | `modified: instant` | When its content last changed |
 | `mode: u32` | [Who can use it](#modes-and-owners) |
-| `owner: u32`, `group: u32` | The numbers that the system has for its user and group |
+| `uid: u32`, `gid: u32` | The numbers of the user that owns it, and of its group |
 
 `file?()` and `dir?()` ask for the `kind`. This goes through all folders in a folder, but not into links, which could lead in circles:
 

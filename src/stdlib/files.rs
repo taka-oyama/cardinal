@@ -89,8 +89,8 @@ pub struct Info {
 #[derive(Clone, Copy, Default)]
 struct Rights {
     mode: u32,
-    owner: u32,
-    group: u32,
+    uid: u32,
+    gid: u32,
 }
 
 #[cfg(unix)]
@@ -100,8 +100,8 @@ impl Rights {
         Rights {
             // Without the kind of file, and what only counts for programs and shared folders.
             mode: m.mode() & 0o777,
-            owner: m.uid(),
-            group: m.gid(),
+            uid: m.uid(),
+            gid: m.gid(),
         }
     }
 }
@@ -622,8 +622,8 @@ impl Info {
             Value::int(IntTy::U64, self.size as i128),
             Value::Instant(Rc::new(self.modified)),
             Value::int(IntTy::U32, self.rights.mode as i128),
-            Value::int(IntTy::U32, self.rights.owner as i128),
-            Value::int(IntTy::U32, self.rights.group as i128),
+            Value::int(IntTy::U32, self.rights.uid as i128),
+            Value::int(IntTy::U32, self.rights.gid as i128),
         ]))
     }
 }

@@ -84,7 +84,7 @@ fn modes() {
         try fs.make_dir(Path.new("a/b/c"), mode: 0o700)
         try fs.make_dir(Path.new("private"), mode: 0o700)
         try fs.write(Path.new("fresh"), "")
-        for $i in try fs.list(Path.new(".")) { print($"{$i.name} {$i.mode.to_binary()} {$i.owner} {$i.group}") }
+        for $i in try fs.list(Path.new(".")) { print($"{$i.name} {$i.mode.to_binary()} {$i.uid} {$i.gid}") }
         "#,
     );
     fs::write(dir.join("there"), "old").unwrap();
