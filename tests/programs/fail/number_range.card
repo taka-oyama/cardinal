@@ -1,3 +1,3 @@
 fn main() {
-  for $x in 0u64..<-300 { print($x) } //! this number does not fit in `u64`
+  for $x in 0u128..<-300 { print($x) } //! this number does not fit in `u128`
 }

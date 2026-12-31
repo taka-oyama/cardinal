@@ -111,7 +111,7 @@ fn main() {
 }
 ```
 
-**Integers never overflow in silence.** The type `int` has 64 bits, and `i128`, `u64` and `u128` are there for what does not fit in it. An overflow stops the program at the line that caused it. Where you expect one, say what should happen:
+**Integers never overflow in silence.** The type `int` has 64 bits, and `i128` and `u128` are there for what does not fit in it. An overflow stops the program at the line that caused it. Where you expect one, say what should happen:
 
 ```
 $most := int.MAX

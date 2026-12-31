@@ -5,7 +5,6 @@
 //! good. The tests here and in `tests/programs/ok/rand.card` hold some of the numbers. The trait
 //! `Generator` in `src/std/rand.card` does the same as `shuffle` here.
 
-use crate::types::IntTy;
 use crate::value::{Range, Value};
 use std::cell::RefCell;
 use std::mem::take;
@@ -64,16 +63,16 @@ impl Seeded {
         }))
     }
 
-    /// The state as a program keeps it, in an `arr<u64>`.
+    /// The state as a program keeps it, in an `arr<int>` with the same bits.
     pub fn load(state: &[Value]) -> Seeded {
         Seeded(std::array::from_fn(|i| match state[i] {
-            Value::Int(IntTy::U64, n) => n as u64,
+            Value::Int(n) => n as u64,
             _ => unreachable!("checked: the state has integers"),
         }))
     }
 
     pub fn store(self) -> [Value; 4] {
-        self.0.map(|n| Value::Int(IntTy::U64, n as i64))
+        self.0.map(|n| Value::Int(n as i64))
     }
 }
 
@@ -111,8 +110,8 @@ impl Given<'_> {
 impl Bits for Given<'_> {
     fn next(&mut self) -> Result<u64, String> {
         match self.numbers.next() {
-            Some(Value::Int(IntTy::U64, n)) => Ok(*n as u64),
-            Some(_) => unreachable!("checked: these are `u64`s"),
+            Some(Value::Int(n)) => Ok(*n as u64),
+            Some(_) => unreachable!("checked: these are `int`s"),
             None => {
                 self.needs_more = true;
                 Err(String::new())
@@ -216,7 +215,7 @@ mod tests {
     use super::*;
 
     fn numbers(numbers: &[u64]) -> Vec<Value> {
-        numbers.iter().map(|n| Value::Int(IntTy::U64, *n as i64)).collect()
+        numbers.iter().map(|n| Value::Int(*n as i64)).collect()
     }
 
     #[test]
@@ -276,12 +275,12 @@ mod tests {
         for _ in 0..240_000 {
             faces[up_to(bits, 5).unwrap() as usize] += 1;
             tenths[(decimal(bits, (0.0, 1.0, false), 53, |x| x).unwrap() * 10.0) as usize] += 1;
-            let mut items = [0, 1, 2, 3].map(|n| Value::Int(IntTy::Int, n));
+            let mut items = [0, 1, 2, 3].map(Value::Int);
             shuffle(bits, &mut items).unwrap();
             let at = |n| {
                 items
                     .iter()
-                    .position(|v| matches!(v, Value::Int(_, m) if *m == n))
+                    .position(|v| matches!(v, Value::Int(m) if *m == n))
                     .unwrap()
             };
             // Which of the 24 orders it is.

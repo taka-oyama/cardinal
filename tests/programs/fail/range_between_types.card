@@ -1,4 +1,4 @@
 fn main() {
-  $small: u64 = 3
-  print(5.between?($small...9)) //! expected `int`, found `u64`
+  $small: u128 = 3
+  print(5.between?($small...9)) //! expected `int`, found `u128`
 }

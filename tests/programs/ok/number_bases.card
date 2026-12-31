@@ -3,16 +3,16 @@ fn main() {
   print(0xff == 255 and 0b1010 == 10 and 0o17 == 15)          //> true
   print(0xDEAD_beef)                                          //> 3735928559
   print(match 0x1f { 0x00..<0x20 => "control", _ => "text" }) //> control
-  $flags := 0b0110u64
+  $flags := 0b0110u128
   print($flags & 0b0010 != 0) //> true
 
   // As text, without a prefix or zeros in front.
-  print(255.to_hex())                        //> ff
-  print(10.to_binary())                      //> 1010
-  print($"0x{0xBEEF.to_hex().to_upper()}")   //> 0xBEEF
-  print([0u64, 1, 16].map(|$n| $n.to_hex())) //> ["0", "1", "10"]
-  print('é' as int)                          //> 233
-  print(('é' as int).to_hex())               //> e9
+  print(255.to_hex())                         //> ff
+  print(10.to_binary())                       //> 1010
+  print($"0x{0xBEEF.to_hex().to_upper()}")    //> 0xBEEF
+  print([0u128, 1, 16].map(|$n| $n.to_hex())) //> ["0", "1", "10"]
+  print('é' as int)                           //> 233
+  print(('é' as int).to_hex())                //> e9
 
   // A negative number shows its bits, so its size matters.
   print((-1).to_hex())     //> ffffffffffffffff

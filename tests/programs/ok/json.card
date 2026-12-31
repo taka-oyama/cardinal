@@ -51,7 +51,7 @@ extend Suit impl Codec
 
 struct Everything {
   a: (int, str, bool), b: map<str, arr<float>>, c: char, d: uuid, e: nothing, f: map<Suit, int>, g: map<Level, int>,
-  h: u64, i: i128, j: u128, k: f32, l: map<int, bool>, m: map<char, str>, n: map<bool, int>, o: map<uuid, int>,
+  h: u128, i: i128, j: u128, k: f32, l: map<int, bool>, m: map<char, str>, n: map<bool, int>, o: map<uuid, int>,
 }
 extend Everything impl Codec
 
@@ -108,13 +108,13 @@ fn main() {
 
   $all := Everything {
     a: (1, "b", true), b: ["x": [1.0, 0.1, 1e30], "y": []], c: '"', e: nothing, f: [Suit.spades: 1], g: [Level.high: -5],
-    d: try! "f47ac10b-58cc-4372-a567-0e02b2c3d479".parse<uuid>(), h: 18446744073709551615, k: 0.1,
+    d: try! "f47ac10b-58cc-4372-a567-0e02b2c3d479".parse<uuid>(), h: 340282366920938463463374607431768211455, k: 0.1,
     i: -170141183460469231731687303715884105728, j: 340282366920938463463374607431768211455,
     l: [-1: true], m: ['ü': "u"], n: [true: 1, false: 0], o: [try! "f47ac10b-58cc-4372-a567-0e02b2c3d479".parse<uuid>(): 1],
   }
   $json := Json.encode($all)
   print($json)
-  //> {"a":[1,"b",true],"b":{"x":[1.0,0.1,1e30],"y":[]},"c":"\"","d":"f47ac10b-58cc-4372-a567-0e02b2c3d479","e":null,"f":{"spades":1},"g":{"2":-5},"h":18446744073709551615,"i":-170141183460469231731687303715884105728,"j":340282366920938463463374607431768211455,"k":0.1,"l":{"-1":true},"m":{"ü":"u"},"n":{"true":1,"false":0},"o":{"f47ac10b-58cc-4372-a567-0e02b2c3d479":1}}
+  //> {"a":[1,"b",true],"b":{"x":[1.0,0.1,1e30],"y":[]},"c":"\"","d":"f47ac10b-58cc-4372-a567-0e02b2c3d479","e":null,"f":{"spades":1},"g":{"2":-5},"h":340282366920938463463374607431768211455,"i":-170141183460469231731687303715884105728,"j":340282366920938463463374607431768211455,"k":0.1,"l":{"-1":true},"m":{"ü":"u"},"n":{"true":1,"false":0},"o":{"f47ac10b-58cc-4372-a567-0e02b2c3d479":1}}
   print(Json.decode<Everything>($json) == ok($all)) //> true
 
   // Text keeps every character, and these two numbers have no JSON.

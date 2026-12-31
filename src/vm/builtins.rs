@@ -40,29 +40,6 @@ macro_rules! float_op {
     };
 }
 
-/// An operation on two integers of the same type, of up to 64 bits, or `None` if the result does
-/// not fit.
-#[inline(always)]
-pub fn quick(op: BinOp, t: IntTy, x: i64, y: i64) -> Option<i64> {
-    macro_rules! checked {
-        ($x:expr, $y:expr) => {
-            match op {
-                BinOp::Add => $x.checked_add($y),
-                BinOp::Sub => $x.checked_sub($y),
-                BinOp::Mul => $x.checked_mul($y),
-                BinOp::Div => $x.checked_div($y),
-                BinOp::Rem => $x.checked_rem($y),
-                _ => None,
-            }
-        };
-    }
-    if t == IntTy::U64 {
-        checked!((x as u64), y as u64).map(|r| r as i64)
-    } else {
-        checked!(x, y)
-    }
-}
-
 #[inline]
 pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
     // The machine handles 64 bits at once, unlike the 128 that `arith` works with.
@@ -82,14 +59,10 @@ pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
             }
         };
     }
-    if let (Value::Int(t, x), Value::Int(_, y)) = (a, b) {
-        if *t == IntTy::U64 {
-            if let Some(r) = quick!((*x as u64), *y as u64) {
-                return Ok(Value::Int(*t, r as i64));
-            }
-        } else if let Some(r) = quick!(*x, *y) {
-            return Ok(Value::Int(*t, r));
-        }
+    if let (Value::Int(x), Value::Int(y)) = (a, b)
+        && let Some(r) = quick!(*x, *y)
+    {
+        return Ok(Value::Int(r));
     }
     compare_or_arith(op, a, b)
 }
@@ -231,7 +204,7 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
                 None => Err("the result does not fit in `dur`".into()),
             }
         }
-        (Value::Dur(x), Value::Int(IntTy::Int, y)) => {
+        (Value::Dur(x), Value::Int(y)) => {
             let y = *y as i128;
             if op == BinOp::Div && y == 0 {
                 return Err(BY_ZERO.into());
@@ -363,7 +336,7 @@ fn float_to_int(f: f64, to: IntTy) -> Result<Value, String> {
 }
 
 fn int(n: i64) -> Value {
-    Value::Int(IntTy::Int, n)
+    Value::Int(n)
 }
 
 fn wide(n: i128) -> Value {
@@ -497,11 +470,8 @@ fn parse(s: &str, to: &Value) -> Value {
     let v = match to {
         // Rust also accepts a leading `+`; both signs are fine here.
         Value::Wide(IntTy::U128, _) => s.parse::<u128>().ok().map(|v| Value::int(IntTy::U128, v as i128)),
-        Value::Int(t, _) | Value::Wide(t, _) => s
-            .parse::<i128>()
-            .ok()
-            .filter(|v| t.wrap(*v) == *v)
-            .map(|v| Value::int(*t, v)),
+        Value::Wide(t, _) => s.parse().ok().map(|v| Value::int(*t, v)),
+        Value::Int(_) => s.parse().ok().map(Value::Int),
         Value::F32(_) => s.parse().ok().map(Value::F32),
         Value::F64(_) => s.parse().ok().map(Value::F64),
         Value::Char(_) => s.parse().ok().map(Value::Char),
@@ -509,7 +479,8 @@ fn parse(s: &str, to: &Value) -> Value {
         _ => s.parse().ok().map(Value::Bool),
     };
     let name = match to {
-        Value::Int(t, _) | Value::Wide(t, _) => t.name(),
+        Value::Int(_) => IntTy::Int.name(),
+        Value::Wide(t, _) => t.name(),
         Value::F32(_) => "f32",
         Value::F64(_) => "float",
         Value::Char(_) => "char",
@@ -574,7 +545,7 @@ fn with_room(bytes: Option<u128>, span: Span) -> Result<String, Fail> {
 fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize), Fail> {
     let end = |v: &Value| match v {
         // One past the last index is a valid end.
-        Value::Int(_, i) if *i == len as i64 => Ok(len),
+        Value::Int(i) if *i == len as i64 => Ok(len),
         Value::Wide(_, i) if **i == len as i128 => Ok(len),
         _ => index(v, len, span),
     };
@@ -706,17 +677,17 @@ impl Vm<'_> {
             (ParseDate, [s]) => result(time::parse_date(text(s)).map(int).map_err(Value::str)),
             (ParseLocal, [s]) => result(time::parse_local(text(s)).map(wide).map_err(Value::str)),
             (ParseZoned, [s]) => result(zone::parse(text(s)).map(zoned).map_err(Value::str)),
-            (DateParts, [Value::Int(_, days)]) => {
+            (DateParts, [Value::Int(days)]) => {
                 let (year, month, day) = time::date(*days);
                 Value::Tuple(share(vec![int(year), int(month), int(day)]))
             }
-            (DayOf, [Value::Int(_, y), Value::Int(_, m), Value::Int(_, d)]) => {
+            (DayOf, [Value::Int(y), Value::Int(m), Value::Int(d)]) => {
                 result(time::day(*y, *m, *d).map(int).map_err(Value::str))
             }
-            (TimeOfDay, [Value::Int(_, h), Value::Int(_, m), Value::Int(_, s), Value::Int(_, n)]) => {
+            (TimeOfDay, [Value::Int(h), Value::Int(m), Value::Int(s), Value::Int(n)]) => {
                 result(time::time_of_day(*h, *m, *s, *n).map(int).map_err(Value::str))
             }
-            (AddMonths, [Value::Int(_, days), Value::Int(_, n)]) => int(time::add_months(*days, *n)),
+            (AddMonths, [Value::Int(days), Value::Int(n)]) => int(time::add_months(*days, *n)),
             (FindZone, [s]) => result(zone::find(text(s)).map(Value::str).map_err(Value::str)),
             (LocalZone, _) => Value::str(zone::local()),
             (ZonedAt, [z, Value::Wide(_, n)]) => result(zone::at(text(z), **n).map(zoned).map_err(Value::str)),
@@ -796,7 +767,7 @@ impl Vm<'_> {
             (UuidIsNil, [Value::Uuid(u)]) => Value::Bool(**u == 0),
             (UuidToBin, [Value::Uuid(u)]) => Value::bin(uuid::to_bytes(**u)),
             (UuidToU128, [Value::Uuid(u)]) => Value::int(IntTy::U128, **u as i128),
-            (UuidVersion, [Value::Uuid(u)]) => option(uuid::version(**u).map(|v| Value::Int(IntTy::Int, v as i64))),
+            (UuidVersion, [Value::Uuid(u)]) => option(uuid::version(**u).map(|v| Value::Int(v as i64))),
             (UuidTimestamp, [Value::Uuid(u)]) => option(uuid::timestamp_nanos(**u).map(|n| Value::Instant(Rc::new(n)))),
             (DurNanos, [Value::Dur(n)]) => Value::int(IntTy::I128, **n),
             (DurFromNanos, [Value::Wide(_, n)]) => Value::Dur(Rc::clone(n)),
@@ -915,14 +886,14 @@ impl Vm<'_> {
                     some(picked(self.prog, v, r, span)?)
                 }
             }
-            (Seeded, [Value::Int(_, seed)]) => Value::arr(rand::Seeded::new(*seed as u64).store().into()),
-            (Token, [Value::Int(_, n)]) => Value::str(rand::token(*n).or_else(|m| panic(span, m))?),
+            (Seeded, [Value::Int(seed)]) => Value::arr(rand::Seeded::new(*seed as u64).store().into()),
+            (Token, [Value::Int(n)]) => Value::str(rand::token(*n).or_else(|m| panic(span, m))?),
 
             (Sha256, [data]) => Value::bin(digest::sha256(data.as_bytes())),
             (Sha512, [data]) => Value::bin(digest::sha512(data.as_bytes())),
-            (Crc32, [data]) => Value::Int(IntTy::Int, digest::crc32(data.as_bytes()) as i64),
-            (Xxh3, [data, Value::Int(_, seed)]) => {
-                Value::Int(IntTy::U64, digest::xxh3(data.as_bytes(), *seed as u64) as i64)
+            (Crc32, [data]) => Value::Int(digest::crc32(data.as_bytes()) as i64),
+            (Xxh3, [data, Value::Int(seed)]) => {
+                Value::int(IntTy::U128, digest::xxh3(data.as_bytes(), *seed as u64) as i128)
             }
             (Xxh3Wide, [data]) => Value::int(IntTy::U128, digest::xxh3_128(data.as_bytes()) as i128),
             (HmacSha256, [data, key]) => Value::bin(digest::hmac_sha256(data.as_bytes(), key.as_bytes())),
@@ -943,11 +914,7 @@ impl Vm<'_> {
                     .map(Value::bin)
                     .map_err(|_| Value::str("not valid base64")),
             ),
-            (BinGet, [Value::Bin(b), i]) => option(
-                index(i, b.len(), span)
-                    .ok()
-                    .map(|i| Value::Int(IntTy::Int, b[i] as i64)),
-            ),
+            (BinGet, [Value::Bin(b), i]) => option(index(i, b.len(), span).ok().map(|i| Value::Int(b[i] as i64))),
             (BinSlice, [v @ Value::Bin(b), a, end]) => {
                 let (a, end) = range(a, end, b.len(), span)?;
                 part(v, a..end)
@@ -962,7 +929,7 @@ impl Vm<'_> {
                     .map(Value::str)
                     .map_err(|_| Value::str("not valid UTF-8")),
             ),
-            (BinToArr, [Value::Bin(b)]) => Value::arr(b.iter().map(|&x| Value::Int(IntTy::Int, x as i64)).collect()),
+            (BinToArr, [Value::Bin(b)]) => Value::arr(b.iter().map(|&x| Value::Int(x as i64)).collect()),
             (ToHex, [Value::Bin(b)]) => {
                 let mut s = String::new();
                 value::write_hex(b, &mut s);
@@ -1318,8 +1285,8 @@ pub fn check_depth(span: Span) -> Result<(), Fail> {
 fn sort(a: &mut [Value]) {
     // The items have one type, and the usual ones are sorted by the plain numbers.
     match a.first() {
-        Some(Value::Int(t, _)) if *t != IntTy::U64 => a.sort_by_key(|v| match v {
-            Value::Int(_, n) => *n,
+        Some(Value::Int(..)) => a.sort_by_key(|v| match v {
+            Value::Int(n) => *n,
             _ => unreachable!("checked: all items are integers"),
         }),
         _ => a.sort_by(Value::sort_order),

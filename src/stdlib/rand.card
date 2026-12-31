@@ -1,8 +1,9 @@
 mod rand
 
-native fn __seeded($seed: u64): arr<u64>
+native fn __seeded($seed: int): arr<int>
 
-const ANY: range<u64> = 0...18_446_744_073_709_551_615
+// All that 64 bits can be.
+const ANY: range<int> = int.MIN...int.MAX
 
 // The functions use the random numbers of the operating system, as `Secure` does.
 
@@ -27,15 +28,15 @@ pub fn shuffle!<T>(&$items: arr<T>) { $items.__shuffle!() }
 // This many random bytes as hex text, so twice as many letters.
 pub fn token($bytes: int): str { __token($bytes) }
 
-// Makes random numbers. All it needs is `next!`, for which any `u64` must be equally likely.
+// Makes random numbers. All it needs is `next!`, for which any `int` must be equally likely.
 //
 // The interpreter does the same as `pick!` and `shuffle!` here for the types below, only faster. So
 // the three must use the same numbers in the same order.
 pub trait Generator {
-  fn next!(&$self): u64
+  fn next!(&$self): int
 
   fn pick!<T>(&$self, $range: range<T>): T {
-    $numbers: arr<u64> = []
+    $numbers: arr<int> = []
     loop {
       match $range.__pick_from($numbers) {
         some($x) => return $x,
@@ -74,7 +75,7 @@ pub trait Generator {
 // Nobody can guess its numbers.
 pub struct Secure impl Generator {
   pub fn new(): self { self {} }
-  pub fn next!(&$self): u64 { pick(ANY) }
+  pub fn next!(&$self): int { pick(ANY) }
   pub over fn pick!<T>(&$self, $range: range<T>): T { pick($range) }
   pub over fn shuffle!<T>(&$self, &$items: arr<T>) { shuffle!(&$items) }
   pub fn token($self, $bytes: int): str { token($bytes) }
@@ -83,10 +84,11 @@ pub struct Secure impl Generator {
 // xoshiro256** by David Blackman and Sebastiano Vigna. It gives the same for a seed on every run and
 // in every version of the interpreter. Who sees some of its numbers can work out the next ones.
 pub struct Xoshiro impl Generator {
-  mut state: arr<u64>
+  mut state: arr<int>
 
-  pub fn new($seed: u64): self { self { state: __seeded($seed) } }
-  pub fn next!(&$self): u64 { $self.state.__pick!(ANY) }
+  pub fn new($seed: int): self { self { state: __seeded($seed) } }
+  // `__pick!` adds its number to `int.MIN`, which only turns the first bit around.
+  pub fn next!(&$self): int { $self.state.__pick!(ANY) ^ int.MIN }
   pub over fn pick!<T>(&$self, $range: range<T>): T { $self.state.__pick!($range) }
   pub over fn shuffle!<T>(&$self, &$items: arr<T>) { $self.state = $items.__shuffle_by!($self.state) }
 }

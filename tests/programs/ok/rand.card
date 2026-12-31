@@ -6,15 +6,15 @@ use rand.{Generator, Secure, Xoshiro}
 struct Same impl Generator {
   mut inner: Xoshiro
 
-  pub fn next!(&$self): u64 { $self.inner.next!() }
+  pub fn next!(&$self): int { $self.inner.next!() }
 }
 
 // Gives the same numbers over and over.
 struct Fixed impl Generator {
-  numbers: arr<u64>
+  numbers: arr<int>
   mut at: int
 
-  pub fn next!(&$self): u64 {
+  pub fn next!(&$self): int {
     $n := $self.numbers[$self.at % $self.numbers.len()]
     $self.at += 1
     $n
@@ -45,7 +45,7 @@ fn sorted($items: arr<int>): arr<int> {
 fn main() {
   // What a seed gives stays the same in every version. Do not change these to make the test pass.
   $seeded := Xoshiro.new(seed: 42)
-  print([$seeded.next!(), $seeded.next!(), $seeded.next!()]) //> [1546998764402558742, 6990951692964543102, 12544586762248559009]
+  print([$seeded.next!(), $seeded.next!(), $seeded.next!()]) //> [1546998764402558742, 6990951692964543102, -5902157311460992607]
   $seeded = Xoshiro.new(seed: 42)
   $same := Same { inner: $seeded }
   print(picks(&$seeded))

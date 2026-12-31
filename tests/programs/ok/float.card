@@ -36,7 +36,7 @@ fn main() {
   print((minus(2.0f32), minus(-2.0)))              //> ("-2.0 2.0 1.0", "2.0 2.0 -4.0")
   print((methods(1.5f32), methods(0.25)))          //> ((1.0, 2.0, 2.25, 1.0, false), (0.0, 1.0, 0.0625, 0.5, false))
   print((whole(3.9f32), whole(-3.9)))              //> (3, -3)
-  print((from<f32>(16777217), from<float>(7u64)))  //> (16777216.0, 7.0)
+  print((from<f32>(16777217), from<float>(7u128))) //> (16777216.0, 7.0)
   print([-1.0, 0.5, 7.0].map(kind))                //> ["negative", "small", "other"]
   print(kind(0.5f32))                              //> small
   print((read<f32>("0.1"), read<float>("x")))      //> (some(0.1), none)

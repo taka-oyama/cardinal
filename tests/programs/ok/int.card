@@ -1,4 +1,4 @@
-// `Integer` is what `i128` to `i128` and `u64` to `u128` share, as a bound and as the type of an argument.
+// `Integer` is what `i128` to `i128` and `u128` to `u128` share, as a bound and as the type of an argument.
 
 fn double<T: Integer>($x: T): T { $x + $x }
 fn next<T: Integer>($x: T): T { $x + 1 }
@@ -85,43 +85,43 @@ struct Own impl Scales { over fn factor<U: Integer>($self, $x: U): U { $x * 4 } 
 fn scale<S: Scales>($s: S, $x: Integer): str { $"{$s.factor($x)}" }
 
 fn main() {
-  print((double(1u64), double(4), double(5i128)))                //> (2, 8, 10)
-  print((next(4u64), next(5u128)))                               //> (5, 6)
-  print((next(-1), next(-1i128), next(18446744073709551614u64))) //> (0, 0, 18446744073709551615)
-  print(next(340282366920938463463374607431768211454u128))       //> 340282366920938463463374607431768211455
-  print((gcd(48u64, 18), gcd(-48i128, 18), gcd(270, 192)))       //> (6, 6, 6)
-  print((sum([1u64, 2, 3]), sum([1i128, -2])))                   //> (6, -1)
-  print((factorial(5u64), factorial(21u64), factorial(20), factorial(30u128)))
+  print((double(1u128), double(4), double(5i128)))          //> (2, 8, 10)
+  print((next(4u128), next(5u128)))                         //> (5, 6)
+  print((next(-1), next(-1i128), next(255u128)))            //> (0, 0, 256)
+  print(next(340282366920938463463374607431768211454u128))  //> 340282366920938463463374607431768211455
+  print((gcd(48u128, 18), gcd(-48i128, 18), gcd(270, 192))) //> (6, 6, 6)
+  print((sum([1u128, 2, 3]), sum([1i128, -2])))             //> (6, -1)
+  print((factorial(5u128), factorial(35u128), factorial(20), factorial(30u128)))
   //> (some(120), none, some(2432902008176640000), some(265252859812191058636308480000000))
-  print((bigger?(3u64, -4), bigger?(1, 2u128))) //> (true, false)
-  print((hex(255u64), hex(-1i128, "")))         //> ("0xff", "ffffffffffffffffffffffffffffffff")
-  print((count(), count(9u128)))                //> ("3 4", "9 10")
-  print(all([1u64, 2], [1i128: "a"]))           //> 3
-  $n := 41u64
+  print((bigger?(3u128, -4), bigger?(1, 2u128))) //> (true, false)
+  print((hex(255u128), hex(-1i128, "")))         //> ("0xff", "ffffffffffffffffffffffffffffffff")
+  print((count(), count(9u128)))                 //> ("3 4", "9 10")
+  print(all([1u128, 2], [1i128: "a"]))           //> 3
+  $n := 41u128
   raise!(&$n)
-  print($n)                                                                      //> 42
-  print((named(3u64, 4), named<i128>(300 - 200, 4)))                             //> (7, 104)
-  print([0, 2, 9, 10].map(kind))                                                 //> ["zero", "few", "some", "many"]
-  print((kind(-5i128), kind(3u128), kind(200u64)))                               //> ("negative", "some", "many")
-  print((sign(-5i128), sign(5u64)))                                              //> ("-", "+")
-  print((split((7u64, true)), split((8i128, true))))                             //> (true, false)
-  print((read<u64>("255"), read<u64>("18446744073709551616"), read<i128>("-1"))) //> (some(255), none, some(-1))
-  print((load<u64>("[1, 2]"), load<u64>("[-1]").ok?()))                          //> (ok([1, 2]), false)
-  print((thousand<u64>(), thousand<i128>()))                                     //> (1000, 1000)
-  print((bits(1u64), bits(5)))                                                   //> (1, 9)
-  print((wrap(18446744073709551560u64), wrap(int.MAX), wrap(1)))                 //> (44, -9223372036854775709, 101)
-  print((check(2u64), check(200_000_000_000_000_000u64), check(3i128)))          //> (some(199), none, some(299))
-  print((evens(5u64).to_arr(), evens(4i128).to_arr()))                           //> ([0, 2, 4], [0, 2, 4])
-  print((adder(1u64)(2), adder(-1)(2)))                                          //> (4, 2)
-  print((through(1u64), through(-1i128)))                                        //> (8, 6)
-  print((decimal(5u64), decimal(-3i128)))                                        //> (2.5, -1.5)
-  print((letter(96u64), letter(97)))                                             //> ('a', 'b')
-  print((sorted([3u128, 1, 2]), sorted([3i128, -1])))                            //> ([1, 2, 3], [-1, 3])
-  print(counts([1u64, 2, 1]))                                                    //> {"1":2,"2":1}
-  $p: Point<u64> = Point.unit()
-  print($p.grow(7))                                      //> Point { x: 7, y: 2 }
-  print(Point { x: 1i128, y: 2 }.grow(3u64).x)           //> 3
-  print(([1u64, 2].total(), [1, 2].total(5u64)))         //> (5, 10)
-  print((scale(Plain {}, 5u64), scale(Own {}, 5i128)))   //> ("15", "20")
-  print((5u64.min(3), double(3).max(1), next(2).pow(2))) //> (3, 6, 9)
+  print($n)                                                                                           //> 42
+  print((named(3u128, 4), named<i128>(300 - 200, 4)))                                                 //> (7, 104)
+  print([0, 2, 9, 10].map(kind))                                                                      //> ["zero", "few", "some", "many"]
+  print((kind(-5i128), kind(3u128), kind(200u128)))                                                   //> ("negative", "some", "many")
+  print((sign(-5i128), sign(5u128)))                                                                  //> ("-", "+")
+  print((split((7u128, true)), split((8i128, true))))                                                 //> (true, false)
+  print((read<u128>("255"), read<u128>("340282366920938463463374607431768211456"), read<i128>("-1"))) //> (some(255), none, some(-1))
+  print((load<u128>("[1, 2]"), load<u128>("[-1]").ok?()))                                             //> (ok([1, 2]), false)
+  print((thousand<u128>(), thousand<i128>()))                                                         //> (1000, 1000)
+  print((bits(1u128), bits(5)))                                                                       //> (1, 9)
+  print((wrap(340282366920938463463374607431768211400u128), wrap(int.MAX), wrap(1)))                  //> (44, -9223372036854775709, 101)
+  print((check(2u128), check(4_000_000_000_000_000_000_000_000_000_000_000_000u128), check(3i128)))   //> (some(199), none, some(299))
+  print((evens(5u128).to_arr(), evens(4i128).to_arr()))                                               //> ([0, 2, 4], [0, 2, 4])
+  print((adder(1u128)(2), adder(-1)(2)))                                                              //> (4, 2)
+  print((through(1u128), through(-1i128)))                                                            //> (8, 6)
+  print((decimal(5u128), decimal(-3i128)))                                                            //> (2.5, -1.5)
+  print((letter(96u128), letter(97)))                                                                 //> ('a', 'b')
+  print((sorted([3u128, 1, 2]), sorted([3i128, -1])))                                                 //> ([1, 2, 3], [-1, 3])
+  print(counts([1u128, 2, 1]))                                                                        //> {"1":2,"2":1}
+  $p: Point<u128> = Point.unit()
+  print($p.grow(7))                                       //> Point { x: 7, y: 2 }
+  print(Point { x: 1i128, y: 2 }.grow(3u128).x)           //> 3
+  print(([1u128, 2].total(), [1, 2].total(5u128)))        //> (5, 10)
+  print((scale(Plain {}, 5u128), scale(Own {}, 5i128)))   //> ("15", "20")
+  print((5u128.min(3), double(3).max(1), next(2).pow(2))) //> (3, 6, 9)
 }

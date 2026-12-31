@@ -1,4 +1,4 @@
 fn main() {
-  $x: int = 5u64
-  print($x) //! expected `int`, found `u64`
+  $x: int = 5u128
+  print($x) //! expected `int`, found `u128`
 }

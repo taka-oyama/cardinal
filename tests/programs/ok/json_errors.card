@@ -1,5 +1,5 @@
 // What `Json.decode` says about text that does not fit.
-struct Player { name: str, score: u64, tags: arr<str>, at: option<(int, int)> }
+struct Player { name: str, score: u128, tags: arr<str>, at: option<(int, int)> }
 extend Player impl Codec
 
 enum Shape { point, line, circle(float), box(int, int) }
@@ -17,29 +17,29 @@ fn shape($text: str) { match Json.decode<Shape>($text) { ok($s) => print($s), er
 fn even($text: str) { match Json.decode<arr<Even>>($text) { ok($s) => print($s), err($e) => print($e) } }
 
 fn main() {
-  player(`{"score": 1, "tags": []}`)        //> the field `name` is missing (line 1, column 1)
-  player(`[]`)                              //> expected an object, found an array (line 1, column 1)
-  player(``)                                //> expected an object, found the end of the text (line 1, column 1)
-  player(`{"name": null}`)                  //> name: expected a string, found `null` (line 1, column 10)
-  player(`{"score": "é", "a": x}`)          //> score: expected a number, found a string (line 1, column 11)
-  player(`{"a": "é", "b": x}`)              //> expected a value, found `x` (line 1, column 17)
-  player(`{"score": 18446744073709551616}`) //> score: 18446744073709551616 does not fit in `u64` (line 1, column 11)
-  player(`{"score": -1}`)                   //> score: -1 does not fit in `u64` (line 1, column 11)
-  player(`{"score": 1.5}`)                  //> score: expected a whole number, found 1.5 (line 1, column 11)
-  player(`{"score": 01}`)                   //> score: this is not a valid number (line 1, column 11)
-  player(`{"score": 1.}`)                   //> score: this is not a valid number (line 1, column 11)
-  player(`{"tags": ["a", 2]}`)              //> tags[1]: expected a string, found a number (line 1, column 16)
-  player(`{"at": [1]}`)                     //> at: expected 2 items, found 1 (line 1, column 8)
-  player(`{"at": [1, 2, 3]}`)               //> at: expected 2 items, found more (line 1, column 15)
-  player(`{"at": [1, true]}`)               //> at[1]: expected a number, found `true` (line 1, column 12)
-  player(`{"tags": [] "at": null}`)         //> expected `,` or `}`, found a string (line 1, column 13)
-  player(`{"tags": [],}`)                   //> expected a key in quotes, found `}` (line 1, column 13)
-  player(`{tags: []}`)                      //> expected a key in quotes, found `t` (line 1, column 2)
-  player(`{"tags" []}`)                     //> expected `:`, found an array (line 1, column 9)
-  player(`{"name": "a`)                     //> name: this string has no end (line 1, column 10)
-  player(`{"name": "\x"}`)                  //> name: unknown escape in a string (line 1, column 11)
-  player(`{"name": "\u12"}`)                //> name: `\u` needs four hex digits (line 1, column 11)
-  player(`{"name": "\ud83d"}`)              //> name: this escape is only half of a character (line 1, column 11)
+  player(`{"score": 1, "tags": []}`)                           //> the field `name` is missing (line 1, column 1)
+  player(`[]`)                                                 //> expected an object, found an array (line 1, column 1)
+  player(``)                                                   //> expected an object, found the end of the text (line 1, column 1)
+  player(`{"name": null}`)                                     //> name: expected a string, found `null` (line 1, column 10)
+  player(`{"score": "é", "a": x}`)                             //> score: expected a number, found a string (line 1, column 11)
+  player(`{"a": "é", "b": x}`)                                 //> expected a value, found `x` (line 1, column 17)
+  player(`{"score": 340282366920938463463374607431768211456}`) //> score: 340282366920938463463374607431768211456 does not fit in `u128` (line 1, column 11)
+  player(`{"score": -1}`)                                      //> score: -1 does not fit in `u128` (line 1, column 11)
+  player(`{"score": 1.5}`)                                     //> score: expected a whole number, found 1.5 (line 1, column 11)
+  player(`{"score": 01}`)                                      //> score: this is not a valid number (line 1, column 11)
+  player(`{"score": 1.}`)                                      //> score: this is not a valid number (line 1, column 11)
+  player(`{"tags": ["a", 2]}`)                                 //> tags[1]: expected a string, found a number (line 1, column 16)
+  player(`{"at": [1]}`)                                        //> at: expected 2 items, found 1 (line 1, column 8)
+  player(`{"at": [1, 2, 3]}`)                                  //> at: expected 2 items, found more (line 1, column 15)
+  player(`{"at": [1, true]}`)                                  //> at[1]: expected a number, found `true` (line 1, column 12)
+  player(`{"tags": [] "at": null}`)                            //> expected `,` or `}`, found a string (line 1, column 13)
+  player(`{"tags": [],}`)                                      //> expected a key in quotes, found `}` (line 1, column 13)
+  player(`{tags: []}`)                                         //> expected a key in quotes, found `t` (line 1, column 2)
+  player(`{"tags" []}`)                                        //> expected `:`, found an array (line 1, column 9)
+  player(`{"name": "a`)                                        //> name: this string has no end (line 1, column 10)
+  player(`{"name": "\x"}`)                                     //> name: unknown escape in a string (line 1, column 11)
+  player(`{"name": "\u12"}`)                                   //> name: `\u` needs four hex digits (line 1, column 11)
+  player(`{"name": "\ud83d"}`)                                 //> name: this escape is only half of a character (line 1, column 11)
   players(```
   {
     "red": [],

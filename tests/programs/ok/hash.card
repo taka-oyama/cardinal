@@ -35,11 +35,12 @@ fn main() {
   print(hash.xxh3(b"abc", seed: 42))         //> 15583455193834708163
   print(hash.xxh3_128(b"abc"))               //> 8891052093862885505146213044715469136
   assert(hash.xxh3(b"abc", seed: 0) == hash.xxh3(b"abc"))
-  assert(hash.xxh3(b"abc", seed: u64.MAX) == 2962310483463817673)
+  // All bits of a seed count, so this is 2^64 - 1 elsewhere.
+  assert(hash.xxh3(b"abc", seed: -1) == 2962310483463817673)
 
   // XXH3 works in other ways for short and long data, so this goes through many lengths.
   $all := bytes(2100)
-  ($short, $wide, $seeded, $crc) := (0u64, 0u128, 0u64, 0)
+  ($short, $wide, $seeded, $crc) := (0u128, 0u128, 0u128, 0)
   for $len in 0...2100 {
     $part := $all[0..<$len]
     $short = $short ^ hash.xxh3($part)

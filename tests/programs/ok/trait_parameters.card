@@ -43,9 +43,9 @@ fn main() {
   //> .
   //> 6
   print((lowest([3, 1, 2]), lowest(["b", "a"]))) //> ("1", "a")
-  print((json([1, 2]), json("a", 4u64)))         //> ("[1,2] 2", "\"a\" 5")
+  print((json([1, 2]), json("a", 4u128)))        //> ("[1,2] 2", "\"a\" 5")
   print(each([1, 2]).to_arr())                   //> ["number 1", "number 2"]
   print($card.both(7))                           //> Ace!! and number 7.
   print(Dot {}.both($card, end: "?"))            //> dot, Ace!!?
-  print(Box { item: 1u64 }.with(Dot {}))         //> 1 .
+  print(Box { item: 1u128 }.with(Dot {}))        //> 1 .
 }

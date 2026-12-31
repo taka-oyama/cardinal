@@ -358,7 +358,7 @@ impl<'p> Compiler<'p> {
     fn small_int(&self, e: &Expr) -> Option<i32> {
         match e {
             Expr::Lit(i) => match self.prog.pool[*i as usize] {
-                Value::Int(_, n) => i32::try_from(n).ok(),
+                Value::Int(n) => i32::try_from(n).ok(),
                 _ => None,
             },
             _ => None,

@@ -1,0 +1,3 @@
+fn main() {
+  print(5s * 2u128) //! expected `int`, found `u128`
+}

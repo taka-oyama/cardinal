@@ -1,7 +1,7 @@
-const LIMIT: u64 = 18446744073709551560
+const LIMIT: u128 = 340282366920938463463374607431768211400
 const MASK: int = 0xff & (1 << 4) | 1
 
-fn takes_u64($n: u64): u64 { $n }
+fn takes_u128($n: u128): u128 { $n }
 
 fn main() {
   print(127 as int) //> 127
@@ -15,7 +15,7 @@ fn main() {
   print($big as float)           //> 3.402823669209385e38
   print(LIMIT.wrapping_add(100)) //> 44
   print(LIMIT.checked_add(100))  //> none
-  print(LIMIT.checked_add(5))    //> some(18446744073709551565)
+  print(LIMIT.checked_add(5))    //> some(340282366920938463463374607431768211405)
   print(MASK)                    //> 17
   print(7 / 2)                   //> 3
   print(-7 / 2)                  //> -3
@@ -38,13 +38,13 @@ fn main() {
   print($n.abs().max(3).min(4)) //> 4
   print(2.0.sqrt().floor())     //> 1.0
 
-  $count := 0 // becomes a u64 from its use below
+  $count := 0 // becomes a u128 from its use below
   $count += 3
-  print(takes_u64($count)) //> 3
-  $wide: u64 = 18446744073709551615
+  print(takes_u128($count)) //> 3
+  $wide: u128 = 340282366920938463463374607431768211455
   print($wide.wrapping_mul($wide)) //> 1
   $minus: int = -9
-  print($minus >> 1)   //> -5
-  print($wide as i128) //> 18446744073709551615
-  print(10.pow(18))    //> 1000000000000000000
+  print($minus >> 1)                  //> -5
+  print($wide.wrapping_add(8) as int) //> 7
+  print(10.pow(18))                   //> 1000000000000000000
 }

@@ -1,6 +1,6 @@
 const SIZES: arr<int> = [1, 2, 3]
 const PORTS: map<str, int> = ["http": 80]
-const BIG: arr<u64> = [1, -300] //! this number does not fit in `u64`
+const BIG: arr<u128> = [1, -300] //! this number does not fit in `u128`
 fn main() {
   print(BIG)
 }

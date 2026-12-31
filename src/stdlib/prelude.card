@@ -221,7 +221,7 @@ struct range<T> {
   // Any of its numbers by the operating system. The other one takes the random numbers from a list, and gives
   // `none` if it needs more.
   native fn __pick($self): T
-  native fn __pick_from($self, $numbers: arr<u64>): option<T>
+  native fn __pick_from($self, $numbers: arr<int>): option<T>
 }
 
 extend<T: __Count> range<T> {
@@ -558,7 +558,7 @@ trait Ord {}
 // `pub fn decode($value: str): result<Color, str>`.
 trait Codec {}
 
-// What `int`, `i128`, `u64` and `u128` have in common. No other type can have it.
+// What `int`, `i128` and `u128` have in common. No other type can have it.
 trait Integer {
   /// The number multiplied by itself that many times. A negative exponent stops the program.
   ///
@@ -572,7 +572,7 @@ trait Integer {
 
   /// Subtracts without the bits that do not fit, so that it goes on at the other end.
   ///
-  /// 5u64.wrapping_sub(10)   //> 18446744073709551611
+  /// 5u128.wrapping_sub(10)   //> 340282366920938463463374607431768211451
   native fn wrapping_sub($self, $other: self): self
 
   /// Multiplies without the bits that do not fit.
@@ -589,7 +589,7 @@ trait Integer {
   /// Subtracts, or gives `none` if the result does not fit.
   ///
   /// 5.checked_sub(10)        //> some(-5)
-  /// 5u64.checked_sub(10)     //> none
+  /// 5u128.checked_sub(10)    //> none
   native fn checked_sub($self, $other: self): option<self>
 
   /// Multiplies, or gives `none` if the result does not fit.
@@ -1022,11 +1022,6 @@ extend int {
 extend i128 {
   const MIN: self = -170_141_183_460_469_231_731_687_303_715_884_105_728
   const MAX: self = 170_141_183_460_469_231_731_687_303_715_884_105_727
-}
-
-extend u64 {
-  const MIN: self = 0
-  const MAX: self = 18_446_744_073_709_551_615
 }
 
 extend u128 {
@@ -1687,7 +1682,7 @@ extend<T> arr<T> {
   // the new one.
   native fn __pick!<N>(&$self, $range: range<N>): N
   native fn __shuffle!(&$self)
-  native fn __shuffle_by!(&$self, $state: arr<u64>): arr<u64>
+  native fn __shuffle_by!(&$self, $state: arr<int>): arr<int>
 }
 
 extend<T: Eq> arr<T> {

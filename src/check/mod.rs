@@ -1382,7 +1382,7 @@ impl<'a> Checker<'a> {
         let (type_, head) = (owner.name, owner.head);
         let ast::Ident { name, span } = &trait_.name;
         if tid == INT {
-            return err(*span, "only `int`, `i128`, `u64` and `u128` are an `Integer`");
+            return err(*span, "only `int`, `i128` and `u128` are an `Integer`");
         }
         if tid == FLOAT {
             return err(*span, "only the built-in types `f32` and `float` are a `Floating`");

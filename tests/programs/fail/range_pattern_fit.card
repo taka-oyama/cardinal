@@ -1,4 +1,4 @@
 fn main() {
-  $x: u64 = 5
-  match $x { -1...256 => print(1), _ => print(2) } //! does not fit in `u64`
+  $x: u128 = 5
+  match $x { -1...256 => print(1), _ => print(2) } //! does not fit in `u128`
 }

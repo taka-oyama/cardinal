@@ -288,12 +288,11 @@ pub(super) fn after_overflow(error: Fail, next: &Op) -> R<u32> {
 #[cold]
 #[inline(never)]
 pub(super) fn with_int(op: BinOp, a: &Value, n: i32, span: Span) -> R<Value> {
-    let t = match a {
-        Value::Int(t, _) => *t,
-        Value::Dur(_) => IntTy::Int,
-        _ => unreachable!("only integers of up to 64 bits and dur have small literals"),
-    };
-    builtins::binary(op, a, &Value::Int(t, n as i64)).or_else(|m| panic(span, m))
+    debug_assert!(
+        matches!(a, Value::Int(_) | Value::Dur(_)),
+        "only `int` and `dur` have small literals"
+    );
+    builtins::binary(op, a, &Value::Int(n as i64)).or_else(|m| panic(span, m))
 }
 
 /// The items of an arr or the parts of a value, to be changed. They are copied first if
@@ -330,7 +329,7 @@ pub(super) fn item<'v>(prog: &Program, v: &'v Value, i: &Value, span: Span) -> R
     match (v, i) {
         (Value::Arr(a), i) => {
             // A negative number becomes a large one, and is out of range too.
-            if let Value::Int(_, n) = i
+            if let Value::Int(n) = i
                 && let Some(v) = a.get(*n as usize)
             {
                 return Ok(v);
@@ -355,7 +354,7 @@ pub(super) fn no_key<T>(prog: &Program, k: &Value, span: Span) -> R<T> {
 /// Checks an index against a length.
 #[inline]
 pub fn index(i: &Value, len: usize, span: Span) -> R<usize> {
-    if let Value::Int(_, n) = i
+    if let Value::Int(n) = i
         && (*n as usize) < len
     {
         return Ok(*n as usize);

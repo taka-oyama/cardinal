@@ -618,7 +618,7 @@ impl Lexer<'_> {
         unit.map(|(_, nanos)| *nanos)
     }
 
-    /// The type at the end of a number, as in `5u64`.
+    /// The type at the end of a number, as in `5i128`.
     fn suffix(&mut self, float: bool) -> Result<Option<Ty>, Diag> {
         let start = self.pos;
         let name = self.take_while(|c| c.is_alphanumeric() || c == '_');
@@ -644,7 +644,7 @@ impl Lexer<'_> {
                             .help("write `float`, or nothing after a number with a point")
                     }
                     None => Diag::new(self.span(start), format!("`{name}` is not a number type")).help(
-                        "a number can end in its type, as in `5u64` or `2.5f32`, or in a unit of time, as in `250ms`",
+                        "a number can end in its type, as in `5i128` or `2.5f32`, or in a unit of time, as in `250ms`",
                     ),
                 };
                 Err(d)

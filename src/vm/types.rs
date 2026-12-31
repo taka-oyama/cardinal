@@ -8,27 +8,25 @@ pub enum IntTy {
     /// The usual one, with 64 bits and a sign.
     Int,
     I128,
-    U64,
     U128,
 }
 
 use IntTy::*;
 
 impl IntTy {
-    pub const ALL: [IntTy; 4] = [Int, I128, U64, U128];
+    pub const ALL: [IntTy; 3] = [Int, I128, U128];
 
     pub fn name(self) -> &'static str {
         match self {
             Int => "int",
             I128 => "i128",
-            U64 => "u64",
             U128 => "u128",
         }
     }
 
     pub fn bits(self) -> u32 {
         match self {
-            Int | U64 => 64,
+            Int => 64,
             I128 | U128 => 128,
         }
     }
@@ -50,7 +48,6 @@ impl IntTy {
     pub fn wrap(self, v: i128) -> i128 {
         match self {
             Int => v as i64 as i128,
-            U64 => v as u64 as i128,
             I128 | U128 => v,
         }
     }
@@ -86,7 +83,7 @@ impl IntTy {
 /// What to write instead of a number type that other languages have.
 pub fn other_number_type(name: &str) -> Option<&'static str> {
     Some(match name {
-        "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "usize" | "integer" => "int",
+        "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64" | "usize" | "integer" => "int",
         "f64" | "double" => "float",
         _ => return None,
     })

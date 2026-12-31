@@ -85,7 +85,7 @@ fn main() {
 
   // `get` gives the value if it is of the type that is asked for.
   $id := Type.of($user).fields[0]
-  print(($id.get<int>($user), $id.get<u64>($user), $id.get<str>($user))) //> (some(1), none, none)
+  print(($id.get<int>($user), $id.get<u128>($user), $id.get<str>($user))) //> (some(1), none, none)
   $password := $type.fields[4]
   print($password.get<option<str>>($user)) //> some(some("x"))
   print($password.get<str>($user))         //> none
@@ -105,8 +105,8 @@ fn main() {
   print($type.variant_of($user).none?())          //> true
 
   // Type arguments show where they are known.
-  $pair := Pair { first: 1u64, second: ["a"] }
-  print(Type.of($pair).fields.map(label))              //> ["first: u64", "second: arr<str>"]
+  $pair := Pair { first: 1u128, second: ["a"] }
+  print(Type.of($pair).fields.map(label))              //> ["first: u128", "second: arr<str>"]
   print(Type.of<Pair<bool, char>>().fields.map(label)) //> ["first: bool", "second: arr<char>"]
   print(Type.of($pair).fields[1].get<arr<str>>($pair)) //> some(["a"])
   print(names($pair))                                  //> ["first: A", "second: arr<B>"]
@@ -116,10 +116,10 @@ fn main() {
   print(Type.of<Secret>()) //> Type { name: "Secret", attributes: [], fields: [], variants: [] }
 
   // Other types only have a name.
-  print([Type.of(5).name, Type.of(5u64).name, Type.of([1]).name, Type.of((1, 2)).name, Type.of("a").name])
-  //> ["int", "u64", "arr", "tuple", "str"]
-  print([kind(5), kind(5u64), kind([1]), kind((1, 2)), kind("a"), kind(["a": 1]), kind(0...), kind('a'), kind(nothing)])
-  //> ["int", "u64", "arr", "tuple", "str", "map", "range", "char", "nothing"]
+  print([Type.of(5).name, Type.of(5u128).name, Type.of([1]).name, Type.of((1, 2)).name, Type.of("a").name])
+  //> ["int", "u128", "arr", "tuple", "str"]
+  print([kind(5), kind(5u128), kind([1]), kind((1, 2)), kind("a"), kind(["a": 1]), kind(0...), kind('a'), kind(nothing)])
+  //> ["int", "u128", "arr", "tuple", "str", "map", "range", "char", "nothing"]
   print([kind($user), kind($sent), kind(some(1)), kind(1.5), kind(|| 1), kind(uuid.v4())])
   //> ["User", "Status", "option", "float", "fn", "uuid"]
   print(Type.of(some(1)).variants.map(|$v| $v.name)) //> ["some", "none"]

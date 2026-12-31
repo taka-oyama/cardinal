@@ -1,1 +1,1 @@
-fn main(): u64 { 3 } //! `main` takes no parameters and returns nothing, an `int` or a `result` with one of them
+fn main(): u128 { 3 } //! `main` takes no parameters and returns nothing, an `int` or a `result` with one of them

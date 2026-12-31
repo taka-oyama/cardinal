@@ -1,2 +1,2 @@
-enum Status: u64 { open = -300 } //! this number does not fit in `u64`
+enum Status: u128 { open = -300 } //! this number does not fit in `u128`
 fn main() { print(Status.open.value()) }

@@ -398,12 +398,12 @@ impl<'m> Vm<'m> {
     /// Starts to run code that can have tasks, and gives its variable.
     pub fn new_tasks(&mut self) -> Value {
         self.tasks.groups.push(Group::default());
-        Value::Int(IntTy::Int, self.tasks.groups.len() as i64 - 1)
+        Value::Int(self.tasks.groups.len() as i64 - 1)
     }
 
     /// Makes a task that runs `code` once the current one waits.
     pub fn spawn(&mut self, group: &Value, code: &Value, span: Span) -> R<Value> {
-        let (Value::Int(_, group), Value::Fn(f)) = (group, code) else {
+        let (Value::Int(group), Value::Fn(f)) = (group, code) else {
             unreachable!("the checker made these arguments")
         };
         let group = *group as usize;
@@ -742,7 +742,7 @@ impl<'m> Vm<'m> {
                 t.borrow_mut().waiting.push(w);
             }
             Builtin::WaitAll => {
-                let Value::Int(_, group) = self.stack[args] else {
+                let Value::Int(group) = self.stack[args] else {
                     unreachable!("`NewTasks` made it")
                 };
                 let group = group as usize;
@@ -897,11 +897,11 @@ impl<'m> Vm<'m> {
                     FileOp::MakeDir | FileOp::Chmod => &args[1],
                     _ => &Value::Unit,
                 };
-                if let Value::Int(_, mode) = mode {
+                if let Value::Int(mode) = mode {
                     // All others are `fs.DEFAULT_MODE`.
                     job.mode = u32::try_from(*mode).ok().filter(|m| *m <= 0o777);
                 }
-                if let (FileOp::Chown, [_, Value::Int(_, uid), Value::Int(_, gid), ..]) = (op, args) {
+                if let (FileOp::Chown, [_, Value::Int(uid), Value::Int(gid), ..]) = (op, args) {
                     // The number that is left is `fs.SAME_ID`.
                     let id = |n: i64| u32::try_from(n).ok().filter(|n| *n != u32::MAX);
                     job.ids = (id(*uid), id(*gid));

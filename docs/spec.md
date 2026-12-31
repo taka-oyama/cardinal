@@ -194,7 +194,7 @@ Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`,
 | Decimal integer | `42`, `1_000_000` |
 | Hex, binary, octal | `0xff`, `0b1010`, `0o17` |
 | Decimal number | `1.5`, `1e3`, `2.5e-3` |
-| With its type | `5u64`, `0xffu128`, `2.5f32`, `5f32` |
+| With its type | `5i128`, `0xffu128`, `2.5f32`, `5f32` |
 | [dur](#durations) | `5s`, `250ms`, `0.5h` |
 
 `_` groups digits and has no meaning. A decimal number needs a digit on both sides of the point.
@@ -301,7 +301,7 @@ Both are checked before the program runs and work in constants and patterns.
 | `bool` | `true` and `false` |
 | `int` | A whole number of 64 bits with a sign, from -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 |
 | `i128` | A whole number of 128 bits with a sign |
-| `u64` `u128` | Whole numbers of 64 and 128 bits without a sign |
+| `u128` | A whole number of 128 bits without a sign |
 | `float` | A decimal number of 64 bits, as in IEEE 754 |
 | `f32` | The same with 32 bits, which is less exact |
 | `char` | One Unicode scalar value |
@@ -326,7 +326,7 @@ Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type
 
 Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<int> = []`.
 
-`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. The other three are for what does not fit, such as a [hash](#hash), a very large id or the `u128` of a [`uuid`](#uuid). There are no smaller integer types, as they would take the same room in memory and not be faster. `float` is the type for decimal numbers, and `f32` is for results that must be the same as those of another program that uses 32 bits.
+`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. The other two are for what does not fit, such as a [hash](#hash), a very large id or the `u128` of a [`uuid`](#uuid). There are no other integer types, as smaller ones would take the same room in memory and not be faster. Where only some numbers make sense, check the range, as in `if not $age.between?(0...150) { .. }`. `float` is the type for decimal numbers, and `f32` is for results that must be the same as those of another program that uses 32 bits.
 
 There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Integer`](#integer-floating-and-num), both decimal types with `Floating`, and all of them with `Num`.
 
@@ -505,7 +505,7 @@ From loosest to tightest:
 | `try` `try?` `try!` | |
 | `f(..)` `.name` `[..]` | |
 
-Binary operators group to the left, except `**` which groups to the right. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u64` is an error, as it negates a `u64`.
+Binary operators group to the left, except `**` which groups to the right. As `as` and method calls bind tighter than `-`, `-2.pow(2)` is `-4`, and `-1 as u128` is an error, as it negates a `u128`.
 
 ### Arithmetic
 
@@ -559,11 +559,11 @@ What the code changed before the overflow stays changed. A `checked` without any
 `unchecked(..)` and `unchecked { .. }` make integer math wrap instead: bits that do not fit are dropped. They give the value itself, not an `option`.
 
 ```
-print(unchecked(int.MAX + 1))      //> -9223372036854775808
-print(unchecked((2 - 3) as u64))   //> 18446744073709551615
-$hash := 0xcbf29ce484222325u64
-unchecked { for $c in "cardinal" { $hash = ($hash ^ $c as u64) * 0x100000001b3 } }
-print($hash)                       //> 11242619932552866857
+print(unchecked(int.MAX + 1))       //> -9223372036854775808
+print(unchecked(u128.MAX as int))   //> -1
+$hash := 5381
+unchecked { for $c in "cardinal language" { $hash = $hash * 33 + $c as int } }
+print($hash)                        //> -5620226210229417945
 ```
 
 It covers `+`, `-`, `*`, `/`, `**`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, a negative integer exponent, and a decimal number that does not fit in an `as`, still stop the program.
@@ -585,7 +585,7 @@ If a `checked` and an `unchecked` are inside each other, the inner one counts. A
 
 ```
 print((3.99 as int, 'a' as int, 98 as char))   //> (3, 97, 'b')
-print((2 - 3) as u64)                          //! -1 does not fit in `u64`
+print((2 - 3) as u128)                         //! -1 does not fit in `u128`
 ```
 
 To turn a value into text, put it in a string: `$"{$n}"`. To read text, use [`parse`](#str-1).
@@ -1607,7 +1607,7 @@ A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem`, `P
 
 ### `Integer`, `Floating` and `Num`
 
-`Integer` is a built-in trait that `int`, `i128`, `u64` and `u128` share, and `Floating` is one that `f32` and `float` share. `Num` covers all six. Programs cannot give them to other types.
+`Integer` is a built-in trait that `int`, `i128` and `u128` share, and `Floating` is one that `f32` and `float` share. `Num` covers all five. Programs cannot give them to other types.
 
 ```
 fn sum<T: Integer>($xs: arr<T>): T {
@@ -1619,7 +1619,7 @@ fn sum<T: Integer>($xs: arr<T>): T {
 fn main() {
   print(sum([1, 2, 3]))         //> 6
   print(sum([1i128, -5]))       //> -4
-  print(sum([u64.MAX, 1]))      //! the result does not fit in `u64`
+  print(sum([int.MAX, 1]))      //! the result does not fit in `int`
 }
 ```
 
@@ -1632,7 +1632,7 @@ fn below_zero<T: Integer>($size: T): T { (0i128 - $size as i128) as T }
 
 fn main() {
   print(below_zero(5))       //> -5
-  print(below_zero(5u64))    //! -5 does not fit in `u64`
+  print(below_zero(5u128))   //! -5 does not fit in `u128`
 }
 ```
 
@@ -1679,7 +1679,7 @@ fn hex($x: Integer): str { $"0x{$x.to_hex()}" }
 
 fn main() {
   print(hex(255))        //> 0xff
-  print(hex(4096u64))    //> 0x1000
+  print(hex(4096u128))   //> 0x1000
 }
 ```
 
@@ -4375,7 +4375,7 @@ A generator is a value that makes random numbers. Two come with the module:
 | Type | |
 | --- | --- |
 | `Secure.new()` | Does the same as the functions above, and has `token` too |
-| `Xoshiro.new($seed: u64)` | Gives the same numbers for the same seed, for tests, games and simulations |
+| `Xoshiro.new($seed: int)` | Gives the same numbers for the same seed, for tests, games and simulations |
 
 `Generator` is their [trait](#12-traits-and-generics), so a function can take either:
 
@@ -4395,7 +4395,7 @@ fn main() {
 
 | Method of `Generator` | |
 | --- | --- |
-| `next!(): u64` | Any `u64`. The only one that a type has to write itself |
+| `next!(): int` | Any `int`, so half of them are negative. All of its 64 bits are random. The only one that a type has to write itself. For a number in a range, use `pick!` |
 | `pick!`, `sample!`, `draw!`, `shuffled!`, `shuffle!` | Pick from a range, sample without removing, draw (remove) an item, return a shuffled copy, or shuffle in place. A type can replace them with [`over`](#over) |
 
 They change the generator. A copy of a `Xoshiro` gives the same numbers from there on as the original.
@@ -4408,8 +4408,8 @@ A program can write its own generator, such as one with fixed numbers for a test
 use rand.Generator
 
 struct Fixed impl Generator {
-  number: u64
-  pub fn next!(&$self): u64 { $self.number }
+  number: int
+  pub fn next!(&$self): int { $self.number }
 }
 
 fn main() {
@@ -4453,7 +4453,7 @@ fn main() {
 | `hash.sha256($data: bin): bin` | SHA-256, with 32 bytes |
 | `hash.sha512($data: bin): bin` | SHA-512, with 64 bytes |
 | `hash.crc32($data: bin): int` | CRC-32 as in gzip, zip and PNG, not CRC-32C |
-| `hash.xxh3($data: bin, $seed: u64 = 0): u64` | XXH3 with 64 bits, another one for each seed |
+| `hash.xxh3($data: bin, $seed: int = 0): u128` | XXH3 with 64 bits, another one for each seed. It is a `u128`, as half of its numbers are too large for an `int`. A negative seed stands for the one with the same 64 bits, so -1 is the largest one of other languages |
 | `hash.xxh3_128($data: bin): u128` | XXH3 with 128 bits, for so many values that 64 bits might clash by chance |
 | `hash.hmac_sha256($data: bin, $key: HmacKey): bin` | A signature with 32 bytes, as RFC 2104 defines it |
 | `hash.verify_hmac_sha256?($data: bin, $signature: bin, $key: HmacKey): bool` | Whether this is the signature of the data with that key |

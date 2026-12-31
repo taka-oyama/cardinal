@@ -1,2 +1,2 @@
-struct Money impl Integer { cents: int } //! only `int`, `i128`, `u64` and `u128` are an `Integer`
+struct Money impl Integer { cents: int } //! only `int`, `i128` and `u128` are an `Integer`
 fn main() { print(Money { cents: 1 }) }

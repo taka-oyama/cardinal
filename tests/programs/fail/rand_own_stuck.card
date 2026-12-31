@@ -1,6 +1,6 @@
 use rand.Generator
 struct Seven impl Generator {
-  pub fn next!(&$self): u64 { 7 }
+  pub fn next!(&$self): int { 7 }
 }
 fn main() {
   $rng := Seven {}

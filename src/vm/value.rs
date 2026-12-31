@@ -29,8 +29,8 @@ pub enum Value {
     /// An omitted optional argument, so `nothing` can still be passed explicitly.
     Missing,
     Bool(bool),
-    /// An integer of up to 64 bits. A `u64` is stored as the `i64` with the same bits.
-    Int(IntTy, i64),
+    /// An `int`.
+    Int(i64),
     F32(f32),
     F64(f64),
     Char(char),
@@ -468,7 +468,7 @@ impl Value {
         if t.bits() == 128 {
             Value::Wide(t, Rc::new(v))
         } else {
-            Value::Int(t, v as i64)
+            Value::Int(v as i64)
         }
     }
 
@@ -476,8 +476,7 @@ impl Value {
     #[inline]
     pub fn num(&self) -> Option<(IntTy, i128)> {
         match self {
-            Value::Int(IntTy::U64, v) => Some((IntTy::U64, *v as u64 as i128)),
-            Value::Int(t, v) => Some((*t, *v as i128)),
+            Value::Int(v) => Some((IntTy::Int, *v as i128)),
             Value::Wide(t, v) => Some((*t, **v)),
             _ => None,
         }
@@ -505,7 +504,7 @@ impl Value {
     #[inline]
     pub fn as_byte(&self) -> Result<u8, String> {
         match self {
-            Value::Int(_, n) => u8::try_from(*n).map_err(|_| format!("{n} is not a byte, which is from 0 to 255")),
+            Value::Int(n) => u8::try_from(*n).map_err(|_| format!("{n} is not a byte, which is from 0 to 255")),
             _ => unreachable!("checked: this is an int"),
         }
     }
@@ -526,7 +525,8 @@ impl Value {
             }
             Value::Bool(_) => Head::Bool,
             Value::Char(_) => Head::Char,
-            Value::Int(t, _) | Value::Wide(t, _) => Head::Int(*t),
+            Value::Int(_) => Head::Int(IntTy::Int),
+            Value::Wide(t, _) => Head::Int(*t),
             Value::F32(_) => Head::F32,
             Value::F64(_) => Head::F64,
             Value::Short(_) | Value::Str(_) => Head::Str,
@@ -547,10 +547,9 @@ impl Value {
 
     pub fn compare(&self, other: &Value) -> Option<Ordering> {
         match (self, other) {
-            (Value::Int(IntTy::U64, a), Value::Int(_, b)) => Some((*a as u64).cmp(&(*b as u64))),
             (Value::Wide(IntTy::U128, a), Value::Wide(_, b)) => Some((**a as u128).cmp(&(**b as u128))),
             (Value::Wide(_, a), Value::Wide(_, b)) => Some(a.cmp(b)),
-            (Value::Int(_, a), Value::Int(_, b)) => Some(a.cmp(b)),
+            (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
             (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
             (Value::Short(_) | Value::Str(_), _) => Some(self.text().cmp(&other.text())),
@@ -614,10 +613,9 @@ impl Value {
         match self {
             Value::Unit | Value::Missing => out.push_str("nothing"),
             Value::Bool(b) => write!(out, "{b}").unwrap(),
-            Value::Int(IntTy::U64, v) => write!(out, "{}", *v as u64).unwrap(),
             Value::Wide(IntTy::U128, v) => write!(out, "{}", **v as u128).unwrap(),
             Value::Wide(_, v) => write!(out, "{v}").unwrap(),
-            Value::Int(_, v) => show_int(*v, out),
+            Value::Int(v) => show_int(*v, out),
             Value::F32(f) => write!(out, "{f:?}").unwrap(),
             Value::F64(f) => write!(out, "{f:?}").unwrap(),
             Value::Char(c) if top => out.push(*c),
@@ -658,8 +656,8 @@ impl Value {
             Value::Struct(id, fields) => {
                 let info = &prog.adts[*id as usize];
                 match (info.look, &fields[..]) {
-                    (Look::Date, [Value::Int(_, days)]) => return time::show_date(*days, out),
-                    (Look::DateTime, [Value::Wide(_, nanos), Value::Int(_, offset), Value::Struct(_, zone)]) => {
+                    (Look::Date, [Value::Int(days)]) => return time::show_date(*days, out),
+                    (Look::DateTime, [Value::Wide(_, nanos), Value::Int(offset), Value::Struct(_, zone)]) => {
                         return zone::show(**nanos, *offset, zone[0].text().unwrap_or(""), out);
                     }
                     (Look::Range, [start, Value::Enum(_, _, end), Value::Bool(inclusive)]) => {
@@ -853,7 +851,7 @@ impl Value {
     #[inline(always)]
     fn same_item<E: Equality>(&self, other: &Value, how: &mut E) -> bool {
         match (self, other) {
-            (Value::Int(_, a), Value::Int(_, b)) => a == b,
+            (Value::Int(a), Value::Int(b)) => a == b,
             (Value::F64(a), Value::F64(b)) => a == b,
             _ => self.equals(other, how),
         }
@@ -868,7 +866,7 @@ impl Value {
                 (Value::Unit, Value::Unit) | (Value::Missing, Value::Missing) => return true,
                 (Value::Bool(a), Value::Bool(b)) => return a == b,
                 (Value::Char(a), Value::Char(b)) => return a == b,
-                (Value::Int(_, a), Value::Int(_, b)) => return a == b,
+                (Value::Int(a), Value::Int(b)) => return a == b,
                 (Value::Wide(_, a), Value::Wide(_, b)) => return a == b,
                 (Value::F32(a), Value::F32(b)) => return a == b,
                 (Value::F64(a), Value::F64(b)) => return a == b,
@@ -933,7 +931,7 @@ impl Hash for Value {
                 Value::Unit | Value::Missing => return,
                 Value::Bool(b) => return b.hash(h),
                 Value::Char(c) => return c.hash(h),
-                Value::Int(_, v) => return v.hash(h),
+                Value::Int(v) => return v.hash(h),
                 Value::Wide(_, v) => return v.hash(h),
                 // 16 bytes at once are hashed faster than a text of any length.
                 Value::Short(s) => {

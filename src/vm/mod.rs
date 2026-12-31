@@ -106,7 +106,7 @@ pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn 
         v => v,
     };
     match v {
-        Value::Int(_, code) => match u8::try_from(*code) {
+        Value::Int(code) => match u8::try_from(*code) {
             Ok(code) => (code, None),
             Err(_) => {
                 let msg = format!("{code} is not an exit code, which is from 0 to 255");
@@ -474,7 +474,7 @@ impl<'m> Vm<'m> {
             let (code, base) = (f.code, f.base);
             let item = take(&mut self.stack[base + l.var as usize]);
             let at = base + l.at as usize;
-            let Value::Int(_, i) = self.stack[at + 1] else {
+            let Value::Int(i) = self.stack[at + 1] else {
                 unreachable!("this is the position of the loop")
             };
             let mut over = take(&mut self.stack[at]);
@@ -651,21 +651,15 @@ impl<'m> Vm<'m> {
             ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {
                 'done: {
                     match (get!($a), get!($b)) {
-                        (Value::Int(IntTy::Int, $x), Value::Int(_, $y)) => {
+                        (Value::Int($x), Value::Int($y)) => {
                             if let Some(n) = $int {
-                                set!($dst, Value::Int(IntTy::Int, n));
+                                set!($dst, Value::Int(n));
                                 break 'done;
                             }
                         }
                         (Value::F64(x), Value::F64(y)) => {
                             set!($dst, Value::F64(x $sign y));
                             break 'done;
-                        }
-                        (Value::Int(t, x), Value::Int(_, y)) => {
-                            if let Some(n) = builtins::quick(BinOp::$op, *t, *x, *y) {
-                                set!($dst, Value::Int(*t, n));
-                                break 'done;
-                            }
                         }
                         (Value::F32(x), Value::F32(y)) => {
                             set!($dst, Value::F32(x $sign y));
@@ -684,15 +678,9 @@ impl<'m> Vm<'m> {
                 'done: {
                     let $y = &($n as i64);
                     match get!($a) {
-                        Value::Int(IntTy::Int, $x) => {
+                        Value::Int($x) => {
                             if let Some(n) = $int {
-                                set!($dst, Value::Int(IntTy::Int, n));
-                                break 'done;
-                            }
-                        }
-                        Value::Int(t, x) => {
-                            if let Some(n) = builtins::quick(BinOp::$op, *t, *x, *$y) {
-                                set!($dst, Value::Int(*t, n));
+                                set!($dst, Value::Int(n));
                                 break 'done;
                             }
                         }
@@ -712,13 +700,10 @@ impl<'m> Vm<'m> {
         macro_rules! wrap {
             ($op:ident, $dst:expr, $a:expr, $b:expr, $x:ident, $y:ident, $int:expr, $sign:tt) => {
                 match (get!($a), get!($b)) {
-                    (Value::Int(IntTy::Int, $x), Value::Int(_, $y)) => {
-                        set!($dst, Value::Int(IntTy::Int, $int));
+                    (Value::Int($x), Value::Int($y)) => {
+                        set!($dst, Value::Int($int));
                     }
                     (Value::F64(x), Value::F64(y)) => set!($dst, Value::F64(x $sign y)),
-                    (Value::Int(t, $x), Value::Int(_, $y)) => {
-                        set!($dst, Value::Int(*t, $int));
-                    }
                     _ => self.wrapping(BinOp::$op, base, code, [$dst, $a, $b], span!())?,
                 }
             };
@@ -727,18 +712,15 @@ impl<'m> Vm<'m> {
             ($op:ident, $dst:expr, $a:expr, $n:expr, $x:ident, $y:ident, $int:expr) => {{
                 let $y = &($n as i64);
                 match get!($a) {
-                    Value::Int(IntTy::Int, $x) => {
-                        set!($dst, Value::Int(IntTy::Int, $int));
-                    }
-                    Value::Int(t, $x) => {
-                        set!($dst, Value::Int(*t, $int));
+                    Value::Int($x) => {
+                        set!($dst, Value::Int($int));
                     }
                     Value::Dur(_) => {
                         let v = with_int(BinOp::$op, get!($a), $n, span!())?;
                         done!($a);
                         set!($dst, v);
                     }
-                    _ => unreachable!("only integers of up to 64 bits and dur have small literals"),
+                    _ => unreachable!("only `int` and `dur` have small literals"),
                 }
             }};
         }
@@ -752,9 +734,7 @@ impl<'m> Vm<'m> {
         macro_rules! compare {
             ($op:ident, $when:expr, $a:expr, $b:expr, $to:expr, $sign:tt) => {{
                 let holds = match (get!($a), get!($b)) {
-                    (Value::Int(t, x), Value::Int(_, y)) => {
-                        if *t == IntTy::U64 { (*x as u64) $sign (*y as u64) } else { x $sign y }
-                    }
+                    (Value::Int(x), Value::Int(y)) => x $sign y,
                     (Value::F64(x), Value::F64(y)) => x $sign y,
                     (a, b) => {
                         let holds = match builtins::binary(BinOp::$op, a, b) {
@@ -772,11 +752,8 @@ impl<'m> Vm<'m> {
         macro_rules! compare_int {
             ($op:ident, $when:expr, $a:expr, $n:expr, $to:expr, $sign:tt) => {{
                 let holds = match get!($a) {
-                    Value::Int(t, x) => {
-                        let n = $n as i64;
-                        if *t == IntTy::U64 { (*x as u64) $sign (n as u64) } else { *x $sign n }
-                    }
-                    _ => unreachable!("only integers of up to 64 bits have small literals"),
+                    Value::Int(x) => *x $sign $n as i64,
+                    _ => unreachable!("only `int` has small literals"),
                 };
                 jump_if!(holds == $when, $to);
             }};
@@ -821,12 +798,8 @@ impl<'m> Vm<'m> {
                 Op::WrapSub { dst, a, b } => wrap!(Sub, dst, a, b, x, y, x.wrapping_sub(*y), -),
                 Op::WrapMul { dst, a, b } => wrap!(Mul, dst, a, b, x, y, x.wrapping_mul(*y), *),
                 Op::WrapDiv { dst, a, b } => match (get!(a), get!(b)) {
-                    (Value::Int(t, x), Value::Int(_, y)) if *y != 0 => {
-                        let n = match t {
-                            IntTy::U64 => (*x as u64 / *y as u64) as i64,
-                            _ => x.wrapping_div(*y),
-                        };
-                        set!(dst, Value::Int(*t, n));
+                    (Value::Int(x), Value::Int(y)) if *y != 0 => {
+                        set!(dst, Value::Int(x.wrapping_div(*y)));
                     }
                     _ => self.wrapping(BinOp::Div, base, code, [dst, a, b], span!())?,
                 },
@@ -860,7 +833,7 @@ impl<'m> Vm<'m> {
                 Op::Cast { dst, a, to } => {
                     let to = &self.prog.pool[to as usize];
                     let v = match (get!(a), to) {
-                        (Value::Int(IntTy::Int, n), Value::F64(_)) => Value::F64(*n as f64),
+                        (Value::Int(n), Value::F64(_)) => Value::F64(*n as f64),
                         (v, to) => fits!(builtins::cast(v, to).or_else(|m| panic(span!(), m))),
                     };
                     set!(dst, v);
@@ -913,7 +886,7 @@ impl<'m> Vm<'m> {
                 }
                 Op::Index { dst, src, i } => {
                     let v = match get!(src) {
-                        Value::Bin(b) => Value::Int(IntTy::Int, b[index(get!(i), b.len(), span!())?] as i64),
+                        Value::Bin(b) => Value::Int(b[index(get!(i), b.len(), span!())?] as i64),
                         src => copy(item(self.prog, src, get!(i), span!())?),
                     };
                     set!(dst, v);
@@ -921,7 +894,7 @@ impl<'m> Vm<'m> {
                 Op::IndexTwo { dst, src, i, j } => {
                     let row = item(self.prog, get!(src), get!(i), span!())?;
                     let v = match row {
-                        Value::Bin(b) => Value::Int(IntTy::Int, b[index(get!(j), b.len(), code.spans[pc!()])?] as i64),
+                        Value::Bin(b) => Value::Int(b[index(get!(j), b.len(), code.spans[pc!()])?] as i64),
                         row => copy(item(self.prog, row, get!(j), code.spans[pc!()])?),
                     };
                     set!(dst, v);
@@ -1319,9 +1292,8 @@ impl<'m> Vm<'m> {
 
                 Op::RangeStart { inclusive, at, var, to } => {
                     let state = match (get!(at), get!(at + 1)) {
-                        (Value::Int(t, lo), Value::Int(_, hi)) if *t != IntTy::U64 => (*lo < *hi
-                            || inclusive && lo == hi)
-                            .then(|| (Value::Int(*t, *lo), Value::Int(*t, *hi - !inclusive as i64))),
+                        (Value::Int(lo), Value::Int(hi)) => (*lo < *hi || inclusive && lo == hi)
+                            .then(|| (Value::Int(*lo), Value::Int(*hi - !inclusive as i64))),
                         (lo, hi) => {
                             let r = Range::new(lo, Some(hi), inclusive);
                             r.last().map(|last| (r.item(r.lo), r.item(last)))
@@ -1338,9 +1310,7 @@ impl<'m> Vm<'m> {
                 }
                 Op::RangeNext { at, var, to } => {
                     let next = match (get!(at), get!(at + 1)) {
-                        (Value::Int(t, i), Value::Int(_, last)) => {
-                            (i != last).then(|| Value::Int(*t, i.wrapping_add(1)))
-                        }
+                        (Value::Int(i), Value::Int(last)) => (i != last).then(|| Value::Int(i.wrapping_add(1))),
                         (i, last) if i == last => None,
                         (i, last) => {
                             let r = Range::new(i, Some(last), true);
@@ -1356,10 +1326,10 @@ impl<'m> Vm<'m> {
                 Op::Iter { at } => {
                     let v = self.iterate(take!(at));
                     set!(at, v);
-                    set!(at + 1, Value::Int(IntTy::Int, 0));
+                    set!(at + 1, Value::Int(0));
                 }
                 Op::Next { at, key, var, to } => {
-                    let Value::Int(_, i) = *get!(at + 1) else {
+                    let Value::Int(i) = *get!(at + 1) else {
                         unreachable!("this is the position of the loop")
                     };
                     let i = i as usize;
@@ -1367,7 +1337,7 @@ impl<'m> Vm<'m> {
                     if let Value::Arr(a) = get!(at) {
                         if let Some(v) = a.get(i) {
                             let v = copy(v);
-                            set!(at + 1, Value::Int(IntTy::Int, i as i64 + 1));
+                            set!(at + 1, Value::Int(i as i64 + 1));
                             set!(var, v);
                             ip = op_at!(to);
                         } else {
@@ -1377,8 +1347,8 @@ impl<'m> Vm<'m> {
                     }
                     if let Value::Bin(b) = get!(at) {
                         if let Some(&byte) = b.get(i) {
-                            set!(at + 1, Value::Int(IntTy::Int, i as i64 + 1));
-                            set!(var, Value::Int(IntTy::Int, byte as i64));
+                            set!(at + 1, Value::Int(i as i64 + 1));
+                            set!(var, Value::Int(byte as i64));
                             ip = op_at!(to);
                         } else {
                             set!(at, Value::Unit);
@@ -1426,7 +1396,7 @@ impl<'m> Vm<'m> {
                     };
                     match next {
                         Some((v, i)) => {
-                            set!(at + 1, Value::Int(IntTy::Int, i as i64));
+                            set!(at + 1, Value::Int(i as i64));
                             set!(var, v);
                             ip = op_at!(to);
                         }
@@ -1434,7 +1404,7 @@ impl<'m> Vm<'m> {
                     }
                 }
                 Op::RefNext { at, key, var, to } => {
-                    let [over, Value::Int(_, i)] = window!(at, 2) else {
+                    let [over, Value::Int(i)] = window!(at, 2) else {
                         unreachable!("this is the position of the loop")
                     };
                     let next = match over {
@@ -1455,7 +1425,7 @@ impl<'m> Vm<'m> {
                 }
                 Op::RefBack { at, var } => {
                     let v = take!(var);
-                    let [over, Value::Int(_, i)] = window!(at, 2) else {
+                    let [over, Value::Int(i)] = window!(at, 2) else {
                         unreachable!("this is the position of the loop")
                     };
                     let n = *i as usize;

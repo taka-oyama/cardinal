@@ -1,5 +1,5 @@
 fn main() {
-  $a: u64 = 1
+  $a: u128 = 1
   $b: int = 2
-  print($a + $b) //! convert it with `as u64`
+  print($a + $b) //! convert it with `as u128`
 }
