@@ -74,8 +74,10 @@ fn main() {
   print(["..", "", ".", "./", "a\0b", "/"].map(|$n| $dir.child($n) is err($_))) //> [true, true, true, true, true, true]
 
   // As text.
-  print([Path.new("b"), Path.new("a/b"), Path.new("a")].sort()) //> [a, a/b, b]
-  print(($cat.to_str(), $"{$cat}", $cat.to_str().len()))        //> ("a.b/é.png", "a.b/é.png", 9)
+  // In order, with what is in a folder right after it.
+  print(["b", "a-b", "a/b", "a", "a.b", "a/b-c", "a/b/c", "/b", "/", "a b", ".", "..", "a/-"].map(|$t| Path.new($t)).sort()) //> [., .., /, /b, a, a/-, a/b, a/b/c, a/b-c, a b, a-b, a.b, b]
+  print((Path.new("a/b") < Path.new("a-b"), Path.new("a") < Path.new("a/b"), Path.new("a//b") <= Path.new("a/b")))           //> (true, true, true)
+  print(($cat.to_str(), $"{$cat}", $cat.to_str().len()))                                                                     //> ("a.b/é.png", "a.b/é.png", 9)
   $json := Json.encode(Photo { file: $cat, title: "Cat" })
   print($json)                                //> {"file":"a.b/é.png","title":"Cat"}
   print(Json.decode<Photo>($json))            //> ok(Photo { file: a.b/é.png, title: "Cat" })

@@ -3883,7 +3883,7 @@ fn main() {
 | `to_str(): str` | The path as text, as `print` shows it |
 
 - Each path has one way to be written. `Path.new("./photos//2026/")` is `photos/2026`, so the two are equal, also as keys of a `map`. A `..` stays, as the folder before it can be a link.
-- Paths are ordered as their text is.
+- Paths are ordered name by name, so what is in a folder comes right after it: `photos`, `photos/cat.png`, `photos-old`. As text, `photos-old` would be in between.
 - In JSON, a `Path` is text, so a type with `Codec` can have one as a field.
 - A `~` has no meaning.
 - A path without a name, such as `..`, stops the program in `with_name` and `with_suffix`.
@@ -4038,7 +4038,7 @@ For a link that leads nowhere, `list` gives the kind `other`, `info` an error an
 
 #### Patterns
 
-`fs.glob` gives an `Info` for each file and folder whose path fits a pattern, sorted by path:
+`fs.glob` gives an `Info` for each file and folder whose path fits a pattern, in the [order of paths](#paths):
 
 ```
 use fs

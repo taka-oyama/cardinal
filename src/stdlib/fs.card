@@ -25,7 +25,7 @@ native fn __fs_remove_all($path: str): result<nothing, (u8, str, str)>
 
 // Where a file or folder is, whether there is one or not. Two paths are equal if they have the same parts, so it
 // never has a `//`, a `/` at the end, or a `.` between others.
-pub struct Path impl Add, Div<str>, Ord<str>, Codec<str> {
+pub struct Path impl Add, Div<str>, Ord<arr<str>>, Codec<str> {
   text: str
 
   /// The path in a text.
@@ -210,7 +210,8 @@ pub struct Path impl Add, Div<str>, Ord<str>, Codec<str> {
   /// fs.Path.new("a/b").to_str().len()   //> 3
   pub fn to_str($self): str { $self.text }
 
-  pub fn order($self): str { $self.text }
+  // By its names from the first folder on, so that what is in a folder comes right after it.
+  pub fn order($self): arr<str> { $self.parts() }
   pub fn encode($self): str { $self.text }
   pub fn decode($text: str): result<self, str> { ok(self.new($text)) }
 }

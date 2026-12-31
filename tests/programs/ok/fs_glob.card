@@ -44,6 +44,12 @@ fn main(): result<nothing, fs.Error> {
   $here := (try fs.glob("/")).map(|$i| ($i.path, $i.name, $i.kind))
   print($here) //> [(/, "/", dir)]
 
+  // In the order of `fs.Path`.
+  for $dir in ["e/a/b", "e/a-b/c", "e/a.b"] { try fs.make_dir(Path.new($dir)) }
+  print(paths("e/**")) //> ["e/a", "e/a/b", "e/a-b", "e/a-b/c", "e/a.b"]
+  $found := (try fs.glob("**")).map(|$i| $i.path)
+  print($found == $found.sort()) //> true
+
   print(paths(""))         //> ["bad_pattern : cannot look for ``: it is empty"]
   print(paths("a/**.txt")) //> ["bad_pattern a/**.txt: cannot look for `a/**.txt`: `**` must stand alone between two `/`, unlike in `**.txt`"]
   print(paths("{a/b,c}"))  //> ["bad_pattern {a/b,c}: cannot look for `{a/b,c}`: a `{` in `{a` has no `}` before the next `/`"]
