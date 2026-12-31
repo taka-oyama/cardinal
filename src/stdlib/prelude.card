@@ -93,6 +93,9 @@ native fn __regex_replace_first($regex: regex, $text: str, $with: str): str
 
 native fn __once_new<T>(): once<T>
 
+// See `src/stdlib/natural.rs`.
+native fn __natural_keys($text: str): (bin, bin)
+
 enum option<T> {
   some(T)
   none
@@ -527,6 +530,13 @@ pub struct lazy<T> {
   pub fn new($init: deferred fn(): T): self { self { cell: once.new(), init: $init } }
   pub fn get($self): T { $self.cell.get_or_init($self.init) }
   pub fn loaded?($self): bool { $self.cell.get().some?() }
+}
+
+// What `str.natural` gives.
+pub struct str.NaturalKey impl Ord<(bin, bin)> {
+  text: str
+
+  pub fn order($self): (bin, bin) { __natural_keys($self.text) }
 }
 
 // The traits must stay first and in this order too.
@@ -1175,6 +1185,33 @@ extend str {
   /// "cardinal".slice(0, 3)   //> car
   /// "car".slice(0, 5)        //! index 5 is out of range for length 3
   native fn slice($self, $start: Int, $end: Int): str
+
+  /// The text this many times, one after the other.
+  ///
+  /// "ab".repeat(3)   //> ababab
+  /// "ab".repeat(0)   //>
+  native fn repeat($self, $times: Int): str
+
+  /// The text with `$fill` in front of it, as often as it takes to have `$len` `char`s. One that has as many
+  /// already stays as it is.
+  ///
+  /// "7".pad_start(3, '0')      //> 007
+  /// "7".pad_start(3)           //>   7
+  /// "2026".pad_start(3, '0')   //> 2026
+  native fn pad_start($self, $len: Int, $fill: char = ' '): str
+
+  /// As `pad_start`, with `$fill` behind the text.
+  ///
+  /// "Ann".pad_end(6, '.') + "12"   //> Ann...12
+  /// "Ann".pad_end(6) + "12"        //> Ann   12
+  native fn pad_end($self, $len: Int, $fill: char = ' '): str
+
+  /// What to sort by so that the numbers in a text go by their value. It can be compared and
+  /// sorted, but is no text.
+  ///
+  /// ["b10", "b9", "a"].sort_by(|$s| $s.natural())   //> ["a", "b9", "b10"]
+  /// "b9".natural() < "b10".natural()                //> true
+  fn natural($self): str.NaturalKey { str.NaturalKey { text: $self } }
 
   /// The `char`s, one after the other.
   ///

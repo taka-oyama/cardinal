@@ -1,0 +1,43 @@
+// `natural` gives what to sort by so that the numbers in texts go by their value.
+use fs.Path
+
+struct Photo { name: str, album: i64 }
+
+fn order($names: arr<str>): str { $names.sort_by(|$n| $n.natural()).join(" ") }
+
+fn latest($a: str.NaturalKey, $b: str.NaturalKey): str.NaturalKey { if $a < $b { $b } else { $a } }
+
+fn main() {
+  print(order(["img10.png", "img2.png", "img1.png"])) //> img1.png img2.png img10.png
+  print(["img10.png", "img2.png", "img1.png"].sort()) //> ["img1.png", "img10.png", "img2.png"]
+  print(order(["2.0", "1.10", "1.9", "1.9.1", "1"]))  //> 1 1.9 1.9.1 1.10 2.0
+  print(order(["7", "x", "", "é", "-3", "A", "10"]))  //>  -3 7 10 A x é
+
+  // Zeros in front do not count, unless all else is the same.
+  print(order(["a03", "a02", "a3", "a002", "a2"]))      //> a2 a02 a002 a3 a03
+  print(order(["a2c", "a02b", "a1"]))                   //> a1 a02b a2c
+  print(order(["a01b1", "a1b01", "a1b1", "a00", "a0"])) //> a0 a00 a1b1 a1b01 a01b1
+
+  // A number can have any length.
+  $big := "9".repeat(300)
+  print(order(["1" + "0".repeat(300), $big, "5"]) == $"5 {$big} 1{"0".repeat(300)}") //> true
+
+  // Capitals come first, as in `sort`. Digits of other scripts are not numbers, as in `parse`.
+  print(order(["b1", "B2", "a10"]))                                //> B2 a10 b1
+  print(["b1", "B2", "a10"].sort_by(|$n| $n.to_lower().natural())) //> ["a10", "b1", "B2"]
+  print(order(["x٢", "x١٠"]))                                      //> x١٠ x٢
+
+  // As a part of what to sort by, and in place.
+  $photos := [Photo { name: "p10", album: 1 }, Photo { name: "p9", album: 2 }, Photo { name: "p9", album: 1 }]
+  $photos.sort_by!(|$p| ($p.album, $p.name.natural()))
+  print($photos.map(|$p| $"{$p.album}{$p.name}")) //> ["1p9", "1p10", "2p9"]
+  $paths := [Path.new("a/10.txt"), Path.new("a/9.txt")]
+  print($paths.sort_by(|$p| $p.to_str().natural())) //> [a/9.txt, a/10.txt]
+
+  // The key is a value of its own.
+  print(latest("v9".natural(), "v10".natural()))     //> str.NaturalKey { text: "v10" }
+  print("a1".natural() == "a1".natural())            //> true
+  print("a1".natural() == "a01".natural())           //> false
+  print("a1".natural() < "a01".natural())            //> true
+  print(["b10".natural(), "b9".natural()].sort()[0]) //> str.NaturalKey { text: "b9" }
+}

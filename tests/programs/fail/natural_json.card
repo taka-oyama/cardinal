@@ -1,0 +1,1 @@
+fn main() { print(Json.encode("b9".natural())) } //! `str.NaturalKey` cannot be encoded or decoded

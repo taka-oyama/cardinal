@@ -6,6 +6,7 @@ pub mod files;
 pub mod glob;
 pub mod input;
 pub mod json;
+pub mod natural;
 pub mod rand;
 pub mod reflect;
 pub mod regex;

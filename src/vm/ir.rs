@@ -572,6 +572,12 @@ pub enum Builtin {
     Split,
     Replace,
     StrSlice,
+    Repeat,
+    /// Without a third argument, they fill up with spaces.
+    PadStart,
+    PadEnd,
+    /// The two keys of `natural::keys`, as a tuple.
+    NaturalKeys,
     /// The literal is a zero of the target type.
     Parse(u32),
     // bin

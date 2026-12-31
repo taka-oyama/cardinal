@@ -1,0 +1,32 @@
+// `repeat`, `pad_start` and `pad_end` make a text longer.
+fn main() {
+  print("-".repeat(10))                           //> ----------
+  print("né".repeat(3u8))                         //> nénéné
+  print("ab".repeat(1))                           //> ab
+  print("ab".repeat(0) == "")                     //> true
+  print("".repeat(18446744073709551615u64) == "") //> true
+  print("abc".repeat(100_000).len())              //> 300000
+
+  print("7".pad_start(3, '0'))        //> 007
+  print("7".pad_end(3, '0'))          //> 700
+  print("[" + "7".pad_start(3) + "]") //> [  7]
+  print("[" + "7".pad_end(3) + "]")   //> [7  ]
+  print("7".pad_start(3, fill: '_'))  //> __7
+  print("".pad_start(2, '*'))         //> **
+
+  // A text that is long enough stays as it is.
+  print("2026".pad_start(3, '0')) //> 2026
+  print("2026".pad_end(4, '0'))   //> 2026
+  print("2026".pad_start(-1))     //> 2026
+
+  // The length counts `char`s, as `len` does.
+  print("né".pad_start(4, '.'))         //> ..né
+  print("ab".pad_end(4, 'é'))           //> abéé
+  print("ab".pad_end(4, 'é').len())     //> 4
+  print("né".pad_end(1_000, '日').len()) //> 1000
+
+  $rows := [("Ann", 9), ("Bo", 120)]
+  for ($name, $n) in $rows { print($name.pad_end(5, '.') + $"{$n}".pad_start(4, '.')) }
+  //> Ann.....9
+  //> Bo....120
+}

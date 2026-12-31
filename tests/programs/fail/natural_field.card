@@ -1,0 +1,1 @@
+fn main() { print("b9".natural().text) } //! the field `text` of `str.NaturalKey` is private to the interpreter

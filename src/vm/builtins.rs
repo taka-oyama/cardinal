@@ -7,6 +7,7 @@ use crate::digest;
 use crate::http;
 use crate::ir::{Builtin, CharKind, Program};
 use crate::json;
+use crate::natural;
 use crate::rand;
 use crate::regex;
 use crate::source::Span;
@@ -563,6 +564,21 @@ fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, Strin
 }
 
 /// Checks the ends of a slice.
+/// How many are asked for, and whether that is negative.
+fn how_many(n: &Value) -> (bool, u128) {
+    let (t, n) = n.num().expect("checked: it is an integer");
+    t.parts(n)
+}
+
+/// An empty text with room for this many bytes. It is `None` if they were too many to count.
+fn with_room(bytes: Option<u128>, span: Span) -> Result<String, Fail> {
+    let mut s = String::new();
+    match bytes.and_then(|n| usize::try_from(n).ok()) {
+        Some(n) if s.try_reserve_exact(n).is_ok() => Ok(s),
+        _ => panic(span, "there is not enough memory for a text of this length"),
+    }
+}
+
 fn range(a: &Value, b: &Value, len: usize, span: Span) -> Result<(usize, usize), Fail> {
     let end = |v: &Value| match v {
         // One past the last index is a valid end.
@@ -1087,6 +1103,48 @@ impl Vm<'_> {
                         Value::str(&rest[..byte(rest, b - a)])
                     }
                 }
+            }
+            (Repeat, [v, n]) => {
+                let (s, (neg, n)) = (text(v), how_many(n));
+                if neg {
+                    return panic(span, format!("cannot repeat a text -{n} times"));
+                }
+                if s.is_empty() || n == 1 {
+                    return Ok(v.clone());
+                }
+                let mut out = with_room(n.checked_mul(s.len() as u128), span)?;
+                for _ in 0..n {
+                    out.push_str(s);
+                }
+                Value::str_known(out, v.is_ascii())
+            }
+            (PadStart | PadEnd, [v, len, fill @ ..]) => {
+                let s = text(v);
+                let own = if v.is_ascii() { s.len() } else { s.chars().count() } as u128;
+                let missing = match how_many(len) {
+                    (false, n) if n > own => n - own,
+                    _ => return Ok(v.clone()),
+                };
+                let fill = match fill {
+                    [Value::Char(c)] => *c,
+                    _ => ' ',
+                };
+                let room = missing.checked_mul(fill.len_utf8() as u128);
+                let mut out = with_room(room.and_then(|n| n.checked_add(s.len() as u128)), span)?;
+                if b == PadEnd {
+                    out.push_str(s);
+                }
+                for _ in 0..missing {
+                    out.push(fill);
+                }
+                if b == PadStart {
+                    out.push_str(s);
+                }
+                Value::str_known(out, v.is_ascii() && fill.is_ascii())
+            }
+            (NaturalKeys, [s]) => {
+                let (key, zeros) = natural::keys(text(s));
+                Value::Tuple(share(vec![Value::bin(key), Value::bin(zeros)]))
             }
             (Parse(to), [s]) => parse(text(s), &self.prog.pool[to as usize]),
 

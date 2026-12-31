@@ -2428,8 +2428,34 @@ Positions and lengths count `char`s and are `u64` in results. As arguments they 
 | `split($by: str): arr<str>` | With `""`, one `str` for each `char` |
 | `replace($old, $new)` | Replaces all of them |
 | `slice($start, $end)` | Leaves out the `char` at `$end` |
+| `repeat($times): str` | The text this many times. A negative number stops the program |
+| `pad_start($len, $fill: char = ' '): str`, `pad_end(..)` | Fills it up in front or behind until it has `$len` `char`s. A text that is long enough stays as it is |
+| `natural(): str.NaturalKey` | [What to sort by](#natural-order) so that `img2` comes before `img10` |
 | `parse<T>(): result<T, str>` | Reads a number, `bool`, `char`, `uuid`, `dur` or `instant`. The whole text must fit |
 | `push!($c: char)` | |
+
+```
+print("-".repeat(9))                                 //> ---------
+print("7".pad_start(3, '0'))                         //> 007
+print("Ann".pad_end(6, '.') + "12".pad_start(3))     //> Ann... 12
+```
+
+A text from `repeat`, `pad_start` or `pad_end` that the system has no memory for stops the program.
+
+#### Natural order
+
+A `str` is sorted `char` by `char`, which puts `img10` before `img2`. `natural` gives a key for `sort_by` in which numbers go by their value:
+
+```
+$files := ["img10.png", "img2.png", "img02.png", "img1.png"]
+print($files.sort_by(|$f| $f.natural()))    //> ["img1.png", "img2.png", "img02.png", "img10.png"]
+```
+
+- A number is a run of the digits `0` to `9`, of any length. `-` and `.` are text, so `1.10` comes after `1.9`.
+- Zeros in front of a number only count if two texts are the same without them. The one with fewer zeros in its first number that differs comes first.
+- All other text is compared as in `sort`, so `B` comes before `a`. `$f.to_lower().natural()` ignores that.
+
+The key is a `str.NaturalKey`. It has `==` and `<`, and can be a part of a larger key, as in `$photos.sort_by(|$p| ($p.album, $p.name.natural()))`. It is no `str`, has no `Codec`, and `print` shows it as `str.NaturalKey { text: "img2.png" }`.
 
 ### `bin`
 

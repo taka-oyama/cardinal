@@ -1,0 +1,1 @@
+fn main() { print("ab".repeat(9_000_000_000_000_000_000)) } //! there is not enough memory for a text of this length

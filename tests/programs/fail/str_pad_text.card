@@ -1,0 +1,1 @@
+fn main() { print("7".pad_start(3, "0")) } //! expected `char`, found `str`
