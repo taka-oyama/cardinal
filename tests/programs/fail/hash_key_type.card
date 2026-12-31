@@ -1,4 +1,4 @@
 use hash
 fn main() {
-  print(hash.hmac_sha256("a", key: 5)) //! it takes a `secret`, a `str` or a `bin`
+  print(hash.hmac_sha256(b"a", key: 5)) //! does not implement `HmacKey`
 }

@@ -1,21 +1,24 @@
 mod hash
 
-// `$data` and `$key` are a `str`, which counts as its bytes in UTF-8, or a `bin`. Only a key can be a
-// `secret`: these are all fast, so a password could be guessed from any of them.
-
-pub fn sha256<T: __Hashed>($data: T): bin { __sha256($data) }
-pub fn sha512<T: __Hashed>($data: T): bin { __sha512($data) }
+pub fn sha256($data: bin): bin { __sha256($data) }
+pub fn sha512($data: bin): bin { __sha512($data) }
 
 // The one of gzip, zip and PNG.
-pub fn crc32<T: __Hashed>($data: T): u32 { __crc32($data) }
+pub fn crc32($data: bin): u32 { __crc32($data) }
 
 // The same on every machine and in every version of the interpreter, as programs store it.
-pub fn xxh3<T: __Hashed>($data: T, $seed: u64 = 0): u64 { __xxh3($data, $seed) }
-pub fn xxh3_128<T: __Hashed>($data: T): u128 { __xxh3_128($data) }
+pub fn xxh3($data: bin, $seed: u64 = 0): u64 { __xxh3($data, $seed) }
+pub fn xxh3_128($data: bin): u128 { __xxh3_128($data) }
 
-pub fn hmac_sha256<T: __Hashed, K: __Key>($data: T, $key: K): bin { __hmac_sha256($data, $key) }
+// What can be the key of an HMAC. The method has a name of its own, as it gives out what is in a `secret`.
+pub trait HmacKey { fn to_hmac_key($self): bin }
+extend bin impl HmacKey { pub fn to_hmac_key($self): bin { $self } }
+extend str impl HmacKey { pub fn to_hmac_key($self): bin { $self.to_bin() } }
+extend secret impl HmacKey { pub fn to_hmac_key($self): bin { $self.reveal().to_bin() } }
+
+pub fn hmac_sha256($data: bin, $key: HmacKey): bin { __hmac_sha256($data, $key.to_hmac_key()) }
 
 // Takes equally long wherever the signature is wrong, so that nobody can work it out byte by byte.
-pub fn verify_hmac_sha256?<T: __Hashed, K: __Key>($data: T, $signature: bin, $key: K): bool {
-  __verify_hmac_sha256($data, $signature, $key)
+pub fn verify_hmac_sha256?($data: bin, $signature: bin, $key: HmacKey): bool {
+  __verify_hmac_sha256($data, $signature, $key.to_hmac_key())
 }

@@ -2515,14 +2515,14 @@ fn main() {
 | Function or method | |
 | --- | --- |
 | `secret.new($text: str): secret` | For one from an environment variable, there is [`env.require_secret`](#env) |
-| `reveal(): str` | The text. Nothing else gives it |
+| `reveal(): str` | The text |
 | `len(): u64` | Number of `char`s |
 | `empty?(): bool` | |
 | `trim(): secret` | Without leading or trailing whitespace, still as a `secret` |
 | `prepend($prefix: str): secret`, `append($suffix: str): secret` | Adds text before or after, still as a `secret` |
 | `prepend!($prefix: str)`, `append!($suffix: str)` | The same, changing the variable in place |
 
-- A `secret` is not a `str`, so passing one where a `str` is expected is an error before the program runs. To search a program for `reveal` shows every place where a text gets out.
+- A `secret` is not a `str`, so passing one where a `str` is expected is an error before the program runs. To search a program for `reveal` and `to_hmac_key` shows every place where a text gets out. The second is for keys of [`hash`](#hash), and a file can only call it on a `secret` if it names the trait `hash.HmacKey`.
 - `Json.decode` reads one from a string. `Json.encode` writes `"***"`, so a route can return a whole `Login`. This also goes for what a program sends to another server as JSON, so a login there needs `reveal()`.
 - `==` takes equally long wherever two secrets differ, so that nobody can guess one letter by letter. Only their lengths may show. A `secret` has no order and cannot be a key of a `map`, or a part of an address or a form.
 
@@ -3935,37 +3935,62 @@ None of them is for storing passwords. All are fast, so whoever gets to see the 
 use hash
 
 fn main() {
-  print(hash.sha256("abc"))               //> bin(ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad)
-  print(hash.sha256("abc").to_hex())      //> ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+  $user := "user-42"
+  print(hash.sha256(b"abc"))              //> bin(ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad)
+  print(hash.sha256(b"abc").to_hex())     //> ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
   print(hash.crc32(b"\x89PNG"))           //> 1542176421
-  print(hash.xxh3("user-42") % 16)        //> 13
-  print(hash.xxh3("abc"))                 //> 8696274497037089104
-  print(hash.xxh3("abc", seed: 42))       //> 15583455193834708163
+  print(hash.xxh3($user.to_bin()) % 16)   //> 13
+  print(hash.xxh3(b"abc"))                //> 8696274497037089104
+  print(hash.xxh3(b"abc", seed: 42))      //> 15583455193834708163
 }
 ```
 
 | Function | |
 | --- | --- |
-| `hash.sha256($data): bin` | SHA-256, with 32 bytes |
-| `hash.sha512($data): bin` | SHA-512, with 64 bytes |
-| `hash.crc32($data): u32` | CRC-32 as in gzip, zip and PNG, not CRC-32C |
-| `hash.xxh3($data, $seed: u64 = 0): u64` | XXH3 with 64 bits, another one for each seed |
-| `hash.xxh3_128($data): u128` | XXH3 with 128 bits, for so many values that 64 bits might clash by chance |
-| `hash.hmac_sha256($data, $key): bin` | A signature with 32 bytes, as RFC 2104 defines it |
-| `hash.verify_hmac_sha256?($data, $signature: bin, $key): bool` | Whether this is the signature of the data with that key |
+| `hash.sha256($data: bin): bin` | SHA-256, with 32 bytes |
+| `hash.sha512($data: bin): bin` | SHA-512, with 64 bytes |
+| `hash.crc32($data: bin): u32` | CRC-32 as in gzip, zip and PNG, not CRC-32C |
+| `hash.xxh3($data: bin, $seed: u64 = 0): u64` | XXH3 with 64 bits, another one for each seed |
+| `hash.xxh3_128($data: bin): u128` | XXH3 with 128 bits, for so many values that 64 bits might clash by chance |
+| `hash.hmac_sha256($data: bin, $key: HmacKey): bin` | A signature with 32 bytes, as RFC 2104 defines it |
+| `hash.verify_hmac_sha256?($data: bin, $signature: bin, $key: HmacKey): bool` | Whether this is the signature of the data with that key |
 
-`$data` is a `str`, which counts as its bytes in UTF-8, or a `bin`. The results are the same on every machine and in every version of Cardinal, so they can be stored.
+All of them work on bytes, so a `str` goes in as `$text.to_bin()`, its bytes in UTF-8. The results are the same on every machine and in every version of Cardinal, so they can be stored.
 
-`$key` can be a [`secret`](#secret) as well. Nothing else here takes one, so a password does not get hashed by mistake:
+A [`secret`](#secret) is no `bin`, so a password does not get hashed by mistake:
 
 ```
 use hash
 
 fn main() {
   $password := secret.new("hunter2")
-  print(hash.sha256($password))    //! `secret` cannot be hashed
+  print(hash.sha256($password))    //! expected `bin`, found `secret`
 }
 ```
+
+A key is anything with the trait `HmacKey`: a `secret`, which is best for a key from the settings, a `bin` or a `str`. The trait has one method, `to_hmac_key($self): bin`, and a type of the program can have it too:
+
+```
+use hash
+use hash.HmacKey
+
+// A key that only counts for one day.
+struct DailyKey impl HmacKey {
+  main: secret
+  day: str
+  pub fn to_hmac_key($self): bin { hash.hmac_sha256($self.day.to_bin(), key: $self.main) }
+}
+
+fn main() {
+  $key := DailyKey { main: secret.new("k7Qx"), day: "2026-12-31" }
+  $signature := hash.hmac_sha256(b"Hello", key: $key)
+  $next := $key with { day: "2027-01-01" }
+  print(hash.verify_hmac_sha256?(b"Hello", $signature, key: $key))     //> true
+  print(hash.verify_hmac_sha256?(b"Hello", $signature, key: $next))    //> false
+}
+```
+
+`to_hmac_key()` of a `secret` gives its bytes as a normal `bin`, which `print` shows. The functions above call it themselves, so a program rarely needs to.
 
 Check a signature with `verify_hmac_sha256?`, not with `==`. An `==` can stop at the first byte that differs, so the time it takes may tell an attacker how much of a guess was right. `verify_hmac_sha256?` takes equally long wherever the signature is wrong. Signatures often come as hex or base64, which [`bin`](#bin) reads:
 
@@ -3975,14 +4000,14 @@ use hash
 // The signature is in hex, as in the header `X-Hub-Signature-256` of GitHub without its `sha256=`.
 fn genuine?($body: str, $signature: str, $key: secret): bool {
   match bin.from_hex($signature) {
-    ok($bytes) => hash.verify_hmac_sha256?($body, $bytes, key: $key),
+    ok($bytes) => hash.verify_hmac_sha256?($body.to_bin(), $bytes, key: $key),
     err(_) => false,
   }
 }
 
 fn main() {
   $key := secret.new("It's a Secret to Everybody")
-  $signature := hash.hmac_sha256("Hello, World!", key: $key).to_hex()
+  $signature := hash.hmac_sha256(b"Hello, World!", key: $key).to_hex()
   print($signature)    //> 757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17
   print(genuine?("Hello, World!", $signature, $key))     //> true
   print(genuine?("Hello, World?", $signature, $key))     //> false

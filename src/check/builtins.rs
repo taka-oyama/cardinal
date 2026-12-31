@@ -192,16 +192,16 @@ impl Checker<'_> {
                 (B::Seeded, vec![Some(Ty::Int(IntTy::U64))], state)
             }
             "__token" => (B::Token, vec![Some(Ty::Int(IntTy::U64))], Ty::Str),
-            "__sha256" => (B::Sha256, vec![None], Ty::Bin),
-            "__sha512" => (B::Sha512, vec![None], Ty::Bin),
-            "__crc32" => (B::Crc32, vec![None], Ty::Int(IntTy::U32)),
+            "__sha256" => (B::Sha256, vec![Some(Ty::Bin)], Ty::Bin),
+            "__sha512" => (B::Sha512, vec![Some(Ty::Bin)], Ty::Bin),
+            "__crc32" => (B::Crc32, vec![Some(Ty::Bin)], Ty::Int(IntTy::U32)),
             "__xxh3" => {
                 let seed = Some(Ty::Int(IntTy::U64));
-                (B::Xxh3, vec![None, seed], Ty::Int(IntTy::U64))
+                (B::Xxh3, vec![Some(Ty::Bin), seed], Ty::Int(IntTy::U64))
             }
-            "__xxh3_128" => (B::Xxh3Wide, vec![None], Ty::Int(IntTy::U128)),
-            "__hmac_sha256" => (B::HmacSha256, vec![None, None], Ty::Bin),
-            "__verify_hmac_sha256" => (B::VerifyHmacSha256, vec![None, Some(Ty::Bin), None], Ty::Bool),
+            "__xxh3_128" => (B::Xxh3Wide, vec![Some(Ty::Bin)], Ty::Int(IntTy::U128)),
+            "__hmac_sha256" => (B::HmacSha256, vec![Some(Ty::Bin); 2], Ty::Bin),
+            "__verify_hmac_sha256" => (B::VerifyHmacSha256, vec![Some(Ty::Bin); 3], Ty::Bool),
             "__now" => (B::Now, vec![], Ty::Int(IntTy::I128)),
             "__sleep" => (B::Sleep, vec![Some(wide)], Ty::Unit),
             "__stop_requested" => (B::StopRequested, vec![Some(wide)], Ty::Bool),

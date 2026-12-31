@@ -433,15 +433,6 @@ pub fn text(v: &Value) -> &str {
     v.text().expect("checked: this is a str")
 }
 
-/// The bytes of a `bin`, or of a `str` or a `secret` in UTF-8.
-fn raw(v: &Value) -> &[u8] {
-    match v {
-        Value::Bin(b) => b,
-        Value::Secret(s) => s.as_bytes(),
-        _ => text(v).as_bytes(),
-    }
-}
-
 /// The items of an arr.
 pub fn items(v: &Value) -> &[Value] {
     match v {
@@ -919,14 +910,16 @@ impl Vm<'_> {
             (Seeded, [Value::Int(_, seed)]) => Value::arr(rand::Seeded::new(*seed as u64).store().into()),
             (Token, [Value::Int(_, n)]) => Value::str(rand::token(*n as u64).or_else(|m| panic(span, m))?),
 
-            (Sha256, [data]) => Value::bin(digest::sha256(raw(data))),
-            (Sha512, [data]) => Value::bin(digest::sha512(raw(data))),
-            (Crc32, [data]) => Value::Int(IntTy::U32, digest::crc32(raw(data)) as i64),
-            (Xxh3, [data, Value::Int(_, seed)]) => Value::Int(IntTy::U64, digest::xxh3(raw(data), *seed as u64) as i64),
-            (Xxh3Wide, [data]) => Value::int(IntTy::U128, digest::xxh3_128(raw(data)) as i128),
-            (HmacSha256, [data, key]) => Value::bin(digest::hmac_sha256(raw(data), raw(key))),
+            (Sha256, [data]) => Value::bin(digest::sha256(data.as_bytes())),
+            (Sha512, [data]) => Value::bin(digest::sha512(data.as_bytes())),
+            (Crc32, [data]) => Value::Int(IntTy::U32, digest::crc32(data.as_bytes()) as i64),
+            (Xxh3, [data, Value::Int(_, seed)]) => {
+                Value::Int(IntTy::U64, digest::xxh3(data.as_bytes(), *seed as u64) as i64)
+            }
+            (Xxh3Wide, [data]) => Value::int(IntTy::U128, digest::xxh3_128(data.as_bytes()) as i128),
+            (HmacSha256, [data, key]) => Value::bin(digest::hmac_sha256(data.as_bytes(), key.as_bytes())),
             (VerifyHmacSha256, [data, Value::Bin(signature), key]) => {
-                Value::Bool(digest::verify_hmac_sha256(raw(data), signature, raw(key)))
+                Value::Bool(digest::verify_hmac_sha256(data.as_bytes(), signature, key.as_bytes()))
             }
 
             (ToBin, [s]) => Value::bin(text(s).as_bytes().to_vec()),

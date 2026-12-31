@@ -190,7 +190,7 @@ fn main() {
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
 | Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)`. All of them, and your own types with `impl Iter<Song>`, work in `for` and share `map`, `filter`, `take`, `fold` and more |
 | Random numbers | `rand.pick(1...6)`, `rand.sample($names)`, `rand.shuffle($cards)` and `rand.token(32)`, which cannot be guessed, and `rand.Xoshiro.new(seed: 42)` for the same numbers on every run |
-| Hashes | `hash.sha256($file)`, `hash.xxh3($text)` for cache keys, and `hash.hmac_sha256($body, key: $key)` with `hash.verify_hmac_sha256?` for signatures |
+| Hashes | `hash.sha256($file)`, `hash.xxh3($url.to_bin())` for cache keys, and `hash.hmac_sha256($body.to_bin(), key: $key)` with `hash.verify_hmac_sha256?` for signatures |
 | Secrets | `secret.new($password)` is a text that `print` and JSON show as `***`. Only `reveal()` gives it back |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
 | Checks | `cardinal check` finds errors in all files of a project without running them, and warns about dropped results, as in `$xs.sort()` where `$xs.sort!()` was meant, and about variables and imports that nothing uses |

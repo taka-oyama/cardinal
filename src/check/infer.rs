@@ -293,6 +293,8 @@ impl Checker<'_> {
             d = d.help("make one with `secret.new(..)`");
         } else if (&want, &got) == (&Ty::Bin, &Ty::Str) {
             d = d.help("convert it with `.to_bin()`, or use a byte literal `b\"..\"`");
+        } else if (&want, &got) == (&Ty::Bin, &Ty::Secret) {
+            d = d.help("`reveal().to_bin()` gives the bytes of its text, but a password can be guessed from its hash");
         } else if (&want, &got) == (&Ty::Str, &Ty::Bin) {
             d = d.help("decode UTF-8 with `.to_str()`, which gives a `result`");
         } else if matches!(&want, Ty::Dur) && (is_num(&got) || bound_of(&got).is_some()) {
@@ -444,8 +446,6 @@ impl Checker<'_> {
                     Bound::Hash => "be a map key",
                     Bound::Text => "stand in an address or a form",
                     Bound::Bytes => "be sent as it is",
-                    Bound::Hashed => "be hashed",
-                    Bound::Key => "be a key",
                     Bound::Body => "be sent as a body",
                     Bound::Count => return self.require(t, Need::Count, span),
                     ORDERED => "be ordered",
@@ -582,11 +582,7 @@ impl Checker<'_> {
             (Need::Bound(Bound::Text), Ty::Secret) => d.help("`reveal()` gives its text"),
             (Need::Bound(Bound::Text), _) => d.help(TEXT_TYPES),
             (Need::Parse, Ty::Secret) => d.help("make one with `secret.new(..)`"),
-            (Need::Bound(Bound::Hashed), Ty::Secret) => {
-                d.help("a password can be guessed from its hash; for a long random key, `reveal()` gives the text")
-            }
-            (Need::Bound(Bound::Bytes | Bound::Hashed), _) => d.help("it takes a `str` or a `bin`"),
-            (Need::Bound(Bound::Key), _) => d.help("it takes a `secret`, a `str` or a `bin`"),
+            (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or a `bin`"),
             (Need::Bound(Bound::Body), _) => match (self.codable_help(t), t) {
                 (Some(help), Ty::Adt(id, _)) if *id > LAZY && !self.supports(t, Bound::Trait(CODEC)) => {
                     d.help(format!("{help}, or implement `http.Body` to send it in another way"))
@@ -701,8 +697,7 @@ impl Checker<'_> {
             ANY_NUM => return self.is_num(t),
             Bound::Count => return self.is_int(t) || *t == Ty::Char,
             Bound::Text => return self.is_text(t),
-            Bound::Bytes | Bound::Hashed => return matches!(t, Ty::Str | Ty::Bin),
-            Bound::Key => return matches!(t, Ty::Secret | Ty::Str | Ty::Bin),
+            Bound::Bytes => return matches!(t, Ty::Str | Ty::Bin),
             Bound::Body => {
                 // One that has the trait is always sent by it, so its bounds must be met.
                 let own = self
