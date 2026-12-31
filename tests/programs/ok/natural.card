@@ -34,6 +34,20 @@ fn main() {
   $paths := [Path.new("a/10.txt"), Path.new("a/9.txt")]
   print($paths.sort_by(|$p| $p.to_str().natural())) //> [a/9.txt, a/10.txt]
 
+  // A path goes folder by folder, so what is in a folder comes right after it.
+  $names := ["day10/img1.png", "day2-old", "day2/img10.png", "day02/a", "day2", "day2/img9.png", "/day3", "day10"]
+  $days := $names.map(|$n| Path.new($n))
+  for $p in $days.sort_by(|$p| $p.natural()) { print($p) }
+  //> /day3
+  //> day2
+  //> day2/img9.png
+  //> day2/img10.png
+  //> day02/a
+  //> day2-old
+  //> day10
+  //> day10/img1.png
+  print(Path.new("a/b2").natural()) //> [str.NaturalKey { text: "a" }, str.NaturalKey { text: "b2" }]
+
   // The key is a value of its own.
   print(latest("v9".natural(), "v10".natural()))     //> str.NaturalKey { text: "v10" }
   print("a1".natural() == "a1".natural())            //> true

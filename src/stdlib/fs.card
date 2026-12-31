@@ -210,6 +210,13 @@ pub struct Path impl Add, Div<str>, Ord<arr<str>>, Codec<str> {
   /// fs.Path.new("a/b").to_str().len()   //> 3
   pub fn to_str($self): str { $self.text }
 
+  /// What to sort by so that the numbers in its names go by their value. It has the key of each name, so the first
+  /// folder decides first, as in the normal order of paths.
+  ///
+  /// fs.Path.new("day2/10.png").natural() < fs.Path.new("day10/1.png").natural()   //> true
+  /// fs.Path.new("day2/10.png").natural() < fs.Path.new("day2/9.png").natural()    //> false
+  pub fn natural($self): arr<str.NaturalKey> { $self.parts().map(|$p| $p.natural()) }
+
   // By its names from the first folder on, so that what is in a folder comes right after it.
   pub fn order($self): arr<str> { $self.parts() }
   pub fn encode($self): str { $self.text }

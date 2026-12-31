@@ -2455,6 +2455,8 @@ print($files.sort_by(|$f| $f.natural()))    //> ["img1.png", "img2.png", "img02.
 - Zeros in front of a number only count if two texts are the same without them. The one with fewer zeros in its first number that differs comes first.
 - All other text is compared as in `sort`, so `B` comes before `a`. `$f.to_lower().natural()` ignores that.
 
+An [`fs.Path`](#paths) has a `natural` of its own, which goes folder by folder.
+
 The key is a `str.NaturalKey`. It has `==` and `<`, and can be a part of a larger key, as in `$photos.sort_by(|$p| ($p.album, $p.name.natural()))`. It is no `str`, has no `Codec`, and `print` shows it as `str.NaturalKey { text: "img2.png" }`.
 
 ### `bin`
@@ -3907,9 +3909,11 @@ fn main() {
 | `relative_to($folder: Path): option<Path>` | The way there from that folder, or `none` if it is not in it |
 | `absolute?(): bool` | Whether it starts with `/`. All others start from the folder in which the program was started, not from the one of its file |
 | `to_str(): str` | The path as text, as `print` shows it |
+| `natural(): arr<str.NaturalKey>` | The [natural key](#natural-order) of each of its names, to sort by |
 
 - Each path has one way to be written. `Path.new("./photos//2026/")` is `photos/2026`, so the two are equal, also as keys of a `map`. A `..` stays, as the folder before it can be a link.
 - Paths are ordered name by name, so what is in a folder comes right after it: `photos`, `photos/cat.png`, `photos-old`. As text, `photos-old` would be in between.
+- `$paths.sort_by(|$p| $p.natural())` keeps to that and puts `day2/img10.png` before `day10/img1.png`. After `fs.glob`, write `$infos.sort_by(|$i| $i.path.natural())`.
 - In JSON, a `Path` is text, so a type with `Codec` can have one as a field.
 - A `~` has no meaning.
 - A path without a name, such as `..`, stops the program in `with_name` and `with_suffix`.
