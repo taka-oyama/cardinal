@@ -121,13 +121,7 @@ impl<'a> Checker<'a> {
             let text = (tid == ADD).then_some(Head::Str);
             let bin = (tid == ADD).then_some(Head::Bin);
             let dur = matches!(tid, ADD | SUB).then_some(Head::Dur);
-            for head in ints
-                .map(Head::Int)
-                .chain([Head::F32, Head::F64])
-                .chain(text)
-                .chain(bin)
-                .chain(dur)
-            {
+            for head in ints.map(Head::Int).chain([Head::F64]).chain(text).chain(bin).chain(dur) {
                 self.impl_fns.insert((tid, head), vec![fid]);
             }
         }
@@ -343,10 +337,9 @@ impl<'a> Checker<'a> {
 
     fn look_in(&self, t: &Ty, seen: &mut Vec<Ty>, out: &mut Holds) {
         match t {
-            Ty::F32 | Ty::F64 => out.decimal = true,
+            Ty::F64 => out.decimal = true,
             // Nothing should be left open. If it is, looking at everything is right in any case.
             Ty::Var(_) => out.decimal = true,
-            Ty::Param(_) if self.is_float(t) => out.decimal = true,
             Ty::Param(_) if self.is_int(t) || self.supports(t, Bound::Hash) => {}
             Ty::Param(p) => out.open.push(*p),
             Ty::Arr(e) => self.look_in(e, seen, out),

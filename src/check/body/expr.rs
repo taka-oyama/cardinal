@@ -602,7 +602,7 @@ impl<'a> Checker<'a> {
                 if let Ty::Var(_) = self.shallow(ty) {
                     self.need(ty, Need::Int, p.span);
                 }
-                let t = self.number_pat(own.as_ref(), VarKind::Int, ty, p.span)?;
+                let t = self.int_pat(own.as_ref(), ty, p.span)?;
                 (
                     ir::Pat::Lit(self.lit(
                         t,
@@ -615,9 +615,9 @@ impl<'a> Checker<'a> {
                     Cover::Ints(Cut::before(*neg, *value), Cut::before(*neg, *value).next()),
                 )
             }
-            PatKind::Float(f, own) => {
-                let t = self.number_pat(own.as_ref(), VarKind::Float, ty, p.span)?;
-                (ir::Pat::Lit(self.lit(t, Lit::Float(*f), p.span)), Cover::Literal)
+            PatKind::Float(f) => {
+                self.coerce(&Ty::F64, ty, p.span)?;
+                (ir::Pat::Lit(self.lit(Ty::F64, Lit::Float(*f), p.span)), Cover::Literal)
             }
             PatKind::Range { lo, hi, inclusive } => {
                 let mut end = |p: &'a Option<Box<Pat>>| match p {
@@ -895,9 +895,9 @@ impl<'a> Checker<'a> {
     }
 
     /// The type of a number in a pattern for a value of type `ty`. `own` is the type it ends in.
-    pub(super) fn number_pat(&mut self, own: Option<&Ty>, kind: VarKind, ty: &Ty, span: Span) -> R<Ty> {
+    pub(super) fn int_pat(&mut self, own: Option<&Ty>, ty: &Ty, span: Span) -> R<Ty> {
         let Some(own) = own else {
-            let t = self.fresh(kind, span);
+            let t = self.fresh(VarKind::Int, span);
             self.coerce(&t, ty, span)?;
             return Ok(t);
         };
@@ -927,10 +927,7 @@ impl<'a> Checker<'a> {
                 };
                 self.int_lit(true, *value, own.as_ref(), span)
             }
-            ExprKind::Float(f, own) => {
-                let t = own.clone().unwrap_or_else(|| self.fresh(VarKind::Float, span));
-                (E::Lit(self.lit(t.clone(), Lit::Float(*f), span)), t)
-            }
+            ExprKind::Float(f) => (E::Lit(self.lit(Ty::F64, Lit::Float(*f), span)), Ty::F64),
             ExprKind::Duration(nanos) => self.duration(*nanos),
             ExprKind::Instant(nanos) => (self.pooled(Value::Instant(std::rc::Rc::new(*nanos))), Ty::Instant),
             ExprKind::Regex(re) => (E::Lit(self.pooled_regex(Rc::clone(re))), Ty::Regex),
@@ -1241,10 +1238,6 @@ impl<'a> Checker<'a> {
                 "__float_nan" => Some((Value::F64(f64::NAN), Ty::F64)),
                 "__float_min" => Some((Value::F64(f64::MIN), Ty::F64)),
                 "__float_max" => Some((Value::F64(f64::MAX), Ty::F64)),
-                "__f32_inf" => Some((Value::F32(f32::INFINITY), Ty::F32)),
-                "__f32_nan" => Some((Value::F32(f32::NAN), Ty::F32)),
-                "__f32_min" => Some((Value::F32(f32::MIN), Ty::F32)),
-                "__f32_max" => Some((Value::F32(f32::MAX), Ty::F32)),
                 _ => None,
             };
             if let Some((v, ty)) = special {

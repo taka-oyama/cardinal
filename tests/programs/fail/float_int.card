@@ -1,2 +1,3 @@
-fn half($x: Floating): str { $"{$x / 2.0}" }
-fn main() { print(half(3)) } //! expected `decimal`, found `integer`
+fn half($x: float): str { $"{$x / 2.0}" }
+fn main() { print(half(3)) } //! expected `float`, found `integer`
+//! a decimal literal needs a point, as in `1.0`

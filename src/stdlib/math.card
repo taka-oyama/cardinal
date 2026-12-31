@@ -37,35 +37,35 @@ pub fn lcm($a: int, $b: int): int {
 }
 
 // Linear interpolation from `$a` to `$b` by `$t`.
-pub fn lerp<T: Floating>($a: T, $b: T, $t: T): T { $a + ($b - $a) * $t }
+pub fn lerp($a: float, $b: float, $t: float): float { $a + ($b - $a) * $t }
 
 // Function forms of float and numeric methods.
-pub fn sqrt<T: Floating>($x: T): T { $x.sqrt() }
-pub fn cbrt<T: Floating>($x: T): T { $x.cbrt() }
-pub fn exp<T: Floating>($x: T): T { $x.exp() }
-pub fn exp2<T: Floating>($x: T): T { $x.exp2() }
-pub fn ln<T: Floating>($x: T): T { $x.ln() }
-pub fn log<T: Floating>($x: T, $base: T): T { $x.log($base) }
-pub fn log2<T: Floating>($x: T): T { $x.log2() }
-pub fn log10<T: Floating>($x: T): T { $x.log10() }
-pub fn sin<T: Floating>($x: T): T { $x.sin() }
-pub fn cos<T: Floating>($x: T): T { $x.cos() }
-pub fn tan<T: Floating>($x: T): T { $x.tan() }
-pub fn asin<T: Floating>($x: T): T { $x.asin() }
-pub fn acos<T: Floating>($x: T): T { $x.acos() }
-pub fn atan<T: Floating>($x: T): T { $x.atan() }
-pub fn atan2<T: Floating>($y: T, $x: T): T { $y.atan2($x) }
-pub fn sinh<T: Floating>($x: T): T { $x.sinh() }
-pub fn cosh<T: Floating>($x: T): T { $x.cosh() }
-pub fn tanh<T: Floating>($x: T): T { $x.tanh() }
-pub fn hypot<T: Floating>($a: T, $b: T): T { $a.hypot($b) }
-pub fn floor<T: Floating>($x: T): T { $x.floor() }
-pub fn ceil<T: Floating>($x: T): T { $x.ceil() }
-pub fn round<T: Floating>($x: T): T { $x.round() }
-pub fn trunc<T: Floating>($x: T): T { $x.trunc() }
-pub fn fract<T: Floating>($x: T): T { $x.fract() }
-pub fn to_radians<T: Floating>($degrees: T): T { $degrees.to_radians() }
-pub fn to_degrees<T: Floating>($radians: T): T { $radians.to_degrees() }
+pub fn sqrt($x: float): float { $x.sqrt() }
+pub fn cbrt($x: float): float { $x.cbrt() }
+pub fn exp($x: float): float { $x.exp() }
+pub fn exp2($x: float): float { $x.exp2() }
+pub fn ln($x: float): float { $x.ln() }
+pub fn log($x: float, $base: float): float { $x.log($base) }
+pub fn log2($x: float): float { $x.log2() }
+pub fn log10($x: float): float { $x.log10() }
+pub fn sin($x: float): float { $x.sin() }
+pub fn cos($x: float): float { $x.cos() }
+pub fn tan($x: float): float { $x.tan() }
+pub fn asin($x: float): float { $x.asin() }
+pub fn acos($x: float): float { $x.acos() }
+pub fn atan($x: float): float { $x.atan() }
+pub fn atan2($y: float, $x: float): float { $y.atan2($x) }
+pub fn sinh($x: float): float { $x.sinh() }
+pub fn cosh($x: float): float { $x.cosh() }
+pub fn tanh($x: float): float { $x.tanh() }
+pub fn hypot($a: float, $b: float): float { $a.hypot($b) }
+pub fn floor($x: float): float { $x.floor() }
+pub fn ceil($x: float): float { $x.ceil() }
+pub fn round($x: float): float { $x.round() }
+pub fn trunc($x: float): float { $x.trunc() }
+pub fn fract($x: float): float { $x.fract() }
+pub fn to_radians($degrees: float): float { $degrees.to_radians() }
+pub fn to_degrees($radians: float): float { $radians.to_degrees() }
 pub fn min<T: Num>($a: T, $b: T): T { $a.min($b) }
 pub fn max<T: Num>($a: T, $b: T): T { $a.max($b) }
 pub fn clamp<T: Num>($x: T, $lo: T, $hi: T): T { $x.clamp($lo, $hi) }

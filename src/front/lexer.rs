@@ -10,7 +10,7 @@ use std::rc::Rc;
 pub enum Tok {
     /// A number, and the type it ends in, as in `5u8`.
     Int(u128, Option<Ty>),
-    Float(f64, Option<Ty>),
+    Float(f64),
     /// A number and a unit of time, as in `250ms`, in nanoseconds.
     Duration(i128),
     /// A point in time, as in `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.
@@ -599,8 +599,8 @@ impl Lexer<'_> {
             return made.map_err(|(msg, help)| Diag::new(self.span(start), msg).help(help));
         }
         let ty = self.suffix(float)?;
-        let tok = if float || matches!(ty, Some(Ty::F32 | Ty::F64)) {
-            s.parse().ok().map(|f| Tok::Float(f, ty))
+        let tok = if float || ty == Some(Ty::F64) {
+            s.parse().ok().map(Tok::Float)
         } else {
             s.parse().ok().map(|n| Tok::Int(n, ty))
         };
@@ -625,7 +625,6 @@ impl Lexer<'_> {
         let int = IntTy::ALL.into_iter().find(|t| t.name() == name);
         match (name.as_str(), int) {
             ("", _) => Ok(None),
-            ("f32", _) => Ok(Some(Ty::F32)),
             ("float", _) => Ok(Some(Ty::F64)),
             (_, Some(_)) if float => Err(Diag::new(
                 self.span(start),
@@ -644,7 +643,7 @@ impl Lexer<'_> {
                             .help("write `float`, or nothing after a number with a point")
                     }
                     None => Diag::new(self.span(start), format!("`{name}` is not a number type")).help(
-                        "a number can end in its type, as in `5i128` or `2.5f32`, or in a unit of time, as in `250ms`",
+                        "a number can end in its type, as in `5i128` or `5float`, or in a unit of time, as in `250ms`",
                     ),
                 };
                 Err(d)

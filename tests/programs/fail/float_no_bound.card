@@ -1,3 +1,2 @@
-fn half<T>($x: T): T { $x / 2.0 } //! expected `T`, found `decimal`
-//! add a bound: `<T: Floating>`
+fn half<T>($x: T): T { $x / 2.0 } //! expected `T`, found `float`
 fn main() { print(half(1.0)) }

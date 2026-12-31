@@ -1,3 +1,0 @@
-fn add($a: Floating, $b: Floating): float { ($a + $b) as float } //! expected `Floating`, found `Floating`
-//! each `Floating` can be another type; for one type, write `<T: Floating>` and use `T` for both
-fn main() { print(add(1.0, 2.0)) }

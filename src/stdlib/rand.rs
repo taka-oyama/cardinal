@@ -135,21 +135,15 @@ fn up_to(bits: &mut impl Bits, max: u128) -> Result<u128, String> {
     }
 }
 
-/// A decimal from `lo` to `hi`, in steps of which `1 << digits` lead from one to the other. `round`
-/// turns it into one of the type.
-fn decimal(
-    bits: &mut impl Bits,
-    (lo, hi, inclusive): (f64, f64, bool),
-    digits: u32,
-    round: fn(f64) -> f64,
-) -> Result<f64, String> {
-    let steps = 1u64 << digits;
+/// A decimal from `lo` to `hi`, in steps of which 2^53 lead from one to the other.
+fn decimal(bits: &mut impl Bits, (lo, hi, inclusive): (f64, f64, bool)) -> Result<f64, String> {
+    let steps = 1u64 << f64::MANTISSA_DIGITS;
     // The way from one end to the other can be too long for the type, but half of it is not.
     let part = if (hi - lo).is_finite() { 1.0 } else { 0.5 };
     let (from, way) = (lo * part, hi * part - lo * part);
     loop {
         let step = up_to(bits, (steps - !inclusive as u64) as u128)? as f64 / steps as f64;
-        let x = round((from + way * step) / part);
+        let x = (from + way * step) / part;
         // Rounding can end up at the end, or past it.
         if x < hi || inclusive {
             return Ok(x.min(hi));
@@ -164,7 +158,6 @@ pub fn pick(bits: &mut impl Bits, range: &Value) -> Result<Value, String> {
         return Err("it has no end".into());
     };
     let ends = match (lo, hi) {
-        (Value::F32(lo), Value::F32(hi)) => (*lo as f64, *hi as f64, inclusive),
         (Value::F64(lo), Value::F64(hi)) => (*lo, *hi, inclusive),
         _ => {
             let r = Range::new(lo, Some(hi), inclusive);
@@ -182,10 +175,7 @@ pub fn pick(bits: &mut impl Bits, range: &Value) -> Result<Value, String> {
     if ends.0 > ends.1 || ends.0 == ends.1 && !inclusive {
         return Err("nothing is in it".into());
     }
-    Ok(match lo {
-        Value::F32(_) => Value::F32(decimal(bits, ends, f32::MANTISSA_DIGITS, |x| x as f32 as f64)? as f32),
-        _ => Value::F64(decimal(bits, ends, f64::MANTISSA_DIGITS, |x| x)?),
-    })
+    decimal(bits, ends).map(Value::F64)
 }
 
 /// Mixes the items, with every order equally likely.
@@ -243,9 +233,7 @@ mod tests {
     #[test]
     fn decimals_stay_inside() {
         let all = 1 << 53;
-        let get = |n: &[u64], lo, hi, inclusive| {
-            decimal(&mut Given::new(&numbers(n)), (lo, hi, inclusive), 53, |x| x).unwrap()
-        };
+        let get = |n: &[u64], lo, hi, inclusive| decimal(&mut Given::new(&numbers(n)), (lo, hi, inclusive)).unwrap();
         assert_eq!(get(&[0], 0.0, 1.0, false), 0.0);
         assert_eq!(get(&[all - 1], 0.0, 1.0, false), 1.0 - f64::EPSILON / 2.0);
         assert_eq!(get(&[all], 0.0, 1.0, true), 1.0);
@@ -274,7 +262,7 @@ mod tests {
         let mut orders = [0; 24];
         for _ in 0..240_000 {
             faces[up_to(bits, 5).unwrap() as usize] += 1;
-            tenths[(decimal(bits, (0.0, 1.0, false), 53, |x| x).unwrap() * 10.0) as usize] += 1;
+            tenths[(decimal(bits, (0.0, 1.0, false)).unwrap() * 10.0) as usize] += 1;
             let mut items = [0, 1, 2, 3].map(Value::Int);
             shuffle(bits, &mut items).unwrap();
             let at = |n| {

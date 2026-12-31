@@ -1,2 +1,0 @@
-fn index<T: Floating>($x: T): map<T, int> { [$x: 1] } //! `T` cannot be a map key
-fn main() { print(index(1.0)) }

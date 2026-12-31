@@ -51,7 +51,7 @@ extend Suit impl Codec
 
 struct Everything {
   a: (int, str, bool), b: map<str, arr<float>>, c: char, d: uuid, e: nothing, f: map<Suit, int>, g: map<Level, int>,
-  h: u128, i: i128, j: u128, k: f32, l: map<int, bool>, m: map<char, str>, n: map<bool, int>, o: map<uuid, int>,
+  h: u128, i: i128, j: u128, k: float, l: map<int, bool>, m: map<char, str>, n: map<bool, int>, o: map<uuid, int>,
 }
 extend Everything impl Codec
 

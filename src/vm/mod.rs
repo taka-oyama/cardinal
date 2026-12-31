@@ -661,10 +661,6 @@ impl<'m> Vm<'m> {
                             set!($dst, Value::F64(x $sign y));
                             break 'done;
                         }
-                        (Value::F32(x), Value::F32(y)) => {
-                            set!($dst, Value::F32(x $sign y));
-                            break 'done;
-                        }
                         _ => {}
                     }
                     if let Err(p) = self.operator(BinOp::$op, base, code, [$dst, $a, $b], span!()) {
@@ -782,7 +778,6 @@ impl<'m> Vm<'m> {
                 Op::Rem { dst, a, b } => arith!(Rem, dst, a, b, x, y, divide!(*x, *y, %, checked_rem), %),
                 Op::Pow { dst, a, b } => match (get!(a), get!(b)) {
                     (Value::F64(x), Value::F64(y)) => set!(dst, Value::F64(x.powf(*y))),
-                    (Value::F32(x), Value::F32(y)) => set!(dst, Value::F32(x.powf(*y))),
                     _ => {
                         if let Err(p) = self.operator(BinOp::Pow, base, code, [dst, a, b], span!()) {
                             overflow!(p);

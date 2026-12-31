@@ -20,7 +20,7 @@ pub(super) struct FnCx {
     pub needs: Vec<(Ty, Need, Span)>,
     /// Types with an `Iter<..>` as a bound, and what their items must be.
     pub items: Vec<(Ty, Ty, Span)>,
-    lits: Vec<(u32, Ty, Lit, Span)>,
+    pub(super) lits: Vec<(u32, Ty, Lit, Span)>,
     /// The shapes that `Json.decode` needs, by the type it makes.
     pub decodes: Vec<(u32, Ty, Span)>,
     pub reflected: Vec<reflect::Reflected>,
@@ -157,13 +157,10 @@ impl Lit {
         Some(match (self, ty) {
             (Lit::Int { neg, value }, Ty::Int(it)) => Value::int(*it, it.join_parts(neg, value)?),
             // For a `Num`.
-            (Lit::Int { neg: false, value }, Ty::F32) => Value::F32(value as f32),
             (Lit::Int { neg: false, value }, Ty::F64) => Value::F64(value as f64),
-            (Lit::Float(f), Ty::F32) if (f as f32).is_finite() => Value::F32(f as f32),
             (Lit::Float(f), Ty::F64) if f.is_finite() => Value::F64(f),
             (Lit::Float(_), _) => return None,
             (_, Ty::Int(it)) => Value::int(*it, 0),
-            (_, Ty::F32) => Value::F32(0.0),
             (_, Ty::F64) => Value::F64(0.0),
             (_, Ty::Bool) => Value::Bool(false),
             (_, Ty::Char) => Value::Char('\0'),
@@ -175,11 +172,8 @@ impl Lit {
     }
 
     /// Whether it fits whatever number type a type parameter turns out to be.
-    fn fits_all(self, float: bool) -> bool {
-        match float {
-            true => self.value(&Ty::F32).is_some() && self.value(&Ty::F64).is_some(),
-            false => IntTy::ALL.iter().all(|t| self.value(&Ty::Int(*t)).is_some()),
-        }
+    fn fits_all(self) -> bool {
+        IntTy::ALL.iter().all(|t| self.value(&Ty::Int(*t)).is_some())
     }
 }
 
@@ -323,7 +317,7 @@ fn with_tasks(slot: Option<u32>, code: E) -> E {
 /// What a range of patterns covers, or `None` if nothing is in it.
 fn range_cover(lo: Option<&Pat>, hi: Option<&Pat>, inclusive: bool) -> Option<Cover> {
     let order = match (lo.map(|p| &p.kind), hi.map(|p| &p.kind)) {
-        (Some(PatKind::Float(a, _)), Some(PatKind::Float(b, _))) => a.partial_cmp(b),
+        (Some(PatKind::Float(a)), Some(PatKind::Float(b))) => a.partial_cmp(b),
         (Some(PatKind::Char(a)), Some(PatKind::Char(b))) => Some(a.cmp(b)),
         _ => None,
     };
@@ -768,13 +762,7 @@ impl<'a> Checker<'a> {
         for (i, t, lit, span) in std::mem::take(&mut self.cx.lits) {
             let t = self.apply(&t);
             if let Ty::Param(p) = t {
-                if self.is_float(&t) && !lit.fits_all(true) {
-                    return Err(
-                        Diag::new(span, "this number does not fit in `f32`, which the type may be")
-                            .help("take it as a parameter, or use `float`"),
-                    );
-                }
-                if !self.is_float(&t) && !lit.fits_all(false) {
+                if !lit.fits_all() {
                     let d = Diag::new(span, "this number does not fit in every integer type");
                     return Err(d.help(match &self.params[p as usize] {
                         p if p.unnamed => {

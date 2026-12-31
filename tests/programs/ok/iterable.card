@@ -108,7 +108,7 @@ fn main() {
 
   // As parameters.
   print((total([1, 2]), total(1...4), total($ages.values()), total((1...9).filter(|$x| $x > 5)), total([]))) //> (3, 10, 96, 30, 0)
-  print((sum([1.5, 2.5]), sum(1u128...3), sum([1f32]), sum([1, 2])))                                         //> (4.0, 6, 1.0, 3)
+  print((sum([1.5, 2.5]), sum(1u128...3), sum([1, 2])))                                                      //> (4.0, 6, 3)
   print((has?([1, 2], 2), has?(["a": 1], ("a", 1)), has?([0.0 / 0.0], 0.0 / 0.0)))                           //> (true, true, false)
   print((all_of('a'...'c'), all_of(Lines { text: "x|y" }), all_of($ages)))                                   //> (['a', 'b', 'c'], ["x", "y"], [("Ana", 31), ("Bo", 25), ("Cy", 40)])
   print((Lines { text: "" }.count(), Iter.count(Lines { text: "" })))                                        //> (99, 99)

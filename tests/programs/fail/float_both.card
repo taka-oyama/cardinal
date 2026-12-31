@@ -1,2 +1,0 @@
-fn half<T: Integer + Floating>($x: T): T { $x } //! no type is both an `Integer` and a `Floating`
-fn main() { print(half(3)) }

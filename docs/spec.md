@@ -194,12 +194,12 @@ Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`,
 | Decimal integer | `42`, `1_000_000` |
 | Hex, binary, octal | `0xff`, `0b1010`, `0o17` |
 | Decimal number | `1.5`, `1e3`, `2.5e-3` |
-| With its type | `5i128`, `0xffu128`, `2.5f32`, `5f32` |
+| With its type | `5i128`, `0xffu128`, `5float` |
 | [dur](#durations) | `5s`, `250ms`, `0.5h` |
 
 `_` groups digits and has no meaning. A decimal number needs a digit on both sides of the point.
 
-An integer literal without a type takes the integer type that its surroundings ask for, or `int` if nothing decides. A decimal literal does the same with `f32` and `float`, and defaults to `float`. An integer literal is never a decimal number: `$x: float = 1` is an error, and `1.0` or `1float` is right. A literal that does not fit its type is an error.
+An integer literal without a type takes the integer type that its surroundings ask for, or `int` if nothing decides. A decimal literal is a `float`. An integer literal is never a decimal number: `$x: float = 1` is an error, and `1.0` or `1float` is right. A literal that does not fit its type is an error.
 
 ### Durations
 
@@ -303,7 +303,6 @@ Both are checked before the program runs and work in constants and patterns.
 | `i128` | A whole number of 128 bits with a sign |
 | `u128` | A whole number of 128 bits without a sign |
 | `float` | A decimal number of 64 bits, as in IEEE 754 |
-| `f32` | The same with 32 bits, which is less exact |
 | `char` | One Unicode scalar value |
 | `str` | Text |
 | `bin` | Raw bytes, as in `b"\x89PNG"` or `h"89504e47"`. See [`bin`](#bin) |
@@ -326,16 +325,16 @@ Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type
 
 Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<int> = []`.
 
-`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. The other two are for what does not fit, such as a [hash](#hash), a very large id or the `u128` of a [`uuid`](#uuid). There are no other integer types, as smaller ones would take the same room in memory and not be faster. Where only some numbers make sense, check the range, as in `if not $age.between?(0...150) { .. }`. `float` is the type for decimal numbers, and `f32` is for results that must be the same as those of another program that uses 32 bits.
+`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. The other two are for what does not fit, such as a [hash](#hash), a very large id or the `u128` of a [`uuid`](#uuid). There are no other integer types, as smaller ones would take the same room in memory and not be faster. Where only some numbers make sense, check the range, as in `if not $age.between?(0...150) { .. }`. `float` is the only type for decimal numbers.
 
-There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Integer`](#integer-floating-and-num), both decimal types with `Floating`, and all of them with `Num`.
+There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Integer`](#integer-and-num), and `float` too with `Num`.
 
 ### Equality, order and keys
 
 | Type | `==` | `<` and `sort!` | Key of a `map` |
 | --- | --- | --- | --- |
 | Integers, `bool`, `char`, `str`, `bin`, `uuid`, `dur`, `instant` | yes | yes | yes |
-| `f32`, `float` | yes | yes | no |
+| `float` | yes | yes | no |
 | `nothing`, `secret` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
 | `map` | if the values have it | no | no |
@@ -577,9 +576,8 @@ If a `checked` and an `unchecked` are inside each other, the inner one counts. A
 | From | To | How |
 | --- | --- | --- |
 | Integer | Integer | Must fit |
-| Integer | `f32`, `float` | Rounds to the nearest |
-| `f32`, `float` | Integer | Drops the fraction, and the rest must fit |
-| `f32`, `float` | `f32`, `float` | Rounds to the nearest, or to `inf` if it is too large for an `f32` |
+| Integer | `float` | Rounds to the nearest |
+| `float` | Integer | Drops the fraction, and the rest must fit |
 | `char` | Integer | The number of the character |
 | Integer | `char` | Must be the number of a character |
 
@@ -1361,8 +1359,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Codec` | `Json.encode` and `Json.decode` |
 | `Iter<T>` | `for`, and the methods of [`Iter`](#iter) for items of type `T` |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
-| `Integer` | Everything that all integer types can do, see [below](#integer-floating-and-num) |
-| `Floating` | Everything that `f32` and `float` can do |
+| `Integer` | Everything that all integer types can do, see [below](#integer-and-num) |
 | `Num` | Everything that all number types can do |
 
 [The table above](#equality-order-and-keys) says which types have `Eq` and `Hash`. `Hash` is not implemented by hand, and `Eq` only to [replace](#operators) the `==` that a type has.
@@ -1409,7 +1406,7 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Integer`, `Floating` and `Num`](#integer-floating-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
+This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Integer` and `Num`](#integer-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
 
 ### Trait objects (`any Trait`)
 
@@ -1443,7 +1440,7 @@ fn main() {
 
 Values of any type implementing `Trait` convert to `any Trait` automatically where `any Trait` is expected, or explicitly with `as any Trait`. `any Trait` also satisfies the `Trait` bound in generic functions. A reference `&$x` does not convert: the variable must already have type `any Trait`, because the callee could replace it with another type.
 
-A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Integer`, `Floating`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
+A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Integer`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
 
 ### `Ord`
 
@@ -1605,9 +1602,9 @@ It is always asked, also for a value and its own copy. A type with `Eq` cannot b
 
 A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Pow` or `Neg`. It then hides the built-in trait in its module.
 
-### `Integer`, `Floating` and `Num`
+### `Integer` and `Num`
 
-`Integer` is a built-in trait that `int`, `i128` and `u128` share, and `Floating` is one that `f32` and `float` share. `Num` covers all five. Programs cannot give them to other types.
+`Integer` is a built-in trait that `int`, `i128` and `u128` share. `Num` is one that they share with `float`. Programs cannot give them to other types.
 
 ```
 fn sum<T: Integer>($xs: arr<T>): T {
@@ -1623,7 +1620,7 @@ fn main() {
 }
 ```
 
-A `T: Integer` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Ord` and `Codec` allow. It has no negation and no `abs`, as `T` may be unsigned. If nothing else decides `T`, it is `int`.
+A `T: Integer` has the operators and [methods](#numbers-1) that all integer types have, `as` in both directions, ranges, `parse`, and what `Hash`, `Ord` and `Codec` allow. It has no negation and no `abs`, as `T` may be unsigned. With `<T: Integer + Neg>` it has negation, but takes no `u128`. If nothing else decides `T`, it is `int`.
 
 A number in the code can be a `T` if it fits in every integer type, so from 0 to `int.MAX`. For any other, `as T` converts it when the program runs, and stops the program if it does not fit:
 
@@ -1636,22 +1633,7 @@ fn main() {
 }
 ```
 
-A `T: Floating` has all operators and methods of decimal numbers, also negation and `abs`, and what `Ord` and `Codec` allow. If nothing else decides `T`, it is `float`. A number in the code can be a `T` if it is not too large for an `f32`:
-
-```
-fn mean<T: Floating>($xs: arr<T>): T {
-  $sum: T = 0.0
-  for $x in $xs { $sum += $x }
-  $sum / $xs.len() as T
-}
-
-fn main() {
-  print(mean([1.0f32, 2.0]))    //> 1.5
-  print(mean([0.1, 0.2]))       //> 0.15000000000000002
-}
-```
-
-A `T: Num` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Ord` and `Codec` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `int`. An `Integer` or a `Floating` can be passed on as a `Num`, but not the other way round:
+A `T: Num` has what integers and `float` have in common: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Ord` and `Codec` allow. It has no negation without `Neg` and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `int`. An `Integer` can be passed on as a `Num`, but not the other way round:
 
 ```
 fn sum<T: Num>($xs: arr<T>): T {
@@ -1668,11 +1650,11 @@ fn main() {
 }
 ```
 
-A whole number in the code can be a `T: Num` if it fits in every integer type, so from 0 to `int.MAX`. In a decimal type, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Num` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
+A whole number in the code can be a `T: Num` if it fits in every integer type, so from 0 to `int.MAX`. If `T` is `float`, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Num` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
 
-No type is both an `Integer` and a `Floating`, so `<T: Integer + Floating>` is an error. Generic code with these traits runs as fast as code that names the type.
+Generic code with these traits runs as fast as code that names the type.
 
-Like other traits, all three can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
+Like other traits, both can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
 
 ```
 fn hex($x: Integer): str { $"0x{$x.to_hex()}" }
@@ -2393,7 +2375,7 @@ In the tables below, methods that end in `!` change the value they are called on
 
 ### Numbers
 
-Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `float.MIN`), and `f32` and `float` also have `INF` and `NAN`.
+Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `float.MIN`), and `float` also has `INF` and `NAN`.
 
 | Method | On | |
 | --- | --- | --- |
@@ -4317,11 +4299,11 @@ fn main() {
 | --- | --- |
 | `math.gcd($a: int, $b: int): int` | Greatest common divisor, always non-negative |
 | `math.lcm($a: int, $b: int): int` | Least common multiple, always non-negative |
-| `math.lerp<T: Floating>($a: T, $b: T, $t: T): T` | Linear interpolation: `$a + ($b - $a) * $t` |
+| `math.lerp($a: float, $b: float, $t: float): float` | Linear interpolation: `$a + ($b - $a) * $t` |
 | `math.min($a, $b)`, `math.max($a, $b)`, `math.clamp($x, $lo, $hi)`, `math.pow($base, $exp)` | Generic over `T: Num` |
-| `math.sqrt`, `cbrt`, `exp`, `exp2`, `ln`, `log`, `log2`, `log10` | Function forms generic over `T: Floating` |
-| `math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh` | Function forms generic over `T: Floating` |
-| `math.hypot`, `floor`, `ceil`, `round`, `trunc`, `fract`, `to_radians`, `to_degrees` | Function forms generic over `T: Floating` |
+| `math.sqrt`, `cbrt`, `exp`, `exp2`, `ln`, `log`, `log2`, `log10` | Function forms of the methods of `float` |
+| `math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh` | Function forms of the methods of `float` |
+| `math.hypot`, `floor`, `ceil`, `round`, `trunc`, `fract`, `to_radians`, `to_degrees` | Function forms of the methods of `float` |
 
 ### `rand`
 
@@ -4355,7 +4337,7 @@ fn main() {
 
 These use the random numbers of the operating system, which nobody can guess, so they are safe for passwords and keys.
 
-All integers and `char`s in a range are equally likely, and so are all items and all orders. A decimal is one of evenly spaced steps from the start to the end: 2^53 of them for `float` and 2^24 for `f32`.
+All integers and `char`s in a range are equally likely, and so are all items and all orders. A decimal is one of evenly spaced steps from the start to the end: 2^53 of them.
 
 `pick` stops the program if nothing is in the range, as in `5..<5`, if it has no end, as in `5...`, or if an end is infinite or NaN:
 

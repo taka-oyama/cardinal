@@ -84,7 +84,7 @@ impl IntTy {
 pub fn other_number_type(name: &str) -> Option<&'static str> {
     Some(match name {
         "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64" | "usize" | "integer" => "int",
-        "f64" | "double" => "float",
+        "f32" | "f64" | "double" => "float",
         _ => return None,
     })
 }
@@ -92,7 +92,6 @@ pub fn other_number_type(name: &str) -> Option<&'static str> {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Ty {
     Int(IntTy),
-    F32,
     F64,
     Bool,
     Char,
@@ -128,7 +127,6 @@ pub enum Ty {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Head {
     Int(IntTy),
-    F32,
     F64,
     Bool,
     Char,
@@ -148,7 +146,6 @@ impl Ty {
     pub fn head(&self) -> Option<Head> {
         Some(match self {
             Ty::Int(t) => Head::Int(*t),
-            Ty::F32 => Head::F32,
             Ty::F64 => Head::F64,
             Ty::Bool => Head::Bool,
             Ty::Char => Head::Char,
@@ -196,22 +193,21 @@ pub const JSON_FLOAT: u16 = 3;
 pub const JSON_STR: u16 = 4;
 pub const JSON_ARR: u16 = 5;
 pub const JSON_OBJ: u16 = 6;
-/// The traits `Ord`, `Codec`, `Integer`, `Floating` and `Num`, which come first too, and then
+/// The traits `Ord`, `Codec`, `Integer` and `Num`, which come first too, and then
 /// those for operators.
 pub const ORD: u32 = 0;
 pub const CODEC: u32 = 1;
 pub const INT: u32 = 2;
-pub const FLOAT: u32 = 3;
-pub const NUM: u32 = 4;
-pub const EQ: u32 = 5;
-pub const ADD: u32 = 6;
-pub const SUB: u32 = 7;
-pub const MUL: u32 = 8;
-pub const DIV: u32 = 9;
-pub const REM: u32 = 10;
-pub const POW: u32 = 11;
-pub const NEG: u32 = 12;
+pub const NUM: u32 = 3;
+pub const EQ: u32 = 4;
+pub const ADD: u32 = 5;
+pub const SUB: u32 = 6;
+pub const MUL: u32 = 7;
+pub const DIV: u32 = 8;
+pub const REM: u32 = 9;
+pub const POW: u32 = 10;
+pub const NEG: u32 = 11;
 /// What a `for` can go through.
-pub const ITER: u32 = 13;
+pub const ITER: u32 = 12;
 /// `int` and `i128`. Only the prelude names it, for its `native` methods.
-pub const SIGNED: u32 = 14;
+pub const SIGNED: u32 = 13;

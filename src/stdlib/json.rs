@@ -52,11 +52,8 @@ impl Vm<'_> {
         match v {
             Value::Unit | Value::Missing | Value::Enum(OPTION, _, None) => out.push_str("null"),
             // JSON has no way to write these.
-            Value::F32(f) if !f.is_finite() => out.push_str("null"),
             Value::F64(f) if !f.is_finite() => out.push_str("null"),
-            Value::Bool(_) | Value::Int(..) | Value::Wide(..) | Value::F32(_) | Value::F64(_) => {
-                v.show(self.prog, true, out)
-            }
+            Value::Bool(_) | Value::Int(..) | Value::Wide(..) | Value::F64(_) => v.show(self.prog, true, out),
             Value::Char(c) => write_text(c.encode_utf8(&mut [0; 4]), out),
             Value::Short(_) | Value::Str(_) => write_text(builtins::text(v), out),
             Value::Bin(b) => write_text(&STANDARD.encode(b.as_slice()), out),
@@ -496,10 +493,6 @@ impl Vm<'_> {
                     None => return bad(start, format!("{n} does not fit in `{}`", t.name())),
                 }
             }
-            Shape::F32 => match r.number()?.parse::<f32>() {
-                Ok(f) if f.is_finite() => Value::F32(f),
-                _ => return bad(start, "this number does not fit in `f32`"),
-            },
             Shape::F64 => match r.number()?.parse::<f64>() {
                 Ok(f) if f.is_finite() => Value::F64(f),
                 _ => return bad(start, "this number does not fit in `float`"),
@@ -721,10 +714,6 @@ impl Vm<'_> {
             Shape::Int(t) => match whole(&s, *t) {
                 Some(v) => v,
                 None => return found(&format!("a number that fits in `{}`", t.name())),
-            },
-            Shape::F32 => match s.parse::<f32>() {
-                Ok(f) if f.is_finite() => Value::F32(f),
-                _ => return found("a number that fits in `f32`"),
             },
             Shape::F64 => match s.parse::<f64>() {
                 Ok(f) if f.is_finite() => Value::F64(f),

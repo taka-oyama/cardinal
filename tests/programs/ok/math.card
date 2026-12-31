@@ -16,10 +16,9 @@ struct VecPow impl Pow<int> {
 fn cube<T: Pow>($x: T, $three: T): T { $x ** $three }
 fn unit_clamp<T: Num>($x: T, $lo: T, $hi: T): T { $x.clamp($lo, $hi) }
 fn classify<T: Num>($x: T): (bool, bool, bool) { ($x.zero?(), $x.positive?(), $x.negative?()) }
-fn trig_id<T: Floating>($x: T): T { $x.sin() ** (2 as T) + $x.cos() ** (2 as T) }
+fn trig_id($x: float): float { $x.sin() ** 2.0 + $x.cos() ** 2.0 }
 
 fn approx($a: float, $b: float): bool { ($a - $b).abs() < 1e-12 }
-fn approx32($a: f32, $b: f32): bool { ($a - $b).abs() < 1e-5f32 }
 
 fn main() {
   // ** operator: integers, floats, precedence, right-associativity, const
@@ -38,7 +37,6 @@ fn main() {
   assert(1 + 2 ** 3 == 9)
   assert(2.0 ** -3.0 == 0.125)
   assert(9.0 ** 0.5 == 3.0)
-  assert(2.0f32 ** 3.0f32 == 8.0f32)
   assert(2u128 ** 7 == 128u128)
   assert(2u128 ** 100 == 1_267_650_600_228_229_401_496_703_205_376u128)
   assert(2.pow(10) == 1024)
@@ -81,7 +79,6 @@ fn main() {
   assert((-float.INF).inf?() and (-float.INF) < 0.0)
   assert(float.NAN.nan?() and not float.NAN.finite?() and not float.NAN.inf?())
   assert(float.MAX.finite?() and float.MIN < 0.0 and float.MIN == -float.MAX)
-  assert(f32.INF.inf?() and f32.NAN.nan?() and f32.MAX.finite?() and f32.MIN == -f32.MAX)
   assert(int.MIN == -9_223_372_036_854_775_808 and int.MAX == 9_223_372_036_854_775_807)
   assert(i128.MIN < 0i128 and i128.MAX > 0i128)
   assert(u128.MIN == 0u128 and u128.MAX == 340_282_366_920_938_463_463_374_607_431_768_211_455u128)
@@ -94,7 +91,6 @@ fn main() {
   assert(float.NAN.clamp(0.0, 1.0).nan?())
   assert((-42).signum() == -1 and 0.signum() == 0 and 42.signum() == 1)
   assert((-3.5).signum() == -1.0 and (3.5).signum() == 1.0 and (0.0).signum() == 1.0 and float.NAN.signum().nan?())
-  assert((-3.5f32).signum() == -1.0f32)
 
   // zero?, positive?, negative?
   assert(classify(0) == (true, false, false))
@@ -111,9 +107,9 @@ fn main() {
   assert(classify(float.INF) == (false, true, false))
   assert(classify(-float.INF) == (false, false, true))
   assert(classify(float.NAN) == (false, false, false))
-  assert(classify(-2.5f32) == (false, false, true))
+  assert(classify(-2.5) == (false, false, true))
 
-  // Floating methods (float & f32)
+  // Methods of `float`
   assert((-3.7).trunc() == -3.0 and (3.7).trunc() == 3.0)
   assert(approx((3.75).fract(), 0.75) and approx((-3.75).fract(), -0.75))
   assert(approx((27.0).cbrt(), 3.0) and approx((-8.0).cbrt(), -2.0))
@@ -135,9 +131,6 @@ fn main() {
   assert(approx((180.0).to_radians(), math.PI))
   assert(approx(math.PI.to_degrees(), 180.0))
   assert(approx(trig_id(0.7), 1.0))
-  assert(approx32((3.0f32).hypot(4.0f32), 5.0f32))
-  assert(approx32((27.0f32).cbrt(), 3.0f32))
-  assert(approx32((1.0f32).sin(), 0.84147096f32))
 
   // math module constants & functions
   assert(approx(math.TAU, 2.0 * math.PI))
@@ -169,13 +162,6 @@ fn main() {
   assert(approx(math.to_radians(180.0), math.PI) and approx(math.to_degrees(math.PI), 180.0))
   assert(math.min(3, 7) == 3 and math.max(3, 7) == 7 and math.clamp(12, 0, 10) == 10)
   assert(math.pow(2, 8) == 256 and math.pow(2.0, 3.0) == 8.0)
-
-  // math module functions also work with f32
-  assert(math.lerp(10.0f32, 20.0f32, 0.25f32) == 12.5f32)
-  assert(approx32(math.sin(1.0f32), 0.84147096f32))
-  assert(approx32(math.hypot(3.0f32, 4.0f32), 5.0f32))
-  assert(approx32(math.log(8.0f32, base: 2.0f32), 3.0f32))
-  assert(math.floor(2.9f32) == 2.0f32)
 
   print("ok") //> ok
 }

@@ -365,7 +365,7 @@ pub enum PatKind {
         ty: Option<Ty>,
     },
     /// Only as an end of a range.
-    Float(f64, Option<Ty>),
+    Float(f64),
     /// At least one end is given.
     Range {
         lo: Option<Box<Pat>>,
@@ -406,7 +406,7 @@ pub struct Expr {
 pub enum ExprKind {
     /// A number, and the type it ends in, as in `5u8`.
     Int(u128, Option<Ty>),
-    Float(f64, Option<Ty>),
+    Float(f64),
     /// `250ms`, in nanoseconds.
     Duration(i128),
     /// `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.

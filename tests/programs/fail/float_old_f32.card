@@ -1,0 +1,3 @@
+fn half($x: f32): f32 { $x / 2.0 } //! unknown type `f32`
+//! write `float`
+fn main() { print(half(1.0)) }

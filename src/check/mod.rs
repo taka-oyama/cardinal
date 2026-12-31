@@ -71,8 +71,6 @@ const EQUAL: Bound = Bound::Trait(EQ);
 const ORDERED: Bound = Bound::Trait(ORD);
 /// Is one of the integer types. Programs cannot add others.
 const ANY_INT: Bound = Bound::Trait(INT);
-/// Is `f32` or `float`.
-const ANY_FLOAT: Bound = Bound::Trait(FLOAT);
 /// Is one of either.
 const ANY_NUM: Bound = Bound::Trait(NUM);
 
@@ -471,8 +469,7 @@ fn call_of(span: Span) -> ir::Call {
 }
 
 const BUILTIN_TYPES: &[&str] = &[
-    "nothing", "bool", "char", "f32", "float", "str", "bin", "uuid", "dur", "instant", "secret", "regex", "arr", "map",
-    "self",
+    "nothing", "bool", "char", "float", "str", "bin", "uuid", "dur", "instant", "secret", "regex", "arr", "map", "self",
 ];
 
 fn is_builtin_type(n: &str) -> bool {
@@ -575,7 +572,6 @@ impl<'a> Checker<'a> {
             (ORD, "Ord"),
             (CODEC, "Codec"),
             (INT, "Integer"),
-            (FLOAT, "Floating"),
             (NUM, "Num"),
             (EQ, "Eq"),
             (ADD, "Add"),
@@ -946,10 +942,6 @@ impl<'a> Checker<'a> {
             let mut bounds = Vec::new();
             for b in &g.bounds {
                 bounds.push(self.bound(&b.name)?);
-                if bounds.contains(&ANY_INT) && bounds.contains(&ANY_FLOAT) {
-                    return Err(Diag::new(b.name.span, "no type is both an `Integer` and a `Floating`")
-                        .help("write a function for each"));
-                }
             }
             let id = self.params.len() as u32;
             self.params.push(ParamInfo {
@@ -1061,7 +1053,6 @@ impl<'a> Checker<'a> {
             "nothing" => Some(Ty::Unit),
             "bool" => Some(Ty::Bool),
             "char" => Some(Ty::Char),
-            "f32" => Some(Ty::F32),
             "float" => Some(Ty::F64),
             "str" => Some(Ty::Str),
             "bin" => Some(Ty::Bin),
@@ -1383,9 +1374,6 @@ impl<'a> Checker<'a> {
         let ast::Ident { name, span } = &trait_.name;
         if tid == INT {
             return err(*span, "only `int`, `i128` and `u128` are an `Integer`");
-        }
-        if tid == FLOAT {
-            return err(*span, "only the built-in types `f32` and `float` are a `Floating`");
         }
         if tid == NUM {
             return err(*span, "only the built-in number types are a `Num`");

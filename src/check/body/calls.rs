@@ -20,7 +20,6 @@ impl<'a> Checker<'a> {
         let simple = [
             ("bool", Head::Bool),
             ("char", Head::Char),
-            ("f32", Head::F32),
             ("float", Head::F64),
             ("str", Head::Str),
             ("bin", Head::Bin),
@@ -820,14 +819,13 @@ impl<'a> Checker<'a> {
     pub(super) fn finish_overflows(&mut self) -> R<()> {
         for (math, wraps, span) in std::mem::take(&mut self.cx.overflows) {
             let types: Vec<Ty> = math.iter().map(|t| self.apply(t)).collect();
-            if !(types.iter()).any(|t| self.is_num(t) && !self.is_float(t) || !wraps && matches!(t, Ty::Char | Ty::Dur))
-            {
-                let float = types.iter().find(|t| self.is_float(t));
-                return Err(Diag::new(span, "nothing here can overflow").help(match float {
-                    Some(t) => format!("math on `{}` gives `inf` instead", self.show(t)),
-                    None if wraps => "`unchecked` is for the math written in it, not that in functions".into(),
-                    None => "`checked` is for the math written in it, not that in functions and closures".into(),
-                }));
+            if !(types.iter()).any(|t| self.is_num(t) && *t != Ty::F64 || !wraps && matches!(t, Ty::Char | Ty::Dur)) {
+                let help = match types.contains(&Ty::F64) {
+                    true => "math on `float` gives `inf` instead",
+                    false if wraps => "`unchecked` is for the math written in it, not that in functions",
+                    false => "`checked` is for the math written in it, not that in functions and closures",
+                };
+                return Err(Diag::new(span, "nothing here can overflow").help(help));
             }
         }
         Ok(())

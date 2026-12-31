@@ -3,7 +3,7 @@
 struct Point { x: float, name: str }
 struct Node { value: int, next: arr<Node> }
 struct Phantom<T> { name: str, make: arr<T> }
-enum Shape { circle(float), square(side: f32), dot }
+enum Shape { circle(float), square(side: float), dot }
 enum Tree { leaf(float), node(arr<Tree>) }
 
 // Only the first letter counts.
@@ -55,7 +55,7 @@ fn by_closure<T: Eq>($a: arr<T>): bool { [$a].all?(|$x| $x == $a) }
 fn by_trait<T: Same>($a: T): bool { $a.same?($a) }
 fn by_trait_of<T: Eq>($a: T): bool { [$a].same?([$a]) }
 fn with_literal<T: Num>($a: T): bool { $xs := [$a + 1]; copied($xs) and $xs == $xs }
-fn floats<T: Floating>($a: T): bool { $xs := [$a]; $xs == $xs }
+fn floats($a: float): bool { $xs := [$a]; $xs == $xs }
 fn ordered<T: Ord>($a: arr<T>): bool { $a == $a }
 fn keys<K: Hash>($a: arr<K>): bool { $a == $a }
 fn nested<T: Eq>($a: T, $n: int): bool { if $n == 0 { copied($a) } else { nested($a, $n - 1) and copied([$a]) } }

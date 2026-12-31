@@ -59,7 +59,7 @@ impl<'a> Checker<'a> {
     fn is_text_in(&self, t: &Ty, float: bool, seen: &mut Vec<Ty>) -> bool {
         match t {
             Ty::Str | Ty::Char | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Bool | Ty::Int(_) => true,
-            Ty::F32 | Ty::F64 => float,
+            Ty::F64 => float,
             Ty::Param(_) => self.is_int(t) || float && self.is_num(t),
             Ty::Adt(id, _) => match (self.form(CODEC, t), &self.adts[*id as usize].kind) {
                 (Some(form), _) => {
@@ -216,7 +216,6 @@ impl<'a> Checker<'a> {
             Ty::Unit => Shape::Unit,
             Ty::Bool => Shape::Bool,
             Ty::Int(t) => Shape::Int(*t),
-            Ty::F32 => Shape::F32,
             Ty::F64 => Shape::F64,
             Ty::Char => Shape::Char,
             Ty::Str => Shape::Str,

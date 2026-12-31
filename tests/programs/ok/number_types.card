@@ -14,7 +14,7 @@ fn main() {
   $b: i128 = 1i128
   $c: u128 = 1u128
   $d: u128 = 340282366920938463463374607431768211455u128
-  $e: f32 = 2.5f32
+  $e: float = 2.5
   $f: float = 2.5float
   print($"{$a}{$b}{$c} {$d} {$e} {$f}")
   //> 111 340282366920938463463374607431768211455 2.5 2.5
@@ -35,7 +35,7 @@ fn main() {
   print(0xABCint)                                          //> 2748
 
   // A whole number that ends in a decimal type is a decimal number.
-  print(5f32)                    //> 5.0
+  print(5float)                  //> 5.0
   print([1float, 2.5, 1e3float]) //> [1.0, 2.5, 1000.0]
   print(9float.sqrt())           //> 3.0
   print(7u128.max(9))            //> 9
@@ -44,11 +44,11 @@ fn main() {
   //> 340282366920938463463374607431768211455
   //> 0
   print((250u128...).take(2).to_arr()) //> [250, 251]
-  $pair := (1u128, 2.0f32)
-  $same: (u128, f32) = $pair
-  print($same.0)                                              //> 1
-  print($"{3u128 + 1}")                                       //> 4
-  print([0, 5, 10].map(name))                                 //> ["none", "few", "many"]
-  print(match 0.5f32 { 0.0f32..<1.0f32 => "in", _ => "out" }) //> in
-  print(LIMIT)                                                //> 500
+  $pair := (1u128, 2.0)
+  $same: (u128, float) = $pair
+  print($same.0)                                     //> 1
+  print($"{3u128 + 1}")                              //> 4
+  print([0, 5, 10].map(name))                        //> ["none", "few", "many"]
+  print(match 0.5 { 0.0..<1.0 => "in", _ => "out" }) //> in
+  print(LIMIT)                                       //> 500
 }

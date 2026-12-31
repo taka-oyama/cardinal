@@ -45,7 +45,6 @@ pub enum Shape {
     Unit,
     Bool,
     Int(IntTy),
-    F32,
     F64,
     Char,
     Str,

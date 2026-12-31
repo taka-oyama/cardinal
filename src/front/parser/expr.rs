@@ -506,7 +506,7 @@ impl Parser {
         let start = t.span;
         let kind = match t.tok {
             Tok::Int(n, ty) => ExprKind::Int(n, ty),
-            Tok::Float(f, ty) => ExprKind::Float(f, ty),
+            Tok::Float(f) => ExprKind::Float(f),
             Tok::Duration(nanos) => ExprKind::Duration(nanos),
             Tok::Instant(nanos) => ExprKind::Instant(nanos),
             Tok::Regex(re) => ExprKind::Regex(re),

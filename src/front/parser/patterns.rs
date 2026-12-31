@@ -208,7 +208,7 @@ impl Parser {
         let neg = self.eat("-");
         let kind = match self.bump().tok {
             Tok::Int(value, ty) => PatKind::Int { value, neg, ty },
-            Tok::Float(f, ty) => PatKind::Float(if neg { -f } else { f }, ty),
+            Tok::Float(f) => PatKind::Float(if neg { -f } else { f }),
             Tok::Char(c) if !neg => PatKind::Char(c),
             Tok::Duration(_) => {
                 let d = Diag::new(start.to(self.prev_span()), "a duration cannot be a pattern");

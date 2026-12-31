@@ -179,7 +179,6 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
     }
     match (a, b) {
         (Value::F64(x), Value::F64(y)) => Ok(Value::F64(float_op!(op, x, y))),
-        (Value::F32(x), Value::F32(y)) => Ok(Value::F32(float_op!(op, x, y))),
         (Value::Short(_) | Value::Str(_), y) => {
             let (x, y_text) = (text(a), text(y));
             let mut s = String::with_capacity(x.len() + y_text.len());
@@ -275,7 +274,6 @@ pub fn negate(v: &Value) -> Result<Value, String> {
         };
     }
     match v {
-        Value::F32(f) => Ok(Value::F32(-f)),
         Value::F64(f) => Ok(Value::F64(-f)),
         _ => unreachable!("checked: only numbers are negated"),
     }
@@ -298,9 +296,7 @@ pub fn cast(v: &Value, to: &Value) -> Result<Value, String> {
                     .ok_or_else(|| format!("{sign}{mag} is not the number of a `char`"))
             }
             Value::F64(_) if from == IntTy::U128 => Ok(Value::F64(mag as f64)),
-            Value::F32(_) if from == IntTy::U128 => Ok(Value::F32(mag as f32)),
             Value::F64(_) => Ok(Value::F64(v as f64)),
-            Value::F32(_) => Ok(Value::F32(v as f32)),
             _ => unreachable!("checked: an integer can become this"),
         };
     }
@@ -308,15 +304,10 @@ pub fn cast(v: &Value, to: &Value) -> Result<Value, String> {
         return match v {
             Value::Char(c) => Ok(Value::int(to, *c as i128)),
             Value::F64(f) => float_to_int(*f, to),
-            Value::F32(f) => float_to_int(*f as f64, to),
             _ => unreachable!("checked: this can become an integer"),
         };
     }
-    match (v, to) {
-        (Value::F64(f), Value::F32(_)) => Ok(Value::F32(*f as f32)),
-        (Value::F32(f), Value::F64(_)) => Ok(Value::F64(*f as f64)),
-        _ => Ok(v.clone()),
-    }
+    Ok(v.clone())
 }
 
 /// Drops the fraction, then requires the whole part to fit.
@@ -472,7 +463,6 @@ fn parse(s: &str, to: &Value) -> Value {
         Value::Wide(IntTy::U128, _) => s.parse::<u128>().ok().map(|v| Value::int(IntTy::U128, v as i128)),
         Value::Wide(t, _) => s.parse().ok().map(|v| Value::int(*t, v)),
         Value::Int(_) => s.parse().ok().map(Value::Int),
-        Value::F32(_) => s.parse().ok().map(Value::F32),
         Value::F64(_) => s.parse().ok().map(Value::F64),
         Value::Char(_) => s.parse().ok().map(Value::Char),
         Value::Uuid(_) => uuid::parse(s).map(|u| Value::Uuid(Rc::new(u))),
@@ -481,7 +471,6 @@ fn parse(s: &str, to: &Value) -> Value {
     let name = match to {
         Value::Int(_) => IntTy::Int.name(),
         Value::Wide(t, _) => t.name(),
-        Value::F32(_) => "f32",
         Value::F64(_) => "float",
         Value::Char(_) => "char",
         Value::Uuid(_) => "uuid",
@@ -572,7 +561,6 @@ fn within(v: &Value, (lo, hi, inclusive): Ends) -> bool {
 macro_rules! float_fn {
     ($v:expr, $f:ident) => {
         match $v {
-            Value::F32(x) => Value::F32(x.$f()),
             Value::F64(x) => Value::F64(x.$f()),
             _ => unreachable!("checked: this is a float"),
         }
@@ -582,7 +570,6 @@ macro_rules! float_fn {
 macro_rules! float_fn2 {
     ($a:expr, $b:expr, $f:ident) => {
         match ($a, $b) {
-            (Value::F32(x), Value::F32(y)) => Value::F32(x.$f(*y)),
             (Value::F64(x), Value::F64(y)) => Value::F64(x.$f(*y)),
             _ => unreachable!("checked: these are floats"),
         }
@@ -1182,9 +1169,7 @@ impl Vm<'_> {
             (Abs | WrappingAbs, [v]) => float_fn!(v, abs),
             (Signum, [v]) => float_fn!(v, signum),
             (Min, [Value::F64(a), Value::F64(b)]) => Value::F64(a.min(*b)),
-            (Min, [Value::F32(a), Value::F32(b)]) => Value::F32(a.min(*b)),
             (Max, [Value::F64(a), Value::F64(b)]) => Value::F64(a.max(*b)),
-            (Max, [Value::F32(a), Value::F32(b)]) => Value::F32(a.max(*b)),
             (Min | Max, [a, c]) => {
                 let less = a.compare(c).is_some_and(|o| o.is_lt());
                 if less == (b == Min) { a.clone() } else { c.clone() }
@@ -1197,15 +1182,6 @@ impl Vm<'_> {
                     return panic(span, format!("cannot clamp from {lo} to {hi}, which is smaller"));
                 }
                 Value::F64(x.clamp(*lo, *hi))
-            }
-            (Clamp, [Value::F32(x), Value::F32(lo), Value::F32(hi)]) => {
-                if lo.is_nan() || hi.is_nan() {
-                    return panic(span, "cannot clamp with NaN bounds");
-                }
-                if lo > hi {
-                    return panic(span, format!("cannot clamp from {lo} to {hi}, which is smaller"));
-                }
-                Value::F32(x.clamp(*lo, *hi))
             }
             (Clamp, [x, lo, hi]) => {
                 if lo.compare(hi).is_none_or(|o| o.is_gt()) {
@@ -1227,7 +1203,6 @@ impl Vm<'_> {
                 }
             }
             (Pow | WrappingPow, [Value::F64(a), Value::F64(b)]) => Value::F64(a.powf(*b)),
-            (Pow | WrappingPow, [Value::F32(a), Value::F32(b)]) => Value::F32(a.powf(*b)),
             (Sqrt, [v]) => float_fn!(v, sqrt),
             (Cbrt, [v]) => float_fn!(v, cbrt),
             (Floor, [v]) => float_fn!(v, floor),
@@ -1235,17 +1210,11 @@ impl Vm<'_> {
             (Round, [v]) => float_fn!(v, round),
             (Trunc, [v]) => float_fn!(v, trunc),
             (Fract, [v]) => float_fn!(v, fract),
-            (IsNan, [Value::F32(f)]) => Value::Bool(f.is_nan()),
             (IsNan, [Value::F64(f)]) => Value::Bool(f.is_nan()),
-            (IsInf, [Value::F32(f)]) => Value::Bool(f.is_infinite()),
             (IsInf, [Value::F64(f)]) => Value::Bool(f.is_infinite()),
-            (IsFinite, [Value::F32(f)]) => Value::Bool(f.is_finite()),
             (IsFinite, [Value::F64(f)]) => Value::Bool(f.is_finite()),
-            (IsZero, [Value::F32(f)]) => Value::Bool(*f == 0.0),
             (IsZero, [Value::F64(f)]) => Value::Bool(*f == 0.0),
-            (IsPositive, [Value::F32(f)]) => Value::Bool(*f > 0.0),
             (IsPositive, [Value::F64(f)]) => Value::Bool(*f > 0.0),
-            (IsNegative, [Value::F32(f)]) => Value::Bool(*f < 0.0),
             (IsNegative, [Value::F64(f)]) => Value::Bool(*f < 0.0),
             (Exp, [v]) => float_fn!(v, exp),
             (Exp2, [v]) => float_fn!(v, exp2),

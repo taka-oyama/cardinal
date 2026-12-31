@@ -611,8 +611,12 @@ trait Integer {
   native fn to_binary($self): str
 }
 
-// What `f32` and `float` have in common, in the same way.
-trait Floating {
+extend float {
+  const INF: self = __float_inf
+  const NAN: self = __float_nan
+  const MIN: self = __float_min
+  const MAX: self = __float_max
+
   /// The number without its sign.
   ///
   /// (-1.5).abs()   //> 1.5
@@ -909,7 +913,7 @@ fn __mul<T: Num>($a: T, $b: T): T { $a * $b }
 fn __div<T: Num>($a: T, $b: T): T { $a / $b }
 fn __rem<T: Num>($a: T, $b: T): T { $a % $b }
 fn __pow<T: Num>($a: T, $b: T): T { $a ** $b }
-fn __neg<T: Floating>($a: T): T { -$a }
+fn __neg<T: Num + Neg>($a: T): T { -$a }
 
 extend<T> seq<T> impl Iter<T> {
   pub fn to_seq($self): seq<T> { $self }
@@ -1000,20 +1004,6 @@ extend bin impl Iter<int> {
 }
 
 // Only here can an `extend` stand without a trait, as nothing declares these types.
-extend float {
-  const INF: self = __float_inf
-  const NAN: self = __float_nan
-  const MIN: self = __float_min
-  const MAX: self = __float_max
-}
-
-extend f32 {
-  const INF: self = __f32_inf
-  const NAN: self = __f32_nan
-  const MIN: self = __f32_min
-  const MAX: self = __f32_max
-}
-
 extend int {
   const MIN: self = -9_223_372_036_854_775_808
   const MAX: self = 9_223_372_036_854_775_807

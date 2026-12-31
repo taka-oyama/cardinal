@@ -1,48 +1,34 @@
-// `Floating` is what `f32` and `float` share, as a bound and as the type of a parameter.
+// Decimal numbers, which have the one type `float`. It is a `Num`, but no `Integer`.
 
-fn half<T: Floating>($x: T): T { $x / 2.0 }
-fn mean<T: Floating>($xs: arr<T>): T {
-  $sum: T = 0.0
+fn half($x: float): float { $x / 2.0 }
+fn mean($xs: arr<float>): float {
+  $sum := 0.0
   for $x in $xs { $sum += $x }
-  $sum / ($xs.len() as T)
+  $sum / $xs.len() as float
 }
-fn length<T: Floating>($x: T, $y: T): T { ($x * $x + $y * $y).sqrt() }
-fn both($a: Floating, $b: Floating): float { $a as float + $b as float }
-fn minus($x: Floating): str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
-fn methods<T: Floating>($x: T): (T, T, T, T, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
-fn whole($x: Floating): int { $x as int }
-fn from<T: Floating>($x: Integer): T { $x as T }
-fn kind($x: Floating): str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small", _ => "other" } }
-fn read<T: Floating>($text: str): option<T> { $text.parse<T>().ok() }
-fn load<T: Floating>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }
-fn json($x: Floating): str { Json.encode($x) }
-fn largest<T: Floating>($xs: arr<T>): T { $xs := $xs; $xs.sort!(); $xs[$xs.len() - 1] }
-fn rest<T: Floating>($x: T): T { $x % 1.0 }
-fn shown($x: Floating = 2.5): str { $"{$x}" }
-
-struct Vec<T: Floating> {
-  x: T
-  y: T
-
-  fn zero(): self { self { x: 0.0, y: 0.0 } }
-  fn scale($self, $by: Floating): self { self { x: $self.x * ($by as T), y: $self.y + 1.0 } }
-}
+fn length($x: float, $y: float): float { ($x * $x + $y * $y).sqrt() }
+fn minus($x: float): str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
+fn methods($x: float): (float, float, float, float, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
+fn from($x: Integer): float { $x as float }
+fn kind($x: float): str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small", _ => "other" } }
+fn largest($xs: arr<float>): float { $xs := $xs; $xs.sort!(); $xs[$xs.len() - 1] }
+fn shown($x: float = 2.5): str { $"{$x}" }
+// With both bounds, a generic number can be negated.
+fn flip<T: Num + Neg>($x: T): T { if $x.zero?() { $x } else { -$x } }
+fn flip_int<T: Integer + Neg>($x: T): T { -$x * 2 }
 
 fn main() {
-  print((half(3.0f32), half(3.0)))                 //> (1.5, 1.5)
-  print((mean([0.1f32, 0.2]), mean([0.1, 0.2])))   //> (0.15, 0.15000000000000002)
-  print((length(3.0f32, 4.0), length(3.0, 4.0)))   //> (5.0, 5.0)
-  print(both(1.5f32, 2.0))                         //> 3.5
-  print((minus(2.0f32), minus(-2.0)))              //> ("-2.0 2.0 1.0", "2.0 2.0 -4.0")
-  print((methods(1.5f32), methods(0.25)))          //> ((1.0, 2.0, 2.25, 1.0, false), (0.0, 1.0, 0.0625, 0.5, false))
-  print((whole(3.9f32), whole(-3.9)))              //> (3, -3)
-  print((from<f32>(16777217), from<float>(7u128))) //> (16777216.0, 7.0)
-  print([-1.0, 0.5, 7.0].map(kind))                //> ["negative", "small", "other"]
-  print(kind(0.5f32))                              //> small
-  print((read<f32>("0.1"), read<float>("x")))      //> (some(0.1), none)
-  print((load<f32>("[1.5]"), json(0.5f32)))        //> (ok([1.5]), "0.5")
-  print((largest([1.0, 3.0, 2.0]), rest(2.25f32))) //> (3.0, 0.25)
-  print((shown(), shown(1.0f32)))                  //> ("2.5", "1.0")
-  $v: Vec<f32> = Vec.zero()
-  print($v.scale(2.0)) //> Vec { x: 0.0, y: 1.0 }
+  print((half(3.0), half(5float)))                                                    //> (1.5, 2.5)
+  print(mean([0.1, 0.2]))                                                             //> 0.15000000000000002
+  print(length(3.0, 4.0))                                                             //> 5.0
+  print((minus(2.0), minus(-2.0)))                                                    //> ("-2.0 2.0 1.0", "2.0 2.0 -4.0")
+  print((methods(1.5), methods(0.25)))                                                //> ((1.0, 2.0, 2.25, 1.0, false), (0.0, 1.0, 0.0625, 0.5, false))
+  print((3.9 as int, -3.9 as int))                                                    //> (3, -3)
+  print((from(9007199254740993), from(7u128), from(u128.MAX)))                        //> (9007199254740992.0, 7.0, 3.402823669209385e38)
+  print([-1.0, 0.5, 7.0].map(kind))                                                   //> ["negative", "small", "other"]
+  print(("0.1".parse<float>(), "x".parse<float>().ok()))                              //> (ok(0.1), none)
+  print((Json.decode<arr<float>>("[1.5]"), Json.encode(0.5), Json.encode(float.NAN))) //> (ok([1.5]), "0.5", "null")
+  print((largest([1.0, 3.0, 2.0]), 2.25 % 1.0))                                       //> (3.0, 0.25)
+  print((shown(), shown(1.0)))                                                        //> ("2.5", "1.0")
+  print((flip(2.5), flip(-3), flip(4i128), flip(0), flip_int(5), flip_int(-5i128)))   //> (-2.5, 3, -4, 0, -10, 10)
 }

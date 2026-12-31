@@ -1,4 +1,4 @@
-// `Num` is what all `Integer` and `Floating` types share.
+// `Num` is what all integer types and `float` share.
 
 fn sum<T: Num>($xs: arr<T>): T {
   $sum: T = 0
@@ -19,7 +19,7 @@ fn json($x: Num = 5): str { Json.encode($x) }
 fn try_add<T: Num>($a: T, $b: T): option<T> { checked($a + $b) }
 fn two<T: Num>(): T { 2 }
 fn from_int($x: Integer): str { json($x) + json(half($x)) }
-fn from_float<T: Floating>($x: T): T { half($x) }
+fn from_float($x: float): float { half($x) }
 fn plus($a: Num, $b: Num): float { $a as float + $b as float }
 
 struct Vec<T: Num> {
@@ -31,12 +31,12 @@ struct Vec<T: Num> {
 }
 
 fn main() {
-  print((sum([1u128, 2]), sum([1.5, 2.0]), sum([0.5f32]), sum([1i128, -3]))) //> (3, 3.5, 0.5, -2)
+  print((sum([1u128, 2]), sum([1.5, 2.0]), sum([1i128, -3]))) //> (3, 3.5, -2)
   $none: arr<float> = []
   print(sum($none))                                                                         //> 0.0
   print((clamp(12, 0, 10), clamp(-0.5, 0.0, 1.0)))                                          //> (10, 0.0)
-  print((mean([1, 2]), mean([1.5f32, 2.5])))                                                //> (1.5, 2.0)
-  print((half(7), half(7.0), half(7u128), half(7.0f32)))                                    //> (3, 3.5, 3, 3.5)
+  print((mean([1, 2]), mean([1.5, 2.5])))                                                   //> (1.5, 2.0)
+  print((half(7), half(7.0), half(7u128)))                                                  //> (3, 3.5, 3)
   print((percent(12), percent(12.5)))                                                       //> (200, 250.0)
   print((cut(1), cut(1.0)))                                                                 //> (2, 2.5)
   print([-3, 0, 5, 50].map(kind))                                                           //> ["negative", "zero", "small", "other"]
@@ -49,9 +49,9 @@ fn main() {
   print((try_add(340282366920938463463374607431768211440u128, 100), try_add(200.0, 100.0))) //> (none, some(300.0))
   print(two())                                                                              //> 2
   print(two() + 0.5)                                                                        //> 2.5
-  $f: f32 = two()
+  $f: float = two()
   print($f)                                     //> 2.0
-  print((from_int(5u128), from_float(5.0f32)))  //> ("52", 2.5)
+  print((from_int(5u128), from_float(5.0)))     //> ("52", 2.5)
   print(plus(1u128, 2.5))                       //> 3.5
   print(Vec.zero().add(Vec { x: 1.5, y: 2.5 })) //> Vec { x: 1.5, y: 3.5 }
   print(Vec.zero().add(Vec { x: 1u128, y: 2 })) //> Vec { x: 1, y: 3 }

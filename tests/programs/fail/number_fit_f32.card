@@ -1,3 +1,0 @@
-fn main() {
-  print(1e39f32) //! this number does not fit in `f32`
-}

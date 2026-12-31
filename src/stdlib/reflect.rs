@@ -44,7 +44,6 @@ fn plain_name(v: &Value) -> &'static str {
         Value::Char(_) => "char",
         Value::Int(_) => IntTy::Int.name(),
         Value::Wide(t, _) => t.name(),
-        Value::F32(_) => "f32",
         Value::F64(_) => "float",
         Value::Short(_) | Value::Str(_) => "str",
         Value::Bin(_) => "bin",

@@ -31,7 +31,6 @@ pub enum Value {
     Bool(bool),
     /// An `int`.
     Int(i64),
-    F32(f32),
     F64(f64),
     Char(char),
     /// A `str` that is short enough to be kept in place.
@@ -385,10 +384,7 @@ impl Value {
     #[inline(always)]
     pub fn is_plain(&self) -> bool {
         use Value::*;
-        matches!(
-            self,
-            Unit | Missing | Bool(_) | Int(..) | F32(_) | F64(_) | Char(_) | Short(_)
-        )
+        matches!(self, Unit | Missing | Bool(_) | Int(..) | F64(_) | Char(_) | Short(_))
     }
 
     #[inline]
@@ -527,7 +523,6 @@ impl Value {
             Value::Char(_) => Head::Char,
             Value::Int(_) => Head::Int(IntTy::Int),
             Value::Wide(t, _) => Head::Int(*t),
-            Value::F32(_) => Head::F32,
             Value::F64(_) => Head::F64,
             Value::Short(_) | Value::Str(_) => Head::Str,
             Value::Bin(_) => Head::Bin,
@@ -550,7 +545,6 @@ impl Value {
             (Value::Wide(IntTy::U128, a), Value::Wide(_, b)) => Some((**a as u128).cmp(&(**b as u128))),
             (Value::Wide(_, a), Value::Wide(_, b)) => Some(a.cmp(b)),
             (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
-            (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b),
             (Value::Short(_) | Value::Str(_), _) => Some(self.text().cmp(&other.text())),
             (Value::Bin(a), Value::Bin(b)) => Some(a.cmp(b)),
@@ -584,7 +578,6 @@ impl Value {
     /// A total order for sorting. NaN sorts last.
     pub fn sort_order(&self, other: &Value) -> Ordering {
         match (self, other) {
-            (Value::F32(a), Value::F32(b)) => a.partial_cmp(b).unwrap_or_else(|| a.is_nan().cmp(&b.is_nan())),
             (Value::F64(a), Value::F64(b)) => a.partial_cmp(b).unwrap_or_else(|| a.is_nan().cmp(&b.is_nan())),
             (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => a
                 .iter()
@@ -616,7 +609,6 @@ impl Value {
             Value::Wide(IntTy::U128, v) => write!(out, "{}", **v as u128).unwrap(),
             Value::Wide(_, v) => write!(out, "{v}").unwrap(),
             Value::Int(v) => show_int(*v, out),
-            Value::F32(f) => write!(out, "{f:?}").unwrap(),
             Value::F64(f) => write!(out, "{f:?}").unwrap(),
             Value::Char(c) if top => out.push(*c),
             Value::Char(c) => write!(out, "{c:?}").unwrap(),
@@ -868,7 +860,6 @@ impl Value {
                 (Value::Char(a), Value::Char(b)) => return a == b,
                 (Value::Int(a), Value::Int(b)) => return a == b,
                 (Value::Wide(_, a), Value::Wide(_, b)) => return a == b,
-                (Value::F32(a), Value::F32(b)) => return a == b,
                 (Value::F64(a), Value::F64(b)) => return a == b,
                 (Value::Short(a), Value::Short(b)) => return a == b,
                 (Value::Str(a), Value::Str(b)) => return Rc::ptr_eq(a, b) || a == b,
@@ -954,8 +945,7 @@ impl Hash for Value {
                     let Some(v) = v else { return };
                     v
                 }
-                Value::F32(_)
-                | Value::F64(_)
+                Value::F64(_)
                 | Value::Secret(_)
                 | Value::Map(_)
                 | Value::Seq(_)

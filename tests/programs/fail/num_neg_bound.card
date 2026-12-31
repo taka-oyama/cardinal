@@ -1,0 +1,3 @@
+fn flip<T>($x: T): T { -$x } //! `T` cannot be negated
+//! add a bound: `<T: Neg>`
+fn main() { print(flip(5)) }

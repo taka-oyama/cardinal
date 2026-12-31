@@ -1,2 +1,2 @@
 fn add<T: Num>($a: T, $b: T): T { $a + $b }
-fn main() { print(add(1, 2.5)) } //! expected `integer`, found `decimal`
+fn main() { print(add(1, 2.5)) } //! expected `integer`, found `float`
