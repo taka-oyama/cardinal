@@ -13,7 +13,7 @@ pub(crate) use vm::{builtins, bytecode, compile, deep, hash, inline, ir, scopes,
 
 use ast::Item;
 use load::Program;
-use source::Span;
+use source::{Diag, Span};
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::{self, BufWriter, Write};
@@ -25,17 +25,21 @@ pub const STACK_SIZE: usize = vm::STACK_SIZE;
 const USAGE: &str = "Usage:
   cardinal <file.card> [arg ..]       check and run a program, which gets the arguments
   cardinal run <file.card> [arg ..]   the same
-  cardinal check <file.card>          check a program without running it
+  cardinal check [path ..]            check files and folders, or this folder, without running anything
+    --deny-warnings                   fail if there are warnings
   cardinal test [path ..]             run the tests in files and folders, or in this folder
     --only <text>                     only those with the text in their name
     --quiet                           show only the tests that fail
   cardinal --version                  show the version";
 
+const DENY_WARNINGS: &str = "--deny-warnings";
+
 /// What to do with the files.
 enum Task {
     /// The file, and the arguments for the program.
     Run(String, Vec<OsString>),
-    Check(String),
+    /// The files and folders, and whether a warning makes it fail.
+    Check(Vec<String>, bool),
     Test(Tests),
 }
 
@@ -87,7 +91,14 @@ pub fn cli() -> ExitCode {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        ["check", path] if !path.starts_with('-') => Task::Check(path.to_string()),
+        ["check", rest @ ..] if rest.iter().all(|a| !a.starts_with('-') || *a == DENY_WARNINGS) => {
+            let paths = rest.iter().filter(|a| **a != DENY_WARNINGS);
+            let mut paths: Vec<String> = paths.map(|p| p.to_string()).collect();
+            if paths.is_empty() {
+                paths.push(".".into());
+            }
+            Task::Check(paths, rest.contains(&DENY_WARNINGS))
+        }
         ["test", rest @ ..] => match Tests::parse(rest) {
             Some(tests) => Task::Test(tests),
             None => return usage(),
@@ -111,7 +122,7 @@ pub fn cli() -> ExitCode {
                 report(Err(errors));
                 vm::EXIT_FAILURE
             }),
-            Task::Check(path) => u8::from(!report(only_check(&path))),
+            Task::Check(paths, deny) => u8::from(!check_all(&paths, deny)),
             Task::Test(tests) => u8::from(!test(&tests)),
         });
     // Without a result, the interpreter itself has crashed.
@@ -128,7 +139,7 @@ pub fn compile_errors(path: &str) -> Option<String> {
         Err(errors) => return Some(errors.join("\n")),
     };
     let mut prog = match check(&program, true) {
-        Ok(p) => p,
+        Ok((p, _)) => p,
         Err(errors) => return Some(errors.join("\n")),
     };
     scopes::close(&mut prog);
@@ -170,20 +181,70 @@ fn has_tests(program: &Program, tests: &Tests) -> bool {
         .any(|i| matches!(i, Item::Test(f) if tests.include(&f.name.name)))
 }
 
-/// Checks a program, or gives what is wrong with it.
-fn check(program: &Program, needs_main: bool) -> Result<ir::Program, Vec<String>> {
+/// Checks a program. Gives it with its warnings, or what is wrong with it.
+fn check(program: &Program, needs_main: bool) -> Result<(ir::Program, Vec<Diag>), Vec<String>> {
     let Span { start, end } = program.entry;
     check::check(&program.files, start, Span { start: end, end }, needs_main)
         .map_err(|diags| diags.iter().map(|d| program.sources.render("error", d)).collect())
 }
 
-fn only_check(path: &str) -> Result<(), Vec<String>> {
+/// Checks a file and those it uses, and gives their warnings.
+fn only_check(path: &str, needs_main: bool) -> Result<Vec<String>, Vec<String>> {
     let Some(program) = load(path, None)? else {
-        return Ok(());
+        return Ok(vec![]);
     };
     // A file with a module or tests is a part of a program.
     let part = has_tests(&program, &Tests::default()) || program.files[check::ENTRY].module.is_some();
-    check(&program, !part).map(|_| ())
+    let (_, warnings) = check(&program, needs_main && !part)?;
+    Ok(warnings.iter().map(|d| program.sources.render("warning", d)).collect())
+}
+
+/// Checks all these files and folders, and tells whether nothing is wrong. Only a file that is
+/// checked alone needs a `main`, as others may not be there to run.
+fn check_all(paths: &[String], deny_warnings: bool) -> bool {
+    let (found, unread) = find_all(paths);
+    // Named as in the messages of a file that uses it. One can be in several of the paths.
+    let mut files: Vec<String> = Vec::new();
+    for path in found.iter().map(|p| load::shown(p)) {
+        if !files.contains(&path) {
+            files.push(path);
+        }
+    }
+    let alone = matches!(paths, [path] if !Path::new(path).is_dir());
+    let (mut errors, mut warnings) = (unread, 0);
+    // A file that several others use would show the same each time.
+    let mut seen = HashSet::new();
+    for path in &files {
+        let (found, count) = match only_check(path, alone) {
+            Ok(found) => (found, &mut warnings),
+            Err(found) => (found, &mut errors),
+        };
+        for text in found {
+            if !seen.contains(&text) {
+                if !seen.is_empty() {
+                    eprintln!();
+                }
+                eprint!("{text}");
+                *count += 1;
+                seen.insert(text);
+            }
+        }
+    }
+    let mut shown = true;
+    if !alone {
+        let counted = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+        let mut summary = match files.len() {
+            0 => "no files found".to_string(),
+            n => format!("{} checked", counted(n, "file")),
+        };
+        let problems = [(errors, "error"), (warnings, "warning")];
+        for (i, (n, what)) in problems.into_iter().filter(|(n, _)| *n > 0).enumerate() {
+            summary += if i == 0 { ": " } else { ", " };
+            summary += &counted(n, what);
+        }
+        shown = writeln!(io::stdout(), "{summary}").is_ok();
+    }
+    errors == 0 && (warnings == 0 || !deny_warnings) && shown
 }
 
 /// Runs a program and shows the error that it stops with. Gives its exit code, or what is wrong
@@ -192,7 +253,7 @@ fn run(path: &str, args: &[OsString]) -> Result<u8, Vec<String>> {
     let Some(program) = load(path, None)? else {
         return Ok(vm::EXIT_OK);
     };
-    let mut prog = check(&program, true)?;
+    let (mut prog, _) = check(&program, true)?;
     scopes::close(&mut prog);
     inline::inline(&mut prog);
     let sources = program.sources;
@@ -221,14 +282,7 @@ fn report(result: Result<(), Vec<String>>) -> bool {
 
 /// Runs the tests in files and folders. Files without any to run are left out.
 fn test(tests: &Tests) -> bool {
-    let mut files = Vec::new();
-    let mut broken = 0;
-    for path in &tests.paths {
-        if let Err(e) = find_files(Path::new(path), &mut files) {
-            eprintln!("error: cannot read {path}: {e}");
-            broken += 1;
-        }
-    }
+    let (files, mut broken) = find_all(&tests.paths);
     let mut out = BufWriter::new(io::stdout());
     let (mut passed, mut failed) = (0, 0);
     // Files that share a broken one would all show its errors.
@@ -237,7 +291,7 @@ fn test(tests: &Tests) -> bool {
         let path = path.strip_prefix(".").unwrap_or(&path).display().to_string();
         let checked = match load(&path, Some(tests)) {
             Ok(None) => continue,
-            Ok(Some(program)) => check(&program, false).map(|prog| (program.sources, prog)),
+            Ok(Some(program)) => check(&program, false).map(|(prog, _)| (program.sources, prog)),
             Err(errors) => Err(errors),
         };
         let (sources, mut prog) = match checked {
@@ -309,6 +363,19 @@ fn test(tests: &Tests) -> bool {
     }
     let shown = writeln!(out, "{summary}").and_then(|()| out.flush());
     failed == 0 && broken == 0 && missed.is_none() && shown.is_ok()
+}
+
+/// Finds the files in all these paths, and shows and counts the paths that cannot be read.
+fn find_all(paths: &[String]) -> (Vec<PathBuf>, usize) {
+    let mut files = Vec::new();
+    let mut unread = 0;
+    for path in paths {
+        if let Err(e) = find_files(Path::new(path), &mut files) {
+            eprintln!("error: cannot read {path}: {e}");
+            unread += 1;
+        }
+    }
+    (files, unread)
 }
 
 /// Adds the file, or all `.card` files in the folder and those inside it, in the order of their names.

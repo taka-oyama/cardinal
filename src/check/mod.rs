@@ -15,6 +15,7 @@ mod names;
 mod operators;
 mod reflect;
 mod routes;
+mod unused;
 mod values;
 mod versions;
 
@@ -271,6 +272,8 @@ pub struct Checker<'a> {
     trait_names: HashMap<String, u32>,
     params: Vec<ParamInfo>,
     fns: Vec<Sig>,
+    /// Whether each of them comes with the interpreter.
+    built_in_fns: Vec<bool>,
     fn_names: HashMap<String, u32>,
     /// Those that stand in the type.
     methods: HashMap<(Head, String), u32>,
@@ -333,13 +336,20 @@ pub struct Checker<'a> {
     closures: Vec<ir::Func>,
     user_start: u32,
     diags: Vec<Diag>,
+    /// What is not wrong, but has no effect.
+    warnings: Vec<Diag>,
     /// Whether the program names `http.Client` or `http.Session`.
     sessions: Cell<bool>,
 }
 
 /// Checks the prelude, the file a program starts with and those it uses. Only a program that will
-/// run needs a `main`.
-pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) -> Result<ir::Program, Vec<Diag>> {
+/// run needs a `main`. Gives the program and its warnings, or what is wrong with it.
+pub fn check(
+    files: &[ast::File],
+    user_start: u32,
+    end: Span,
+    needs_main: bool,
+) -> Result<(ir::Program, Vec<Diag>), Vec<Diag>> {
     let mut c = Checker {
         file: PRELUDE,
         names: vec![],
@@ -354,6 +364,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         trait_names: HashMap::new(),
         params: vec![],
         fns: vec![],
+        built_in_fns: vec![],
         fn_names: HashMap::new(),
         methods: HashMap::new(),
         added_methods: HashMap::new(),
@@ -394,6 +405,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         sessions: Cell::new(false),
         user_start,
         diags: vec![],
+        warnings: vec![],
     };
     if let Err(d) = c.resolve_uses(files).and_then(|()| c.declare(files)) {
         c.diags.push(d);
@@ -425,6 +437,11 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         c.diags.dedup_by(|a, b| a.span == b.span && a.msg == b.msg);
         return Err(c.diags);
     }
+    c.check_uses(files);
+    let mut warnings = take(&mut c.warnings);
+    warnings.sort_by_key(|d| d.span.start);
+    // The default of a field is checked again for each constant that leaves it out.
+    warnings.dedup_by(|a, b| a.span == b.span && a.msg == b.msg);
     let http = c.finish_routes(&mut bodies);
     let fns = bodies.into_iter().map(|b| b.expect("every function has a body"));
     let fns = fns.chain(take(&mut c.closures)).collect();
@@ -433,7 +450,7 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
     let in_full = c.equals.iter().map(|t| c.in_full(t)).collect();
     let equal = |id| Some(c.impl_fns.get(&(EQ, Head::Adt(id)))?[0]);
     let adts: Vec<_> = (0..).zip(c.adts).map(|(id, a)| adt_info(id, a, equal(id))).collect();
-    Ok(ir::Program {
+    let program = ir::Program {
         own_equal: adts.iter().any(|a| a.equal.is_some()),
         adts,
         in_full,
@@ -450,7 +467,8 @@ pub fn check(files: &[ast::File], user_start: u32, end: Span, needs_main: bool) 
         main: main.map(|(f, span)| (f, call_of(span))),
         tests: c.tests,
         user_start,
-    })
+    };
+    Ok((program, warnings))
 }
 
 /// What the method is called that gives the default of a parameter of a trait's method.
@@ -847,6 +865,7 @@ impl<'a> Checker<'a> {
     fn add_fn(&mut self, sig: Sig, func: &'a ast::Fn, scope: Scope) -> u32 {
         let fid = self.fns.len() as u32;
         self.fns.push(sig);
+        self.built_in_fns.push(func.name.span.start < self.user_start);
         let file = self.file;
         self.jobs.push(Job {
             file,

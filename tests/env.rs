@@ -49,7 +49,9 @@ fn arguments() {
 #[test]
 fn incomplete_commands() {
     let path = file("args_check.card", ARGS);
-    fails(cardinal().arg("check").arg(&path).arg("one"), "Usage:");
+    // `check` takes files, and no arguments for a program.
+    fails(cardinal().arg("check").arg(&path).arg("one"), "cannot read one");
+    fails(cardinal().arg("check").arg(&path).arg("-x"), "Usage:");
     fails(cardinal().arg("run"), "Usage:");
     fails(cardinal().args(["run", "-x"]), "Usage:");
     fails(cardinal().args(["test", "-x"]), "Usage:");

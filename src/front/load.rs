@@ -90,7 +90,8 @@ fn parts(module: &str) -> PathBuf {
 }
 
 /// How a path is shown: from the current folder, if it is inside that.
-fn shown(path: &Path) -> String {
+pub fn shown(path: &Path) -> String {
+    let path = &std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let here = std::env::current_dir().ok();
     let short = here.and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf));
     short.as_deref().unwrap_or(path).display().to_string()

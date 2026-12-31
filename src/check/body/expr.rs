@@ -63,7 +63,13 @@ impl<'a> Checker<'a> {
                 _ if matches!(ir, E::Panics(..)) => {
                     Err(Diag::new(e.span, "nothing checks the answer of `panics?`").help("write `assert(panics?(..))`"))
                 }
-                _ => Ok((E::Drop(Box::new(ir)), Ty::Unit)),
+                _ => {
+                    // In a `panics?`, it matters that the code stops.
+                    if !self.cx.f.in_panics {
+                        self.dropped(e, &ir, &ty)?;
+                    }
+                    Ok((E::Drop(Box::new(ir)), Ty::Unit))
+                }
             },
         }
     }
@@ -129,6 +135,7 @@ impl<'a> Checker<'a> {
         if owner.tasks.is_none() {
             let slot = owner.locals.len() as u32;
             owner.locals.push(Local {
+                decl: None,
                 captured: false,
                 in_task: false,
                 lent: false,
@@ -1425,6 +1432,7 @@ impl<'a> Checker<'a> {
                 Ok((ir::Dest::Parts(parts), Ty::Tuple(tys.into())))
             }
             _ => {
+                self.cx.changes_next = Self::is_place(e);
                 let p = self.mutable_place(e, "change")?;
                 Ok((ir::Dest::Place(p.ir), p.ty))
             }
@@ -1437,6 +1445,7 @@ impl<'a> Checker<'a> {
             let (v, _) = self.expr(value, &Want::Ty(t))?;
             return Ok((E::AssignParts(dest, Box::new(v)), Ty::Unit));
         }
+        self.cx.changes_next = Self::is_place(target);
         let p = if let ExprKind::Index(base, idx) = &target.kind {
             let base_op = if Self::is_place(base) {
                 self.place_in(base)?

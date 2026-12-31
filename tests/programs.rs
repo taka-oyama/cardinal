@@ -352,3 +352,114 @@ fn test_quiet() {
     );
     assert!(out.ends_with("\n0 passed, 1 failed\n"), "{out}");
 }
+
+/// Runs `cardinal check` with these arguments in `tests`, and gives its output, its errors and its exit code.
+fn run_check(args: &[&str]) -> (String, String, Option<i32>) {
+    let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests"))
+        .arg("check")
+        .args(args)
+        .output()
+        .unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (text(out.stdout), text(out.stderr), out.status.code())
+}
+
+/// Each `//? text` in `tests/warnings` is a warning for its line, and there are no others.
+#[test]
+fn warnings() {
+    let (out, errors, code) = run_check(&["warnings"]);
+    let mut found = Vec::new();
+    let mut lines = errors.lines();
+    while let Some(line) = lines.next() {
+        if let Some(msg) = line.strip_prefix("warning: ") {
+            let place = lines.next().unwrap().split_once("--> ").unwrap().1;
+            found.push(format!("{}: {msg}", place.rsplit_once(':').unwrap().0));
+        }
+        assert!(!line.starts_with("error: "), "{errors}");
+    }
+    let mut want = Vec::new();
+    let mut files = 0;
+    let mut folders = vec![PathBuf::from("warnings")];
+    while let Some(folder) = folders.pop() {
+        for e in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(&folder)).unwrap() {
+            let path = folder.join(e.unwrap().file_name());
+            let full = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(&path);
+            if full.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            files += 1;
+            for (i, line) in std::fs::read_to_string(full).unwrap().lines().enumerate() {
+                if let Some((_, msg)) = line.split_once("//? ") {
+                    want.push(format!("{}:{}: {msg}", path.display(), i + 1));
+                }
+            }
+        }
+    }
+    found.sort();
+    want.sort();
+    assert_eq!(found, want);
+    assert_eq!(out, format!("{files} files checked: {} warnings\n", want.len()));
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn check_command() {
+    // A single file says nothing if all is well, and needs a `main` unless it is a part of a program.
+    assert_eq!(
+        run_check(&["../examples/shop.card"]),
+        (String::new(), String::new(), Some(0))
+    );
+    assert_eq!(run_check(&["suites/more/only.card"]).2, Some(0));
+    let (out, errors, code) = run_check(&["checks/unfinished.card"]);
+    assert!(errors.contains("there is no `main` function"), "{errors}");
+    assert_eq!((out.as_str(), code), ("", Some(1)));
+
+    // In a folder or among others it needs none, and each file counts once.
+    let clean = ("1 file checked\n".to_string(), String::new(), Some(0));
+    assert_eq!(
+        run_check(&["checks/unfinished.card", "./checks/unfinished.card"]),
+        clean
+    );
+    let (out, errors, code) = run_check(&["checks", "checks/unfinished.card"]);
+    assert_eq!(
+        (out.as_str(), code),
+        ("4 files checked: 1 error, 1 warning\n", Some(1)),
+        "{errors}"
+    );
+    // Two programs use the broken file, whose error shows once.
+    assert_eq!(
+        errors.matches("error: expected `i64`, found `str`").count(),
+        1,
+        "{errors}"
+    );
+    assert_eq!(errors.matches("checks/shared.card:").count(), 1, "{errors}");
+
+    // Warnings only fail if they are asked to.
+    assert_eq!(run_check(&["checks/warns.card"]).2, Some(0));
+    for args in [
+        ["--deny-warnings", "checks/warns.card"],
+        ["checks/warns.card", "--deny-warnings"],
+    ] {
+        let (out, errors, code) = run_check(&args);
+        assert!(errors.starts_with("warning: `$x` is never used\n"), "{errors}");
+        assert_eq!((out.as_str(), code), ("", Some(1)));
+    }
+    assert_eq!(run_check(&["--deny-warnings", "../examples"]).2, Some(0));
+
+    let (out, errors, code) = run_check(&["nowhere", "checks/unfinished.card"]);
+    assert_eq!((out.as_str(), code), ("1 file checked: 1 error\n", Some(1)));
+    assert!(errors.starts_with("error: cannot read nowhere: "), "{errors}");
+    assert_eq!(run_check(&["checks/unfinished.card", "--deny"]).2, Some(1));
+
+    // Only `cardinal check` shows warnings.
+    for command in ["run", "test"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args([command, "tests/checks/warns.card"])
+            .output()
+            .unwrap();
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    }
+}

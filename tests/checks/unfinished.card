@@ -1,0 +1,2 @@
+// It has no `main`, no `mod` and no tests.
+fn half($n: i64): i64 { $n / 2 }

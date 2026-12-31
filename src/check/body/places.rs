@@ -5,7 +5,12 @@ impl<'a> Checker<'a> {
 
     pub(in crate::check) fn declare_local(&mut self, name: &str, ty: Ty, span: Span) -> R<u32> {
         let slot = self.cx.f.locals.len() as u32;
+        let decl = (!name.is_empty()).then_some(self.cx.decls.len());
+        // In a `panics?`, it matters that the code stops, and not what it works out.
+        let read = self.cx.f.in_panics;
+        self.cx.decls.extend(decl.map(|_| Decl::new(name, span, read)));
         let local = Local {
+            decl,
             captured: false,
             in_task: false,
             lent: false,
@@ -88,10 +93,19 @@ impl<'a> Checker<'a> {
             };
             return Err(Diag::new(span, format!("unknown variable `{shown}`")).help(help));
         };
+        let changes = std::mem::take(&mut self.cx.changes_next);
+        let local = &self.cx.f.locals[slot as usize];
+        if let Some(decl) = local.decl.map(|i| &mut self.cx.decls[i]) {
+            // Others see what happens to a variable that is lent.
+            match changes && !local.lent {
+                true => decl.changed = true,
+                false => decl.read = true,
+            }
+        }
         Ok(slot)
     }
 
-    pub(super) fn is_place(e: &Expr) -> bool {
+    pub(in crate::check) fn is_place(e: &Expr) -> bool {
         match &e.kind {
             ExprKind::Var(_) => true,
             ExprKind::Field(b, _) | ExprKind::Index(b, _) => Self::is_place(b),
@@ -505,7 +519,11 @@ impl<'a> Checker<'a> {
                     };
                     never |= self.shallow(&got) == Ty::Never;
                     out.push(match &pat.kind {
-                        PatKind::Var(name) => E::Let(self.declare_local(name, t, pat.span)?, Box::new(e)),
+                        PatKind::Var(name) => {
+                            let slot = self.declare_local(name, t, pat.span)?;
+                            self.cx.decls.last_mut().expect("just declared").alone = true;
+                            E::Let(slot, Box::new(e))
+                        }
                         _ => E::Unpack(self.unpack(pat, &t)?, Box::new(e)),
                     });
                 }

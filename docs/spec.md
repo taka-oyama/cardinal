@@ -60,11 +60,34 @@ The module [`proc`](#proc) has names for these numbers.
 | Command | What it does |
 | --- | --- |
 | `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#proc) |
-| `cardinal check file.card` | Only checks it |
+| `cardinal check [path ..]` | Only checks files and folders, by default the current folder, and shows [warnings](#warnings) |
 | `cardinal test [path ..]` | Runs the [tests](#20-tests) in files and folders, by default in the current folder |
 | `cardinal test --only "text"` | Runs only the tests with that text in their name |
 | `cardinal test --quiet` | Shows only the tests that fail, and the totals |
 | `cardinal --version` | Shows the version |
+
+`cardinal check` goes through folders as [`cardinal test`](#20-tests) does. It checks each file with the modules it uses, and shows what is wrong with a file once, even if several others use it. Its exit code is 1 if there is an error. In a folder, or among several paths, a file needs no `main`. A file that is checked alone needs one, unless it has a `mod` line or tests.
+
+### Warnings
+
+Warnings are about code that has no effect, which is often a mistake. Only `cardinal check` shows them, and only for a program without errors. They leave its exit code at 0, unless it gets `--deny-warnings`.
+
+```
+fn main() {
+  $xs := [3, 1, 2]
+  $xs.sort()        // warning: `sort` gives a copy, which is not used
+  $first := $xs[0]  // warning: `$first` is never used
+  print($xs)        //> [3, 1, 2]
+}
+```
+
+There is a warning for:
+
+- a value that is dropped, if working it out does nothing else. That covers literals, operators, and built-in functions and methods such as `map` and `len`. A closure in the call must do nothing else either, so `$xs.map(|$x| save($x))` is fine. So are methods that end in `!`, those that may stop the program, such as `unwrap`, and calls of your own functions. Your own method only counts if the type has another one with the same name and a `!`.
+- a variable or a parameter that is never read, also if it is changed. The parameters of a method from a trait and of a function with a [route](#routes) are left out, as they have to be there.
+- a name from a `use` that the file does not need. A module that has a route or an `extend`, or uses one that does, is left out if this `use` is the only one for it in the file, as reading it has an effect.
+
+`_ = value` drops a value without a warning. A name that starts with `_`, such as `$_x`, turns off the one for a variable or an import, and `_` can stand in the place of a parameter or in a pattern.
 
 ## 2. Lexical structure
 

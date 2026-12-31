@@ -1,0 +1,3 @@
+use shared
+
+fn main() { print(shared.answer()) }

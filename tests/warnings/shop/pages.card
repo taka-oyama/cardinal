@@ -1,0 +1,9 @@
+mod shop.pages
+
+use http.Route
+
+#[Route.get("/")]
+fn home(): str {
+  $title := "Shop"   //? `$title` is never used
+  "home"
+}

@@ -2,6 +2,7 @@
 
 use super::exhaustive::{Cover, Cut};
 use super::infer::{VarKind, subst};
+use super::unused::Decl;
 use super::*;
 use crate::ast::{Arm, BinOp, Block, Closure, Expr, ExprKind, Iter, Pat, PatKind, Stmt, TryKind};
 use crate::deep::share;
@@ -25,6 +26,12 @@ pub(super) struct FnCx {
     pub reflected: Vec<reflect::Reflected>,
     /// The places of its calls of generic functions in `Checker::uses`.
     pub uses: Vec<u32>,
+    /// All variables with a name.
+    pub decls: Vec<Decl>,
+    /// Warnings about values that are dropped, and their types.
+    pub dropped: Vec<(Diag, Ty)>,
+    /// Whether the variable that is looked up next is only changed there, and not read.
+    changes_next: bool,
     /// The types of the math in each `checked` and `unchecked`.
     overflows: Vec<(Vec<Ty>, bool, Span)>,
     types: Scope,
@@ -100,6 +107,8 @@ enum Runs {
 
 #[derive(Clone)]
 struct Local {
+    /// Where it is in `FnCx::decls`. A closure's copy shares that of the variable outside.
+    decl: Option<usize>,
     /// A closure's copy of a variable outside it.
     captured: bool,
     /// Whether that closure is the code of a task.
@@ -399,6 +408,11 @@ impl<'a> Checker<'a> {
             let local = &mut self.cx.f.locals[slot as usize];
             (local.immediate, local.lent) = (mode.immediate, mode.by_ref);
             slots.push((p, slot, ty));
+        }
+        // A trait or a route says which parameters these have, and the others are not read here.
+        let of_trait = !job.methods.is_empty() || self.serves.get(&job.fid).is_some_and(|t| !t.is_empty());
+        if of_trait || !job.func.attributes.is_empty() || job.default_of.is_some() || job.func.body.is_none() {
+            self.cx.decls.iter_mut().for_each(|d| d.read = true);
         }
         let mut parts = Vec::new();
         for (i, (p, slot, ty)) in slots.into_iter().enumerate() {
@@ -787,6 +801,7 @@ impl<'a> Checker<'a> {
         self.finish_equals()?;
         self.finish_types()?;
         self.finish_uses();
+        self.finish_unused();
         self.finish_decodes()
     }
 

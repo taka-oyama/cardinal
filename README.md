@@ -192,6 +192,7 @@ fn main() {
 | Random numbers | `rand.pick(1...6)`, `rand.sample($names)`, `rand.shuffle($cards)` and `rand.token(32)`, which cannot be guessed, and `rand.Xoshiro.new(seed: 42)` for the same numbers on every run |
 | Secrets | `secret.new($password)` is a text that `print` and JSON show as `***`. Only `reveal()` gives it back |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
+| Checks | `cardinal check` finds errors in all files of a project without running them, and warns about dropped results, as in `$xs.sort()` where `$xs.sort!()` was meant, and about variables and imports that nothing uses |
 | Tests | `test("name") { .. }` next to the code, `cardinal test` to run them, and an `assert` that shows both sides |
 | Larger programs | Modules with `mod`, `use` and `pub`. All names are private unless they say otherwise |
 | Calls | Default parameters and named arguments, as in `get("/users", retries: 5)` |
@@ -206,7 +207,7 @@ You need a recent [Rust toolchain](https://rustup.rs) and a C compiler.
 ```sh
 cargo build --release
 target/release/cardinal examples/players.card         # run a program
-target/release/cardinal check examples/players.card   # only check it
+target/release/cardinal check examples                # only check a file or folder, with warnings
 target/release/cardinal test examples                 # run the tests in a file or folder
 target/release/cardinal examples/api.card             # start a web API on port 8080
 ```
@@ -219,7 +220,6 @@ The C compiler is for the cryptography that HTTPS needs, for zstd, and for the m
 - Tasks on several cores, and channels between tasks
 - HTTPS for the server, uploads to it, binary answers in the client, and websockets
 - Dates in other forms than `2026-12-27`
-- Warnings from the checker, first for a value that is dropped by mistake, as in `$xs.sort()` where `$xs.sort!()` was meant
 
 ## How it works
 
@@ -229,7 +229,7 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | --- | --- |
 | `src/lib.rs`, `src/main.rs` | Library entry points and the `cardinal` command |
 | `src/front/` | Source spans, lexer, AST, parser (`parser/`), and module loader (`load.rs`) |
-| `src/check/` | Type, generic, borrow, and name checking (`body/`), specialization (`versions.rs`), and routes (`routes.rs`) |
+| `src/check/` | Type, generic, borrow, and name checking (`body/`), specialization (`versions.rs`), routes (`routes.rs`), and warnings (`unused.rs`) |
 | `src/vm/` | IR, optimizer (`scopes.rs`, `inline.rs`), bytecode compiler (`compile/`), VM (`mod.rs`, `places.rs`, `eq.rs`, `tasks.rs`), values, builtins, and hashing |
 | `src/http/` | HTTP runtime (`mod.rs`), server, client, cookies, cache, compression, and URI handling |
 | `src/stdlib/` | `prelude.card`, standard modules (`env.card`, `http.card`, `proc.card`, `rand.card`, `time.card`), and their Rust backing (`time.rs`, `zone.rs`, `json.rs`, `reflect.rs`, `uuid.rs`, `rand.rs`, `signals.rs`, `input.rs`, `bell.rs`) |

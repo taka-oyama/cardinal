@@ -5,12 +5,15 @@
 //! with `.`, so that no other file can reach it.
 
 use super::*;
+use std::cell::RefCell;
 
 /// What a file can call by a short name.
 pub(super) struct Names {
     /// What comes before the names of its own items.
     prefix: String,
     used: HashMap<String, Used>,
+    /// Those of `used` that the file mentions.
+    seen: RefCell<HashSet<String>>,
     /// Whether it comes with the interpreter.
     built_in: bool,
 }
@@ -18,6 +21,17 @@ pub(super) struct Names {
 impl Names {
     pub(super) fn prefix(&self) -> &str {
         &self.prefix
+    }
+
+    /// Remembers that the file needs the `use` that brings in this name.
+    fn see(&self, name: &str) {
+        if !self.seen.borrow().contains(name) {
+            self.seen.borrow_mut().insert(name.into());
+        }
+    }
+
+    pub(super) fn has_seen(&self, name: &str) -> bool {
+        self.seen.borrow().contains(name)
     }
 }
 
@@ -169,6 +183,7 @@ impl Checker<'_> {
             self.names.push(Names {
                 prefix,
                 used: HashMap::new(),
+                seen: RefCell::default(),
                 built_in: i == PRELUDE || first.is_some_and(|at| at < self.user_start),
             });
         }
@@ -264,8 +279,10 @@ impl Checker<'_> {
 
     /// Whether a `use` of the current file brings in the item with this full name.
     fn has_use(&self, full: &str) -> bool {
-        let mut used = self.names[self.file].used.values();
-        used.any(|u| matches!(u, Used::Item(item) if item == full))
+        let names = &self.names[self.file];
+        let mut used = names.used.iter();
+        let found = used.find(|(_, u)| matches!(u, Used::Item(item) if item == full));
+        found.inspect(|(name, _)| names.see(name)).is_some()
     }
 
     /// The error for a method of a trait that the current file does not reach.
@@ -320,23 +337,24 @@ impl Checker<'_> {
 
     /// Finds what a name in this file means in one of the tables.
     pub(super) fn look<T: Clone>(&self, table: &HashMap<String, T>, kind: ItemKind, name: &str) -> Option<T> {
-        let used = &self.names[self.file].used;
+        let names = &self.names[self.file];
         if let Some((space, item)) = name.rsplit_once('.') {
-            return match used.get(space) {
+            return match names.used.get(space) {
                 Some(Used::Module(full)) => {
                     let full = format!("{full}.{item}");
                     let hidden = self.hidden_kind(&full, kind, Span::default()).is_some();
-                    table.get(&full).filter(|_| !hidden).cloned()
+                    let found = table.get(&full).filter(|_| !hidden);
+                    found.inspect(|_| names.see(space)).cloned()
                 }
                 // `Type.Field`, `Type.Variant`, `Json.Value`, and `regex.Match`
                 _ if matches!(space, "Type" | "Json" | "regex") => table.get(name).cloned(),
                 _ => None,
             };
         }
-        let found = match used.get(name) {
+        let found = match names.used.get(name) {
             Some(Used::Item(full)) => {
                 let hidden = self.hidden_kind(full, kind, Span::default()).is_some();
-                table.get(full).filter(|_| !hidden)
+                table.get(full).filter(|_| !hidden).inspect(|_| names.see(name))
             }
             _ => table.get(&self.own(name)),
         };
@@ -349,7 +367,12 @@ impl Checker<'_> {
     }
 
     pub(super) fn is_module(&self, name: &str) -> bool {
-        matches!(self.names[self.file].used.get(name), Some(Used::Module(_)))
+        let names = &self.names[self.file];
+        let found = matches!(names.used.get(name), Some(Used::Module(_)));
+        if found {
+            names.see(name);
+        }
+        found
     }
 
     /// The error for a name that means nothing here. `what` tells what it should be.
