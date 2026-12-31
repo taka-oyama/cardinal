@@ -4042,6 +4042,24 @@ But to read a file, change the text and write it back takes several steps, and w
 | `mode: u32` | [Who can use it](#modes-and-owners) |
 | `uid: u32`, `gid: u32` | The numbers of the user that owns it, and of its group |
 
+An `Info` is ordered by its `path`, as `list` and `glob` give them already. So `sort` puts those of several calls in one order, and `sort_by` goes by something else:
+
+```
+use fs
+use fs.Path
+
+fn main(): result<nothing, fs.Error> {
+  try fs.write(Path.new("b.png"), "12")
+  try fs.write(Path.new("a.jpg"), "1234")
+  try fs.write(Path.new("c.png"), "1")
+
+  $all := [..try fs.glob("*.png"), ..try fs.glob("*.jpg")]
+  print($all.sort().map(|$i| $i.path))                    //> [a.jpg, b.png, c.png]
+  print($all.sort_by(|$i| $i.size).map(|$i| $i.path))     //> [c.png, b.png, a.jpg]
+  ok()
+}
+```
+
 `file?()` and `dir?()` ask for the `kind`. This goes through all folders in a folder, but not into links, which could lead in circles:
 
 ```

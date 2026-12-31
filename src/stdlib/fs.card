@@ -266,7 +266,7 @@ pub enum ErrorKind {
 }
 
 // What the system knows of a file or folder.
-pub struct Info {
+pub struct Info impl Ord<Path> {
   // The last part of the path.
   pub name: str
   pub path: Path
@@ -285,6 +285,9 @@ pub struct Info {
 
   pub fn file?($self): bool { $self.kind is .file }
   pub fn dir?($self): bool { $self.kind is .dir }
+
+  // By its path, as `list` and `glob` give them.
+  pub fn order($self): Path { $self.path }
 }
 
 // In the same order as in `src/stdlib/files.rs`. `other` is a device, a pipe, or a link that leads nowhere.

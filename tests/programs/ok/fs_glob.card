@@ -49,6 +49,9 @@ fn main(): result<nothing, fs.Error> {
   print(paths("e/**")) //> ["e/a", "e/a/b", "e/a-b", "e/a-b/c", "e/a.b"]
   $found := (try fs.glob("**")).map(|$i| $i.path)
   print($found == $found.sort()) //> true
+  $mixed := [..try fs.glob("e/*/*"), ..try fs.glob("e/*"), try fs.info(Path.new("d"))]
+  print($mixed.sort().map(|$i| $i.path)) //> [d, e/a, e/a/b, e/a-b, e/a-b/c, e/a.b]
+  print($mixed[0] < $mixed[1])           //> true
 
   print(paths(""))         //> ["bad_pattern : cannot look for ``: it is empty"]
   print(paths("a/**.txt")) //> ["bad_pattern a/**.txt: cannot look for `a/**.txt`: `**` must stand alone between two `/`, unlike in `**.txt`"]
