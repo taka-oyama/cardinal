@@ -1,0 +1,3 @@
+fn main() {
+  print(__sha256("a")) //! unknown function `__sha256`
+}

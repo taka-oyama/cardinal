@@ -52,6 +52,10 @@ enum Bound {
     Text,
     /// Is a `str` or a `bin`, for the same modules, as `__Bytes`.
     Bytes,
+    /// The same, for what the module `hash` hashes, as `__Hashed`.
+    Hashed,
+    /// Is a `secret`, a `str` or a `bin`, for the key of an HMAC, as `__Key`.
+    Key,
     /// Can be a body: it implements `http.Body` or is `Codec`. This is `__Body`.
     Body,
     /// Has a next value, so a range can go through it. Only the prelude can ask for it, as `__Count`.
@@ -968,6 +972,8 @@ impl<'a> Checker<'a> {
             "Hash" => Bound::Hash,
             "__Text" if self.in_built_in() => Bound::Text,
             "__Bytes" if self.in_built_in() => Bound::Bytes,
+            "__Hashed" if self.in_built_in() => Bound::Hashed,
+            "__Key" if self.in_built_in() => Bound::Key,
             "__Body" if self.in_built_in() => Bound::Body,
             "__Count" if self.in_built_in() => Bound::Count,
             n => match self.look(&self.trait_names, names::ItemKind::Trait, n) {

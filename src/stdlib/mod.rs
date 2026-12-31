@@ -1,6 +1,7 @@
 //! Standard library Rust backing modules (paired with `*.card` files in this folder).
 
 pub mod bell;
+pub mod digest;
 pub mod input;
 pub mod json;
 pub mod rand;

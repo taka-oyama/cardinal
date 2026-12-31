@@ -1,0 +1,4 @@
+use hash
+fn main() {
+  print(hash.xxh3([1, 2])) //! it takes a `str` or a `bin`
+}

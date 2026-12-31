@@ -814,7 +814,7 @@ An argument is named after its parameter, without the `$`. Any parameter can be 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and `dur`. So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one, and [`join`](#arrt) has names for all of its own. Other built-in functions and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `hash`, `math`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and `dur`. So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one, and [`join`](#arrt) has names for all of its own. Other built-in functions and functions in a variable do not.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -2111,7 +2111,7 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
-The modules [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc) and [`rand`](#rand) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
+The modules [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc), [`math`](#math), [`rand`](#rand) and [`hash`](#hash) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
 
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
@@ -3917,6 +3917,78 @@ fn main() {
 ```
 
 `pick!` counts from the start of the range with the lowest bits of what `next!` gives, as many as the last place in the range needs, and asks for another number if that is past the end. After 256 numbers in a row that do not fit, it stops the program with an error. A range with more than 2^64 numbers takes two at a time.
+
+### `hash`
+
+This module comes with the interpreter. It makes short values from data of any length, always the same ones for the same data. Which function to use depends on what the value is for:
+
+| Function | Good for | Not for |
+| --- | --- | --- |
+| `sha256`, `sha512` | Checking files and downloads, or naming content by its hash, also where somebody might tamper with it | Passwords; proving who sent something |
+| `hmac_sha256` | Signing data with a key, as for webhooks and cookies, so that only those with the key can make or check a signature | Passwords |
+| `xxh3`, `xxh3_128` | Cache keys, ETags, finding duplicates, and spreading work evenly. The fastest for large data next to `crc32` | Data from others where a clash would do harm, as two inputs with the same hash can be made on purpose |
+| `crc32` | Finding damage by accident, and formats that ask for it, such as gzip, zip and PNG | Telling many values apart, as it has only 32 bits; anything that somebody might tamper with |
+
+None of them is for storing passwords. All are fast, so whoever gets to see the hashes can try likely passwords until one fits.
+
+```
+use hash
+
+fn main() {
+  print(hash.sha256("abc"))               //> bin(ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad)
+  print(hash.sha256("abc").to_hex())      //> ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+  print(hash.crc32(b"\x89PNG"))           //> 1542176421
+  print(hash.xxh3("user-42") % 16)        //> 13
+  print(hash.xxh3("abc"))                 //> 8696274497037089104
+  print(hash.xxh3("abc", seed: 42))       //> 15583455193834708163
+}
+```
+
+| Function | |
+| --- | --- |
+| `hash.sha256($data): bin` | SHA-256, with 32 bytes |
+| `hash.sha512($data): bin` | SHA-512, with 64 bytes |
+| `hash.crc32($data): u32` | CRC-32 as in gzip, zip and PNG, not CRC-32C |
+| `hash.xxh3($data, $seed: u64 = 0): u64` | XXH3 with 64 bits, another one for each seed |
+| `hash.xxh3_128($data): u128` | XXH3 with 128 bits, for so many values that 64 bits might clash by chance |
+| `hash.hmac_sha256($data, $key): bin` | A signature with 32 bytes, as RFC 2104 defines it |
+| `hash.verify_hmac_sha256?($data, $signature: bin, $key): bool` | Whether this is the signature of the data with that key |
+
+`$data` is a `str`, which counts as its bytes in UTF-8, or a `bin`. The results are the same on every machine and in every version of Cardinal, so they can be stored.
+
+`$key` can be a [`secret`](#secret) as well. Nothing else here takes one, so a password does not get hashed by mistake:
+
+```
+use hash
+
+fn main() {
+  $password := secret.new("hunter2")
+  print(hash.sha256($password))    //! `secret` cannot be hashed
+}
+```
+
+Check a signature with `verify_hmac_sha256?`, not with `==`. An `==` can stop at the first byte that differs, so the time it takes may tell an attacker how much of a guess was right. `verify_hmac_sha256?` takes equally long wherever the signature is wrong. Signatures often come as hex or base64, which [`bin`](#bin) reads:
+
+```
+use hash
+
+// The signature is in hex, as in the header `X-Hub-Signature-256` of GitHub without its `sha256=`.
+fn genuine?($body: str, $signature: str, $key: secret): bool {
+  match bin.from_hex($signature) {
+    ok($bytes) => hash.verify_hmac_sha256?($body, $bytes, key: $key),
+    err(_) => false,
+  }
+}
+
+fn main() {
+  $key := secret.new("It's a Secret to Everybody")
+  $signature := hash.hmac_sha256("Hello, World!", key: $key).to_hex()
+  print($signature)    //> 757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17
+  print(genuine?("Hello, World!", $signature, $key))     //> true
+  print(genuine?("Hello, World?", $signature, $key))     //> false
+  print(genuine?("Hello, World!", "not hex", $key))      //> false
+}
+```
 
 ## 22. Grammar
 

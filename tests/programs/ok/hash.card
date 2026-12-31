@@ -1,0 +1,66 @@
+use hash
+use hash.{sha256, verify_hmac_sha256?}
+
+// The bytes 0 to 250 over and over.
+fn bytes($len: u64): bin { bin.from_arr((0..<$len).map(|$i| ($i % 251) as u8).to_arr()) }
+
+fn main() {
+  // The examples of FIPS 180-2.
+  print(sha256("abc").to_hex()) //> ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+  print(sha256("").to_hex())    //> e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  $long := hash.sha512("abc")
+  print($long.slice(0, 32).to_hex())               //> ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a
+  print($long.slice(32, 64).to_hex())              //> 2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f
+  print((hash.crc32("123456789"), hash.crc32(""))) //> (3421780262, 0)
+
+  // A `str` counts as its bytes in UTF-8, and a `bin` need not be text.
+  assert(sha256("カード") == sha256("カード".to_bin()))
+  assert(sha256(b"\xff\x00") != sha256(b"\xff"))
+  assert(hash.crc32(b"\x89PNG") == 0x5bebbea5)
+
+  print((hash.xxh3(""), hash.xxh3("abc"))) //> (3244421341483603138, 8696274497037089104)
+  print(hash.xxh3("abc", seed: 42))        //> 15583455193834708163
+  print(hash.xxh3_128("abc"))              //> 8891052093862885505146213044715469136
+  assert(hash.xxh3("abc", seed: 0) == hash.xxh3("abc"))
+  assert(hash.xxh3("abc", seed: u64.MAX) == 2962310483463817673)
+
+  // XXH3 works in other ways for short and long data, so this goes through many lengths.
+  $all := bytes(2100)
+  ($short, $wide, $seeded, $crc) := (0u64, 0u128, 0u64, 0u32)
+  for $len in 0...2100 {
+    $part := $all[0..<$len]
+    $short = $short ^ hash.xxh3($part)
+    $seeded = $seeded ^ hash.xxh3($part, seed: 1_000_000_007)
+    $wide = $wide ^ hash.xxh3_128($part)
+    $crc = $crc ^ hash.crc32($part)
+  }
+  assert($short == 3483994022325926597)
+  assert($seeded == 2827329716367264750)
+  assert($wide == 290068357932363811903428829210043789649)
+  assert($crc == 3338477837)
+
+  // RFC 4231, with a key that is longer than a block in the last one.
+  $jefe := "what do ya want for nothing?"
+  $signature := hash.hmac_sha256($jefe, key: "Jefe")
+  print($signature.to_hex()) //> 5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843
+  assert(hash.hmac_sha256($jefe, key: secret.new("Jefe")) == $signature)
+  assert(hash.hmac_sha256($jefe, key: b"Jefe") == $signature)
+  $key := bin.from_arr((0..<131).map(|_| 0xaau8).to_arr())
+  $text := "Test Using Larger Than Block-Size Key - Hash Key First"
+  print(hash.hmac_sha256($text, key: $key).to_hex())
+  //> 60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54
+
+  assert(verify_hmac_sha256?($jefe, $signature, key: "Jefe"))
+  assert(hash.verify_hmac_sha256?($jefe, $signature, key: secret.new("Jefe")))
+  assert(not verify_hmac_sha256?($jefe, $signature, key: "jefe"))
+  assert(not verify_hmac_sha256?("what do ya want for nothing", $signature, key: "Jefe"))
+  for $i in 0..<$signature.len() {
+    $wrong := $signature
+    $wrong[$i] = $wrong[$i] ^ 1
+    assert(not verify_hmac_sha256?($jefe, $wrong, key: "Jefe"))
+  }
+  // Only the whole signature counts.
+  assert(not verify_hmac_sha256?($jefe, b"", key: "Jefe"))
+  assert(not verify_hmac_sha256?($jefe, $signature[0..<16], key: "Jefe"))
+  assert(not verify_hmac_sha256?($jefe, $signature + b"\0", key: "Jefe"))
+}

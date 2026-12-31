@@ -518,6 +518,17 @@ pub enum Builtin {
     /// The state for a seed.
     Seeded,
     Token,
+    // hash
+    Sha256,
+    Sha512,
+    Crc32,
+    /// Its second argument is the seed.
+    Xxh3,
+    Xxh3Wide,
+    /// The key comes last.
+    HmacSha256,
+    /// The signature comes second.
+    VerifyHmacSha256,
     JsonEncode,
     /// The shape of what it makes.
     JsonDecode(u32),

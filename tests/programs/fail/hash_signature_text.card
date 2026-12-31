@@ -1,0 +1,4 @@
+use hash
+fn main() {
+  print(hash.verify_hmac_sha256?("a", "b0", key: "c")) //! expected `bin`, found `str`
+}
