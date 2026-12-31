@@ -55,6 +55,31 @@ fn main(): result<nothing, Error> {
   try fs.move("d", "moved")
   print((fs.exists?("d"), fs.exists?("moved/e/f"))) //> (false, true)
 
+  // Only where nothing is yet.
+  try fs.write("only", "1", overwrite: false)
+  try fs.write_bin("only2", b"2", overwrite: false)
+  print([
+    kind(fs.write("only", "x", overwrite: false)),
+    kind(fs.write_bin("only", b"x", overwrite: false)),
+    kind(fs.copy("a.txt", "only", overwrite: false)),
+    kind(fs.move("a.txt", "only", overwrite: false)),
+    kind(fs.write("moved", "x", overwrite: false)),
+    kind(fs.move("moved/e", "moved", overwrite: false)),
+  ])                                                     //> [some(already_exists), some(already_exists), some(already_exists), some(already_exists), some(already_exists), some(already_exists)]
+  print((try fs.read("only"), try fs.read("a.txt")))     //> ("1", "12345")
+  print(why(fs.write("only", "", overwrite: false)))     //> only: cannot write `only`: it exists already
+  print(why(fs.copy("a.txt", "only", overwrite: false))) //> only: cannot copy `a.txt` to `only`: `only` exists already
+  try fs.copy("a.txt", "only3", overwrite: false)
+  try fs.move("only3", "only4", overwrite: false)
+  print((fs.exists?("only3"), try fs.read("only4"))) //> (false, "12345")
+  try fs.move("moved", "again", overwrite: false)
+  try fs.move("again", "moved", overwrite: false)
+  print((fs.exists?("again"), fs.exists?("moved/e/f")))          //> (false, true)
+  print(kind(fs.move("moved", "no/moved", overwrite: false)))    //> some(not_found)
+  print(kind(fs.move("moved", "moved/e/f/g", overwrite: false))) //> some(other)
+  print(fs.exists?("moved/e/f/g"))                               //> false
+  for $i in try fs.glob("only*") { try fs.remove($i.path) }
+
   // What goes wrong.
   print([kind(fs.read("no")), kind(fs.info("no")), kind(fs.list("no")), kind(fs.remove("no")), kind(fs.read(""))])                 //> [some(not_found), some(not_found), some(not_found), some(not_found), some(not_found)]
   print([kind(fs.write("no/a", "")), kind(fs.append("no/a", "")), kind(fs.write("", "")), kind(fs.make_dir(""))])                  //> [some(not_found), some(not_found), some(not_found), some(not_found)]

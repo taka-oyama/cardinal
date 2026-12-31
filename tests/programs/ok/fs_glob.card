@@ -1,0 +1,50 @@
+use fs
+
+fn paths($pattern: str): arr<str> {
+  match fs.glob($pattern) { ok($all) => $all.map(|$i| $i.path), err($e) => [$"{$e.kind} {$e.path}: {$e.message}"] }
+}
+
+fn main(): result<nothing, fs.Error> {
+  for $dir in ["a/b/c", "a/.git/x", "d"] { try fs.make_dir($dir) }
+  for $file in [
+    "1.txt", "2.txt", "10.md", ".env", "[x]*.txt", "a/1.txt", "a/b/2.txt", "a/b/c/3.md", "a/.git/1.txt",
+    "a/.git/x/1.txt", "a/b/.hidden.txt", "d/1.txt",
+  ] { try fs.write($file, "abc") }
+
+  print(paths("*.txt"))        //> ["1.txt", "2.txt", "[x]*.txt"]
+  print(paths("?.txt"))        //> ["1.txt", "2.txt"]
+  print(paths("[!2].txt"))     //> ["1.txt"]
+  print(paths("{1.txt,*.md}")) //> ["1.txt", "10.md"]
+  print(paths("./*.md"))       //> ["./10.md"]
+  print(paths("*"))            //> ["1.txt", "10.md", "2.txt", "[x]*.txt", "a", "d"]
+  print(paths("*/"))           //> ["a", "d"]
+  print(paths(".*"))           //> [".env"]
+  print(paths("*/*.txt"))      //> ["a/1.txt", "d/1.txt"]
+  print(paths("*/../10.md"))   //> ["a/../10.md", "d/../10.md"]
+
+  // Any number of folders, also none, but no hidden ones unless they are named.
+  print(paths("**/*.txt"))       //> ["1.txt", "2.txt", "[x]*.txt", "a/1.txt", "a/b/2.txt", "d/1.txt"]
+  print(paths("a/**"))           //> ["a/1.txt", "a/b", "a/b/2.txt", "a/b/c", "a/b/c/3.md"]
+  print(paths("a/**/"))          //> ["a/b", "a/b/c"]
+  print(paths("**/b/**/*.md"))   //> ["a/b/c/3.md"]
+  print(paths("**/**/c/**/3.*")) //> ["a/b/c/3.md"]
+  print(paths("a/.git/**/*"))    //> ["a/.git/1.txt", "a/.git/x", "a/.git/x/1.txt"]
+  print(paths("**/.*.txt"))      //> ["a/b/.hidden.txt"]
+
+  // Without anything special, it is there or not.
+  print((paths("a/b/2.txt"), paths("a/b/3.txt"), paths("nowhere/*"), paths("1.txt/*"), paths("*.gif"))) //> (["a/b/2.txt"], [], [], [], [])
+  print(paths("[x]*.txt"))                                                                              //> []
+  print(paths(fs.escape_glob("[x]*") + ".*"))                                                           //> ["[x]*.txt"]
+  print(paths("{" + fs.escape_glob("a,}{") + ",1}.txt"))                                                //> ["1.txt"]
+  print(fs.escape_glob("a-é.txt"))                                                                      //> a-é.txt
+
+  $all := try fs.glob("a/*")
+  print($all.map(|$i| ($i.name, $i.kind, $i.size))) //> [("1.txt", file, 3), ("b", dir, 0)]
+  $here := (try fs.glob("/")).map(|$i| ($i.path, $i.name, $i.kind))
+  print($here) //> [("/", "/", dir)]
+
+  print(paths(""))         //> ["bad_pattern : cannot look for ``: it is empty"]
+  print(paths("a/**.txt")) //> ["bad_pattern a/**.txt: cannot look for `a/**.txt`: `**` must stand alone between two `/`, unlike in `**.txt`"]
+  print(paths("{a/b,c}"))  //> ["bad_pattern {a/b,c}: cannot look for `{a/b,c}`: a `{` in `{a` has no `}` before the next `/`"]
+  ok()
+}

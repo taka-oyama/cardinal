@@ -3819,15 +3819,17 @@ fn main(): result<nothing, fs.Error> {
 | --- | --- |
 | `fs.read($path: str): result<str, Error>` | The whole text of a file. One that is not UTF-8 is an error |
 | `fs.read_bin($path: str): result<bin, Error>` | The whole content of any file |
-| `fs.write($path: str, $text: str): result<nothing, Error>` | Makes a file with this text, or [replaces](#replacing-a-file) the one that is there |
-| `fs.write_bin($path: str, $data: bin): result<nothing, Error>` | The same with bytes |
+| `fs.write($path: str, $text: str, $overwrite: bool = true, $mode: u32 = DEFAULT_MODE): result<nothing, Error>` | Makes a file with this text, or [replaces](#replacing-a-file) the one that is there. The `mode` says [who can use it](#modes-and-owners) |
+| `fs.write_bin($path: str, $data: bin, $overwrite: bool = true, $mode: u32 = DEFAULT_MODE): result<nothing, Error>` | The same with bytes |
 | `fs.append($path: str, $text: str): result<nothing, Error>` | Adds text at the end of a file, or makes it |
 | `fs.list($path: str): result<arr<Info>, Error>` | What is in a folder, sorted by name, but not what is in the folders in it |
+| `fs.glob($pattern: str): result<arr<Info>, Error>` | What fits a [pattern](#patterns), such as `photos/**/*.png` |
+| `fs.escape_glob($text: str): str` | A name for a pattern, in which nothing is special |
 | `fs.info($path: str): result<Info, Error>` | What the system knows of a file or folder |
 | `fs.exists?($path: str): bool` | Whether there is a file or folder. It is `false` too if the program may not look there |
-| `fs.copy($from: str, $to: str): result<nothing, Error>` | Copies a file, and [replaces](#replacing-a-file) the one that is there |
-| `fs.move($from: str, $to: str): result<nothing, Error>` | Gives a file or folder another path. A file that is there is replaced. Only a file can move to another disk |
-| `fs.make_dir($path: str): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine |
+| `fs.copy($from: str, $to: str, $overwrite: bool = true): result<nothing, Error>` | Copies a file, and [replaces](#replacing-a-file) the one that is there |
+| `fs.move($from: str, $to: str, $overwrite: bool = true): result<nothing, Error>` | Gives a file or folder another path. A file that is there is replaced. Only a file can move to another disk |
+| `fs.make_dir($path: str, $mode: u32 = DEFAULT_MODE): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine, and it stays as it is |
 | `fs.remove($path: str): result<nothing, Error>` | Removes a file or a symbolic link |
 | `fs.remove_dir($path: str, $all: bool = false): result<nothing, Error>` | Removes an empty folder, or with `all: true` also one with files and folders in it |
 | `fs.join($path: str, $name: str): str` | One path from two |
@@ -3842,13 +3844,33 @@ While the disk works, other [tasks](#15-tasks) run. A task that is [cancelled](#
 
 `write`, `write_bin` and `copy` never leave half a file. They write a new one in the same folder, and once it is complete, it takes the place of the old one. If that fails, or the program or the computer stops before the end, the old file is still there as it was. So this holds too:
 
-- The new file gets the permissions of the old one, and its owner as far as the system allows it. A file that did not exist gets the usual ones, and with `copy` those of the first file.
+- Without a `mode`, the new file gets the permissions of the old one, and its owner as far as the system allows it. A file that did not exist gets the usual ones, and with `copy` those of the first file.
 - If the path is a symbolic link, the file that it leads to is replaced, and the link stays. Another hard link to the old file keeps the old content.
 - The program has to be allowed to write to the file and to make files in its folder.
 - A program that is killed while it writes can leave a file such as `.cardinal-9f86d081884c7d65.tmp` in the folder.
 - What is no normal file, such as `/dev/stdout`, is not replaced but written to.
 
 `append` changes the file itself, without a copy. If it fails, a part of the text may be there.
+
+With `overwrite: false`, nothing is replaced. If anything has that name already, also a folder or a link that leads nowhere, the error has the kind `already_exists`:
+
+```
+use fs
+
+fn main() {
+  try! fs.write("report.txt", "first")
+  print(fs.write("report.txt", "second", overwrite: false).map_err(|$e| $e.kind))    //> err(already_exists)
+  print(try! fs.read("report.txt"))                                                  //> first
+}
+```
+
+To look and to make the file is one step then. If several programs or tasks try at once, exactly one succeeds. An `exists?` before `write` cannot promise that, as another program can make the file between the two. On a disk without hard links, such as one with exFAT, others may see an empty file for a moment before the text is there.
+
+#### Two programs, one file
+
+No function here locks a file. Whoever reads one while `write` replaces it gets all of the old text or all of the new one, and of two that write, the last one wins. With `append`, each text goes to the end, also if several programs add to one file. Short ones, such as lines of a log, stay whole on a local disk. Large ones, and those on a network drive, can end up mixed.
+
+But to read a file, change the text and write it back takes several steps, and what another program writes between them is lost. So let one program do this, and in it one task at a time, or keep such data in a database.
 
 #### What is in a folder
 
@@ -3862,6 +3884,8 @@ While the disk works, other [tasks](#15-tasks) run. A task that is [cancelled](#
 | `link: bool` | Whether it is a symbolic link. The other fields are about what it leads to |
 | `size: u64` | In bytes, and 0 for what is not a file |
 | `modified: instant` | When its content last changed |
+| `mode: u32` | [Who can use it](#modes-and-owners) |
+| `owner: u32`, `group: u32` | The numbers that the system has for its user and group |
 
 `file?()` and `dir?()` ask for the `kind`. This goes through all folders in a folder, but not into links, which could lead in circles:
 
@@ -3885,6 +3909,81 @@ fn main() {
 ```
 
 For a link that leads nowhere, `list` gives the kind `other`, `info` an error and `exists?` a `false`. A name that is not valid UTF-8 has a `�` for each wrong part, and its path does not lead to the file.
+
+#### Patterns
+
+`fs.glob` gives an `Info` for each file and folder whose path fits a pattern, sorted by path:
+
+```
+use fs
+
+fn main() {
+  try! fs.make_dir("photos/2026/may")
+  for $path in ["photos/a.png", "photos/b.txt", "photos/2026/c.jpg", "photos/2026/may/d.png", "photos/.e.png"] {
+    try! fs.write($path, "")
+  }
+  $paths := |$pattern: str| (try! fs.glob($pattern)).map(|$i| $i.path)
+  print($paths("photos/*.png"))              //> ["photos/a.png"]
+  print($paths("photos/**/*.{png,jpg}"))     //> ["photos/2026/c.jpg", "photos/2026/may/d.png", "photos/a.png"]
+  print($paths("photos/**/"))                //> ["photos/2026", "photos/2026/may"]
+  print($paths("photos/.*"))                 //> ["photos/.e.png"]
+  print($paths("photos/*.gif"))              //> []
+}
+```
+
+| Part | Fits |
+| --- | --- |
+| `*` | Any part of a name, also none, but no `/` |
+| `**` | Any number of folders, also none. It stands alone between two `/`. At the end, it fits all that is in them |
+| `?` | One character |
+| `[a-z]`, `[abc]`, `[!0-9]` | One character that is in the list, or with `!` one that is not |
+| `{png,jpg}` | Either one. There can be other parts in it, but no `/` |
+| `/` at the end | Only folders |
+
+All else stands for itself, and large and small letters differ. A `\` is not special either. To mean one of these characters itself, put it in a list, as in `[*]`. `escape_glob` does this for a whole name:
+
+```
+use fs
+
+fn main() {
+  $user := "[a]*"
+  print(fs.escape_glob($user))                          //> [[]a][*]
+  try! fs.write("[a]*.txt", "")
+  print((try! fs.glob($"{fs.escape_glob($user)}.*")).len())    //> 1
+}
+```
+
+It keeps a `/` and `..`, so a name from someone else needs [the same check](#paths-from-others) as for any path.
+
+- If nothing fits, the `arr` is empty. This is so too if the folder to look in does not exist.
+- A name that starts with a `.` is left out, unless the pattern has a `.` there. So `**` does not go into `.git`.
+- `**` does not go into links to folders, as they could lead in circles. A `*` before a `/` does.
+- A folder that the program may not read is an error, and its `path` is that of the folder.
+- A pattern that makes no sense is an error of the kind `bad_pattern`.
+
+#### Modes and owners
+
+`mode` has the permissions as Unix writes them, one digit each for the owner, the group and all others. It is best written in octal, as in `0o640`:
+
+```
+use fs
+
+fn main() {
+  try! fs.make_dir("keys", mode: 0o700)               // only for this user
+  try! fs.write("keys/main", "abc", mode: 0o600)
+  try! fs.write("keys/main", "def")                   // keeps its mode
+  $info := try! fs.info("keys/main")
+  print($info.mode == 0o600)            //> true
+  print($info.mode & 0o077 == 0)        //> true
+
+  try! fs.make_dir("shared", mode: 775)    //! the mode 775 is above 0o777, write it in octal as in `0o700`
+}
+```
+
+- What is made has exactly this mode, also where the system would leave something out (its `umask`). There is no moment in which others can do more.
+- With `write` and `write_bin`, it also counts for a file that is there already. With `make_dir`, it is only for the last folder, and only if that is new.
+- Without it, which is the same as `mode: fs.DEFAULT_MODE`, the system decides. Mostly this gives `0o644` for a file and `0o755` for a folder.
+- A mode goes up to `0o777`, and any other number stops the program. The `mode` in an `Info` leaves out bits beyond that, such as `setuid`. A file that is replaced keeps those.
 
 #### Errors with files
 
@@ -3910,13 +4009,14 @@ fn main() {
 | `fs.ErrorKind` | |
 | --- | --- |
 | `not_found` | There is no such file or folder. For a new file, there is no folder for it |
-| `already_exists` | `make_dir` found a file with that name |
+| `already_exists` | There is something with that name, for `overwrite: false`, or a file, for `make_dir` |
 | `not_allowed` | The program may not do this, or the disk is read-only |
 | `is_dir` | It is a folder, and the function needs a file |
 | `not_dir` | It is no folder, and the function needs one |
 | `not_empty` | There is something in the folder |
 | `not_text` | It is not UTF-8, so only `read_bin` can read it |
 | `no_space` | The disk is full |
+| `bad_pattern` | The [pattern](#patterns) for `glob` makes no sense |
 | `other` | Anything else. The `message` has what the system says |
 
 To ask `exists?` first is not enough, as another program can remove the file right after it. So try it, and look at the error.

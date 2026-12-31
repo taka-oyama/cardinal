@@ -875,6 +875,8 @@ impl<'m> Vm<'m> {
                     path: builtins::text(&args[0]).into(),
                     to: "".into(),
                     data: Cow::Borrowed(&[]),
+                    overwrite: true,
+                    mode: None,
                 };
                 match op {
                     FileOp::Copy | FileOp::Move => job.to = builtins::text(&args[1]).into(),
@@ -885,6 +887,18 @@ impl<'m> Vm<'m> {
                         }
                     }
                     _ => {}
+                }
+                if let FileOp::Copy | FileOp::Move | FileOp::Write = op {
+                    job.overwrite = args[2] == Value::Bool(true);
+                }
+                let mode = match op {
+                    FileOp::Write => &args[3],
+                    FileOp::MakeDir => &args[1],
+                    _ => &Value::Unit,
+                };
+                if let Value::Int(_, mode) = mode {
+                    // All others are `fs.DEFAULT_MODE`.
+                    job.mode = u32::try_from(*mode).ok().filter(|m| *m <= 0o777);
                 }
                 if !direct {
                     let w = self.tasks.wait();

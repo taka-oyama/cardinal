@@ -100,6 +100,7 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("__fs_append", Some(B::Files(FileOp::Append))),
     ("__fs_copy", Some(B::Files(FileOp::Copy))),
     ("__fs_exists", Some(B::Files(FileOp::Exists))),
+    ("__fs_glob", Some(B::Files(FileOp::Glob))),
     ("__fs_info", Some(B::Files(FileOp::Info))),
     ("__fs_list", Some(B::Files(FileOp::List))),
     ("__fs_make_dir", Some(B::Files(FileOp::MakeDir))),

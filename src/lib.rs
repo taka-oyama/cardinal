@@ -8,7 +8,7 @@ mod vm;
 
 pub(crate) use front::{ast, format, lexer, load, parser, source};
 pub(crate) use http::{cache, client, cookies, packed, server, uri};
-pub(crate) use stdlib::{bell, digest, files, input, json, rand, reflect, regex, signals, time, uuid, zone};
+pub(crate) use stdlib::{bell, digest, files, glob, input, json, rand, reflect, regex, signals, time, uuid, zone};
 pub(crate) use vm::{builtins, bytecode, compile, deep, hash, inline, ir, scopes, types, value};
 
 use ast::Item;

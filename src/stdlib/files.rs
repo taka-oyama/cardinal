@@ -6,6 +6,7 @@
 use crate::bell::bell;
 use crate::builtins::result;
 use crate::deep::share;
+use crate::glob::Glob;
 use crate::ir::FileOp as Op;
 use crate::types::IntTy;
 use crate::value::{Value, Waiter};
@@ -37,6 +38,7 @@ enum Kind {
     NotEmpty,
     NotText,
     NoSpace,
+    BadPattern,
     Other,
 }
 
@@ -55,6 +57,10 @@ pub struct Job<'a> {
     /// The other path, for what has two.
     pub to: Cow<'a, str>,
     pub data: Cow<'a, [u8]>,
+    /// Whether to replace what is at the path that it makes.
+    pub overwrite: bool,
+    /// The permissions of what it makes. Without them, the system decides.
+    pub mode: Option<u32>,
 }
 
 pub enum Done {
@@ -74,6 +80,45 @@ pub struct Info {
     size: u64,
     /// In nanoseconds since 1970.
     modified: i128,
+    rights: Rights,
+}
+
+/// Who can do what with a file. Only Unix knows this.
+#[derive(Clone, Copy, Default)]
+struct Rights {
+    mode: u32,
+    owner: u32,
+    group: u32,
+}
+
+#[cfg(unix)]
+impl Rights {
+    fn of(m: &Metadata) -> Rights {
+        use std::os::unix::fs::MetadataExt;
+        Rights {
+            // Without the kind of file, and what only counts for programs and shared folders.
+            mode: m.mode() & 0o777,
+            owner: m.uid(),
+            group: m.gid(),
+        }
+    }
+}
+
+#[cfg(not(unix))]
+impl Rights {
+    fn of(_: &Metadata) -> Rights {
+        Rights::default()
+    }
+}
+
+#[cfg(unix)]
+fn permissions(mode: u32) -> Option<Permissions> {
+    Some(std::os::unix::fs::PermissionsExt::from_mode(mode))
+}
+
+#[cfg(not(unix))]
+fn permissions(_: u32) -> Option<Permissions> {
+    None
 }
 
 #[derive(Debug)]
@@ -173,14 +218,18 @@ pub fn run(job: &Job) -> Outcome {
     let done = match job.op {
         Op::Read => read_text(path).map(Done::Text),
         Op::ReadBin => fs::read(path).at(path).map(Done::Bytes),
-        Op::Write => replace(path, None, |f| f.write_all(&job.data)).map(|()| Done::Nothing),
+        Op::Write => replace(path, job.overwrite, job.mode.and_then(permissions), None, |f| {
+            f.write_all(&job.data)
+        })
+        .map(|()| Done::Nothing),
         Op::Append => append(path, &job.data).map(|()| Done::Nothing),
         Op::List => list(path).map(Done::List),
+        Op::Glob => return find(&job.path).map(Done::List),
         Op::Info => info(path, &job.path).at(path).map(Done::Info),
         Op::Exists => Ok(Done::Bool(path.exists())),
-        Op::Copy => copy(path, to).map(|()| Done::Nothing),
-        Op::Move => rename(path, to).map(|()| Done::Nothing),
-        Op::MakeDir => make_dir(path).map(|()| Done::Nothing),
+        Op::Copy => copy(path, to, job.overwrite).map(|()| Done::Nothing),
+        Op::Move => rename(path, to, job.overwrite).map(|()| Done::Nothing),
+        Op::MakeDir => make_dir(path, job.mode).map(|()| Done::Nothing),
         Op::Remove => remove(path).map(|()| Done::Nothing),
         Op::RemoveDir => remove_dir(path, false).map(|()| Done::Nothing),
         Op::RemoveAll => remove_dir(path, true).map(|()| Done::Nothing),
@@ -190,7 +239,7 @@ pub fn run(job: &Job) -> Outcome {
             Op::Read | Op::ReadBin => "read",
             Op::Write => "write",
             Op::Append => "append to",
-            Op::List => "list",
+            Op::List | Op::Glob => "list",
             Op::Info | Op::Exists => "look at",
             Op::Copy => "copy",
             Op::Move => "move",
@@ -290,10 +339,41 @@ fn keep_owner(_: &Metadata, _: &File) -> io::Result<()> {
     Ok(())
 }
 
+/// Moves something to a path where nothing is yet. It fails if there is, also if that appears meanwhile.
+fn rename_new(from: &Path, to: &Path, is_dir: bool) -> io::Result<()> {
+    if is_dir {
+        // An empty folder can be replaced in one step.
+        fs::create_dir(to)?;
+        return fs::rename(from, to).inspect_err(|_| drop(fs::remove_dir(to)));
+    }
+    match fs::hard_link(from, to) {
+        Ok(()) => return fs::remove_file(from).inspect_err(|_| drop(fs::remove_file(to))),
+        Err(e) => match e.kind() {
+            ErrorKind::AlreadyExists | ErrorKind::NotFound | ErrorKind::CrossesDevices => return Err(e),
+            // Some disks have no hard links, and some systems refuse them for the files of others.
+            _ => {}
+        },
+    }
+    OpenOptions::new().write(true).create_new(true).open(to)?;
+    fs::rename(from, to).inspect_err(|_| drop(fs::remove_file(to)))
+}
+
 /// Has `write` make the content of a file, which has either all of it afterwards or what it had before. One
-/// that is new gets these permissions, or else those that the system gives.
-fn replace(path: &Path, permissions: Option<Permissions>, write: impl FnOnce(&mut File) -> io::Result<()>) -> R<()> {
-    let target = follow(path);
+/// gets the permissions `always`, or else those that it had, or if it is new `usual`, or those that the system
+/// gives. Without `overwrite`, there must be
+/// nothing at the path, not even a link that leads nowhere.
+fn replace(
+    path: &Path,
+    overwrite: bool,
+    always: Option<Permissions>,
+    usual: Option<Permissions>,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> R<()> {
+    if !overwrite && fs::symlink_metadata(path).is_ok() {
+        // `rename_new` finds out too, but only after all of it was written.
+        return Err(wrong(path, &ErrorKind::AlreadyExists.into()));
+    }
+    let target = if overwrite { follow(path) } else { path.to_path_buf() };
     let old = match fs::metadata(&target) {
         Ok(m) => Some(m),
         Err(e) if e.kind() == ErrorKind::NotFound => None,
@@ -316,7 +396,7 @@ fn replace(path: &Path, permissions: Option<Permissions>, write: impl FnOnce(&mu
     }
 
     let folder = folder_of(&target);
-    let permissions = old.as_ref().map(Metadata::permissions).or(permissions);
+    let permissions = always.or(old.as_ref().map(Metadata::permissions)).or(usual);
     // Nobody else must see what is in it before it has its permissions.
     let (mut new, mut file) = New::create(folder, permissions.is_some()).map_err(|e| match e.kind() {
         ErrorKind::PermissionDenied => Wrong::new(
@@ -337,42 +417,74 @@ fn replace(path: &Path, permissions: Option<Permissions>, write: impl FnOnce(&mu
         file.sync_all().at(path)?;
     }
     drop(file);
-    fs::rename(&new.path, &target).at(path)?;
+    match overwrite {
+        true => fs::rename(&new.path, &target),
+        false => rename_new(&new.path, &target, false),
+    }
+    .at(path)?;
     new.done = true;
     Ok(())
 }
 
-fn copy(from: &Path, to: &Path) -> R<()> {
+fn copy(from: &Path, to: &Path, overwrite: bool) -> R<()> {
     let old = fs::metadata(from).at(from)?;
     if old.is_dir() {
         return Err(is_dir(from));
     }
     let mut source = File::open(from).at(from)?;
     let permissions = old.is_file().then(|| old.permissions());
-    replace(to, permissions, |f| io::copy(&mut source, f).map(drop)).map_err(Wrong::at_second)
+    replace(to, overwrite, None, permissions, |f| io::copy(&mut source, f).map(drop)).map_err(Wrong::at_second)
 }
 
-fn rename(from: &Path, to: &Path) -> R<()> {
+fn rename(from: &Path, to: &Path, overwrite: bool) -> R<()> {
     let old = fs::symlink_metadata(from).at(from)?;
-    match fs::rename(from, to) {
+    let renamed = match overwrite {
+        true => fs::rename(from, to),
+        false => rename_new(from, to, old.is_dir()),
+    };
+    match renamed {
         Err(e) if e.kind() == ErrorKind::CrossesDevices => {}
         r => return r.at(to).map_err(Wrong::at_second),
     }
     if !old.is_file() {
         return Err(Wrong::new(Kind::Other, "only a file can be moved to another disk"));
     }
-    copy(from, to)?;
+    copy(from, to, overwrite)?;
     if let (Ok(time), Ok(file)) = (old.modified(), OpenOptions::new().write(true).open(to)) {
         let _ = file.set_modified(time);
     }
     fs::remove_file(from).at(from)
 }
 
-fn make_dir(path: &Path) -> R<()> {
+/// Makes one folder, which has exactly this mode from the start.
+fn make_one(path: &Path, mode: Option<u32>) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    if let Some(mode) = mode {
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, mode);
+    }
+    match builder.create(path) {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists && path.is_dir() => return Ok(()),
+        r => r?,
+    }
+    // The system may have left something out.
+    match mode.and_then(permissions) {
+        Some(p) => fs::set_permissions(path, p),
+        None => Ok(()),
+    }
+}
+
+fn make_dir(path: &Path, mode: Option<u32>) -> R<()> {
     if path.as_os_str().is_empty() {
         return Err(Wrong::new(Kind::NotFound, "the path is empty"));
     }
-    fs::create_dir_all(path).at(path).map_err(|w| match w.kind {
+    let around = fs::create_dir_all(folder_of(path)).map_err(|e| match e.kind() {
+        // One of them is a file.
+        ErrorKind::AlreadyExists => ErrorKind::NotADirectory.into(),
+        _ => e,
+    });
+    let made = around.and_then(|()| make_one(path, mode));
+    made.at(path).map_err(|w| match w.kind {
         Kind::AlreadyExists => Wrong::new(w.kind, "there is a file with this name"),
         _ => w,
     })
@@ -443,20 +555,38 @@ fn info_of(path: &Path, shown: &str, link: bool, m: &Metadata) -> Info {
         size: if m.is_file() { m.len() } else { 0 },
         // Some disks do not know it.
         modified: m.modified().map_or(0, nanos),
+        rights: Rights::of(m),
     }
+}
+
+/// What is at a path in a folder, also if it is a link that leads nowhere. Gives nothing if another program has
+/// removed it since.
+fn info_in(path: &Path) -> Option<Info> {
+    let own = fs::symlink_metadata(path).ok()?;
+    let link = own.is_symlink();
+    let there = if link { fs::metadata(path).unwrap_or(own) } else { own };
+    Some(info_of(path, &path.to_string_lossy(), link, &there))
+}
+
+fn find(pattern: &str) -> Result<Vec<Info>, Failure> {
+    let failure = |w: Wrong, path: &str| Failure {
+        kind: w.kind,
+        path: path.into(),
+        message: format!("cannot look for `{pattern}`: {}", w.why),
+    };
+    let glob = Glob::parse(pattern).map_err(|why| failure(Wrong::new(Kind::BadPattern, why), pattern))?;
+    let paths = glob.find().map_err(|(path, e)| {
+        let mut w = wrong(&path, &e);
+        w.why += &format!(" for `{}`", path.display());
+        failure(w, &path.to_string_lossy())
+    })?;
+    Ok(paths.iter().filter_map(|p| info_in(p)).collect())
 }
 
 fn list(folder: &Path) -> R<Vec<Info>> {
     let mut all = vec![];
     for entry in fs::read_dir(folder).at(folder)? {
-        let entry = entry.at(folder)?;
-        let path = entry.path();
-        // Another program may have removed it since.
-        let Ok(own) = fs::symlink_metadata(&path) else { continue };
-        let link = own.is_symlink();
-        // One that leads nowhere is still in the folder.
-        let there = if link { fs::metadata(&path).unwrap_or(own) } else { own };
-        all.push(info_of(&path, &path.to_string_lossy(), link, &there));
+        all.extend(info_in(&entry.at(folder)?.path()));
     }
     all.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(all)
@@ -473,6 +603,9 @@ impl Info {
             Value::Bool(self.link),
             Value::int(IntTy::U64, self.size as i128),
             Value::Instant(Rc::new(self.modified)),
+            Value::int(IntTy::U32, self.rights.mode as i128),
+            Value::int(IntTy::U32, self.rights.owner as i128),
+            Value::int(IntTy::U32, self.rights.group as i128),
         ]))
     }
 }
@@ -558,6 +691,8 @@ impl Files {
             path: job.path.to_string().into(),
             to: job.to.to_string().into(),
             data: job.data.to_vec().into(),
+            overwrite: job.overwrite,
+            mode: job.mode,
         };
         let (sender, outcome) = oneshot::channel();
         let wake = Wake {

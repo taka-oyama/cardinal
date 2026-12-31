@@ -1,0 +1,6 @@
+use fs
+
+fn main() {
+  // It is 0o1274, which nobody means.
+  try! fs.make_dir("keys", mode: 700) //! the mode 700 is above 0o777, write it in octal as in `0o700`
+}

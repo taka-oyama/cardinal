@@ -683,6 +683,7 @@ pub enum FileOp {
     Write,
     Append,
     List,
+    Glob,
     Info,
     Exists,
     Copy,

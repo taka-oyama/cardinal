@@ -6,7 +6,7 @@
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 /// An empty folder with a program in it.
 fn folder(name: &str, main: &str) -> PathBuf {
@@ -70,6 +70,74 @@ fn permissions() {
 }
 
 #[test]
+fn modes() {
+    let dir = folder(
+        "modes",
+        r#"
+        try fs.write("key", "k", mode: 0o600)
+        try fs.write("key", "again")
+        try fs.write_bin("open", b"o", mode: 0o666, overwrite: false)
+        try fs.write("there", "new", mode: 0o640)
+        try fs.make_dir("a/b/c", mode: 0o777)
+        try fs.make_dir("a/b/c", mode: 0o700)
+        try fs.make_dir("private", mode: 0o700)
+        try fs.write("fresh", "")
+        for $i in try fs.list(".") { print($"{$i.name} {$i.mode.to_binary()} {$i.owner} {$i.group}") }
+        "#,
+    );
+    fs::write(dir.join("there"), "old").unwrap();
+    fs::set_permissions(dir.join("there"), Permissions::from_mode(0o644)).unwrap();
+    let (out, errors) = run_after("umask 077", &dir);
+    assert_eq!(errors, "");
+    let modes = ["key", "open", "there", "a", "a/b", "a/b/c", "private", "fresh"].map(|name| mode(&dir.join(name)));
+    assert_eq!(modes, [0o600, 0o666, 0o640, 0o700, 0o700, 0o777, 0o700, 0o600]);
+
+    let mut want = String::new();
+    for name in names(&dir) {
+        let m = fs::metadata(dir.join(&name)).unwrap();
+        want += &format!("{name} {:b} {} {}\n", m.mode() & 0o777, m.uid(), m.gid());
+    }
+    assert_eq!(out, want);
+}
+
+/// Of many programs that make the same file at once, one succeeds.
+#[test]
+fn only_one_makes_it() {
+    let dir = folder(
+        "lock",
+        r#"
+        try fs.write("ready", "")
+        while not fs.exists?("go") { time.sleep(1ms) }
+        $id := $"{uuid.v4()}"
+        $made := (0..<20).to_arr().map(|$n| match $n % 3 {
+          0 => fs.write($"lock{$n}", $id, overwrite: false),
+          1 => { try! fs.write($id, $id); fs.move($id, $"lock{$n}", overwrite: false) }
+          _ => { try! fs.make_dir($"{$id}d/{$id}"); fs.move($"{$id}d", $"lock{$n}", overwrite: false) }
+        } is ok())
+        for ($n, $ok) in $made.enumerate() {
+          if $ok { print($"{$n} {fs.read($"lock{$n}") == ok($id) or fs.exists?($"lock{$n}/{$id}")}") }
+        }
+        "#,
+    );
+    let start = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_cardinal"));
+        c.arg("main.card").current_dir(&dir).stdout(Stdio::piped());
+        c.spawn().unwrap()
+    };
+    let programs: Vec<_> = (0..6).map(|_| start()).collect();
+    fs::write(dir.join("go"), "").unwrap();
+    let mut made: Vec<String> = vec![];
+    for p in programs {
+        let out = p.wait_with_output().unwrap();
+        assert!(out.status.success());
+        made.extend(String::from_utf8(out.stdout).unwrap().lines().map(str::to_string));
+    }
+    made.sort_by_key(|l| l.split(' ').next().unwrap().parse::<u32>().unwrap());
+    let want: Vec<String> = (0..20).map(|n| format!("{n} true")).collect();
+    assert_eq!(made, want);
+}
+
+#[test]
 fn a_file_that_must_not_change() {
     let dir = folder("read_only", r#"print(fs.write("fixed", "new").map_err(|$e| $e.kind))"#);
     let fixed = dir.join("fixed");
@@ -92,6 +160,13 @@ fn links() {
         try fs.write("to_nothing", "made")
         print(try fs.read("to_file"))
         print((fs.exists?("lost"), fs.write("circle", "").map_err(|$e| $e.kind)))
+        print(fs.write("lost", "", overwrite: false).map_err(|$e| $e.kind))
+        try fs.copy("dir/file", "moving", overwrite: false)
+        try fs.move("to_file", "to_file2", overwrite: false)
+        try fs.move("to_file2", "to_file", overwrite: false)
+        print((try fs.glob("**/file")).map(|$i| $i.path))
+        print((try fs.glob("*/file")).map(|$i| $i.path))
+        print((try fs.glob("to_dir/**")).map(|$i| $i.path))
         for $i in try fs.list(".") { if $i.link { print($"{$i.name} {$i.kind}") } }
         print(fs.remove_dir("to_dir", all: true).map_err(|$e| $e.kind))
         print(fs.remove_dir("to_dir/", all: true).map_err(|$e| $e.kind))
@@ -114,7 +189,8 @@ fn links() {
     }
     prints(
         &dir,
-        "new\n(false, err(other))\ncircle other\nlost other\nto_dir dir\nto_file file\nto_nothing file\n\
+        "new\n(false, err(other))\nerr(already_exists)\n[\"dir/file\"]\n[\"dir/file\", \"to_dir/file\"]\n\
+         [\"to_dir/file\", \"to_dir/made\", \"to_dir/sub\"]\ncircle other\nlost other\nto_dir dir\nto_file file\nto_nothing file\n\
          err(not_dir)\nerr(not_dir)\n",
     );
     // The links are still links, and what they lead to has changed. Removing one leaves the folder.
@@ -137,6 +213,10 @@ fn never_half_a_file() {
     assert_eq!(fs::read(dir.join("data")).unwrap(), b"old");
     let left = names(&dir);
     assert!(left.len() == 3 && left[0].starts_with(".cardinal-"), "{left:?}");
+
+    let dir = folder("killed_new", &main.replace("\"\"))", "\"\"), overwrite: false)"));
+    assert_eq!(run_after("ulimit -c 0; ulimit -f 8", &dir).0, "");
+    assert!(!dir.join("data").exists());
 
     // Here it gets an error instead, and cleans up.
     let dir = folder("too_large", main);

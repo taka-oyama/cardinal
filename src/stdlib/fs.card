@@ -4,16 +4,18 @@ mod fs
 // the path that is wrong, and a message.
 native fn __fs_read($path: str): result<str, (u8, str, str)>
 native fn __fs_read_bin($path: str): result<bin, (u8, str, str)>
-native fn __fs_write($path: str, $text: str): result<nothing, (u8, str, str)>
-native fn __fs_write_bin($path: str, $data: bin): result<nothing, (u8, str, str)>
+native fn __fs_write($path: str, $text: str, $overwrite: bool, $mode: u32): result<nothing, (u8, str, str)>
+native fn __fs_write_bin($path: str, $data: bin, $overwrite: bool, $mode: u32): result<nothing, (u8, str, str)>
 native fn __fs_append($path: str, $text: str): result<nothing, (u8, str, str)>
 native fn __fs_exists($path: str): bool
-// The name, the path, a number for `Kind`, whether it is a link, the size, and when it was changed.
-native fn __fs_info($path: str): result<(str, str, u8, bool, u64, instant), (u8, str, str)>
-native fn __fs_list($path: str): result<arr<(str, str, u8, bool, u64, instant)>, (u8, str, str)>
-native fn __fs_copy($from: str, $to: str): result<nothing, (u8, str, str)>
-native fn __fs_move($from: str, $to: str): result<nothing, (u8, str, str)>
-native fn __fs_make_dir($path: str): result<nothing, (u8, str, str)>
+// The name, the path, a number for `Kind`, whether it is a link, the size, when it was changed, and its mode,
+// owner and group.
+native fn __fs_info($path: str): result<(str, str, u8, bool, u64, instant, u32, u32, u32), (u8, str, str)>
+native fn __fs_list($path: str): result<arr<(str, str, u8, bool, u64, instant, u32, u32, u32)>, (u8, str, str)>
+native fn __fs_glob($pattern: str): result<arr<(str, str, u8, bool, u64, instant, u32, u32, u32)>, (u8, str, str)>
+native fn __fs_copy($from: str, $to: str, $overwrite: bool): result<nothing, (u8, str, str)>
+native fn __fs_move($from: str, $to: str, $overwrite: bool): result<nothing, (u8, str, str)>
+native fn __fs_make_dir($path: str, $mode: u32): result<nothing, (u8, str, str)>
 native fn __fs_remove($path: str): result<nothing, (u8, str, str)>
 native fn __fs_remove_dir($path: str): result<nothing, (u8, str, str)>
 native fn __fs_remove_all($path: str): result<nothing, (u8, str, str)>
@@ -21,7 +23,8 @@ native fn __fs_remove_all($path: str): result<nothing, (u8, str, str)>
 // Why something with a file has failed.
 pub struct Error {
   pub kind: ErrorKind
-  // As the program gave it. `copy` and `move` have two, and this is the one that is wrong.
+  // As the program gave it. `copy` and `move` have two, and this is the one that is wrong. For `glob`, this is
+  // the pattern, or what it could not read.
   pub path: str
   // Has the path in it.
   pub message: str
@@ -39,6 +42,8 @@ pub enum ErrorKind {
   // Not UTF-8, so only `read_bin` can read it.
   not_text
   no_space
+  // For `glob`.
+  bad_pattern
   other
 }
 
@@ -54,6 +59,11 @@ pub struct Info {
   pub size: u64
   // When its content was changed last.
   pub modified: instant
+  // Who can do what with it, as in `0o644`.
+  pub mode: u32
+  // The numbers that the system has for the user and the group.
+  pub owner: u32
+  pub group: u32
 
   pub fn file?($self): bool { $self.kind is .file }
   pub fn dir?($self): bool { $self.kind is .dir }
@@ -71,16 +81,42 @@ const ERROR_KINDS: arr<ErrorKind> = [
   .not_empty,
   .not_text,
   .no_space,
+  .bad_pattern,
   .other,
 ]
 const KINDS: arr<Kind> = [.file, .dir, .other]
+
+// Has the system decide on the mode of what is new, which mostly gives `0o644` for files and `0o755` for folders.
+pub const DEFAULT_MODE: u32 = 0xffff_ffff
+
+// Someone who forgets the `0o` in `mode: 700` means another number. Most of the usual ones are too large then.
+fn checked_mode($mode: u32): u32 {
+  if $mode > 0o777 and $mode != DEFAULT_MODE {
+    panic($"the mode {$mode} is above 0o777, write it in octal as in `0o700`")
+  }
+  $mode
+}
 
 fn failed(($kind, $path, $message): (u8, str, str)): Error {
   Error { kind: ERROR_KINDS[$kind], path: $path, message: $message }
 }
 
-fn info_of(($name, $path, $kind, $link, $size, $modified): (str, str, u8, bool, u64, instant)): Info {
-  Info { name: $name, path: $path, kind: KINDS[$kind], link: $link, size: $size, modified: $modified }
+fn info_of(
+  ($name, $path, $kind, $link, $size, $modified, $mode, $owner, $group): (
+    str, str, u8, bool, u64, instant, u32, u32, u32,
+  ),
+): Info {
+  Info {
+    name: $name,
+    path: $path,
+    kind: KINDS[$kind],
+    link: $link,
+    size: $size,
+    modified: $modified,
+    mode: $mode,
+    owner: $owner,
+    group: $group,
+  }
 }
 
 /// The whole text of a file. One that is not UTF-8 is an error, and only `read_bin` reads it.
@@ -102,13 +138,39 @@ pub fn read_bin($path: str): result<bin, Error> { __fs_read_bin($path).map_err(f
 /// try! fs.write("notes.txt", "Buy milk")
 /// try! fs.write("notes.txt", "Buy tea")
 /// try! fs.read("notes.txt")   //> Buy tea
-pub fn write($path: str, $text: str): result<nothing, Error> { __fs_write($path, $text).map_err(failed) }
+///
+/// With `overwrite: false`, it is an error if there is something with this name.
+///
+/// try! fs.write("a.txt", "one")
+/// fs.write("a.txt", "two", overwrite: false).map_err(|$e| $e.kind)   //> err(already_exists)
+/// try! fs.read("a.txt")                                              //> one
+///
+/// `mode` says who can do what with it. Without it, the file keeps what it had.
+///
+/// try! fs.write("key", "abc", mode: 0o600)
+/// try! fs.write("key", "def")
+/// (try! fs.info("key")).mode == 0o600   //> true
+pub fn write(
+  $path: str,
+  $text: str,
+  $overwrite: bool = true,
+  $mode: u32 = DEFAULT_MODE,
+): result<nothing, Error> {
+  __fs_write($path, $text, $overwrite, checked_mode($mode)).map_err(failed)
+}
 
 /// As `write`, for what is no text.
 ///
 /// try! fs.write_bin("dot.gif", h"474946")
 /// try! fs.info("dot.gif").size   //> 3
-pub fn write_bin($path: str, $data: bin): result<nothing, Error> { __fs_write_bin($path, $data).map_err(failed) }
+pub fn write_bin(
+  $path: str,
+  $data: bin,
+  $overwrite: bool = true,
+  $mode: u32 = DEFAULT_MODE,
+): result<nothing, Error> {
+  __fs_write_bin($path, $data, $overwrite, checked_mode($mode)).map_err(failed)
+}
 
 /// Adds text at the end of a file. If there is none, it makes one.
 ///
@@ -137,26 +199,59 @@ pub fn list($path: str): result<arr<Info>, Error> {
   __fs_list($path).map(|$all| $all.map(info_of)).map_err(failed)
 }
 
+/// What fits a pattern, by path. `*` is any part of a name, `**` any number of folders, `?` one character,
+/// `[a-z]` one of these, and `{a,b}` either one. Hidden files need a `.` in the pattern.
+///
+/// try! fs.make_dir("photos/2026")
+/// try! fs.write("photos/a.png", "")
+/// try! fs.write("photos/2026/b.jpg", "")
+/// (try! fs.glob("photos/**/*.{png,jpg}")).map(|$f| $f.path)   //> ["photos/2026/b.jpg", "photos/a.png"]
+/// (try! fs.glob("*.gif")).len()                               //> 0
+pub fn glob($pattern: str): result<arr<Info>, Error> {
+  __fs_glob($pattern).map(|$all| $all.map(info_of)).map_err(failed)
+}
+
+/// A name for a pattern of `glob` in which nothing is special.
+///
+/// fs.escape_glob("[draft]*")   //> [[]draft][*]
+pub fn escape_glob($text: str): str {
+  $text.to_seq().map(|$c| match $c {
+    '*' | '?' | '[' | '{' | '}' | ',' => $"[{$c}]",
+    _ => $"{$c}",
+  }).to_arr().join("")
+}
+
 /// Copies a file, in place of the one that was there, as `write` does.
 ///
 /// try! fs.write("a.txt", "hi")
 /// try! fs.copy("a.txt", "b.txt")
 /// try! fs.read("b.txt")   //> hi
-pub fn copy($from: str, $to: str): result<nothing, Error> { __fs_copy($from, $to).map_err(failed) }
+pub fn copy($from: str, $to: str, $overwrite: bool = true): result<nothing, Error> {
+  __fs_copy($from, $to, $overwrite).map_err(failed)
+}
 
-/// Gives a file or folder another path. A file that was there is replaced.
+/// Gives a file or folder another path. A file that was there is replaced, or an error with `overwrite: false`.
 ///
 /// try! fs.write("a.txt", "hi")
 /// try! fs.move("a.txt", "b.txt")
 /// (fs.exists?("a.txt"), fs.exists?("b.txt"))   //> (false, true)
-pub fn move($from: str, $to: str): result<nothing, Error> { __fs_move($from, $to).map_err(failed) }
+pub fn move($from: str, $to: str, $overwrite: bool = true): result<nothing, Error> {
+  __fs_move($from, $to, $overwrite).map_err(failed)
+}
 
 /// Makes a folder, and those around it that are missing. If it is there already, that is fine.
 ///
 /// try! fs.make_dir("photos/2026")
 /// try! fs.make_dir("photos")
 /// try! fs.info("photos/2026").dir?()   //> true
-pub fn make_dir($path: str): result<nothing, Error> { __fs_make_dir($path).map_err(failed) }
+///
+/// `mode` is for this folder, not for those around it, and changes none that is there already.
+///
+/// try! fs.make_dir("keys", mode: 0o700)
+/// (try! fs.info("keys")).mode == 0o700   //> true
+pub fn make_dir($path: str, $mode: u32 = DEFAULT_MODE): result<nothing, Error> {
+  __fs_make_dir($path, checked_mode($mode)).map_err(failed)
+}
 
 /// Removes a file or a symbolic link.
 ///
