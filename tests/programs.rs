@@ -3,6 +3,7 @@
 //! `//> text` is a line the program must print, in order. `//! text` is part of what it must write
 //! to standard error, which is the error it stops with or comes from `eprint`. `//= exit code 2` is
 //! the exit code it must end with, where that does not follow from the rest. A `//>` alone is an empty line.
+//! Spaces at the end of a printed line do not count, as `cardinal fmt` removes them from the comments.
 //!
 //! Set `CARDINAL_TEST=<substring>` to run only matching `.card` files or Markdown blocks.
 
@@ -77,7 +78,7 @@ fn check_output(text: &str, status_code: Option<i32>, status_text: &str, stdout:
         None => 0,
         _ => 1,
     });
-    let ok = stdout.lines().eq(want.iter().map(String::as_str))
+    let ok = stdout.lines().map(str::trim_end).eq(want.iter().map(|l| l.trim_end()))
         && errors.iter().all(|e| shown.contains(e.as_str()))
         && status_code == Some(code);
     (!ok).then(|| format!("-- {status_text}, not {code}\n-- stdout\n{stdout}-- stderr\n{stderr}"))
