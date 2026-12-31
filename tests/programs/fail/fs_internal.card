@@ -1,0 +1,3 @@
+fn main() {
+  print(__fs_read("a")) //! unknown function `__fs_read`
+}

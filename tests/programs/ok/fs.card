@@ -1,0 +1,85 @@
+use fs
+use fs.{Error, ErrorKind, Info, Kind}
+
+fn kind<T>($r: result<T, Error>): option<ErrorKind> { match $r { ok($_) => none, err($e) => some($e.kind) } }
+
+fn why<T>($r: result<T, Error>): str { match $r { ok($_) => "fine", err($e) => $"{$e.path}: {$e.message}" } }
+
+fn read_or_empty($path: str): str {
+  match fs.read($path) {
+    ok($text) => $text,
+    err($e) => if $e.kind is .not_found { "" } else { panic($e.message) },
+  }
+}
+
+fn main(): result<nothing, Error> {
+  // Texts and bytes.
+  try fs.write("a.txt", "héllo\r\n")
+  try fs.append("a.txt", "more")
+  try fs.append("new.txt", "first")
+  print(try fs.read("a.txt") == "héllo\r\nmore") //> true
+  print(try fs.read("new.txt"))                  //> first
+  try fs.write("a.txt", "")
+  print(try fs.read("a.txt") == "") //> true
+  try fs.write_bin("b.bin", h"00ff")
+  print(try fs.read_bin("b.bin"))       //> bin(00ff)
+  print(try fs.read_bin("new.txt"))     //> bin(6669727374)
+  print(why(fs.read("b.bin")))          //> b.bin: cannot read `b.bin`: it is not text in UTF-8, so only `read_bin` can read it
+  print(read_or_empty("nowhere") == "") //> true
+
+  // Large enough for more than one write.
+  $long := (0..<200_000).map(|$i| $"{$i}\n").to_arr().join("")
+  try fs.write("long.txt", $long)
+  print((try fs.info("long.txt").size, try fs.read("long.txt") == $long)) //> (1288890, true)
+  try fs.remove("long.txt")
+
+  // Folders.
+  try fs.make_dir("d/e/f")
+  try fs.make_dir("d/e")
+  try fs.write("d/z.txt", "12345")
+  $all := try fs.list("d")
+  print($all.map(|$i| ($i.name, $i.path, $i.kind, $i.link, $i.size))) //> [("e", "d/e", dir, false, 0), ("z.txt", "d/z.txt", file, false, 5)]
+  $info: Info = try fs.info("d/z.txt")
+  print(($info.file?(), $info.dir?(), $info.kind == Kind.file)) //> (true, false, true)
+  $age := instant.now() - $info.modified
+  print($age > -5s and $age < 60s)                         //> true
+  print((try fs.info("d/e").dir?(), try fs.list("d/e/f"))) //> (true, [])
+  print((try fs.info(".").name, try fs.info("d/").name))   //> (".", "d")
+
+  // Copies and moves take the place of what is there.
+  try fs.copy("d/z.txt", "a.txt")
+  print((try fs.read("a.txt"), try fs.read("d/z.txt"))) //> ("12345", "12345")
+  try fs.copy("a.txt", "a.txt")
+  try fs.move("new.txt", "d/z.txt")
+  print((fs.exists?("new.txt"), try fs.read("d/z.txt"))) //> (false, "first")
+  try fs.move("d", "moved")
+  print((fs.exists?("d"), fs.exists?("moved/e/f"))) //> (false, true)
+
+  // What goes wrong.
+  print([kind(fs.read("no")), kind(fs.info("no")), kind(fs.list("no")), kind(fs.remove("no")), kind(fs.read(""))])                 //> [some(not_found), some(not_found), some(not_found), some(not_found), some(not_found)]
+  print([kind(fs.write("no/a", "")), kind(fs.append("no/a", "")), kind(fs.write("", "")), kind(fs.make_dir(""))])                  //> [some(not_found), some(not_found), some(not_found), some(not_found)]
+  print([kind(fs.read("moved")), kind(fs.write("moved", "")), kind(fs.write("new/", "")), kind(fs.append("moved", ""))])           //> [some(is_dir), some(is_dir), some(is_dir), some(is_dir)]
+  print([kind(fs.copy("moved", "x")), kind(fs.copy("a.txt", "moved")), kind(fs.remove("moved"))])                                  //> [some(is_dir), some(is_dir), some(is_dir)]
+  print([kind(fs.list("a.txt")), kind(fs.read("a.txt/b")), kind(fs.make_dir("a.txt/b")), kind(fs.remove_dir("a.txt", all: true))]) //> [some(not_dir), some(not_dir), some(not_dir), some(not_dir)]
+  print((kind(fs.make_dir("a.txt")), kind(fs.remove_dir("moved")), kind(fs.read("a\0b"))))                                         //> (some(already_exists), some(not_empty), some(other))
+
+  print(why(fs.write("no/a", "")))      //> no/a: cannot write `no/a`: there is no folder `no`
+  print(why(fs.read("moved")))          //> moved: cannot read `moved`: it is a folder
+  print(why(fs.copy("no", "x")))        //> no: cannot copy `no` to `x`: there is no such file or folder
+  print(why(fs.copy("a.txt", "no/x")))  //> no/x: cannot copy `a.txt` to `no/x`: there is no folder `no`
+  print(why(fs.move("a.txt", "moved"))) //> moved: cannot move `a.txt` to `moved`: `moved` is a folder
+  print(why(fs.make_dir("a.txt")))      //> a.txt: cannot make the folder `a.txt`: there is a file with this name
+  print(why(fs.remove("moved")))        //> moved: cannot remove `moved`: it is a folder, which only `remove_dir` removes
+  print(why(fs.remove_dir("moved")))    //> moved: cannot remove the folder `moved`: it is not empty, and only `all: true` removes what is in it too
+
+  try fs.remove_dir("moved/e/f")
+  try fs.remove_dir("moved", all: true)
+  // What failed has left nothing behind.
+  print((try fs.list(".")).map(|$i| $i.name)) //> ["a.txt", "b.bin"]
+
+  print([fs.join("a", "b"), fs.join("a/", "b"), fs.join("a", "/b"), fs.join("a/", "/b")]) //> ["a/b", "a/b", "a/b", "a/b"]
+  print([fs.join("", "b"), fs.join("a", ""), fs.join("/", "b"), fs.join("/", "/")])       //> ["b", "a", "/b", "/"]
+
+  try fs.read("nowhere") //! main returned err(Error { kind: not_found, path: "nowhere", message: "cannot read `nowhere`: there is no such file or folder" })
+  ok()
+}

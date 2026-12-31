@@ -518,6 +518,9 @@ pub enum Builtin {
     /// The state for a seed.
     Seeded,
     Token,
+    /// Works on files, and lets others run until the disk is done. The arguments are a path, and for some
+    /// another path or what to write.
+    Files(FileOp),
     // hash
     Sha256,
     Sha512,
@@ -671,6 +674,26 @@ pub enum Builtin {
     ToDegrees,
 }
 
+/// What `Builtin::Files` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileOp {
+    Read,
+    ReadBin,
+    /// Takes a `str` or a `bin`.
+    Write,
+    Append,
+    List,
+    Info,
+    Exists,
+    Copy,
+    Move,
+    MakeDir,
+    Remove,
+    RemoveDir,
+    /// Removes what is in the folder too.
+    RemoveAll,
+}
+
 impl Builtin {
     /// Whether other tasks may run before it gives its result.
     pub fn waits(self) -> bool {
@@ -689,6 +712,7 @@ impl Builtin {
                 | HttpNext
                 | HttpLock
                 | HttpSend
+                | Files(_)
         )
     }
 }

@@ -186,6 +186,7 @@ fn main() {
 | JSON | `Json.encode($user)` and `Json.decode<User>($text)`, whose errors name the field, line and column. `#[Json.case(.camel)]` and `#[Json.key("id")]` change the names |
 | Time | `Date`, `DateTime`, `TimeZone`, `Calendar` and `Stopwatch`, with time zones and daylight saving time. `1h + 30m` is a `dur` and `#2026-12-27T12:00:00Z#` is an `instant`, both built-in types, and `time.sleep(250ms)` waits |
 | Settings | `env.get("PORT")` and `env.require("DATABASE_URL")` for environment variables, and `env.require_secret("API_KEY")` for one that `print` must not show |
+| Files | `fs.read("notes.txt")` and `fs.write("notes.txt", $text)`, which never leaves half a file, `fs.read_bin` and `fs.write_bin` for bytes, and `fs.list("photos")`. An error has a `kind` such as `.not_found`. Other tasks run while the disk works |
 | Command line | `proc.args()` for the arguments, and exit codes from `fn main(): u8`, with names such as `proc.EXIT_USAGE`. `eprint` writes to standard error, and `print("Name: ", newline: false)` stays on the line. `while not proc.stop_requested?(wait: 1s) { .. }` ends on Ctrl+C or `SIGTERM`, with time to clean up, and `proc.next_signal([.usr1])` asks for other signals |
 | Text | Unicode `str` and `char`, `graphemes()` for letters as a reader sees them, `$"Hi {$name}"`, and text over several lines with `"""` |
 | Collections | `arr` with slices such as `$xs[1..<3]`, tuples, a `map` that keeps the order of its keys, and ranges, as in `$age.between?(18...64)`. All of them, and your own types with `impl Iter<Song>`, work in `for` and share `map`, `filter`, `take`, `fold` and more |
@@ -218,7 +219,7 @@ The C compiler is for the cryptography that HTTPS needs, for zstd, and for the m
 
 ## Not there yet
 
-- Files
+- Going through large files in pieces
 - Tasks on several cores, and channels between tasks
 - HTTPS for the server, uploads to it, binary answers in the client, and websockets
 - Dates in other forms than `2026-12-27`
@@ -234,7 +235,7 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/check/` | Type, generic, borrow, and name checking (`body/`), specialization (`versions.rs`), routes (`routes.rs`), and warnings (`unused.rs`) |
 | `src/vm/` | IR, optimizer (`scopes.rs`, `inline.rs`), bytecode compiler (`compile/`), VM (`mod.rs`, `places.rs`, `eq.rs`, `tasks.rs`), values, builtins, and hashing |
 | `src/http/` | HTTP runtime (`mod.rs`), server, client, cookies, cache, compression, and URI handling |
-| `src/stdlib/` | `prelude.card`, standard modules (`env.card`, `hash.card`, `http.card`, `math.card`, `proc.card`, `rand.card`, `time.card`), and their Rust backing (`time.rs`, `zone.rs`, `json.rs`, `reflect.rs`, `uuid.rs`, `rand.rs`, `digest.rs`, `signals.rs`, `input.rs`, `bell.rs`) |
+| `src/stdlib/` | `prelude.card`, standard modules (`env.card`, `fs.card`, `hash.card`, `http.card`, `math.card`, `proc.card`, `rand.card`, `time.card`), and their Rust backing (`time.rs`, `zone.rs`, `json.rs`, `reflect.rs`, `uuid.rs`, `rand.rs`, `digest.rs`, `files.rs`, `signals.rs`, `input.rs`, `bell.rs`) |
 
 `cargo test` runs the programs in [`tests`](tests) and [`examples`](examples), the code in this file and in the spec, and the examples in the `///` comments of `src/stdlib`, and compares what they print. Set `CARDINAL_TEST=<substring>` to filter `.card` tests in `tests/programs.rs`.
 

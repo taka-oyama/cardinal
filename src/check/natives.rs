@@ -9,7 +9,7 @@ use super::body::Want;
 use super::infer::{VarKind, subst, type_args};
 use super::*;
 use crate::ast::Arg;
-use crate::ir::{Builtin as B, CharKind, Expr as E};
+use crate::ir::{Builtin as B, CharKind, Expr as E, FileOp};
 
 /// Which code runs for each of them, sorted by name. It is `None` where the checker looks at a call by
 /// itself, as the signature cannot say all: the code in an `assert`, or the type that `Json.decode` needs.
@@ -97,6 +97,20 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("__dur_nanos", Some(B::DurNanos)),
     ("__dur_parse", Some(B::DurParse)),
     ("__env", Some(B::EnvVar)),
+    ("__fs_append", Some(B::Files(FileOp::Append))),
+    ("__fs_copy", Some(B::Files(FileOp::Copy))),
+    ("__fs_exists", Some(B::Files(FileOp::Exists))),
+    ("__fs_info", Some(B::Files(FileOp::Info))),
+    ("__fs_list", Some(B::Files(FileOp::List))),
+    ("__fs_make_dir", Some(B::Files(FileOp::MakeDir))),
+    ("__fs_move", Some(B::Files(FileOp::Move))),
+    ("__fs_read", Some(B::Files(FileOp::Read))),
+    ("__fs_read_bin", Some(B::Files(FileOp::ReadBin))),
+    ("__fs_remove", Some(B::Files(FileOp::Remove))),
+    ("__fs_remove_all", Some(B::Files(FileOp::RemoveAll))),
+    ("__fs_remove_dir", Some(B::Files(FileOp::RemoveDir))),
+    ("__fs_write", Some(B::Files(FileOp::Write))),
+    ("__fs_write_bin", Some(B::Files(FileOp::Write))),
     ("__hmac_sha256", Some(B::HmacSha256)),
     ("__instant_from_nanos", Some(B::InstantFromNanos)),
     ("__instant_nanos", Some(B::InstantNanos)),

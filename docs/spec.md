@@ -814,7 +814,7 @@ An argument is named after its parameter, without the `$`. Any parameter can be 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `hash`, `math`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and `dur`. So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one, and [`join`](#arrt) has names for all of its own. Other built-in functions and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `fs`, `hash`, `math`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and `dur`. So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one, and [`join`](#arrt) has names for all of its own. Other built-in functions and functions in a variable do not.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -1982,11 +1982,11 @@ fn main() {
 
 ### When tasks take turns
 
-All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in [`proc.stop_requested?`](#stopping-cleanly) and [`proc.next_signal`](#other-signals) with a `wait`, in `wait()` and [those that can cancel](#cancelling-a-task), in `read_line`, in a [request to another server](#requests-to-other-servers), at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
+All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in [`proc.stop_requested?`](#stopping-cleanly) and [`proc.next_signal`](#other-signals) with a `wait`, in `wait()` and [those that can cancel](#cancelling-a-task), in `read_line`, in a [request to another server](#requests-to-other-servers), while the disk works for [`fs`](#fs), at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
 
 So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks. `time.sleep(0s)` in a long loop lets the others have a turn.
 
-The functions that the interpreter calls itself, such as `order` of [`Ord`](#ord), `eq` of `Eq`, and `encode` and `decode` of [`Codec`](#codec), are not interrupted. A sleep, a request or `read_line` in them holds up all tasks, and to wait for a task there stops the program.
+The functions that the interpreter calls itself, such as `order` of [`Ord`](#ord), `eq` of `Eq`, and `encode` and `decode` of [`Codec`](#codec), are not interrupted. A sleep, a request, a file or `read_line` in them holds up all tasks, and to wait for a task there stops the program.
 
 ### Cancelling a task
 
@@ -2111,7 +2111,7 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
-The modules [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc), [`math`](#math), [`rand`](#rand) and [`hash`](#hash) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
+The modules [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc), [`fs`](#fs), [`math`](#math), [`rand`](#rand) and [`hash`](#hash) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
 
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
@@ -3788,6 +3788,158 @@ fn main() {
 ```
 
 Such a task cannot change the state that the routes share as `&$app`, since a [task](#15-tasks) only has copies of the variables around it. So it can do work of its own, but cannot give the routes new settings, for example.
+
+### `fs`
+
+This module comes with the interpreter, and reads and writes files:
+
+```
+use fs
+
+fn main(): result<nothing, fs.Error> {
+  try fs.make_dir("photos")
+  try fs.write("photos/list.txt", "cat\n")
+  try fs.append("photos/list.txt", "dog\n")
+  print(try fs.read("photos/list.txt"))
+  //> cat
+  //> dog
+  //>
+  try fs.write_bin("photos/dot.gif", h"47494638")
+
+  for $file in try fs.list("photos") {
+    print($"{$file.name} {$file.size}")
+    //> dot.gif 4
+    //> list.txt 8
+  }
+  ok()
+}
+```
+
+| Function | |
+| --- | --- |
+| `fs.read($path: str): result<str, Error>` | The whole text of a file. One that is not UTF-8 is an error |
+| `fs.read_bin($path: str): result<bin, Error>` | The whole content of any file |
+| `fs.write($path: str, $text: str): result<nothing, Error>` | Makes a file with this text, or [replaces](#replacing-a-file) the one that is there |
+| `fs.write_bin($path: str, $data: bin): result<nothing, Error>` | The same with bytes |
+| `fs.append($path: str, $text: str): result<nothing, Error>` | Adds text at the end of a file, or makes it |
+| `fs.list($path: str): result<arr<Info>, Error>` | What is in a folder, sorted by name, but not what is in the folders in it |
+| `fs.info($path: str): result<Info, Error>` | What the system knows of a file or folder |
+| `fs.exists?($path: str): bool` | Whether there is a file or folder. It is `false` too if the program may not look there |
+| `fs.copy($from: str, $to: str): result<nothing, Error>` | Copies a file, and [replaces](#replacing-a-file) the one that is there |
+| `fs.move($from: str, $to: str): result<nothing, Error>` | Gives a file or folder another path. A file that is there is replaced. Only a file can move to another disk |
+| `fs.make_dir($path: str): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine |
+| `fs.remove($path: str): result<nothing, Error>` | Removes a file or a symbolic link |
+| `fs.remove_dir($path: str, $all: bool = false): result<nothing, Error>` | Removes an empty folder, or with `all: true` also one with files and folders in it |
+| `fs.join($path: str, $name: str): str` | One path from two |
+
+A path that does not start with `/` starts from the folder in which the program was started, not from the one of its file. A `~` has no meaning. Text is read and written as it is, so a file from Windows keeps its `\r\n`.
+
+A file is read and written as a whole, so it has to fit in memory. There is no way yet to go through a larger one in pieces.
+
+While the disk works, other [tasks](#15-tasks) run. A task that is [cancelled](#cancelling-a-task) meanwhile does not take back what it has begun: a file that it writes may or may not be replaced.
+
+#### Replacing a file
+
+`write`, `write_bin` and `copy` never leave half a file. They write a new one in the same folder, and once it is complete, it takes the place of the old one. If that fails, or the program or the computer stops before the end, the old file is still there as it was. So this holds too:
+
+- The new file gets the permissions of the old one, and its owner as far as the system allows it. A file that did not exist gets the usual ones, and with `copy` those of the first file.
+- If the path is a symbolic link, the file that it leads to is replaced, and the link stays. Another hard link to the old file keeps the old content.
+- The program has to be allowed to write to the file and to make files in its folder.
+- A program that is killed while it writes can leave a file such as `.cardinal-9f86d081884c7d65.tmp` in the folder.
+- What is no normal file, such as `/dev/stdout`, is not replaced but written to.
+
+`append` changes the file itself, without a copy. If it fails, a part of the text may be there.
+
+#### What is in a folder
+
+`info` gives an `fs.Info`, and `list` one for each file and folder:
+
+| Field | |
+| --- | --- |
+| `name: str` | The last part of the path |
+| `path: str` | The path as given, and for `list` that of the folder with the name, so that other functions can take it |
+| `kind: Kind` | `file`, `dir`, or `other` for the likes of a device |
+| `link: bool` | Whether it is a symbolic link. The other fields are about what it leads to |
+| `size: u64` | In bytes, and 0 for what is not a file |
+| `modified: instant` | When its content last changed |
+
+`file?()` and `dir?()` ask for the `kind`. This goes through all folders in a folder, but not into links, which could lead in circles:
+
+```
+use fs
+
+fn size($folder: str): result<u64, fs.Error> {
+  $sum := 0u64
+  for $i in try fs.list($folder) {
+    $sum += if $i.dir?() and not $i.link { try size($i.path) } else { $i.size }
+  }
+  ok($sum)
+}
+
+fn main() {
+  try! fs.make_dir("a/b")
+  try! fs.write("a/one.txt", "1")
+  try! fs.write("a/b/two.txt", "22")
+  print(size("a"))    //> ok(3)
+}
+```
+
+For a link that leads nowhere, `list` gives the kind `other`, `info` an error and `exists?` a `false`. A name that is not valid UTF-8 has a `�` for each wrong part, and its path does not lead to the file.
+
+#### Errors with files
+
+An `fs.Error` has a `message` to show, the `path` that is wrong, and a `kind` to compare:
+
+```
+use fs
+
+fn settings($path: str): str {
+  match fs.read($path) {
+    ok($text) => $text,
+    err($e) => if $e.kind is .not_found { "{}" } else { panic($e.message) },
+  }
+}
+
+fn main() {
+  print(settings("settings.json"))    //> {}
+  try! fs.make_dir("settings")
+  print(settings("settings"))         //! cannot read `settings`: it is a folder
+}
+```
+
+| `fs.ErrorKind` | |
+| --- | --- |
+| `not_found` | There is no such file or folder. For a new file, there is no folder for it |
+| `already_exists` | `make_dir` found a file with that name |
+| `not_allowed` | The program may not do this, or the disk is read-only |
+| `is_dir` | It is a folder, and the function needs a file |
+| `not_dir` | It is no folder, and the function needs one |
+| `not_empty` | There is something in the folder |
+| `not_text` | It is not UTF-8, so only `read_bin` can read it |
+| `no_space` | The disk is full |
+| `other` | Anything else. The `message` has what the system says |
+
+To ask `exists?` first is not enough, as another program can remove the file right after it. So try it, and look at the error.
+
+#### Paths from others
+
+`fs.join` puts one `/` between two paths. If the second one starts with a `/`, it still goes on from the first. But it leaves a `..` as it is, and that can lead out of the folder. So check a name that comes from someone else, such as from a request, before it becomes a path:
+
+```
+use fs
+
+fn photo($name: str): option<str> {
+  if $name.contains?("/") or $name.starts_with?(".") { return none }
+  some(fs.join("photos", $name))
+}
+
+fn main() {
+  print(fs.join("photos/", "/cat.png"))      //> photos/cat.png
+  print(fs.join("photos", "../key.pem"))     //> photos/../key.pem
+  print(photo("cat.png"))                    //> some("photos/cat.png")
+  print(photo("../key.pem"))                 //> none
+}
+```
 
 ### `math`
 

@@ -1,0 +1,38 @@
+use fs
+use time
+
+fn write($n: i64): result<str, fs.Error> {
+  $path := $"{$n}.txt"
+  try fs.write($path, $"file {$n}")
+  try fs.append($path, "!")
+  fs.read($path)
+}
+
+// Compares itself with files, in a function that the interpreter calls.
+struct Named impl Eq {
+  path: str
+  pub fn eq($self, $other: self): bool { fs.read($self.path).unwrap_or("") == fs.read($other.path).unwrap_or("") }
+}
+
+fn main(): result<nothing, fs.Error> {
+  // More than there are threads.
+  $tasks := (1...300).to_arr().map(|$n| spawn write($n))
+  $texts := $tasks.map(|$t| $t.wait().unwrap_or("failed"))
+  print(($texts[0], $texts[299], $texts.all?(|$t| $t.starts_with?("file ") and $t.ends_with?("!")))) //> ("file 1!", "file 300!", true)
+  print((try fs.list(".")).len())                                                                    //> 300
+
+  // Errors come back to the task that asked.
+  $bad := spawn fs.read("nowhere")
+  print(($bad.wait().map_err(|$e| $e.kind), try fs.read("1.txt"))) //> (err(not_found), "file 1!")
+
+  // One that only lets others go first does not keep them from it.
+  $end := instant.now() + 300ms
+  spawn print(fs.read("2.txt").unwrap_or("")) //> file 2!
+  while instant.now() < $end { time.sleep(0s) }
+  print("then this") //> then this
+
+  $same := spawn { Named { path: "1.txt" } == Named { path: "1.txt" } }
+  $other := spawn { Named { path: "1.txt" } == Named { path: "2.txt" } }
+  print(($same.wait(), $other.wait())) //> (true, false)
+  ok()
+}

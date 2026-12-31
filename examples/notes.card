@@ -1,0 +1,42 @@
+// Keeps notes in files, one for each day, and lists them.
+
+use fs
+use time.Date
+
+const FOLDER: str = "notes"
+
+fn file($day: Date): str { fs.join(FOLDER, $"{$day}.txt") }
+
+fn add($day: Date, $note: str): result<nothing, fs.Error> {
+  try fs.make_dir(FOLDER)
+  fs.append(file($day), $"{$note}\n")
+}
+
+// A day without notes has no file, which is no error here.
+fn notes($day: Date): result<arr<str>, fs.Error> {
+  match fs.read(file($day)) {
+    ok($text) => ok($text.trim().split("\n")),
+    err($e) if $e.kind is .not_found => ok([]),
+    err($e) => err($e),
+  }
+}
+
+fn main(): result<nothing, fs.Error> {
+  $monday := try! Date.new(2026, 12, 28)
+  $tuesday := $monday.add_days(1)
+  try add($monday, "Buy milk")
+  try add($monday, "Call Ana")
+  try add($tuesday, "Fix the bike")
+
+  print(try notes($monday))              //> ["Buy milk", "Call Ana"]
+  print(try notes($tuesday.add_days(1))) //> []
+
+  for $file in try fs.list(FOLDER) {
+    print($"{$file.name}: {$file.size} bytes")
+    //> 2026-12-28.txt: 18 bytes
+    //> 2026-12-29.txt: 13 bytes
+  }
+
+  try fs.remove_dir(FOLDER, all: true)
+  ok()
+}

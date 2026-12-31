@@ -31,7 +31,7 @@ use crate::ast::BinOp;
 use crate::bytecode::*;
 use crate::client::Client;
 use crate::deep::{Shared, share};
-use crate::ir::{Builtin, Pat, Program};
+use crate::ir::{Builtin, FileOp, Pat, Program};
 use crate::reflect::KnownField;
 use crate::regex;
 use crate::server::{Answer, Server};
@@ -1169,6 +1169,7 @@ impl<'m> Vm<'m> {
                         | Builtin::HttpNext
                         | Builtin::HttpLock
                         | Builtin::HttpSend
+                        | Builtin::Files(_)
                         | Builtin::HttpRoute
                         | Builtin::HttpReply
                         | Builtin::HttpBody

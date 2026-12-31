@@ -15,11 +15,13 @@
 use super::*;
 use crate::bell::{self, bell};
 use crate::client::Pending;
+use crate::files::{self, Files, Job};
 use crate::input::input;
 use crate::server::Received;
 use crate::signals;
 use crate::time;
 use crate::value::{OnceCell, Task, Waiter};
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 use std::time::Duration;
@@ -61,6 +63,8 @@ struct Own {
     signal: Option<usize>,
     /// The request to another server that it waits for.
     request: Option<Pending>,
+    /// The work on a file that it waits for.
+    file: Option<files::Pending>,
     /// Whether it has the state of the routes, and if so, whether it can change it.
     lock: Option<bool>,
     /// Where the answer to the request goes that it was started for.
@@ -111,6 +115,7 @@ pub(super) struct Tasks<'m> {
     crowded: usize,
     /// Those that wait for a line of input.
     reading: Vec<Waiter>,
+    files: Files,
     /// Changes each time the bell rings. Set by the first operation that listens to it.
     news: Option<watch::Receiver<()>>,
     /// The task that started the server.
@@ -319,6 +324,8 @@ impl<'m> Vm<'m> {
         if let Some(c) = &self.client {
             self.tasks.wake(c.done());
         }
+        let done = self.tasks.files.done();
+        self.tasks.wake(done);
         if !self.tasks.reading.is_empty() && input().arrived() {
             // The first one gets the line, unless it is cancelled before its turn. The others wait again.
             let reading = take(&mut self.tasks.reading);
@@ -504,7 +511,7 @@ impl<'m> Vm<'m> {
             self.go_on(owner);
             // It no longer waits for what it did.
             self.tasks.groups.iter_mut().for_each(|g| g.waiting = None);
-            self.tasks.own.request = None;
+            (self.tasks.own.request, self.tasks.own.file) = (None, None);
             if self.tasks.listening.is_some_and(|w| w.task == owner) {
                 self.tasks.listening = None;
             }
@@ -593,8 +600,7 @@ impl<'m> Vm<'m> {
             Builtin::ReadLine => {
                 // Show a prompt before waiting for the answer.
                 let _ = self.out.flush();
-                let alone = self.tasks.others.len() == self.tasks.free.len() + 1;
-                let mut line = if self.inside > 0 || alone {
+                let mut line = if self.inside > 0 || self.alone() {
                     input().next_now()
                 } else {
                     self.hear();
@@ -855,15 +861,57 @@ impl<'m> Vm<'m> {
                 let w = self.tasks.sleep(end);
                 self.tasks.own.request = Some(client.send(session, sent, Some(w)));
             }
+            Builtin::Files(op) => {
+                if let Some(mut p) = self.tasks.own.file.take() {
+                    return Ok(Some(files::value(p.outcome())));
+                }
+                let direct = self.inside > 0 || self.alone();
+                if !direct {
+                    self.hear();
+                }
+                let args = &self.stack[args..];
+                let mut job = Job {
+                    op,
+                    path: builtins::text(&args[0]).into(),
+                    to: "".into(),
+                    data: Cow::Borrowed(&[]),
+                };
+                match op {
+                    FileOp::Copy | FileOp::Move => job.to = builtins::text(&args[1]).into(),
+                    FileOp::Write | FileOp::Append => {
+                        job.data = match &args[1] {
+                            Value::Bin(b) => Cow::Borrowed(&b[..]),
+                            s => Cow::Borrowed(builtins::text(s).as_bytes()),
+                        }
+                    }
+                    _ => {}
+                }
+                if !direct {
+                    let w = self.tasks.wait();
+                    self.tasks.own.file = self.tasks.files.start(&job, w);
+                }
+                if self.tasks.own.file.is_none() {
+                    return Ok(Some(files::value(files::run(&job))));
+                }
+            }
             _ => unreachable!("only these wait"),
         }
         Ok(None)
     }
 
+    /// Whether there is no other task that could run while this one waits.
+    fn alone(&self) -> bool {
+        self.tasks.others.len() == self.tasks.free.len() + 1
+    }
+
     /// Has the current task wait until the others that are ready had a turn, if there may be some.
     fn let_others_go(&mut self) -> bool {
         let t = &mut self.tasks;
-        let none = t.ready.is_empty() && t.sleeping.is_empty() && t.reading.is_empty() && t.listening.is_none();
+        let none = t.ready.is_empty()
+            && t.sleeping.is_empty()
+            && t.reading.is_empty()
+            && t.listening.is_none()
+            && !t.files.busy();
         if self.inside > 0 || none {
             return false;
         }

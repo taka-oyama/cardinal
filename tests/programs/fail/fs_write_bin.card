@@ -1,0 +1,5 @@
+use fs
+
+fn main() {
+  try! fs.write("a.png", b"abc") //! expected `str`, found `bin`
+}

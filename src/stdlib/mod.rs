@@ -2,6 +2,7 @@
 
 pub mod bell;
 pub mod digest;
+pub mod files;
 pub mod input;
 pub mod json;
 pub mod rand;

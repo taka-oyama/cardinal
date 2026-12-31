@@ -102,7 +102,16 @@ fn failure(path: &Path, text: &str) -> Option<String> {
         return check_output(text, Some(1), "exit status: 1", "", &stderr);
     }
     let _guard = text.contains("http.serve(").then(|| SERVER_LOCK.lock().unwrap());
-    let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cardinal"));
+    if text.contains("use fs") {
+        // It gets an empty folder of its own for its files.
+        let name = path.to_str().unwrap().replace(['/', '\\', ':'], "_");
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("files").join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        command.current_dir(dir);
+    }
+    let out = command
         .arg(path)
         // The spec shows what happens without these.
         .env_remove("PORT")
@@ -257,6 +266,7 @@ fn readme() {
 
 /// The programs in the `///` comments of `src/stdlib`, with the file and line of each. A paragraph is one if it
 /// has a mark or a `test`. If it has no `main`, it holds statements of it, and a line with `//>` prints its value.
+/// Those in a module that needs a `use` have it.
 ///
 /// Each public `native` function must have one, as only a call shows that its types fit its Rust code.
 fn documented() -> (Vec<(String, String)>, Vec<String>) {
@@ -280,7 +290,11 @@ fn documented() -> (Vec<(String, String)>, Vec<String>) {
             for lines in comment.split(|(_, l)| l.is_empty()) {
                 let is_test = lines.iter().any(|(_, l)| l.starts_with("test("));
                 if is_test || lines.iter().any(|(_, l)| l.contains("//>") || l.contains("//!")) {
-                    programs.push((format!("{file}_{}", lines[0].0), program(lines, is_test)));
+                    let mut text = program(lines, is_test);
+                    if file != "prelude" {
+                        text = format!("use {file}\n{text}");
+                    }
+                    programs.push((format!("{file}_{}", lines[0].0), text));
                 }
             }
             comment.clear();

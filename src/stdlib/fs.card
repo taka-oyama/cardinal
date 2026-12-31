@@ -1,0 +1,191 @@
+mod fs
+
+// All of these let other tasks run until the disk is done. For what fails they give a number for `ErrorKind`,
+// the path that is wrong, and a message.
+native fn __fs_read($path: str): result<str, (u8, str, str)>
+native fn __fs_read_bin($path: str): result<bin, (u8, str, str)>
+native fn __fs_write($path: str, $text: str): result<nothing, (u8, str, str)>
+native fn __fs_write_bin($path: str, $data: bin): result<nothing, (u8, str, str)>
+native fn __fs_append($path: str, $text: str): result<nothing, (u8, str, str)>
+native fn __fs_exists($path: str): bool
+// The name, the path, a number for `Kind`, whether it is a link, the size, and when it was changed.
+native fn __fs_info($path: str): result<(str, str, u8, bool, u64, instant), (u8, str, str)>
+native fn __fs_list($path: str): result<arr<(str, str, u8, bool, u64, instant)>, (u8, str, str)>
+native fn __fs_copy($from: str, $to: str): result<nothing, (u8, str, str)>
+native fn __fs_move($from: str, $to: str): result<nothing, (u8, str, str)>
+native fn __fs_make_dir($path: str): result<nothing, (u8, str, str)>
+native fn __fs_remove($path: str): result<nothing, (u8, str, str)>
+native fn __fs_remove_dir($path: str): result<nothing, (u8, str, str)>
+native fn __fs_remove_all($path: str): result<nothing, (u8, str, str)>
+
+// Why something with a file has failed.
+pub struct Error {
+  pub kind: ErrorKind
+  // As the program gave it. `copy` and `move` have two, and this is the one that is wrong.
+  pub path: str
+  // Has the path in it.
+  pub message: str
+}
+
+// The interpreter has them in the same order in `src/stdlib/files.rs`.
+pub enum ErrorKind {
+  not_found
+  already_exists
+  not_allowed
+  // A folder where it takes a file, and the other way round.
+  is_dir
+  not_dir
+  not_empty
+  // Not UTF-8, so only `read_bin` can read it.
+  not_text
+  no_space
+  other
+}
+
+// What the system knows of a file or folder.
+pub struct Info {
+  // The last part of the path.
+  pub name: str
+  pub path: str
+  // For a symbolic link, this and what follows `link` are about what it leads to.
+  pub kind: Kind
+  pub link: bool
+  // In bytes, and 0 for all but a file.
+  pub size: u64
+  // When its content was changed last.
+  pub modified: instant
+
+  pub fn file?($self): bool { $self.kind is .file }
+  pub fn dir?($self): bool { $self.kind is .dir }
+}
+
+// In the same order as in `src/stdlib/files.rs`. `other` is a device, a pipe, or a link that leads nowhere.
+pub enum Kind { file, dir, other }
+
+const ERROR_KINDS: arr<ErrorKind> = [
+  .not_found,
+  .already_exists,
+  .not_allowed,
+  .is_dir,
+  .not_dir,
+  .not_empty,
+  .not_text,
+  .no_space,
+  .other,
+]
+const KINDS: arr<Kind> = [.file, .dir, .other]
+
+fn failed(($kind, $path, $message): (u8, str, str)): Error {
+  Error { kind: ERROR_KINDS[$kind], path: $path, message: $message }
+}
+
+fn info_of(($name, $path, $kind, $link, $size, $modified): (str, str, u8, bool, u64, instant)): Info {
+  Info { name: $name, path: $path, kind: KINDS[$kind], link: $link, size: $size, modified: $modified }
+}
+
+/// The whole text of a file. One that is not UTF-8 is an error, and only `read_bin` reads it.
+///
+/// try! fs.write("notes.txt", "Buy milk")
+/// try! fs.read("notes.txt")            //> Buy milk
+/// (try? fs.read("other.txt")) is none   //> true
+pub fn read($path: str): result<str, Error> { __fs_read($path).map_err(failed) }
+
+/// The whole content of any file.
+///
+/// try! fs.write("notes.txt", "hi")
+/// try! fs.read_bin("notes.txt")   //> bin(6869)
+pub fn read_bin($path: str): result<bin, Error> { __fs_read_bin($path).map_err(failed) }
+
+/// Makes a file with this text, in place of the one that was there. If it fails or the program stops, that one
+/// is still there as it was. So it is never there by half.
+///
+/// try! fs.write("notes.txt", "Buy milk")
+/// try! fs.write("notes.txt", "Buy tea")
+/// try! fs.read("notes.txt")   //> Buy tea
+pub fn write($path: str, $text: str): result<nothing, Error> { __fs_write($path, $text).map_err(failed) }
+
+/// As `write`, for what is no text.
+///
+/// try! fs.write_bin("dot.gif", h"474946")
+/// try! fs.info("dot.gif").size   //> 3
+pub fn write_bin($path: str, $data: bin): result<nothing, Error> { __fs_write_bin($path, $data).map_err(failed) }
+
+/// Adds text at the end of a file. If there is none, it makes one.
+///
+/// try! fs.append("log.txt", "one,")
+/// try! fs.append("log.txt", "two")
+/// try! fs.read("log.txt")   //> one,two
+pub fn append($path: str, $text: str): result<nothing, Error> { __fs_append($path, $text).map_err(failed) }
+
+/// Whether there is a file or folder. It is `false` too if the program may not look there.
+///
+/// fs.exists?("notes.txt")   //> false
+pub fn exists?($path: str): bool { __fs_exists($path) }
+
+/// What the system knows of a file or folder.
+///
+/// try! fs.make_dir("photos")
+/// try! fs.info("photos").kind   //> dir
+pub fn info($path: str): result<Info, Error> { __fs_info($path).map(info_of).map_err(failed) }
+
+/// What is in a folder, by name, but not what is in the folders in it.
+///
+/// try! fs.write("b.txt", "")
+/// try! fs.write("a.txt", "")
+/// (try! fs.list(".")).map(|$f| $f.name)   //> ["a.txt", "b.txt"]
+pub fn list($path: str): result<arr<Info>, Error> {
+  __fs_list($path).map(|$all| $all.map(info_of)).map_err(failed)
+}
+
+/// Copies a file, in place of the one that was there, as `write` does.
+///
+/// try! fs.write("a.txt", "hi")
+/// try! fs.copy("a.txt", "b.txt")
+/// try! fs.read("b.txt")   //> hi
+pub fn copy($from: str, $to: str): result<nothing, Error> { __fs_copy($from, $to).map_err(failed) }
+
+/// Gives a file or folder another path. A file that was there is replaced.
+///
+/// try! fs.write("a.txt", "hi")
+/// try! fs.move("a.txt", "b.txt")
+/// (fs.exists?("a.txt"), fs.exists?("b.txt"))   //> (false, true)
+pub fn move($from: str, $to: str): result<nothing, Error> { __fs_move($from, $to).map_err(failed) }
+
+/// Makes a folder, and those around it that are missing. If it is there already, that is fine.
+///
+/// try! fs.make_dir("photos/2026")
+/// try! fs.make_dir("photos")
+/// try! fs.info("photos/2026").dir?()   //> true
+pub fn make_dir($path: str): result<nothing, Error> { __fs_make_dir($path).map_err(failed) }
+
+/// Removes a file or a symbolic link.
+///
+/// try! fs.write("a.txt", "")
+/// try! fs.remove("a.txt")
+/// fs.exists?("a.txt")   //> false
+pub fn remove($path: str): result<nothing, Error> { __fs_remove($path).map_err(failed) }
+
+/// Removes an empty folder, or with `all: true` also one with files in it.
+///
+/// try! fs.make_dir("photos/2026")
+/// fs.remove_dir("photos").map_err(|$e| $e.kind)   //> err(not_empty)
+/// try! fs.remove_dir("photos", all: true)
+/// fs.exists?("photos")                            //> false
+pub fn remove_dir($path: str, $all: bool = false): result<nothing, Error> {
+  (if $all { __fs_remove_all($path) } else { __fs_remove_dir($path) }).map_err(failed)
+}
+
+/// One path from two, with one `/` between them. The second one never takes the place of the first, but a
+/// `..` in it still leads out.
+///
+/// fs.join("photos", "cat.png")   //> photos/cat.png
+/// fs.join("photos/", "/a/b")     //> photos/a/b
+pub fn join($path: str, $name: str): str {
+  match ($path.ends_with?("/"), $name.starts_with?("/")) {
+    _ if $path.empty?() => $name,
+    _ if $name.empty?() => $path,
+    (true, true) => $path + $name.slice(1, $name.len()),
+    (false, false) => $"{$path}/{$name}",
+    _ => $path + $name,
+  }
+}
