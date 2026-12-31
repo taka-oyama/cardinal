@@ -53,6 +53,10 @@ tests/suites/parts/mean.card
 tests/suites/parts/sum.card
   ✓ adds
 
+tests/suites/prints.card
+on its way
+  ✓ prints and passes
+
 tests/suites/tasks.card
   ✓ an error in a task stops what waits for it
   ✓ also if nothing waits for its result
@@ -99,4 +103,4 @@ tests/suites/uris.card
   ✓ with_* methods stay valid
   ✓ what an address cannot hold stops the program
 
-22 passed, 8 failed
+23 passed, 8 failed

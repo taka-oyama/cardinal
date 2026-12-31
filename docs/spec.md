@@ -62,6 +62,8 @@ The module [`proc`](#proc) has names for these numbers.
 | `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#proc) |
 | `cardinal check file.card` | Only checks it |
 | `cardinal test [path ..]` | Runs the [tests](#20-tests) in files and folders, by default in the current folder |
+| `cardinal test --only "text"` | Runs only the tests with that text in their name |
+| `cardinal test --quiet` | Shows only the tests that fail, and the totals |
 | `cardinal --version` | Shows the version |
 
 ## 2. Lexical structure
@@ -2285,7 +2287,10 @@ fn main() {
 - A test ends at its first error, and the others still run. Each starts afresh.
 - Names are one line of text, and unique in their file.
 - Given a folder, `cardinal test` runs all `.card` files in it and in the folders inside, except hidden folders. A file needs no `main` for this.
-- Its exit code is 1 if a test fails or a file cannot be checked.
+- `--only "text"` runs only the tests with that text in their name, upper and lower case being different. Files without such a test are not checked.
+- `--quiet` shows only the tests that fail, with what they `print`, and the totals. What `eprint` writes always shows.
+- Both options work together, and before or after the paths.
+- Its exit code is 1 if a test fails, if a file cannot be checked, or if no test has the text of `--only` in its name.
 
 ## 21. Built-in functions and methods
 

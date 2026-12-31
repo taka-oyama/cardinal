@@ -297,3 +297,58 @@ fn test_command() {
     let (out, errors, ok) = run_tests(&["tests/programs/ok/once.card"]);
     assert!(ok, "{out}{errors}");
 }
+
+#[test]
+fn test_only() {
+    // Files without such a test are left out, also if they have errors.
+    let adds = "tests/suites/parts/mean.card\n  ✓ adds\n\ntests/suites/parts/sum.card\n  ✓ adds\n\n\
+                tests/suites/total.card\n  ✓ adds up a list\n\n3 passed\n";
+    let broken = "tests/programs/fail/test_checked.card";
+    for args in [
+        ["--only", "adds", "tests/suites", broken],
+        ["tests/suites", broken, "--only", "adds"],
+    ] {
+        assert_eq!(run_tests(&args), (adds.into(), String::new(), true));
+    }
+
+    // A text that no name has is not a success.
+    let none = "no tests found with \"Adds\" in their name\n";
+    assert_eq!(
+        run_tests(&["--only", "Adds", "tests/suites"]),
+        (none.into(), String::new(), false)
+    );
+
+    for args in [&["--only"][..], &["--only", "a", "--only", "b"], &["--loud"]] {
+        let (out, errors, ok) = run_tests(args);
+        assert!(
+            !ok && out.is_empty() && errors.starts_with("Usage:"),
+            "{args:?}: {out}{errors}"
+        );
+    }
+}
+
+#[test]
+fn test_quiet() {
+    // The same as without it, but for the tests that pass, the files without others, and empty lines.
+    let mut want = String::new();
+    for file in include_str!("suites/expected.txt").split("\n\n") {
+        if file.contains("✗") || file.ends_with(" failed\n") {
+            for line in file.lines().filter(|line| !line.starts_with("  ✓")) {
+                want += &format!("{line}\n");
+            }
+        }
+    }
+    assert_eq!(run_tests(&["--quiet", "tests/suites"]), (want, String::new(), false));
+
+    // What a test prints is left out with it.
+    let (out, errors, ok) = run_tests(&["--quiet", "tests/suites/prints.card"]);
+    assert_eq!((out.as_str(), errors.as_str(), ok), ("1 passed\n", "", true));
+
+    let (out, _, ok) = run_tests(&["tests/suites", "--quiet", "--only", "on the way"]);
+    assert!(!ok);
+    assert!(
+        out.starts_with("tests/suites/total.card\nhalf is 0.5\n  ✗ prints on the way\n"),
+        "{out}"
+    );
+    assert!(out.ends_with("\n0 passed, 1 failed\n"), "{out}");
+}
