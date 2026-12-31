@@ -691,6 +691,8 @@ pub enum FileOp {
     Copy,
     Move,
     MakeDir,
+    Chmod,
+    Chown,
     Remove,
     RemoveDir,
     /// Removes what is in the folder too.

@@ -98,6 +98,8 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("__dur_parse", Some(B::DurParse)),
     ("__env", Some(B::EnvVar)),
     ("__fs_append", Some(B::Files(FileOp::Append))),
+    ("__fs_chmod", Some(B::Files(FileOp::Chmod))),
+    ("__fs_chown", Some(B::Files(FileOp::Chown))),
     ("__fs_copy", Some(B::Files(FileOp::Copy))),
     ("__fs_exists", Some(B::Files(FileOp::Exists))),
     ("__fs_glob", Some(B::Files(FileOp::Glob))),

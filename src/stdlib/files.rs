@@ -63,6 +63,8 @@ pub struct Job<'a> {
     pub overwrite: bool,
     /// The permissions of what it makes. Without them, the system decides.
     pub mode: Option<u32>,
+    /// The new user and group. Without one, that stays.
+    pub ids: (Option<u32>, Option<u32>),
 }
 
 pub enum Done {
@@ -233,6 +235,8 @@ pub fn run(job: &Job) -> Outcome {
         Op::Copy => copy(path, to, job.overwrite).map(|()| Done::Nothing),
         Op::Move => rename(path, to, job.overwrite).map(|()| Done::Nothing),
         Op::MakeDir => make_dir(path, job.mode).map(|()| Done::Nothing),
+        Op::Chmod => chmod(path, job.mode.unwrap_or(0)).map(|()| Done::Nothing),
+        Op::Chown => chown(path, job.ids).map(|()| Done::Nothing),
         Op::Remove => remove(path).map(|()| Done::Nothing),
         Op::RemoveDir => remove_dir(path, false).map(|()| Done::Nothing),
         Op::RemoveAll => remove_dir(path, true).map(|()| Done::Nothing),
@@ -248,6 +252,8 @@ pub fn run(job: &Job) -> Outcome {
             Op::Copy => "copy",
             Op::Move => "move",
             Op::MakeDir => "make the folder",
+            Op::Chmod => "change the mode of",
+            Op::Chown => "change the owner of",
             Op::Remove => "remove",
             Op::RemoveDir | Op::RemoveAll => "remove the folder",
         };
@@ -470,6 +476,48 @@ fn rename(from: &Path, to: &Path, overwrite: bool) -> R<()> {
         let _ = file.set_modified(time);
     }
     fs::remove_file(from).at(from)
+}
+
+/// Changes who can do what with it.
+#[cfg(unix)]
+fn chmod(path: &Path, mode: u32) -> R<()> {
+    use std::os::unix::fs::MetadataExt;
+    let there = fs::metadata(path).at(path)?;
+    // What else a folder has, such as that new files get its group, does not show in `fs.Info`. So it stays, as
+    // with the command `chmod`.
+    let more = if there.is_dir() { there.mode() & 0o7000 } else { 0 };
+    let to = std::os::unix::fs::PermissionsExt::from_mode(more | mode);
+    fs::set_permissions(path, to).map_err(|e| only_for(path, &e, "only its owner and root can do this"))
+}
+
+/// Gives it to another user or group.
+#[cfg(unix)]
+fn chown(path: &Path, (uid, gid): (Option<u32>, Option<u32>)) -> R<()> {
+    let who = if uid.is_some() {
+        "only root can give it to another user"
+    } else {
+        "only root and its owner can do this, and the owner has to be in the new group"
+    };
+    std::os::unix::fs::chown(path, uid, gid).map_err(|e| only_for(path, &e, who))
+}
+
+/// As `wrong`, but says who may do it if this user may not.
+#[cfg(unix)]
+fn only_for(path: &Path, e: &io::Error, who: &str) -> Wrong {
+    match e.kind() {
+        ErrorKind::PermissionDenied => Wrong::new(Kind::NotAllowed, format!("permission denied, {who}")),
+        _ => wrong(path, e),
+    }
+}
+
+#[cfg(not(unix))]
+fn chmod(path: &Path, _: u32) -> R<()> {
+    Err(wrong(path, &ErrorKind::Unsupported.into()))
+}
+
+#[cfg(not(unix))]
+fn chown(path: &Path, _: (Option<u32>, Option<u32>)) -> R<()> {
+    Err(wrong(path, &ErrorKind::Unsupported.into()))
 }
 
 /// Makes one folder, which has exactly this mode from the start.
@@ -711,6 +759,7 @@ impl Files {
             data: job.data.to_vec().into(),
             overwrite: job.overwrite,
             mode: job.mode,
+            ids: job.ids,
         };
         let (sender, outcome) = oneshot::channel();
         let wake = Wake {

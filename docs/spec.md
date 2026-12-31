@@ -3834,6 +3834,8 @@ fn main(): result<nothing, fs.Error> {
 | `fs.copy($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error>` | Copies a file, and [replaces](#replacing-a-file) the one that is there |
 | `fs.move($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error>` | Gives a file or folder another path. A file that is there is replaced. Only a file can move to another disk |
 | `fs.make_dir($path: Path, $mode: u32 = DEFAULT_MODE): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine, and it stays as it is |
+| `fs.chmod($path: Path, $mode: u32): result<nothing, Error>` | Changes [who can use it](#modes-and-owners) |
+| `fs.chown($path: Path, $uid: u32 = SAME_ID, $gid: u32 = SAME_ID): result<nothing, Error>` | Gives it to [another user or group](#modes-and-owners), by their numbers |
 | `fs.remove($path: Path): result<nothing, Error>` | Removes a file or a symbolic link |
 | `fs.remove_dir($path: Path, $all: bool = false): result<nothing, Error>` | Removes an empty folder, or with `all: true` also one with files and folders in it |
 
@@ -4110,6 +4112,37 @@ fn main() {
 - With `write` and `write_bin`, it also counts for a file that is there already. With `make_dir`, it is only for the last folder, and only if that is new.
 - Without it, which is the same as `mode: fs.DEFAULT_MODE`, the system decides. Mostly this gives `0o644` for a file and `0o755` for a folder.
 - A mode goes up to `0o777`, and any other number stops the program. The `mode` in an `Info` leaves out bits beyond that, such as `setuid`. A file that is replaced keeps those.
+
+`fs.chmod` changes the mode of what is there already, and `fs.chown` its user and group. For all that is in a folder, there is `glob`:
+
+```
+use fs
+use fs.Path
+
+fn main(): result<nothing, fs.Error> {
+  $site := Path.new("site")
+  try fs.make_dir($site / "img", mode: 0o700)
+  try fs.write($site / "img/cat.png", "", mode: 0o600)
+
+  for $item in try fs.glob("site/**") {
+    if $item.link { continue }
+    try fs.chmod($item.path, if $item.dir?() { 0o755 } else { 0o644 })
+  }
+  print((try fs.info($site / "img")).mode == 0o755)            //> true
+  print((try fs.info($site / "img/cat.png")).mode == 0o644)    //> true
+
+  $info := try fs.info($site)
+  try fs.chown($site, gid: $info.gid)                          // the `uid` stays as it is
+  try fs.chmod($site, $info.mode & 0o770)                      // nothing for all others
+  ok()
+}
+```
+
+- Both follow a symbolic link, so they change what it leads to, which can be outside of the folder. This is why the loop leaves links out.
+- `site/**` has all that is in the folder, but not the folder itself, and no [hidden](#patterns) files. Those need another pattern, such as `site/**/.*`.
+- Only the owner of a file and root can change its mode, and mostly only root can give it to another user. The owner can give it to a group that they are in. For anyone else, the error has the kind `not_allowed`.
+- A `uid` or `gid` that is left out, which is the same as `fs.SAME_ID`, stays as it is. A `chown` with neither stops the program.
+- With `chmod`, a folder keeps the bits beyond `0o777`, and a file loses them, as with the command of that name.
 
 #### Errors with files
 

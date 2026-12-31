@@ -102,6 +102,82 @@ fn modes() {
     assert_eq!(out, want);
 }
 
+#[test]
+fn changed_modes() {
+    let dir = folder(
+        "changed_modes",
+        r#"
+        for ($path, $mode) in [("file", 0o640), ("dir", 0o711), ("to_shared", 0o770), ("none", 0)] {
+          try fs.chmod(Path.new($path), $mode)
+        }
+        // Next to another task.
+        $other := spawn { fs.chmod(Path.new("run"), 0o700) }
+        try fs.chmod(Path.new("run2"), 0o500)
+        try $other.wait()
+        for $path in ["lost", "file/a", ""] {
+          print(fs.chmod(Path.new($path), 0o600).map_err(|$e| $"{$e.kind}: {$e.message}"))
+        }
+        print(fs.chown(Path.new("lost"), uid: 1).map_err(|$e| $"{$e.kind}: {$e.message}"))
+        $own := try fs.info(Path.new("file"))
+        try fs.chown(Path.new("file"), uid: $own.uid)
+        try fs.chown(Path.new("file"), gid: $own.gid)
+        try fs.chown(Path.new("file"), uid: $own.uid, gid: $own.gid)
+        "#,
+    );
+    let all = [
+        ("file", 0o4755, 0o640),
+        ("run", 0o600, 0o700),
+        ("run2", 0o600, 0o500),
+        ("none", 0o600, 0),
+        ("dir", 0o755, 0o711),
+        // It keeps what does not show in `fs.Info`.
+        ("shared", 0o3755, 0o3770),
+    ];
+    for (name, before, _) in all {
+        match name {
+            "dir" | "shared" => fs::create_dir(dir.join(name)).unwrap(),
+            _ => fs::write(dir.join(name), "").unwrap(),
+        }
+        fs::set_permissions(dir.join(name), Permissions::from_mode(before)).unwrap();
+    }
+    symlink("shared", dir.join("to_shared")).unwrap();
+    symlink("nowhere", dir.join("lost")).unwrap();
+    prints(
+        &dir,
+        "err(\"not_found: cannot change the mode of `lost`: there is no such file or folder\")\n\
+         err(\"not_dir: cannot change the mode of `file/a`: a part of the path is not a folder\")\n\
+         err(\"not_found: cannot change the mode of ``: there is no such file or folder\")\n\
+         err(\"not_found: cannot change the owner of `lost`: there is no such file or folder\")\n",
+    );
+    for (name, _, after) in all {
+        assert_eq!(mode(&dir.join(name)), after, "{name}");
+    }
+}
+
+/// Only root can give files away.
+#[test]
+fn other_owners() {
+    let dir = folder(
+        "other_owners",
+        r#"
+        $file := Path.new("file")
+        try fs.write($file, "")
+        match fs.chown($file, uid: 12345) { ok(_) => {}, err($e) => print($"{$e.kind}: {$e.message}") }
+        print((try fs.info($file)).uid)
+        "#,
+    );
+    let (out, errors) = run_after("", &dir);
+    assert_eq!(errors, "");
+    if out != "12345\n" {
+        let uid = fs::metadata(&dir).unwrap().uid();
+        let why = "permission denied, only root can give it to another user";
+        assert_eq!(
+            out,
+            format!("not_allowed: cannot change the owner of `file`: {why}\n{uid}\n")
+        );
+    }
+}
+
 /// Of many programs that make the same file at once, one succeeds.
 #[test]
 fn only_one_makes_it() {

@@ -17,6 +17,8 @@ native fn __fs_glob($pattern: str): result<arr<(str, str, u8, bool, u64, instant
 native fn __fs_copy($from: str, $to: str, $overwrite: bool): result<nothing, (u8, str, str)>
 native fn __fs_move($from: str, $to: str, $overwrite: bool): result<nothing, (u8, str, str)>
 native fn __fs_make_dir($path: str, $mode: u32): result<nothing, (u8, str, str)>
+native fn __fs_chmod($path: str, $mode: u32): result<nothing, (u8, str, str)>
+native fn __fs_chown($path: str, $uid: u32, $gid: u32): result<nothing, (u8, str, str)>
 native fn __fs_remove($path: str): result<nothing, (u8, str, str)>
 native fn __fs_remove_dir($path: str): result<nothing, (u8, str, str)>
 native fn __fs_remove_all($path: str): result<nothing, (u8, str, str)>
@@ -292,13 +294,16 @@ const KINDS: arr<Kind> = [.file, .dir, .other]
 // Has the system decide on the mode of what is new, which mostly gives `0o644` for files and `0o755` for folders.
 pub const DEFAULT_MODE: u32 = 0xffff_ffff
 
+// Has `chown` leave the user or the group as it is. The system has the same number for this.
+pub const SAME_ID: u32 = 0xffff_ffff
+
 // Someone who forgets the `0o` in `mode: 700` means another number. Most of the usual ones are too large then.
 fn checked_mode($mode: u32): u32 {
-  if $mode > 0o777 and $mode != DEFAULT_MODE {
-    panic($"the mode {$mode} is above 0o777, write it in octal as in `0o700`")
-  }
+  if $mode > 0o777 { panic($"the mode {$mode} is above 0o777, write it in octal as in `0o700`") }
   $mode
 }
+
+fn mode_or_default($mode: u32): u32 { if $mode == DEFAULT_MODE { $mode } else { checked_mode($mode) } }
 
 fn failed(($kind, $path, $message): (u8, str, str)): Error {
   Error { kind: ERROR_KINDS[$kind], path: Path.new($path), message: $message }
@@ -360,7 +365,7 @@ pub fn write(
   $overwrite: bool = true,
   $mode: u32 = DEFAULT_MODE,
 ): result<nothing, Error> {
-  __fs_write($path.text, $text, $overwrite, checked_mode($mode)).map_err(failed)
+  __fs_write($path.text, $text, $overwrite, mode_or_default($mode)).map_err(failed)
 }
 
 /// As `write`, for what is no text.
@@ -373,7 +378,7 @@ pub fn write_bin(
   $overwrite: bool = true,
   $mode: u32 = DEFAULT_MODE,
 ): result<nothing, Error> {
-  __fs_write_bin($path.text, $data, $overwrite, checked_mode($mode)).map_err(failed)
+  __fs_write_bin($path.text, $data, $overwrite, mode_or_default($mode)).map_err(failed)
 }
 
 /// Adds text at the end of a file. If there is none, it makes one.
@@ -465,7 +470,28 @@ pub fn move($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Er
 /// try! fs.make_dir(fs.Path.new("keys"), mode: 0o700)
 /// (try! fs.info(fs.Path.new("keys"))).mode == 0o700   //> true
 pub fn make_dir($path: Path, $mode: u32 = DEFAULT_MODE): result<nothing, Error> {
-  __fs_make_dir($path.text, checked_mode($mode)).map_err(failed)
+  __fs_make_dir($path.text, mode_or_default($mode)).map_err(failed)
+}
+
+/// Changes who can do what with a file or folder. For a symbolic link, this is what it leads to.
+///
+/// try! fs.write(fs.Path.new("run.sh"), "date", mode: 0o600)
+/// try! fs.chmod(fs.Path.new("run.sh"), 0o755)
+/// (try! fs.info(fs.Path.new("run.sh"))).mode == 0o755   //> true
+pub fn chmod($path: Path, $mode: u32): result<nothing, Error> {
+  __fs_chmod($path.text, checked_mode($mode)).map_err(failed)
+}
+
+/// Gives a file or folder to another user, another group, or both, by their numbers. What is left out stays as it
+/// is. Mostly only root may do this. For a symbolic link, this is what it leads to.
+///
+/// try! fs.write(fs.Path.new("a.txt"), "")
+/// $info := try! fs.info(fs.Path.new("a.txt"))
+/// try! fs.chown(fs.Path.new("a.txt"), gid: $info.gid)
+/// (try! fs.info(fs.Path.new("a.txt"))).uid == $info.uid   //> true
+pub fn chown($path: Path, $uid: u32 = SAME_ID, $gid: u32 = SAME_ID): result<nothing, Error> {
+  if $uid == SAME_ID and $gid == SAME_ID { panic("`fs.chown` needs a `uid`, a `gid`, or both") }
+  __fs_chown($path.text, $uid, $gid).map_err(failed)
 }
 
 /// Removes a file or a symbolic link.

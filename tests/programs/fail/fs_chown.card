@@ -1,0 +1,6 @@
+use fs
+use fs.Path
+
+fn main() {
+  try! fs.chown(Path.new("keys")) //! `fs.chown` needs a `uid`, a `gid`, or both
+}

@@ -877,6 +877,7 @@ impl<'m> Vm<'m> {
                     data: Cow::Borrowed(&[]),
                     overwrite: true,
                     mode: None,
+                    ids: (None, None),
                 };
                 match op {
                     FileOp::Copy | FileOp::Move => job.to = builtins::text(&args[1]).into(),
@@ -893,12 +894,17 @@ impl<'m> Vm<'m> {
                 }
                 let mode = match op {
                     FileOp::Write => &args[3],
-                    FileOp::MakeDir => &args[1],
+                    FileOp::MakeDir | FileOp::Chmod => &args[1],
                     _ => &Value::Unit,
                 };
                 if let Value::Int(_, mode) = mode {
                     // All others are `fs.DEFAULT_MODE`.
                     job.mode = u32::try_from(*mode).ok().filter(|m| *m <= 0o777);
+                }
+                if let (FileOp::Chown, [_, Value::Int(_, uid), Value::Int(_, gid), ..]) = (op, args) {
+                    // The number that is left is `fs.SAME_ID`.
+                    let id = |n: i64| u32::try_from(n).ok().filter(|n| *n != u32::MAX);
+                    job.ids = (id(*uid), id(*gid));
                 }
                 if !direct {
                     let w = self.tasks.wait();
