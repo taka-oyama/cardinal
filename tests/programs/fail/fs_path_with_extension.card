@@ -1,7 +1,7 @@
 use fs.Path
 
 fn main() {
-  print(Path.of("a.txt").with_extension("md"))
+  print(Path.new("a.txt").with_extension("md"))
   //! `Path` has no method `with_extension`
   //! write `with_suffix(".jpg")`, with the `.`
 }

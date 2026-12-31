@@ -1,7 +1,7 @@
 use fs.Path
 
 fn main() {
-  print(Path.of("a.txt").extension())
+  print(Path.new("a.txt").extension())
   //! `Path` has no method `extension`
   //! write `suffix()`, which gives the `.` too
 }

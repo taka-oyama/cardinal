@@ -6,41 +6,41 @@ fn why<T>($r: result<T, Error>): str { match $r { ok($_) => "fine", err($e) => $
 
 fn main() {
   // A path has one way to be written.
-  print(["a//b/", "./a/./b", "a/b/.", "/a//b", "//", "/.", "./", ".", "../a", "a/../b"].map(|$t| Path.of($t)))
+  print(["a//b/", "./a/./b", "a/b/.", "/a//b", "//", "/.", "./", ".", "../a", "a/../b"].map(|$t| Path.new($t)))
   //> [a/b, a/b, a/b, /a/b, /, /, ., ., ../a, a/../b]
-  print((Path.of("a/") == Path.of("./a"), Path.of("/a") == Path.of("a"), Path.of("") == Path.of("."))) //> (true, false, false)
-  print([Path.of("a"): 1][Path.of("a/")])                                                              //> 1
+  print((Path.new("a/") == Path.new("./a"), Path.new("/a") == Path.new("a"), Path.new("") == Path.new("."))) //> (true, false, false)
+  print([Path.new("a"): 1][Path.new("a/")])                                                                  //> 1
 
-  $dir := Path.of("photos")
-  print([$dir / "a", $dir / "a/b/", $dir / "/a", $dir / "../a", $dir / "", $dir / "."])                        //> [photos/a, photos/a/b, photos/a, photos/../a, photos, photos]
-  print([Path.of("/") / "a", Path.of(".") / "a", Path.of("..") / "a", Path.of("") / "/a", Path.of("/") / "/"]) //> [/a, a, ../a, a, /]
+  $dir := Path.new("photos")
+  print([$dir / "a", $dir / "a/b/", $dir / "/a", $dir / "../a", $dir / "", $dir / "."])                             //> [photos/a, photos/a/b, photos/a, photos/../a, photos, photos]
+  print([Path.new("/") / "a", Path.new(".") / "a", Path.new("..") / "a", Path.new("") / "/a", Path.new("/") / "/"]) //> [/a, a, ../a, a, /]
   $dir /= "2026"
   print($dir) //> photos/2026
 
   // What stands in it.
-  $all := ["a/cat.png", "a.b/cat", "x.tar.gz", ".env", "a/.env.txt", "end.", "..a", "/", ".", "..", "a/..", ""].map(|$t| Path.of($t))
-  print($all.map(|$p| $p.name()))                              //> ["cat.png", "cat", "x.tar.gz", ".env", ".env.txt", "end.", "..a", "/", ".", "..", "..", ""]
-  print($all.map(|$p| $p.stem()))                              //> ["cat", "cat", "x.tar", ".env", ".env", "end.", "..a", "/", ".", "..", "..", ""]
-  print($all.map(|$p| $p.suffix()))                            //> [".png", "", ".gz", "", ".txt", "", "", "", "", "", "", ""]
-  print($all.all?(|$p| $p.stem() + $p.suffix() == $p.name()))  //> true
-  print($all.map(|$p| $p.parent()))                            //> [some(a), some(a.b), some(.), some(.), some(a), some(.), some(.), none, none, none, none, none]
-  print((Path.of("/a").parent(), Path.of("/a/b").parent()))    //> (some(/), some(/a))
-  print((Path.of("/a").absolute?(), Path.of("a").absolute?())) //> (true, false)
+  $all := ["a/cat.png", "a.b/cat", "x.tar.gz", ".env", "a/.env.txt", "end.", "..a", "/", ".", "..", "a/..", ""].map(|$t| Path.new($t))
+  print($all.map(|$p| $p.name()))                                //> ["cat.png", "cat", "x.tar.gz", ".env", ".env.txt", "end.", "..a", "/", ".", "..", "..", ""]
+  print($all.map(|$p| $p.stem()))                                //> ["cat", "cat", "x.tar", ".env", ".env", "end.", "..a", "/", ".", "..", "..", ""]
+  print($all.map(|$p| $p.suffix()))                              //> [".png", "", ".gz", "", ".txt", "", "", "", "", "", "", ""]
+  print($all.all?(|$p| $p.stem() + $p.suffix() == $p.name()))    //> true
+  print($all.map(|$p| $p.parent()))                              //> [some(a), some(a.b), some(.), some(.), some(a), some(.), some(.), none, none, none, none, none]
+  print((Path.new("/a").parent(), Path.new("/a/b").parent()))    //> (some(/), some(/a))
+  print((Path.new("/a").absolute?(), Path.new("a").absolute?())) //> (true, false)
 
-  $cat := Path.of("a.b/é.png")
+  $cat := Path.new("a.b/é.png")
   print([$cat.with_suffix(".jpg"), $cat.with_suffix(""), $cat.with_suffix(".tar.gz")]) //> [a.b/é.jpg, a.b/é, a.b/é.tar.gz]
-  print([Path.of("cat").with_suffix(".png"), Path.of("/.env").with_suffix(".old")])    //> [cat.png, /.env.old]
+  print([Path.new("cat").with_suffix(".png"), Path.new("/.env").with_suffix(".old")])  //> [cat.png, /.env.old]
 
-  print($all.map(|$p| $p.parts()))                                                              //> [["a", "cat.png"], ["a.b", "cat"], ["x.tar.gz"], [".env"], ["a", ".env.txt"], ["end."], ["..a"], ["/"], [], [".."], ["a", ".."], []]
-  print([$cat.with_name("a.txt"), Path.of("/é").with_name("..a"), Path.of("a").with_name("b")]) //> [a.b/a.txt, /..a, b]
+  print($all.map(|$p| $p.parts()))                                                                //> [["a", "cat.png"], ["a.b", "cat"], ["x.tar.gz"], [".env"], ["a", ".env.txt"], ["end."], ["..a"], ["/"], [], [".."], ["a", ".."], []]
+  print([$cat.with_name("a.txt"), Path.new("/é").with_name("..a"), Path.new("a").with_name("b")]) //> [a.b/a.txt, /..a, b]
 
   // Without `..`.
-  print(["a/../b", "a/b/../../c", "a/..", "a/../..", "../a/../../b", "..", ".", "", "a/b"].map(|$t| Path.of($t).normalize())) //> [b, c, ., .., ../../b, .., ., , a/b]
-  print(["/..", "/../../a", "/a/..", "/a/../../b/./c", "/"].map(|$t| Path.of($t).normalize()))                                //> [/, /a, /, /b/c, /]
-  print(Path.of("a/../b").normalize() == Path.of("b"))                                                                        //> true
+  print(["a/../b", "a/b/../../c", "a/..", "a/../..", "../a/../../b", "..", ".", "", "a/b"].map(|$t| Path.new($t).normalize())) //> [b, c, ., .., ../../b, .., ., , a/b]
+  print(["/..", "/../../a", "/a/..", "/a/../../b/./c", "/"].map(|$t| Path.new($t).normalize()))                                //> [/, /a, /, /b/c, /]
+  print(Path.new("a/../b").normalize() == Path.new("b"))                                                                       //> true
 
   // The folder that it is in.
-  $inside := |$path: str, $folder: str| (Path.of($path).within?(Path.of($folder)), Path.of($path).relative_to(Path.of($folder)))
+  $inside := |$path: str, $folder: str| (Path.new($path).within?(Path.new($folder)), Path.new($path).relative_to(Path.new($folder)))
   for $path in ["photos/a/b", "photos/", "photos2/a", "photo", "photos/../a", "photos/a/../b", "x/photos/a", "/photos/a", "..", ""] {
     print($inside($path, "./photos"))
   }
@@ -68,10 +68,10 @@ fn main() {
   print(["..", "", ".", "./", "a\0b", "/"].map(|$n| $dir.child($n) is err($_))) //> [true, true, true, true, true, true]
 
   // As text.
-  print([Path.of("b"), Path.of("a/b"), Path.of("a")].sort()) //> [a, a/b, b]
-  print(($cat.to_str(), $"{$cat}", $cat.to_str().len()))     //> ("a.b/é.png", "a.b/é.png", 9)
+  print([Path.new("b"), Path.new("a/b"), Path.new("a")].sort()) //> [a, a/b, b]
+  print(($cat.to_str(), $"{$cat}", $cat.to_str().len()))        //> ("a.b/é.png", "a.b/é.png", 9)
   $json := Json.encode(Photo { file: $cat, title: "Cat" })
-  print($json)                               //> {"file":"a.b/é.png","title":"Cat"}
-  print(Json.decode<Photo>($json))           //> ok(Photo { file: a.b/é.png, title: "Cat" })
-  print(Path.of("a/..").with_suffix(".txt")) //! the path `a/..` has no name that could have a suffix
+  print($json)                                //> {"file":"a.b/é.png","title":"Cat"}
+  print(Json.decode<Photo>($json))            //> ok(Photo { file: a.b/é.png, title: "Cat" })
+  print(Path.new("a/..").with_suffix(".txt")) //! the path `a/..` has no name that could have a suffix
 }

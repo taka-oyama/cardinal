@@ -2,5 +2,5 @@ use fs
 use fs.Path
 
 fn main() {
-  try! fs.write(Path.of("a.png"), b"abc") //! expected `str`, found `bin`
+  try! fs.write(Path.new("a.png"), b"abc") //! expected `str`, found `bin`
 }

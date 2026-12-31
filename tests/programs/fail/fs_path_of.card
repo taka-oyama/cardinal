@@ -1,0 +1,7 @@
+use fs.Path
+
+fn main() {
+  print(Path.of("notes.txt"))
+  //! `Path` has no function `of`
+  //! write `Path.new(..)`
+}

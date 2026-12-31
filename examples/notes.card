@@ -4,7 +4,7 @@ use fs
 use fs.Path
 use time.Date
 
-fn folder(): Path { Path.of("notes") }
+fn folder(): Path { Path.new("notes") }
 
 fn file($day: Date): Path { folder() / $"{$day}.txt" }
 

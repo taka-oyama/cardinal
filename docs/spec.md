@@ -3798,7 +3798,7 @@ use fs
 use fs.Path
 
 fn main(): result<nothing, fs.Error> {
-  $photos := Path.of("photos")
+  $photos := Path.new("photos")
   $list := $photos / "list.txt"
   try fs.make_dir($photos)
   try fs.write($list, "cat\n")
@@ -3851,7 +3851,7 @@ An `fs.Path` says where a file or folder is, whether there is one or not. It is 
 use fs.Path
 
 fn main() {
-  $cat := Path.of("photos") / "2026" / "cat.png"
+  $cat := Path.new("photos") / "2026" / "cat.png"
   print($cat)                          //> photos/2026/cat.png
   print(($cat.name(), $cat.stem()))    //> ("cat.png", "cat")
   print($cat.suffix())                 //> .png
@@ -3863,7 +3863,7 @@ fn main() {
 
 | Function or method | Gives |
 | --- | --- |
-| `Path.of($text: str): Path` | The path in a text |
+| `Path.new($text: str): Path` | The path in a text |
 | `$path / $more`, where `$more: str` | The path with more behind it. A `/` at the start of `$more` changes nothing, so it still goes on from the first |
 | `child($name: str): result<Path, Error>` | The same for a [name from someone else](#paths-from-others) |
 | `name(): str` | The last part |
@@ -3878,13 +3878,13 @@ fn main() {
 | `absolute?(): bool` | Whether it starts with `/`. All others start from the folder in which the program was started, not from the one of its file |
 | `to_str(): str` | The path as text, as `print` shows it |
 
-- Each path has one way to be written. `Path.of("./photos//2026/")` is `photos/2026`, so the two are equal, also as keys of a `map`. A `..` stays, as the folder before it can be a link.
+- Each path has one way to be written. `Path.new("./photos//2026/")` is `photos/2026`, so the two are equal, also as keys of a `map`. A `..` stays, as the folder before it can be a link.
 - Paths are ordered as their text is.
 - In JSON, a `Path` is text, so a type with `Codec` can have one as a field.
 - A `~` has no meaning.
 - A path without a name, such as `..`, stops the program in `with_name` and `with_suffix`.
 - To add one path to another, write `$a / $b.to_str()`.
-- A constant cannot be a `Path`, as it can call no function. Write a function in its place, such as `fn photos(): Path { Path.of("photos") }`.
+- A constant cannot be a `Path`, as it can call no function. Write a function in its place, such as `fn photos(): Path { Path.new("photos") }`.
 
 A `str` where a path belongs is an error before the program runs:
 
@@ -3902,15 +3902,15 @@ fn main() { print(fs.exists?("notes.txt")) }    //! expected `Path`, found `str`
 use fs.Path
 
 fn main() {
-  $photos := Path.of("photos")
+  $photos := Path.new("photos")
   $cat := $photos / "2026/cat.png"
   print($cat.within?($photos))                          //> true
   print($cat.relative_to($photos))                      //> some(2026/cat.png)
   print($photos.relative_to($photos))                   //> some(.)
 
-  print(Path.of("photos2/cat.png").within?($photos))    //> false
-  print(($photos / "../key.pem").within?($photos))      //> false
-  print(($photos / "a/../cat.png").within?($photos))    //> false
+  print(Path.new("photos2/cat.png").within?($photos))    //> false
+  print(($photos / "../key.pem").within?($photos))       //> false
+  print(($photos / "a/../cat.png").within?($photos))     //> false
 }
 ```
 
@@ -3927,10 +3927,10 @@ A `..` after the folder always gives `false` and `none`, also where it might not
 use fs.Path
 
 fn main() {
-  print(Path.of("photos/2026/../cat.png").normalize())    //> photos/cat.png
-  print(Path.of("photos/..").normalize())                 //> .
-  print(Path.of("../../cat.png").normalize())             //> ../../cat.png
-  print(Path.of("/../etc").normalize())                   //> /etc
+  print(Path.new("photos/2026/../cat.png").normalize())    //> photos/cat.png
+  print(Path.new("photos/..").normalize())                 //> .
+  print(Path.new("../../cat.png").normalize())             //> ../../cat.png
+  print(Path.new("/../etc").normalize())                   //> /etc
 }
 ```
 
@@ -3945,14 +3945,14 @@ use fs
 use fs.Path
 
 fn main(): result<nothing, fs.Error> {
-  try fs.make_dir(Path.of("photos/2026"))
-  try fs.write(Path.of("photos/cat.png"), "")
+  try fs.make_dir(Path.new("photos/2026"))
+  try fs.write(Path.new("photos/cat.png"), "")
 
-  $here := try fs.resolve(Path.of("."))
-  $cat := try fs.resolve(Path.of("photos/2026/../cat.png"))
-  print($cat.absolute?())                                                 //> true
-  print($cat.relative_to($here))                                          //> some(photos/cat.png)
-  print(fs.resolve(Path.of("photos/dog.png")).map_err(|$e| $e.kind))      //> err(not_found)
+  $here := try fs.resolve(Path.new("."))
+  $cat := try fs.resolve(Path.new("photos/2026/../cat.png"))
+  print($cat.absolute?())                                                  //> true
+  print($cat.relative_to($here))                                           //> some(photos/cat.png)
+  print(fs.resolve(Path.new("photos/dog.png")).map_err(|$e| $e.kind))      //> err(not_found)
   ok()
 }
 ```
@@ -3978,7 +3978,7 @@ use fs
 use fs.Path
 
 fn main() {
-  $report := Path.of("report.txt")
+  $report := Path.new("report.txt")
   try! fs.write($report, "first")
   print(fs.write($report, "second", overwrite: false).map_err(|$e| $e.kind))    //> err(already_exists)
   print(try! fs.read($report))                                                  //> first
@@ -4023,10 +4023,10 @@ fn size($folder: Path): result<u64, fs.Error> {
 }
 
 fn main() {
-  try! fs.make_dir(Path.of("a/b"))
-  try! fs.write(Path.of("a/one.txt"), "1")
-  try! fs.write(Path.of("a/b/two.txt"), "22")
-  print(size(Path.of("a")))    //> ok(3)
+  try! fs.make_dir(Path.new("a/b"))
+  try! fs.write(Path.new("a/one.txt"), "1")
+  try! fs.write(Path.new("a/b/two.txt"), "22")
+  print(size(Path.new("a")))    //> ok(3)
 }
 ```
 
@@ -4041,9 +4041,9 @@ use fs
 use fs.Path
 
 fn main() {
-  try! fs.make_dir(Path.of("photos/2026/may"))
+  try! fs.make_dir(Path.new("photos/2026/may"))
   for $path in ["photos/a.png", "photos/b.txt", "photos/2026/c.jpg", "photos/2026/may/d.png", "photos/.e.png"] {
-    try! fs.write(Path.of($path), "")
+    try! fs.write(Path.new($path), "")
   }
   $paths := |$pattern: str| (try! fs.glob($pattern)).map(|$i| $i.path)
   print($paths("photos/*.png"))              //> [photos/a.png]
@@ -4072,7 +4072,7 @@ use fs.Path
 fn main() {
   $user := "[a]*"
   print(fs.escape_glob($user))                          //> [[]a][*]
-  try! fs.write(Path.of("[a]*.txt"), "")
+  try! fs.write(Path.new("[a]*.txt"), "")
   print((try! fs.glob($"{fs.escape_glob($user)}.*")).len())    //> 1
 }
 ```
@@ -4094,15 +4094,15 @@ use fs
 use fs.Path
 
 fn main() {
-  $main := Path.of("keys/main")
-  try! fs.make_dir(Path.of("keys"), mode: 0o700)    // only for this user
+  $main := Path.new("keys/main")
+  try! fs.make_dir(Path.new("keys"), mode: 0o700)    // only for this user
   try! fs.write($main, "abc", mode: 0o600)
   try! fs.write($main, "def")                       // keeps its mode
   $info := try! fs.info($main)
   print($info.mode == 0o600)            //> true
   print($info.mode & 0o077 == 0)        //> true
 
-  try! fs.make_dir(Path.of("shared"), mode: 775)    //! the mode 775 is above 0o777, write it in octal as in `0o700`
+  try! fs.make_dir(Path.new("shared"), mode: 775)    //! the mode 775 is above 0o777, write it in octal as in `0o700`
 }
 ```
 
@@ -4127,9 +4127,9 @@ fn settings($path: Path): str {
 }
 
 fn main() {
-  print(settings(Path.of("settings.json")))    //> {}
-  try! fs.make_dir(Path.of("settings"))
-  print(settings(Path.of("settings")))         //! cannot read `settings`: it is a folder
+  print(settings(Path.new("settings.json")))    //> {}
+  try! fs.make_dir(Path.new("settings"))
+  print(settings(Path.new("settings")))         //! cannot read `settings`: it is a folder
 }
 ```
 
@@ -4157,7 +4157,7 @@ With `/`, a `..` stays as it is, and that can lead out of the folder. So for a n
 use fs.Path
 
 fn main() {
-  $photos := Path.of("photos")
+  $photos := Path.new("photos")
   print($photos / "../key.pem")          //> photos/../key.pem
   print($photos.child("cat.png"))        //> ok(photos/cat.png)
   print($photos.child("2026/cat.png"))   //> ok(photos/2026/cat.png)
@@ -4184,7 +4184,7 @@ fn read_in($folder: Path, $name: str): result<option<str>, fs.Error> {
 }
 
 fn main(): result<nothing, fs.Error> {
-  $notes := Path.of("notes")
+  $notes := Path.new("notes")
   try fs.make_dir($notes)
   try fs.write($notes / "a.txt", "Buy milk")
   print(try read_in($notes, "a.txt"))                         //> some("Buy milk")

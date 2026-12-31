@@ -1,5 +1,5 @@
 use fs.Path
 
 fn main() {
-  print(Path.of("a/b").with_name("../c")) //! `../c` is not one name, as `cat.png` is
+  print(Path.new("a/b").with_name("../c")) //! `../c` is not one name, as `cat.png` is
 }

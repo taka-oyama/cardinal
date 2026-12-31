@@ -6,7 +6,7 @@ fn kind<T>($r: result<T, Error>): option<ErrorKind> { match $r { ok($_) => none,
 fn why<T>($r: result<T, Error>): str { match $r { ok($_) => "fine", err($e) => $"{$e.path}: {$e.message}" } }
 
 fn read_or_empty($path: str): str {
-  match fs.read(Path.of($path)) {
+  match fs.read(Path.new($path)) {
     ok($text) => $text,
     err($e) => if $e.kind is .not_found { "" } else { panic($e.message) },
   }
@@ -14,94 +14,94 @@ fn read_or_empty($path: str): str {
 
 fn main(): result<nothing, Error> {
   // Texts and bytes.
-  try fs.write(Path.of("a.txt"), "héllo\r\n")
-  try fs.append(Path.of("a.txt"), "more")
-  try fs.append(Path.of("new.txt"), "first")
-  print(try fs.read(Path.of("a.txt")) == "héllo\r\nmore") //> true
-  print(try fs.read(Path.of("new.txt")))                  //> first
-  try fs.write(Path.of("a.txt"), "")
-  print(try fs.read(Path.of("a.txt")) == "") //> true
-  try fs.write_bin(Path.of("b.bin"), h"00ff")
-  print(try fs.read_bin(Path.of("b.bin")))   //> bin(00ff)
-  print(try fs.read_bin(Path.of("new.txt"))) //> bin(6669727374)
-  print(why(fs.read(Path.of("b.bin"))))      //> b.bin: cannot read `b.bin`: it is not text in UTF-8, so only `read_bin` can read it
-  print(read_or_empty("nowhere") == "")      //> true
+  try fs.write(Path.new("a.txt"), "héllo\r\n")
+  try fs.append(Path.new("a.txt"), "more")
+  try fs.append(Path.new("new.txt"), "first")
+  print(try fs.read(Path.new("a.txt")) == "héllo\r\nmore") //> true
+  print(try fs.read(Path.new("new.txt")))                  //> first
+  try fs.write(Path.new("a.txt"), "")
+  print(try fs.read(Path.new("a.txt")) == "") //> true
+  try fs.write_bin(Path.new("b.bin"), h"00ff")
+  print(try fs.read_bin(Path.new("b.bin")))   //> bin(00ff)
+  print(try fs.read_bin(Path.new("new.txt"))) //> bin(6669727374)
+  print(why(fs.read(Path.new("b.bin"))))      //> b.bin: cannot read `b.bin`: it is not text in UTF-8, so only `read_bin` can read it
+  print(read_or_empty("nowhere") == "")       //> true
 
   // Large enough for more than one write.
   $long := (0..<200_000).map(|$i| $"{$i}\n").to_arr().join("")
-  try fs.write(Path.of("long.txt"), $long)
-  print((try fs.info(Path.of("long.txt")).size, try fs.read(Path.of("long.txt")) == $long)) //> (1288890, true)
-  try fs.remove(Path.of("long.txt"))
+  try fs.write(Path.new("long.txt"), $long)
+  print((try fs.info(Path.new("long.txt")).size, try fs.read(Path.new("long.txt")) == $long)) //> (1288890, true)
+  try fs.remove(Path.new("long.txt"))
 
   // Folders.
-  try fs.make_dir(Path.of("d/e/f"))
-  try fs.make_dir(Path.of("d/e"))
-  try fs.write(Path.of("d/z.txt"), "12345")
-  $all := try fs.list(Path.of("d"))
+  try fs.make_dir(Path.new("d/e/f"))
+  try fs.make_dir(Path.new("d/e"))
+  try fs.write(Path.new("d/z.txt"), "12345")
+  $all := try fs.list(Path.new("d"))
   print($all.map(|$i| ($i.name, $i.path, $i.kind, $i.link, $i.size))) //> [("e", d/e, dir, false, 0), ("z.txt", d/z.txt, file, false, 5)]
-  $info: Info = try fs.info(Path.of("d/z.txt"))
+  $info: Info = try fs.info(Path.new("d/z.txt"))
   print(($info.file?(), $info.dir?(), $info.kind == Kind.file)) //> (true, false, true)
   $age := instant.now() - $info.modified
-  print($age > -5s and $age < 60s)                                           //> true
-  print((try fs.info(Path.of("d/e")).dir?(), try fs.list(Path.of("d/e/f")))) //> (true, [])
-  print((try fs.info(Path.of(".")).name, try fs.info(Path.of("d/")).name))   //> (".", "d")
+  print($age > -5s and $age < 60s)                                             //> true
+  print((try fs.info(Path.new("d/e")).dir?(), try fs.list(Path.new("d/e/f")))) //> (true, [])
+  print((try fs.info(Path.new(".")).name, try fs.info(Path.new("d/")).name))   //> (".", "d")
 
   // Copies and moves take the place of what is there.
-  try fs.copy(Path.of("d/z.txt"), Path.of("a.txt"))
-  print((try fs.read(Path.of("a.txt")), try fs.read(Path.of("d/z.txt")))) //> ("12345", "12345")
-  try fs.copy(Path.of("a.txt"), Path.of("a.txt"))
-  try fs.move(Path.of("new.txt"), Path.of("d/z.txt"))
-  print((fs.exists?(Path.of("new.txt")), try fs.read(Path.of("d/z.txt")))) //> (false, "first")
-  try fs.move(Path.of("d"), Path.of("moved"))
-  print((fs.exists?(Path.of("d")), fs.exists?(Path.of("moved/e/f")))) //> (false, true)
+  try fs.copy(Path.new("d/z.txt"), Path.new("a.txt"))
+  print((try fs.read(Path.new("a.txt")), try fs.read(Path.new("d/z.txt")))) //> ("12345", "12345")
+  try fs.copy(Path.new("a.txt"), Path.new("a.txt"))
+  try fs.move(Path.new("new.txt"), Path.new("d/z.txt"))
+  print((fs.exists?(Path.new("new.txt")), try fs.read(Path.new("d/z.txt")))) //> (false, "first")
+  try fs.move(Path.new("d"), Path.new("moved"))
+  print((fs.exists?(Path.new("d")), fs.exists?(Path.new("moved/e/f")))) //> (false, true)
 
   // Only where nothing is yet.
-  try fs.write(Path.of("only"), "1", overwrite: false)
-  try fs.write_bin(Path.of("only2"), b"2", overwrite: false)
+  try fs.write(Path.new("only"), "1", overwrite: false)
+  try fs.write_bin(Path.new("only2"), b"2", overwrite: false)
   print([
-    kind(fs.write(Path.of("only"), "x", overwrite: false)),
-    kind(fs.write_bin(Path.of("only"), b"x", overwrite: false)),
-    kind(fs.copy(Path.of("a.txt"), Path.of("only"), overwrite: false)),
-    kind(fs.move(Path.of("a.txt"), Path.of("only"), overwrite: false)),
-    kind(fs.write(Path.of("moved"), "x", overwrite: false)),
-    kind(fs.move(Path.of("moved/e"), Path.of("moved"), overwrite: false)),
-  ])                                                                       //> [some(already_exists), some(already_exists), some(already_exists), some(already_exists), some(already_exists), some(already_exists)]
-  print((try fs.read(Path.of("only")), try fs.read(Path.of("a.txt"))))     //> ("1", "12345")
-  print(why(fs.write(Path.of("only"), "", overwrite: false)))              //> only: cannot write `only`: it exists already
-  print(why(fs.copy(Path.of("a.txt"), Path.of("only"), overwrite: false))) //> only: cannot copy `a.txt` to `only`: `only` exists already
-  try fs.copy(Path.of("a.txt"), Path.of("only3"), overwrite: false)
-  try fs.move(Path.of("only3"), Path.of("only4"), overwrite: false)
-  print((fs.exists?(Path.of("only3")), try fs.read(Path.of("only4")))) //> (false, "12345")
-  try fs.move(Path.of("moved"), Path.of("again"), overwrite: false)
-  try fs.move(Path.of("again"), Path.of("moved"), overwrite: false)
-  print((fs.exists?(Path.of("again")), fs.exists?(Path.of("moved/e/f"))))          //> (false, true)
-  print(kind(fs.move(Path.of("moved"), Path.of("no/moved"), overwrite: false)))    //> some(not_found)
-  print(kind(fs.move(Path.of("moved"), Path.of("moved/e/f/g"), overwrite: false))) //> some(other)
-  print(fs.exists?(Path.of("moved/e/f/g")))                                        //> false
+    kind(fs.write(Path.new("only"), "x", overwrite: false)),
+    kind(fs.write_bin(Path.new("only"), b"x", overwrite: false)),
+    kind(fs.copy(Path.new("a.txt"), Path.new("only"), overwrite: false)),
+    kind(fs.move(Path.new("a.txt"), Path.new("only"), overwrite: false)),
+    kind(fs.write(Path.new("moved"), "x", overwrite: false)),
+    kind(fs.move(Path.new("moved/e"), Path.new("moved"), overwrite: false)),
+  ])                                                                         //> [some(already_exists), some(already_exists), some(already_exists), some(already_exists), some(already_exists), some(already_exists)]
+  print((try fs.read(Path.new("only")), try fs.read(Path.new("a.txt"))))     //> ("1", "12345")
+  print(why(fs.write(Path.new("only"), "", overwrite: false)))               //> only: cannot write `only`: it exists already
+  print(why(fs.copy(Path.new("a.txt"), Path.new("only"), overwrite: false))) //> only: cannot copy `a.txt` to `only`: `only` exists already
+  try fs.copy(Path.new("a.txt"), Path.new("only3"), overwrite: false)
+  try fs.move(Path.new("only3"), Path.new("only4"), overwrite: false)
+  print((fs.exists?(Path.new("only3")), try fs.read(Path.new("only4")))) //> (false, "12345")
+  try fs.move(Path.new("moved"), Path.new("again"), overwrite: false)
+  try fs.move(Path.new("again"), Path.new("moved"), overwrite: false)
+  print((fs.exists?(Path.new("again")), fs.exists?(Path.new("moved/e/f"))))          //> (false, true)
+  print(kind(fs.move(Path.new("moved"), Path.new("no/moved"), overwrite: false)))    //> some(not_found)
+  print(kind(fs.move(Path.new("moved"), Path.new("moved/e/f/g"), overwrite: false))) //> some(other)
+  print(fs.exists?(Path.new("moved/e/f/g")))                                         //> false
   for $i in try fs.glob("only*") { try fs.remove($i.path) }
 
   // What goes wrong.
-  print([kind(fs.read(Path.of("no"))), kind(fs.info(Path.of("no"))), kind(fs.list(Path.of("no"))), kind(fs.remove(Path.of("no"))), kind(fs.read(Path.of("")))])        //> [some(not_found), some(not_found), some(not_found), some(not_found), some(not_found)]
-  print([kind(fs.write(Path.of("no/a"), "")), kind(fs.append(Path.of("no/a"), "")), kind(fs.write(Path.of(""), "")), kind(fs.make_dir(Path.of("")))])                  //> [some(not_found), some(not_found), some(not_found), some(not_found)]
-  print([kind(fs.read(Path.of("moved"))), kind(fs.write(Path.of("moved"), "")), kind(fs.append(Path.of("moved"), ""))])                                                //> [some(is_dir), some(is_dir), some(is_dir)]
-  print([kind(fs.copy(Path.of("moved"), Path.of("x"))), kind(fs.copy(Path.of("a.txt"), Path.of("moved"))), kind(fs.remove(Path.of("moved")))])                         //> [some(is_dir), some(is_dir), some(is_dir)]
-  print([kind(fs.list(Path.of("a.txt"))), kind(fs.read(Path.of("a.txt/b"))), kind(fs.make_dir(Path.of("a.txt/b"))), kind(fs.remove_dir(Path.of("a.txt"), all: true))]) //> [some(not_dir), some(not_dir), some(not_dir), some(not_dir)]
-  print((kind(fs.make_dir(Path.of("a.txt"))), kind(fs.remove_dir(Path.of("moved"))), kind(fs.read(Path.of("a\0b")))))                                                  //> (some(already_exists), some(not_empty), some(other))
+  print([kind(fs.read(Path.new("no"))), kind(fs.info(Path.new("no"))), kind(fs.list(Path.new("no"))), kind(fs.remove(Path.new("no"))), kind(fs.read(Path.new("")))])       //> [some(not_found), some(not_found), some(not_found), some(not_found), some(not_found)]
+  print([kind(fs.write(Path.new("no/a"), "")), kind(fs.append(Path.new("no/a"), "")), kind(fs.write(Path.new(""), "")), kind(fs.make_dir(Path.new("")))])                  //> [some(not_found), some(not_found), some(not_found), some(not_found)]
+  print([kind(fs.read(Path.new("moved"))), kind(fs.write(Path.new("moved"), "")), kind(fs.append(Path.new("moved"), ""))])                                                 //> [some(is_dir), some(is_dir), some(is_dir)]
+  print([kind(fs.copy(Path.new("moved"), Path.new("x"))), kind(fs.copy(Path.new("a.txt"), Path.new("moved"))), kind(fs.remove(Path.new("moved")))])                        //> [some(is_dir), some(is_dir), some(is_dir)]
+  print([kind(fs.list(Path.new("a.txt"))), kind(fs.read(Path.new("a.txt/b"))), kind(fs.make_dir(Path.new("a.txt/b"))), kind(fs.remove_dir(Path.new("a.txt"), all: true))]) //> [some(not_dir), some(not_dir), some(not_dir), some(not_dir)]
+  print((kind(fs.make_dir(Path.new("a.txt"))), kind(fs.remove_dir(Path.new("moved"))), kind(fs.read(Path.new("a\0b")))))                                                   //> (some(already_exists), some(not_empty), some(other))
 
-  print(why(fs.write(Path.of("no/a"), "")))               //> no/a: cannot write `no/a`: there is no folder `no`
-  print(why(fs.read(Path.of("moved"))))                   //> moved: cannot read `moved`: it is a folder
-  print(why(fs.copy(Path.of("no"), Path.of("x"))))        //> no: cannot copy `no` to `x`: there is no such file or folder
-  print(why(fs.copy(Path.of("a.txt"), Path.of("no/x"))))  //> no/x: cannot copy `a.txt` to `no/x`: there is no folder `no`
-  print(why(fs.move(Path.of("a.txt"), Path.of("moved")))) //> moved: cannot move `a.txt` to `moved`: `moved` is a folder
-  print(why(fs.make_dir(Path.of("a.txt"))))               //> a.txt: cannot make the folder `a.txt`: there is a file with this name
-  print(why(fs.remove(Path.of("moved"))))                 //> moved: cannot remove `moved`: it is a folder, which only `remove_dir` removes
-  print(why(fs.remove_dir(Path.of("moved"))))             //> moved: cannot remove the folder `moved`: it is not empty, and only `all: true` removes what is in it too
+  print(why(fs.write(Path.new("no/a"), "")))                //> no/a: cannot write `no/a`: there is no folder `no`
+  print(why(fs.read(Path.new("moved"))))                    //> moved: cannot read `moved`: it is a folder
+  print(why(fs.copy(Path.new("no"), Path.new("x"))))        //> no: cannot copy `no` to `x`: there is no such file or folder
+  print(why(fs.copy(Path.new("a.txt"), Path.new("no/x"))))  //> no/x: cannot copy `a.txt` to `no/x`: there is no folder `no`
+  print(why(fs.move(Path.new("a.txt"), Path.new("moved")))) //> moved: cannot move `a.txt` to `moved`: `moved` is a folder
+  print(why(fs.make_dir(Path.new("a.txt"))))                //> a.txt: cannot make the folder `a.txt`: there is a file with this name
+  print(why(fs.remove(Path.new("moved"))))                  //> moved: cannot remove `moved`: it is a folder, which only `remove_dir` removes
+  print(why(fs.remove_dir(Path.new("moved"))))              //> moved: cannot remove the folder `moved`: it is not empty, and only `all: true` removes what is in it too
 
-  try fs.remove_dir(Path.of("moved/e/f"))
-  try fs.remove_dir(Path.of("moved"), all: true)
+  try fs.remove_dir(Path.new("moved/e/f"))
+  try fs.remove_dir(Path.new("moved"), all: true)
   // What failed has left nothing behind.
-  print((try fs.list(Path.of("."))).map(|$i| $i.name)) //> ["a.txt", "b.bin"]
+  print((try fs.list(Path.new("."))).map(|$i| $i.name)) //> ["a.txt", "b.bin"]
 
-  try fs.read(Path.of("nowhere")) //! main returned err(Error { kind: not_found, path: nowhere, message: "cannot read `nowhere`: there is no such file or folder" })
+  try fs.read(Path.new("nowhere")) //! main returned err(Error { kind: not_found, path: nowhere, message: "cannot read `nowhere`: there is no such file or folder" })
   ok()
 }

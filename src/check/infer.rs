@@ -306,7 +306,7 @@ impl Checker<'_> {
         } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
             && self.adts[*id as usize].look == Look::Path
         {
-            d = d.help("make one with `Path.of(..)`, with `use fs.Path` at the top of the file");
+            d = d.help("make one with `Path.new(..)`, with `use fs.Path` at the top of the file");
         } else if let (Ty::Str, Ty::Adt(id, _)) = (&want, &got)
             && self.adts[*id as usize].look == Look::Path
         {

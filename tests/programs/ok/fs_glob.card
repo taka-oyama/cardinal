@@ -6,11 +6,11 @@ fn paths($pattern: str): arr<str> {
 }
 
 fn main(): result<nothing, fs.Error> {
-  for $dir in ["a/b/c", "a/.git/x", "d"] { try fs.make_dir(Path.of($dir)) }
+  for $dir in ["a/b/c", "a/.git/x", "d"] { try fs.make_dir(Path.new($dir)) }
   for $file in [
     "1.txt", "2.txt", "10.md", ".env", "[x]*.txt", "a/1.txt", "a/b/2.txt", "a/b/c/3.md", "a/.git/1.txt",
     "a/.git/x/1.txt", "a/b/.hidden.txt", "d/1.txt",
-  ] { try fs.write(Path.of($file), "abc") }
+  ] { try fs.write(Path.new($file), "abc") }
 
   print(paths("*.txt"))        //> ["1.txt", "2.txt", "[x]*.txt"]
   print(paths("?.txt"))        //> ["1.txt", "2.txt"]

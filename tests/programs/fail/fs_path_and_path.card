@@ -1,7 +1,7 @@
 use fs.Path
 
 fn main() {
-  print(Path.of("a") / Path.of("b"))
+  print(Path.new("a") / Path.new("b"))
   //! expected `str`, found `Path`
   //! `.to_str()` gives the text of a `Path`
 }
