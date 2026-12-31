@@ -502,7 +502,7 @@ impl Vm<'_> {
             },
             Shape::F64 => match r.number()?.parse::<f64>() {
                 Ok(f) if f.is_finite() => Value::F64(f),
-                _ => return bad(start, "this number does not fit in `f64`"),
+                _ => return bad(start, "this number does not fit in `float`"),
             },
             Shape::Str => Value::str(r.string()?),
             Shape::Secret => Value::Secret(r.string()?.into()),
@@ -618,7 +618,7 @@ impl Vm<'_> {
                 } else {
                     match n.parse::<f64>() {
                         Ok(f) if f.is_finite() => wrap(JSON_FLOAT, Value::F64(f)),
-                        _ => return bad(start, "this number does not fit in `f64`"),
+                        _ => return bad(start, "this number does not fit in `float`"),
                     }
                 }
             }
@@ -728,7 +728,7 @@ impl Vm<'_> {
             },
             Shape::F64 => match s.parse::<f64>() {
                 Ok(f) if f.is_finite() => Value::F64(f),
-                _ => return found("a number that fits in `f64`"),
+                _ => return found("a number that fits in `float`"),
             },
             Shape::Enum(id, variants) => {
                 let keys = &self.prog.adts[*id as usize].keys;

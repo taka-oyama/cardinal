@@ -1,31 +1,31 @@
-// `Float` is what `f32` and `f64` share, as a bound and as the type of a parameter.
+// `Floating` is what `f32` and `float` share, as a bound and as the type of a parameter.
 
-fn half<T: Float>($x: T): T { $x / 2.0 }
-fn mean<T: Float>($xs: arr<T>): T {
+fn half<T: Floating>($x: T): T { $x / 2.0 }
+fn mean<T: Floating>($xs: arr<T>): T {
   $sum: T = 0.0
   for $x in $xs { $sum += $x }
   $sum / ($xs.len() as T)
 }
-fn length<T: Float>($x: T, $y: T): T { ($x * $x + $y * $y).sqrt() }
-fn both($a: Float, $b: Float): f64 { $a as f64 + $b as f64 }
-fn minus($x: Float): str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
-fn methods<T: Float>($x: T): (T, T, T, T, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
-fn whole($x: Float): int { $x as int }
-fn from<T: Float>($x: Integer): T { $x as T }
-fn kind($x: Float): str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small", _ => "other" } }
-fn read<T: Float>($text: str): option<T> { $text.parse<T>().ok() }
-fn load<T: Float>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }
-fn json($x: Float): str { Json.encode($x) }
-fn largest<T: Float>($xs: arr<T>): T { $xs := $xs; $xs.sort!(); $xs[$xs.len() - 1] }
-fn rest<T: Float>($x: T): T { $x % 1.0 }
-fn shown($x: Float = 2.5): str { $"{$x}" }
+fn length<T: Floating>($x: T, $y: T): T { ($x * $x + $y * $y).sqrt() }
+fn both($a: Floating, $b: Floating): float { $a as float + $b as float }
+fn minus($x: Floating): str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
+fn methods<T: Floating>($x: T): (T, T, T, T, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
+fn whole($x: Floating): int { $x as int }
+fn from<T: Floating>($x: Integer): T { $x as T }
+fn kind($x: Floating): str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small", _ => "other" } }
+fn read<T: Floating>($text: str): option<T> { $text.parse<T>().ok() }
+fn load<T: Floating>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }
+fn json($x: Floating): str { Json.encode($x) }
+fn largest<T: Floating>($xs: arr<T>): T { $xs := $xs; $xs.sort!(); $xs[$xs.len() - 1] }
+fn rest<T: Floating>($x: T): T { $x % 1.0 }
+fn shown($x: Floating = 2.5): str { $"{$x}" }
 
-struct Vec<T: Float> {
+struct Vec<T: Floating> {
   x: T
   y: T
 
   fn zero(): self { self { x: 0.0, y: 0.0 } }
-  fn scale($self, $by: Float): self { self { x: $self.x * ($by as T), y: $self.y + 1.0 } }
+  fn scale($self, $by: Floating): self { self { x: $self.x * ($by as T), y: $self.y + 1.0 } }
 }
 
 fn main() {
@@ -36,10 +36,10 @@ fn main() {
   print((minus(2.0f32), minus(-2.0)))              //> ("-2.0 2.0 1.0", "2.0 2.0 -4.0")
   print((methods(1.5f32), methods(0.25)))          //> ((1.0, 2.0, 2.25, 1.0, false), (0.0, 1.0, 0.0625, 0.5, false))
   print((whole(3.9f32), whole(-3.9)))              //> (3, -3)
-  print((from<f32>(16777217), from<f64>(7u64)))    //> (16777216.0, 7.0)
+  print((from<f32>(16777217), from<float>(7u64)))  //> (16777216.0, 7.0)
   print([-1.0, 0.5, 7.0].map(kind))                //> ["negative", "small", "other"]
   print(kind(0.5f32))                              //> small
-  print((read<f32>("0.1"), read<f64>("x")))        //> (some(0.1), none)
+  print((read<f32>("0.1"), read<float>("x")))      //> (some(0.1), none)
   print((load<f32>("[1.5]"), json(0.5f32)))        //> (ok([1.5]), "0.5")
   print((largest([1.0, 3.0, 2.0]), rest(2.25f32))) //> (3.0, 0.25)
   print((shown(), shown(1.0f32)))                  //> ("2.5", "1.0")

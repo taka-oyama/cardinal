@@ -7,7 +7,7 @@ struct V<T: Num> impl Add, Eq {
 }
 struct Val impl Add { n: int
   pub fn add($self, $other: self): self { self { n: $self.n + $other.n } } }
-struct L { v: f64, next: option<L> }
+struct L { v: float, next: option<L> }
 fn sum<T: Add>($start: T, $items: arr<T>): T {
   $out := $start
   for $x in $items { $out += $x }

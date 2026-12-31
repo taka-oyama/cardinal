@@ -4,7 +4,7 @@ fn check($n: int): result<nothing, str> { if $n < 0 { err("negative") } else { o
 // It leaves the function, and binds tighter than an operator.
 fn quarter($n: int): result<int, str> { ok(try half(try half($n)) + 0) }
 fn plus_one($n: int): result<int, str> { ok(1 + try half($n) * 2) }
-fn as_float($n: int): result<f64, str> { ok(try half($n) as f64) }
+fn as_float($n: int): result<float, str> { ok(try half($n) as float) }
 fn chain($n: int): option<str> { (try (try? half($n))).to_seq_text().split("-").get(1) }
 fn numbers(): seq<int> { yield 2; yield 4 }
 

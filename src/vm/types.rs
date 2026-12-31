@@ -87,6 +87,7 @@ impl IntTy {
 pub fn other_number_type(name: &str) -> Option<&'static str> {
     Some(match name {
         "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "usize" | "integer" => "int",
+        "f64" | "double" => "float",
         _ => return None,
     })
 }
@@ -198,7 +199,7 @@ pub const JSON_FLOAT: u16 = 3;
 pub const JSON_STR: u16 = 4;
 pub const JSON_ARR: u16 = 5;
 pub const JSON_OBJ: u16 = 6;
-/// The traits `Ord`, `Codec`, `Integer`, `Float` and `Num`, which come first too, and then
+/// The traits `Ord`, `Codec`, `Integer`, `Floating` and `Num`, which come first too, and then
 /// those for operators.
 pub const ORD: u32 = 0;
 pub const CODEC: u32 = 1;

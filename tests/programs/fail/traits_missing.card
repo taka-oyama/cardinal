@@ -1,7 +1,7 @@
-trait Shape { fn name($self): str { "shape" } fn area($self, $scale: f64): f64 }
+trait Shape { fn name($self): str { "shape" } fn area($self, $scale: float): float }
 struct Square impl Shape { //! `Square` is missing method `area` of `Shape`
-  side: f64,
+  side: float,
 
-  fn side($self): f64 { 1.0 }
+  fn side($self): float { 1.0 }
 }
-fn main() {} //! add `fn area($self, $scale: f64): f64`
+fn main() {} //! add `fn area($self, $scale: float): float`

@@ -70,7 +70,7 @@ fn main() {
   $d := dur.from_secs(100_000)
   print(($d.to_days(), $d.to_hours(), $d.to_mins(), $d.to_secs())) //> (1, 27, 1666, 100000)
   print(($d.to_millis(), $d.to_micros(), $d.to_nanos()))           //> (100000000, 100000000000, 100000000000000)
-  print(dur.from_millis(1_250).to_secs_f64())                      //> 1.25
+  print(dur.from_millis(1_250).to_secs_float())                    //> 1.25
   print(dur.from_millis(-1_999).to_secs())                         //> -1
   print($h.mul(3).div(2))                                          //> 1h 30m
   print($h.sub(dur.from_hours(3)))                                 //> -2h

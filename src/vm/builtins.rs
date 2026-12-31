@@ -511,7 +511,7 @@ fn parse(s: &str, to: &Value) -> Value {
     let name = match to {
         Value::Int(t, _) | Value::Wide(t, _) => t.name(),
         Value::F32(_) => "f32",
-        Value::F64(_) => "f64",
+        Value::F64(_) => "float",
         Value::Char(_) => "char",
         Value::Uuid(_) => "uuid",
         _ => "bool",

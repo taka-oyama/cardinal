@@ -13,7 +13,7 @@ pub(super) enum VarKind {
     Number,
     /// An integer literal: any integer type, `int` if nothing else decides.
     Int,
-    /// A decimal literal: `f32` or `f64`, `f64` if nothing else decides.
+    /// A decimal literal: `f32` or `float`, `float` if nothing else decides.
     Float,
 }
 
@@ -241,7 +241,7 @@ impl Checker<'_> {
         let bound_of = |t: &Ty| match t {
             Ty::Var(v) => match self.cx.vars[*v as usize].kind {
                 VarKind::Int => Some("Integer"),
-                VarKind::Float => Some("Float"),
+                VarKind::Float => Some("Floating"),
                 VarKind::Number => Some("Num"),
                 VarKind::Any => None,
             },
@@ -406,7 +406,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether it is `f32` or `f64`, or a type parameter that stands for one.
+    /// Whether it is `f32` or `float`, or a type parameter that stands for one.
     pub(super) fn is_float(&self, t: &Ty) -> bool {
         match t {
             Ty::F32 | Ty::F64 => true,
@@ -427,8 +427,8 @@ impl Checker<'_> {
         let p = &self.params[param as usize];
         match p.name.as_str() {
             "self" => None,
-            // An `Integer` or a `Float` is a `Num` already.
-            "Num" if p.unnamed && matches!(bound, "Integer" | "Float") => {
+            // An `Integer` or a `Floating` is a `Num` already.
+            "Num" if p.unnamed && matches!(bound, "Integer" | "Floating") => {
                 Some(format!("write `{bound}`, or take a type parameter: `<T: {bound}>`"))
             }
             name if p.unnamed => Some(format!("take a type parameter: `<T: {name} + {bound}>`")),
@@ -570,18 +570,18 @@ impl Checker<'_> {
             (Need::Negate, Ty::Param(_)) if is_num => {
                 d.help("its type may be unsigned; `0 - $x` works if the result fits")
             }
-            // What is a number already is a `Float` that needs to be an integer.
+            // What is a number already is a `Floating` that needs to be an integer.
             (Need::Arith(_) | Need::Int | Need::Code | Need::Number | Need::Negate, Ty::Param(p)) if !is_num => {
                 let bound = match need {
                     Need::Arith(BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr) | Need::Int => {
                         "Integer"
                     }
-                    Need::Negate => "Float",
+                    Need::Negate => "Floating",
                     _ => "Num",
                 };
                 self.add_bound(d, *p, bound)
             }
-            // No `Float` can be a key.
+            // No `Floating` can be a key.
             (Need::Bound(Bound::Hash), t) if is_num => match self.is_float(t) {
                 true => d,
                 false => d.help("decimal numbers cannot be one; use `Integer`"),
@@ -803,7 +803,7 @@ impl Checker<'_> {
         match t {
             Ty::Int(i) => i.name().into(),
             Ty::F32 => "f32".into(),
-            Ty::F64 => "f64".into(),
+            Ty::F64 => "float".into(),
             Ty::Bool => "bool".into(),
             Ty::Char => "char".into(),
             Ty::Str => "str".into(),

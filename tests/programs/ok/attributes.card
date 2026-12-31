@@ -121,7 +121,7 @@ fn main() {
   print([kind(5), kind(5u64), kind([1]), kind((1, 2)), kind("a"), kind(["a": 1]), kind(0...), kind('a'), kind(nothing)])
   //> ["int", "u64", "arr", "tuple", "str", "map", "range", "char", "nothing"]
   print([kind($user), kind($sent), kind(some(1)), kind(1.5), kind(|| 1), kind(uuid.v4())])
-  //> ["User", "Status", "option", "f64", "fn", "uuid"]
+  //> ["User", "Status", "option", "float", "fn", "uuid"]
   print(Type.of(some(1)).variants.map(|$v| $v.name)) //> ["some", "none"]
 
   // The value that is asked about is still worked out.

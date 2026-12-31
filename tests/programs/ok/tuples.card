@@ -1,4 +1,4 @@
-struct Player { name: str, mut at: (f64, f64) }
+struct Player { name: str, mut at: (float, float) }
 enum Shape { dot, box((int, int), (int, int)) }
 enum Id { id(int) }
 
@@ -33,7 +33,7 @@ fn numbered<T>($xs: arr<T>): seq<(int, T)> {
 fn move_right!(&$p: (int, int), $by: int) { $p.0 += $by }
 fn apply(&$p: (int, int), $f: fn(&$(int, int))) { $f(&$p) }
 
-fn exchange!(&$a: f64, &$b: f64) { ($a, $b) = ($b, $a) }
+fn exchange!(&$a: float, &$b: float) { ($a, $b) = ($b, $a) }
 
 fn load($n: int): result<(int, str), str> { if $n > 0 { ok(($n, "fine")) } else { err("bad") } }
 

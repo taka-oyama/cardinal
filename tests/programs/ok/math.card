@@ -16,9 +16,9 @@ struct VecPow impl Pow<int> {
 fn cube<T: Pow>($x: T, $three: T): T { $x ** $three }
 fn unit_clamp<T: Num>($x: T, $lo: T, $hi: T): T { $x.clamp($lo, $hi) }
 fn classify<T: Num>($x: T): (bool, bool, bool) { ($x.zero?(), $x.positive?(), $x.negative?()) }
-fn trig_id<T: Float>($x: T): T { $x.sin() ** (2 as T) + $x.cos() ** (2 as T) }
+fn trig_id<T: Floating>($x: T): T { $x.sin() ** (2 as T) + $x.cos() ** (2 as T) }
 
-fn approx($a: f64, $b: f64): bool { ($a - $b).abs() < 1e-12 }
+fn approx($a: float, $b: float): bool { ($a - $b).abs() < 1e-12 }
 fn approx32($a: f32, $b: f32): bool { ($a - $b).abs() < 1e-5f32 }
 
 fn main() {
@@ -77,10 +77,10 @@ fn main() {
   assert($v == VecPow { x: 4, y: 9 })
 
   // Numeric constants
-  assert(f64.INF.inf?() and not f64.INF.finite?() and not f64.INF.nan?())
-  assert((-f64.INF).inf?() and (-f64.INF) < 0.0)
-  assert(f64.NAN.nan?() and not f64.NAN.finite?() and not f64.NAN.inf?())
-  assert(f64.MAX.finite?() and f64.MIN < 0.0 and f64.MIN == -f64.MAX)
+  assert(float.INF.inf?() and not float.INF.finite?() and not float.INF.nan?())
+  assert((-float.INF).inf?() and (-float.INF) < 0.0)
+  assert(float.NAN.nan?() and not float.NAN.finite?() and not float.NAN.inf?())
+  assert(float.MAX.finite?() and float.MIN < 0.0 and float.MIN == -float.MAX)
   assert(f32.INF.inf?() and f32.NAN.nan?() and f32.MAX.finite?() and f32.MIN == -f32.MAX)
   assert(int.MIN == -9_223_372_036_854_775_808 and int.MAX == 9_223_372_036_854_775_807)
   assert(i128.MIN < 0i128 and i128.MAX > 0i128)
@@ -92,9 +92,9 @@ fn main() {
   assert((-5).clamp(0, 10) == 0)
   assert(15.clamp(0, 10) == 10)
   assert(unit_clamp(1.5, 0.0, 1.0) == 1.0)
-  assert(f64.NAN.clamp(0.0, 1.0).nan?())
+  assert(float.NAN.clamp(0.0, 1.0).nan?())
   assert((-42).signum() == -1 and 0.signum() == 0 and 42.signum() == 1)
-  assert((-3.5).signum() == -1.0 and (3.5).signum() == 1.0 and (0.0).signum() == 1.0 and f64.NAN.signum().nan?())
+  assert((-3.5).signum() == -1.0 and (3.5).signum() == 1.0 and (0.0).signum() == 1.0 and float.NAN.signum().nan?())
   assert((-3.5f32).signum() == -1.0f32)
 
   // zero?, positive?, negative?
@@ -109,12 +109,12 @@ fn main() {
   assert(classify(-0.0) == (true, false, false))
   assert(classify(1.5) == (false, true, false))
   assert(classify(-1.5) == (false, false, true))
-  assert(classify(f64.INF) == (false, true, false))
-  assert(classify(-f64.INF) == (false, false, true))
-  assert(classify(f64.NAN) == (false, false, false))
+  assert(classify(float.INF) == (false, true, false))
+  assert(classify(-float.INF) == (false, false, true))
+  assert(classify(float.NAN) == (false, false, false))
   assert(classify(-2.5f32) == (false, false, true))
 
-  // Float methods (f64 & f32)
+  // Floating methods (float & f32)
   assert((-3.7).trunc() == -3.0 and (3.7).trunc() == 3.0)
   assert(approx((3.75).fract(), 0.75) and approx((-3.75).fract(), -0.75))
   assert(approx((27.0).cbrt(), 3.0) and approx((-8.0).cbrt(), -2.0))

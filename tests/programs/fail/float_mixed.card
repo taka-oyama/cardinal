@@ -1,3 +1,3 @@
-fn add<T: Float>($a: T, $b: Integer): T { $a + $b } //! expected `T`, found `Integer`
+fn add<T: Floating>($a: T, $b: Integer): T { $a + $b } //! expected `T`, found `Integer`
 //! convert it with `as T`
 fn main() { print(add(1.0, 2)) }

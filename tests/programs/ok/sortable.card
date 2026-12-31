@@ -44,8 +44,8 @@ extend Crate impl Ord<Box<Box<Tag>>> { pub fn order($self): Box<Box<Tag>> { $sel
 struct Tree { id: int, parts: arr<Tree> }
 extend Tree impl Ord<arr<Tree>> { pub fn order($self): arr<Tree> { $self.parts } }
 
-struct Reading { value: f64 }
-extend Reading impl Ord<f64> { pub fn order($self): f64 { $self.value } }
+struct Reading { value: float }
+extend Reading impl Ord<float> { pub fn order($self): float { $self.value } }
 
 extend<T: Ord> option<T> impl Ord<arr<T>> {
   pub fn order($self): arr<T> { match $self { some($v) => [$v], none => [] } }

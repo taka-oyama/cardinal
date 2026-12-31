@@ -1,4 +1,4 @@
-struct Rule impl Codec { ages: range<int>, share: range<f64> }
+struct Rule impl Codec { ages: range<int>, share: range<float> }
 
 struct Band {
   ages: range<int>

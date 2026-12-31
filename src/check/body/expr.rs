@@ -1237,10 +1237,10 @@ impl<'a> Checker<'a> {
         }
         if self.in_built_in() {
             let special = match n {
-                "__f64_inf" => Some((Value::F64(f64::INFINITY), Ty::F64)),
-                "__f64_nan" => Some((Value::F64(f64::NAN), Ty::F64)),
-                "__f64_min" => Some((Value::F64(f64::MIN), Ty::F64)),
-                "__f64_max" => Some((Value::F64(f64::MAX), Ty::F64)),
+                "__float_inf" => Some((Value::F64(f64::INFINITY), Ty::F64)),
+                "__float_nan" => Some((Value::F64(f64::NAN), Ty::F64)),
+                "__float_min" => Some((Value::F64(f64::MIN), Ty::F64)),
+                "__float_max" => Some((Value::F64(f64::MAX), Ty::F64)),
                 "__f32_inf" => Some((Value::F32(f32::INFINITY), Ty::F32)),
                 "__f32_nan" => Some((Value::F32(f32::NAN), Ty::F32)),
                 "__f32_min" => Some((Value::F32(f32::MIN), Ty::F32)),

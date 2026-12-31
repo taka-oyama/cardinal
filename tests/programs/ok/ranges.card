@@ -9,7 +9,7 @@ fn grade($score: int): str {
   }
 }
 
-fn size($x: f64): str {
+fn size($x: float): str {
   match $x {
     -0.5..<0.5 => "tiny",
     0.5...2.0 => "small",

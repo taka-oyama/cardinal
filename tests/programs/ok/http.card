@@ -24,7 +24,7 @@ fn search($tag: arr<str>, $day: option<Date>, $color: Color = .red, $limit: int 
 }
 
 #[Route.get("/must")]
-fn must($q: f64): f64 { $q }
+fn must($q: float): float { $q }
 
 #[Route.query("/points"), Route.post("/points"), Route.put("/points")]
 fn point($p: Point = Point { x: 0, y: 0 }): int { $p.x + $p.y }

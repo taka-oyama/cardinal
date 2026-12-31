@@ -21,7 +21,7 @@ impl<'a> Checker<'a> {
             ("bool", Head::Bool),
             ("char", Head::Char),
             ("f32", Head::F32),
-            ("f64", Head::F64),
+            ("float", Head::F64),
             ("str", Head::Str),
             ("bin", Head::Bin),
             ("uuid", Head::Uuid),

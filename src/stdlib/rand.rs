@@ -254,7 +254,7 @@ mod tests {
         let next = 1.0 + f64::EPSILON;
         assert_eq!(get(&[all - 1, 0], 1.0, next, false), 1.0);
         assert_eq!(get(&[all], 0.1, 0.7, true), 0.7);
-        // The way between these is longer than any `f64`.
+        // The way between these is longer than any `float`.
         assert_eq!(get(&[0], f64::MIN, f64::MAX, true), f64::MIN);
         assert_eq!(get(&[all / 2], f64::MIN, f64::MAX, true), 0.0);
         assert_eq!(get(&[all], f64::MIN, f64::MAX, true), f64::MAX);

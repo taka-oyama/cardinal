@@ -1,2 +1,2 @@
-fn bits<T: Float>($x: T): T { $x & $x } //! `T` cannot be used with bit operators
+fn bits<T: Floating>($x: T): T { $x & $x } //! `T` cannot be used with bit operators
 fn main() { print(bits(1.0)) }

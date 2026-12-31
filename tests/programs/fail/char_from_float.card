@@ -1,3 +1,3 @@
 fn main() {
-  print(1.5 as char) //! `f64` cannot be used where an integer is needed
+  print(1.5 as char) //! `float` cannot be used where an integer is needed
 }

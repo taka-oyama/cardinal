@@ -1,0 +1,3 @@
+fn half($x: f64): f64 { $x / 2.0 } //! unknown type `f64`
+//! write `float`
+fn main() { print(half(1.0)) }

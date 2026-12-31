@@ -1,10 +1,10 @@
 // The type of a result stands after a `:`, also in function types and next to the other uses of `:`.
-trait Area { fn area($self): f64 }
+trait Area { fn area($self): float }
 
 struct Square impl Area {
-  side: f64,
-  scale: fn(f64): f64
-  pub fn area($self): f64 { ($self.scale)($self.side) * $self.side }
+  side: float,
+  scale: fn(float): float
+  pub fn area($self): float { ($self.scale)($self.side) * $self.side }
 }
 
 fn retry(
@@ -20,7 +20,7 @@ fn retry(
 fn adder($n: int): fn(int): fn(int): int { |$x| |$y| $x + $y + $n }
 
 fn main() {
-  print(Square { side: 2.0, scale: |$x|: f64 { $x * 3.0 } }.area())                                //> 12.0
+  print(Square { side: 2.0, scale: |$x|: float { $x * 3.0 } }.area())                              //> 12.0
   print(retry(3, fn($i: int): result<str, str> { if $i == 2 { ok("third") } else { err("no") } })) //> ok("third")
   print(retry(1, |$i| err("no")))                                                                  //> err("gave up")
   print(adder(1)(2)(3))                                                                            //> 6

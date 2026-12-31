@@ -2,7 +2,7 @@
 struct Player { name: str, score: u64, tags: arr<str>, at: option<(int, int)> }
 extend Player impl Codec
 
-enum Shape { point, line, circle(f64), box(int, int) }
+enum Shape { point, line, circle(float), box(int, int) }
 extend Shape impl Codec
 
 struct Even { n: int }
@@ -58,7 +58,7 @@ fn main() {
   shape(`{"circle": 1, "box": [1, 2]}`) //> expected one variant, found another one (line 1, column 15)
   shape(`{"ring": 1}`)                  //> expected `point`, `line`, `circle` or `box`, found "ring" (line 1, column 2)
   shape(`"point" "line"`)               //> expected the end of the text, found a string (line 1, column 9)
-  shape(`{"circle": 1e999}`)            //> circle: this number does not fit in `f64` (line 1, column 12)
+  shape(`{"circle": 1e999}`)            //> circle: this number does not fit in `float` (line 1, column 12)
   even("[2, 4, 5]")                     //> [2]: 5 is odd (line 1, column 8)
 
   $deep := (0..<100000).map(|_| "[").to_arr().join("")

@@ -16,7 +16,7 @@ extend Color impl Codec<str> {
 }
 fn two($n: int): str { if $n < 16 { "0" + $n.to_hex() } else { $n.to_hex() } }
 
-enum Shape { point, circle(f64), box(int, int), group(arr<Shape>) }
+enum Shape { point, circle(float), box(int, int), group(arr<Shape>) }
 extend Shape impl Codec
 
 // As a number, so that it can be a key too.
@@ -50,7 +50,7 @@ enum Suit { hearts, spades }
 extend Suit impl Codec
 
 struct Everything {
-  a: (int, str, bool), b: map<str, arr<f64>>, c: char, d: uuid, e: nothing, f: map<Suit, int>, g: map<Level, int>,
+  a: (int, str, bool), b: map<str, arr<float>>, c: char, d: uuid, e: nothing, f: map<Suit, int>, g: map<Level, int>,
   h: u64, i: i128, j: u128, k: f32, l: map<int, bool>, m: map<char, str>, n: map<bool, int>, o: map<uuid, int>,
 }
 extend Everything impl Codec
@@ -123,7 +123,7 @@ fn main() {
   print(Json.decode<str>(Json.encode($odd)) == ok($odd))                       //> true
   print(Json.decode<str>(`"\u00e9\ud83d\ude00\/\b\f"`) == ok("é😀/\u{8}\u{c}")) //> true
   print(Json.encode([0.0 / 0.0, 1.0 / 0.0, 2.0]))                              //> [null,null,2.0]
-  print(Json.decode<f64>(" 5 "))                                               //> ok(5.0)
+  print(Json.decode<float>(" 5 "))                                             //> ok(5.0)
   print(Json.decode<option<option<int>>>("null"))                              //> ok(none)
   print(Json.decode<nothing>("null"))                                          //> ok(nothing)
   print(Json.decode<map<str, int>>(`{"a": 1, "b": 2, "a": 3}`))                //> ok(["a": 3, "b": 2])

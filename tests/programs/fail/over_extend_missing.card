@@ -1,10 +1,10 @@
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
   fn describe($self): str { "a shape" }
 }
 
-extend f64 impl Shape {
-  fn area($self): f64 { $self }
+extend float impl Shape {
+  fn area($self): float { $self }
   fn describe($self): str { "a number" } //! `describe` replaces the default of `Shape`, so it needs an `over`
 }
 fn main() {}

@@ -14,7 +14,7 @@ fn grade($score: int): str {
   }
 }
 
-fn heat($t: f64): str {
+fn heat($t: float): str {
   match $t {
     ..<0.0 => "ice",
     100.0... => "steam",

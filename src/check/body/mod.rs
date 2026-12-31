@@ -771,7 +771,7 @@ impl<'a> Checker<'a> {
                 if self.is_float(&t) && !lit.fits_all(true) {
                     return Err(
                         Diag::new(span, "this number does not fit in `f32`, which the type may be")
-                            .help("take it as a parameter, or use `f64`"),
+                            .help("take it as a parameter, or use `float`"),
                     );
                 }
                 if !self.is_float(&t) && !lit.fits_all(false) {

@@ -626,7 +626,7 @@ impl Lexer<'_> {
         match (name.as_str(), int) {
             ("", _) => Ok(None),
             ("f32", _) => Ok(Some(Ty::F32)),
-            ("f64", _) => Ok(Some(Ty::F64)),
+            ("float", _) => Ok(Some(Ty::F64)),
             (_, Some(_)) if float => Err(Diag::new(
                 self.span(start),
                 format!("a decimal number cannot be `{name}`"),
@@ -638,6 +638,10 @@ impl Lexer<'_> {
                     None if other_number_type(&name) == Some("int") => {
                         Diag::new(self.span(start), format!("`{name}` is not a number type"))
                             .help("remove it, as a whole number is an `int`")
+                    }
+                    None if other_number_type(&name) == Some("float") => {
+                        Diag::new(self.span(start), format!("`{name}` is not a number type"))
+                            .help("write `float`, or nothing after a number with a point")
                     }
                     None => Diag::new(self.span(start), format!("`{name}` is not a number type")).help(
                         "a number can end in its type, as in `5u64` or `2.5f32`, or in a unit of time, as in `250ms`",

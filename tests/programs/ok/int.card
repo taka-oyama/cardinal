@@ -56,7 +56,7 @@ fn evens<T: Integer>($to: T): seq<T> {
 }
 fn adder<T: Integer>($n: T): fn(T): T { |$x| $x + $n + 1 }
 fn through<T: Integer>($x: T): T { [$x, 5].map(next).fold(0, |$a, $b| $a + $b) }
-fn decimal($x: Integer): f64 { $x as f64 / 2.0 }
+fn decimal($x: Integer): float { $x as float / 2.0 }
 fn letter($x: Integer): char { ($x + 1) as char }
 fn sorted<T: Integer>($xs: arr<T>): arr<T> { $xs := $xs; $xs.sort!(); $xs }
 fn counts<T: Integer>($xs: arr<T>): str {

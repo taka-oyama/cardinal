@@ -1,13 +1,13 @@
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
   fn describe($self): str { "a shape" }
   fn grow!(&$self) {}
 }
 
 struct Circle impl Shape {
-  mut r: f64
+  mut r: float
   pub over fn describe($self): str { "a circle" }
-  fn area($self): f64 { 3.0 * $self.r * $self.r }
+  fn area($self): float { 3.0 * $self.r * $self.r }
   over fn grow!(&$self) { $self.r += 1.0 }
 }
 
@@ -23,7 +23,7 @@ enum Pet impl Names, Labels {
 }
 
 extend int impl Shape {
-  fn area($self): f64 { 0.0 }
+  fn area($self): float { 0.0 }
   over fn describe($self): str { $"the number {$self}" }
 }
 extend str impl Labels

@@ -1,0 +1,2 @@
+fn main() { print(5f64) } //! `f64` is not a number type
+//! write `float`, or nothing after a number with a point

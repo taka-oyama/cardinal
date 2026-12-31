@@ -1,19 +1,19 @@
 // The first line of a type names its traits, and their methods stand among the others.
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
   fn name($self, $prefix: str = "a "): str { $"{$prefix}shape of {$self.area()}" }
-  fn grow!(&$self, $by: f64) {}
+  fn grow!(&$self, $by: float) {}
 }
 
-struct Square impl Codec, Shape, Ord<f64> {
-  mut side: f64,
+struct Square impl Codec, Shape, Ord<float> {
+  mut side: float,
 
-  fn new($side: f64): self { self { side: $side } }
+  fn new($side: float): self { self { side: $side } }
 
-  fn area($self): f64 { $self.side * $self.side }
-  over fn grow!(&$self, $by: f64) { $self.side += $by }
+  fn area($self): float { $self.side * $self.side }
+  over fn grow!(&$self, $by: float) { $self.side += $by }
 
-  pub fn order($self): f64 { $self.area() }
+  pub fn order($self): float { $self.area() }
   const UNIT: self = self { side: 1.0 }
 }
 
@@ -44,7 +44,7 @@ struct Page<T> impl Same { items: arr<T>, fn same($self): self { $self } }
 // Bounds that the type itself does not have need an `extend`.
 extend<T: Codec> Page<T> impl Codec
 
-fn total<T: Shape>($shapes: arr<T>): f64 { $shapes.fold(0.0, |$sum, $s| $sum + $s.area()) }
+fn total<T: Shape>($shapes: arr<T>): float { $shapes.fold(0.0, |$sum, $s| $sum + $s.area()) }
 
 fn main() {
   $s := Square.new(3.0)

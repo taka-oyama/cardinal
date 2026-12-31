@@ -24,6 +24,7 @@ pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
         "Instant" => d.help("write `instant`"),
         "Regex" | "RegExp" => d.help("write `regex`"),
         "Int" => d.help("write `Integer`"),
+        "Float" => d.help("write `Floating`"),
         "Number" => d.help("write `Num`"),
         "Sortable" | "PartialOrd" | "Comparable" => d.help("write `Ord`"),
         "Codable" | "Serialize" | "Deserialize" => d.help("write `Codec`"),

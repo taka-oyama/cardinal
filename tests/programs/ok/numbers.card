@@ -12,7 +12,7 @@ fn main() {
   $small: i128 = -170141183460469231731687303715884105728
   print($small)                  //> -170141183460469231731687303715884105728
   print($big - 1 > $big / 2)     //> true
-  print($big as f64)             //> 3.402823669209385e38
+  print($big as float)           //> 3.402823669209385e38
   print(LIMIT.wrapping_add(100)) //> 44
   print(LIMIT.checked_add(100))  //> none
   print(LIMIT.checked_add(5))    //> some(18446744073709551565)
@@ -24,7 +24,7 @@ fn main() {
   print(1e3)                     //> 1000.0
   $f: f32 = 0.1
   print($f)                          //> 0.1
-  print($f as f64 > 0.1)             //> true
+  print($f as float > 0.1)           //> true
   print(3.99 as int)                 //> 3
   print(-1.5 as int)                 //> -1
   print(2 + 3 * 4 - 1)               //> 13

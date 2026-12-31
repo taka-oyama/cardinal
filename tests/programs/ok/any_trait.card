@@ -33,17 +33,17 @@ struct FnClock impl Clock {
 }
 
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
 }
 
 struct Square impl Shape {
-  side: f64
-  fn area($self): f64 { $self.side * $self.side }
+  side: float
+  fn area($self): float { $self.side * $self.side }
 }
 
 struct Circle impl Shape {
-  radius: f64
-  fn area($self): f64 { 3.0 * $self.radius * $self.radius }
+  radius: float
+  fn area($self): float { 3.0 * $self.radius * $self.radius }
 }
 
 trait Counter {
@@ -113,11 +113,11 @@ fn replace_counter!(&$c: any Counter) {
 // Interop with existing generic functions (`Clock` / `Counter` as generic parameter).
 fn generic_tag($c: Clock): str { $c.tag() }
 fn generic_inc!(&$c: Counter) { $c.inc!(3) }
-fn total_area($shapes: arr<any Shape>): f64 { $shapes.fold(0.0, |$sum, $s| $sum + $s.area()) }
+fn total_area($shapes: arr<any Shape>): float { $shapes.fold(0.0, |$sum, $s| $sum + $s.area()) }
 
 // Function types with `any Trait` (by value, `&$`, `&@`).
-fn apply_shape($f: fn(any Shape): f64, $s: any Shape): f64 { $f($s) }
-fn apply_ref($f: fn(&$any Shape): f64, &$s: any Shape): f64 { $f(&$s) }
+fn apply_shape($f: fn(any Shape): float, $s: any Shape): float { $f($s) }
+fn apply_ref($f: fn(&$any Shape): float, &$s: any Shape): float { $f(&$s) }
 fn apply_mut!($f: fn(&$any Counter), &$c: any Counter) { $f(&$c) }
 
 // Contextual `any` does not break functions named `any` or variables named `$any`.

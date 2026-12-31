@@ -40,14 +40,14 @@ fn main() {
   print($v.get("b").and_then(|$x| $x.as_bool()))                                                 //> some(true)
   print($v.get("f").and_then(|$x| $x.as_bool()))                                                 //> some(false)
   print($v.get("i").and_then(|$x| $x.as_int()))                                                  //> some(42)
-  print($v.get("i").and_then(|$x| $x.as_f64()))                                                  //> some(42.0)
+  print($v.get("i").and_then(|$x| $x.as_float()))                                                //> some(42.0)
   print($v.get("neg").and_then(|$x| $x.as_int()))                                                //> some(0)
   print($v.get("big").and_then(|$x| $x.as_int()))                                                //> some(9007199254740993)
   print($v.get("min").and_then(|$x| $x.as_int()))                                                //> some(-9223372036854775808)
   print($v.get("max").and_then(|$x| $x.as_int()))                                                //> some(9223372036854775807)
   print($v.get("d").and_then(|$x| $x.as_int()))                                                  //> none
-  print($v.get("d").and_then(|$x| $x.as_f64()))                                                  //> some(1.5)
-  print($v.get("e").and_then(|$x| $x.as_f64()))                                                  //> some(100.0)
+  print($v.get("d").and_then(|$x| $x.as_float()))                                                //> some(1.5)
+  print($v.get("e").and_then(|$x| $x.as_float()))                                                //> some(100.0)
   print($v.get("huge").unwrap() is .float(_))                                                    //> true
   print($v.get("s").and_then(|$x| $x.as_str()))                                                  //> some("hi\n☃")
   print($v.get("a").and_then(|$x| $x.at(1)).and_then(|$x| $x.as_str()))                          //> some("two")
@@ -124,7 +124,7 @@ fn main() {
   print(Json.decode<Json.Value>("1 2"))
   //> err("expected the end of the text, found a number (line 1, column 3)")
   print(Json.decode<Json.Value>("1e500"))
-  //> err("this number does not fit in `f64` (line 1, column 1)")
+  //> err("this number does not fit in `float` (line 1, column 1)")
 
   // Reflection.
   print(Type.of<Json.Value>().name)           //> Json.Value

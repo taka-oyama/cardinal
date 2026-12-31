@@ -124,14 +124,14 @@ print($most + 1)              //! the result does not fit in `int`
 
 ```
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
   fn describe($self): str { $"area {$self.area()}" }
 }
 
 struct Square impl Shape {
-  side: f64
+  side: float
 
-  fn area($self): f64 { $self.side * $self.side }
+  fn area($self): float { $self.side * $self.side }
 }
 
 fn show($shape: Shape): str { $shape.describe() }

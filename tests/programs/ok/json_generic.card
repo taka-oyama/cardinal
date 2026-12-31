@@ -107,7 +107,7 @@ fn main() {
 
   $file := File { body: "3" }
   print($file.read<int>())                                 //> ok(3)
-  print($file.read<f64>())                                 //> ok(3.0)
+  print($file.read<float>())                               //> ok(3.0)
   print($file.read_or("no"))                               //> no
   print($file.read_or(0))                                  //> 3
   print(Twice { body: "3" }.read<arr<int>>())              //> ok([3, 3])

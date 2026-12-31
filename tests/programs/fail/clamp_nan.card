@@ -1,1 +1,1 @@
-fn main() { print((1.0).clamp(f64.NAN, 2.0)) } //! cannot clamp with NaN bounds
+fn main() { print((1.0).clamp(float.NAN, 2.0)) } //! cannot clamp with NaN bounds

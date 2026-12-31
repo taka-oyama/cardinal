@@ -199,7 +199,7 @@ Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`,
 
 `_` groups digits and has no meaning. A decimal number needs a digit on both sides of the point.
 
-An integer literal without a type takes the integer type that its surroundings ask for, or `int` if nothing decides. A decimal literal does the same with `f32` and `f64`, and defaults to `f64`. An integer literal is never a decimal number: `$x: f64 = 1` is an error, and `1.0` or `1f64` is right. A literal that does not fit its type is an error.
+An integer literal without a type takes the integer type that its surroundings ask for, or `int` if nothing decides. A decimal literal does the same with `f32` and `float`, and defaults to `float`. An integer literal is never a decimal number: `$x: float = 1` is an error, and `1.0` or `1float` is right. A literal that does not fit its type is an error.
 
 ### Durations
 
@@ -302,7 +302,8 @@ Both are checked before the program runs and work in constants and patterns.
 | `int` | A whole number of 64 bits with a sign, from -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 |
 | `i128` | A whole number of 128 bits with a sign |
 | `u64` `u128` | Whole numbers of 64 and 128 bits without a sign |
-| `f32` `f64` | IEEE 754 decimal numbers |
+| `float` | A decimal number of 64 bits, as in IEEE 754 |
+| `f32` | The same with 32 bits, which is less exact |
 | `char` | One Unicode scalar value |
 | `str` | Text |
 | `bin` | Raw bytes, as in `b"\x89PNG"` or `h"89504e47"`. See [`bin`](#bin) |
@@ -325,16 +326,16 @@ Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type
 
 Parameters, results, fields and constants always have a written type. Inside functions, types are inferred. When nothing decides a type, as in `$xs := []`, it is an error and needs an annotation: `$xs: arr<int> = []`.
 
-`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. The other three are for what does not fit, such as a [hash](#hash), a very large id or the `u128` of a [`uuid`](#uuid). There are no smaller integer types, as they would take the same room in memory and not be faster.
+`int` is the type for whole numbers. Lengths, indexes, the bytes of a `bin`, ports and exit codes are all `int`s, also where only a part of its numbers makes sense, and a number outside of that part stops the program. The other three are for what does not fit, such as a [hash](#hash), a very large id or the `u128` of a [`uuid`](#uuid). There are no smaller integer types, as they would take the same room in memory and not be faster. `float` is the type for decimal numbers, and `f32` is for results that must be the same as those of another program that uses 32 bits.
 
-There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Integer`](#integer-float-and-num), both decimal types with `Float`, and all of them with `Num`.
+There are no implicit conversions between types, also not between numbers. [`as`](#conversions) converts explicitly. A function can take every integer type with [`Integer`](#integer-floating-and-num), both decimal types with `Floating`, and all of them with `Num`.
 
 ### Equality, order and keys
 
 | Type | `==` | `<` and `sort!` | Key of a `map` |
 | --- | --- | --- | --- |
 | Integers, `bool`, `char`, `str`, `bin`, `uuid`, `dur`, `instant` | yes | yes | yes |
-| `f32`, `f64` | yes | yes | no |
+| `f32`, `float` | yes | yes | no |
 | `nothing`, `secret` | yes | no | no |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
 | `map` | if the values have it | no | no |
@@ -576,9 +577,9 @@ If a `checked` and an `unchecked` are inside each other, the inner one counts. A
 | From | To | How |
 | --- | --- | --- |
 | Integer | Integer | Must fit |
-| Integer | `f32`, `f64` | Rounds to the nearest |
-| `f32`, `f64` | Integer | Drops the fraction, and the rest must fit |
-| `f32`, `f64` | `f32`, `f64` | Rounds to the nearest, or to `inf` if it is too large for an `f32` |
+| Integer | `f32`, `float` | Rounds to the nearest |
+| `f32`, `float` | Integer | Drops the fraction, and the rest must fit |
+| `f32`, `float` | `f32`, `float` | Rounds to the nearest, or to `inf` if it is too large for an `f32` |
 | `char` | Integer | The number of the character |
 | Integer | `char` | Must be the number of a character |
 
@@ -723,9 +724,9 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 A decimal number alone cannot be a pattern, so use a range or a guard. A duration such as `5s` needs a constant or a guard. The ends of a range are written out here, and cannot be constants. For others, [`between?`](#ranges) checks a number, as in `$x.between?($lo...$hi)`. Structs have no patterns of their own, only constants. The type of the value is known, so the enum in front of a variant can always be left out by writing `.name`:
 
 ```
-enum Shape { circle(f64), rect(f64, f64), empty }
+enum Shape { circle(float), rect(float, float), empty }
 
-fn area($s: Shape): f64 {
+fn area($s: Shape): float {
   match $s {
     .circle($r) => 3.14 * $r * $r,
     .rect($w, $h) => $w * $h,
@@ -955,10 +956,10 @@ A variant holds any number of values, which can [have names](#fields-with-names)
 The end of the line ends a field or a variant. Several on one line have a `,` between them:
 
 ```
-struct Point { x: f64, y: f64 }
+struct Point { x: float, y: float }
 
 enum Shape {
-  circle(Point, f64)
+  circle(Point, float)
   square, triangle
 }
 
@@ -994,7 +995,7 @@ fn main() {
 }
 ```
 
-It names all of its fields or none. Making one follows the rules for [defaults and named arguments](#defaults-and-named-arguments), and a default uses the fields before its own with a `$`, as in `rect(width: f64, height: f64 = $width)`. A [constant](#16-constants) can only leave out a field whose default could be a constant itself.
+It names all of its fields or none. Making one follows the rules for [defaults and named arguments](#defaults-and-named-arguments), and a default uses the fields before its own with a `$`, as in `rect(width: float, height: float = $width)`. A [constant](#16-constants) can only leave out a field whose default could be a constant itself.
 
 A pattern goes by position or by name:
 
@@ -1123,18 +1124,18 @@ A trait lists methods. It can give them a body as a default, which a type can [r
 
 ```
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
   fn describe($self): str { $"area {$self.area()}" }
 }
 
 struct Square impl Shape {
-  side: f64
+  side: float
 
-  fn new($side: f64): self { self { side: $side } }
-  fn area($self): f64 { $self.side * $self.side }
+  fn new($side: float): self { self { side: $side } }
+  fn area($self): float { $self.side * $self.side }
 }
 
-fn largest<T: Shape>($shapes: arr<T>): f64 {
+fn largest<T: Shape>($shapes: arr<T>): float {
   $shapes.fold(0.0, |$max, $s| $max.max($s.area()))
 }
 
@@ -1151,13 +1152,13 @@ A default of a parameter is written in the trait, and the type leaves it out. A 
 
 ```
 trait Shape {
-  fn draw($self, $scale: f64 = 1.0): str
+  fn draw($self, $scale: float = 1.0): str
 }
 
 struct Square impl Shape {
-  side: f64
+  side: float
 
-  fn draw($self, $scale: f64): str { $"a square of {$self.side * $scale}" }
+  fn draw($self, $scale: float): str { $"a square of {$self.side * $scale}" }
 }
 
 fn main() {
@@ -1174,14 +1175,14 @@ A method that replaces the default of a trait is marked `over`, after its `pub` 
 
 ```
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
   fn describe($self): str { "a shape" }
 }
 
 struct Circle impl Shape {
-  radius: f64
+  radius: float
 
-  fn area($self): f64 { 3.14 * $self.radius * $self.radius }
+  fn area($self): float { 3.14 * $self.radius * $self.radius }
   over fn describe($self): str { "a circle" }
 }
 
@@ -1212,11 +1213,11 @@ A method without a default in the trait, such as `area`, has no `over`. A method
 
 ```
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
 }
 
-extend f64 impl Shape {
-  fn area($self): f64 { $self * $self }
+extend float impl Shape {
+  fn area($self): float { $self * $self }
 }
 
 fn main() {
@@ -1360,8 +1361,8 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Codec` | `Json.encode` and `Json.decode` |
 | `Iter<T>` | `for`, and the methods of [`Iter`](#iter) for items of type `T` |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
-| `Integer` | Everything that all integer types can do, see [below](#integer-float-and-num) |
-| `Float` | Everything that `f32` and `f64` can do |
+| `Integer` | Everything that all integer types can do, see [below](#integer-floating-and-num) |
+| `Floating` | Everything that `f32` and `float` can do |
 | `Num` | Everything that all number types can do |
 
 [The table above](#equality-order-and-keys) says which types have `Eq` and `Hash`. `Hash` is not implemented by hand, and `Eq` only to [replace](#operators) the `==` that a type has.
@@ -1383,16 +1384,16 @@ fn main() {
 A trait can be the type of a parameter, or a part of it as in `arr<Shape>`. This is short for a type parameter without a name:
 
 ```
-trait Shape { fn area($self): f64 }
+trait Shape { fn area($self): float }
 
 struct Square impl Shape {
-  side: f64
-  fn area($self): f64 { $self.side * $self.side }
+  side: float
+  fn area($self): float { $self.side * $self.side }
 }
 
 struct Circle impl Shape {
-  radius: f64
-  fn area($self): f64 { 3.0 * $self.radius * $self.radius }
+  radius: float
+  fn area($self): float { 3.0 * $self.radius * $self.radius }
 }
 
 fn show($shape: Shape): str { $"area {$shape.area()}" }
@@ -1408,23 +1409,23 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Integer`, `Float` and `Num`](#integer-float-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
+This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Integer`, `Floating` and `Num`](#integer-floating-and-num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
 
 ### Trait objects (`any Trait`)
 
 Write `any Trait` for a value of any type that implements the trait, chosen at runtime. Unlike a bare trait in a parameter, `any Trait` is a type of its own: it can stand in a struct field, an enum variant, a return type, a variable, a `fn(..)` type, or a collection such as `arr<any Shape>`:
 
 ```
-trait Shape { fn area($self): f64 }
+trait Shape { fn area($self): float }
 
 struct Square impl Shape {
-  side: f64
-  fn area($self): f64 { $self.side * $self.side }
+  side: float
+  fn area($self): float { $self.side * $self.side }
 }
 
 struct Circle impl Shape {
-  radius: f64
-  fn area($self): f64 { 3.0 * $self.radius * $self.radius }
+  radius: float
+  fn area($self): float { 3.0 * $self.radius * $self.radius }
 }
 
 fn make_shape($round: bool): any Shape {
@@ -1442,7 +1443,7 @@ fn main() {
 
 Values of any type implementing `Trait` convert to `any Trait` automatically where `any Trait` is expected, or explicitly with `as any Trait`. `any Trait` also satisfies the `Trait` bound in generic functions. A reference `&$x` does not convert: the variable must already have type `any Trait`, because the callee could replace it with another type.
 
-A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Integer`, `Float`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
+A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Integer`, `Floating`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
 
 ### `Ord`
 
@@ -1551,12 +1552,12 @@ A struct or an enum gets an operator from a built-in trait on its first line, an
 The right side has the type itself, unless the trait names another one:
 
 ```
-struct Vec2 impl Add, Mul<f64> {
-  x: f64
-  y: f64
+struct Vec2 impl Add, Mul<float> {
+  x: float
+  y: float
 
   pub fn add($self, $other: self): self { self { x: $self.x + $other.x, y: $self.y + $other.y } }
-  pub fn mul($self, $by: f64): self { self { x: $self.x * $by, y: $self.y * $by } }
+  pub fn mul($self, $by: float): self { self { x: $self.x * $by, y: $self.y * $by } }
 }
 
 fn main() {
@@ -1604,9 +1605,9 @@ It is always asked, also for a value and its own copy. A type with `Eq` cannot b
 
 A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Pow` or `Neg`. It then hides the built-in trait in its module.
 
-### `Integer`, `Float` and `Num`
+### `Integer`, `Floating` and `Num`
 
-`Integer` is a built-in trait that `int`, `i128`, `u64` and `u128` share, and `Float` is one that `f32` and `f64` share. `Num` covers all six. Programs cannot give them to other types.
+`Integer` is a built-in trait that `int`, `i128`, `u64` and `u128` share, and `Floating` is one that `f32` and `float` share. `Num` covers all six. Programs cannot give them to other types.
 
 ```
 fn sum<T: Integer>($xs: arr<T>): T {
@@ -1635,10 +1636,10 @@ fn main() {
 }
 ```
 
-A `T: Float` has all operators and methods of decimal numbers, also negation and `abs`, and what `Ord` and `Codec` allow. If nothing else decides `T`, it is `f64`. A number in the code can be a `T` if it is not too large for an `f32`:
+A `T: Floating` has all operators and methods of decimal numbers, also negation and `abs`, and what `Ord` and `Codec` allow. If nothing else decides `T`, it is `float`. A number in the code can be a `T` if it is not too large for an `f32`:
 
 ```
-fn mean<T: Float>($xs: arr<T>): T {
+fn mean<T: Floating>($xs: arr<T>): T {
   $sum: T = 0.0
   for $x in $xs { $sum += $x }
   $sum / $xs.len() as T
@@ -1650,7 +1651,7 @@ fn main() {
 }
 ```
 
-A `T: Num` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Ord` and `Codec` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `int`. An `Integer` or a `Float` can be passed on as a `Num`, but not the other way round:
+A `T: Num` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `parse`, and what `Ord` and `Codec` allow. It has no negation and no bit operators, and cannot be an index or the key of a `map`. A range of them can check with `between?`, but not be looped over. If nothing else decides `T`, it is `int`. An `Integer` or a `Floating` can be passed on as a `Num`, but not the other way round:
 
 ```
 fn sum<T: Num>($xs: arr<T>): T {
@@ -1669,7 +1670,7 @@ fn main() {
 
 A whole number in the code can be a `T: Num` if it fits in every integer type, so from 0 to `int.MAX`. In a decimal type, `2` is then `2.0`. A number with a point cannot, as `T` may be an integer type. With `as T` both work, but `1.5 as T` is 1 in an integer type. A `match` on a `T: Num` always needs a `_`, as ranges such as `0...1` and `2...3` leave out 1.5.
 
-No type is both an `Integer` and a `Float`, so `<T: Integer + Float>` is an error. Generic code with these traits runs as fast as code that names the type.
+No type is both an `Integer` and a `Floating`, so `<T: Integer + Floating>` is an error. Generic code with these traits runs as fast as code that names the type.
 
 Like other traits, all three can be [the type of a parameter](#traits-as-the-type-of-a-parameter):
 
@@ -1690,7 +1691,7 @@ fn add($a: Integer, $b: Integer): str { $"{$a + $b}" }   //! expected `Integer`,
 fn main() { print(add(1, 2)) }
 ```
 
-The method `order` or `encode` of a generic type cannot make a `T`, with a number in the code or with `as T`. It can convert to a type such as `i128` or `f64` first.
+The method `order` or `encode` of a generic type cannot make a `T`, with a number in the code or with `as T`. It can convert to a type such as `i128` or `float` first.
 
 ## 13. Errors
 
@@ -2252,11 +2253,11 @@ Structs and enums are only `Codec` if they say so. `impl Codec` goes by the fiel
 
 ```
 struct Celsius impl Codec<str> {
-  degrees: f64
+  degrees: float
 
   pub fn encode($self): str { $"{$self.degrees}C" }
   pub fn decode($text: str): result<self, str> {
-    match $text.replace("C", "").parse<f64>() {
+    match $text.replace("C", "").parse<float>() {
       ok($d) => ok(self { degrees: $d }),
       err(_) => err($"{$text} is not a temperature"),
     }
@@ -2300,7 +2301,7 @@ A case only covers the type it is written on, not the types inside it.
 
 ### `Json.Value`
 
-For JSON whose shape is not fixed in advance, `Json.Value` is a built-in enum with seven variants: `null`, `bool(bool)`, `int(int)`, `float(f64)`, `str(str)`, `arr(arr<Json.Value>)` and `obj(map<str, Json.Value>)`.
+For JSON whose shape is not fixed in advance, `Json.Value` is a built-in enum with seven variants: `null`, `bool(bool)`, `int(int)`, `float(float)`, `str(str)`, `arr(arr<Json.Value>)` and `obj(map<str, Json.Value>)`.
 
 It is `Codec` by default, encoding and decoding directly as raw JSON. Whole numbers that fit in `int` decode into `int`, and decimals or larger numbers into `float`.
 
@@ -2309,7 +2310,7 @@ It is `Codec` by default, encoding and decoding directly as raw JSON. Whole numb
 | `Json.Value.from($value)` | Turns any `Codec` value into a `Json.Value` |
 | `null?()` | `bool` |
 | `as_bool()`, `as_int()`, `as_str()`, `as_arr()`, `as_obj()` | `option` of that type |
-| `as_f64()` | `option<f64>` (works for both `float` and `int`) |
+| `as_float()` | `option<float>` (works for both `float` and `int`) |
 | `get($key)`, `at($index)` | `option<Json.Value>` from an `obj` or `arr` |
 | `decode<T>()` | `result<T, str>`, decoding into any `Codec` type |
 
@@ -2392,7 +2393,7 @@ In the tables below, methods that end in `!` change the value they are called on
 
 ### Numbers
 
-Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `f64.MIN`), and `f32` and `f64` also have `INF` and `NAN`.
+Every number type has `MIN` and `MAX` constants (as in `int.MAX` and `float.MIN`), and `f32` and `float` also have `INF` and `NAN`.
 
 | Method | On | |
 | --- | --- | --- |
@@ -2767,7 +2768,7 @@ A length of time, which can be negative. A day in it is always 24 hours. It can 
 | Method | |
 | --- | --- |
 | `to_days()`, `to_hours()`, `to_mins()`, `to_secs()`, `to_millis()`, `to_micros()`, `to_nanos(): int` | The whole length in that unit, without decimals |
-| `to_secs_f64(): f64` | |
+| `to_secs_float(): float` | |
 | `$a + $b`, `$a - $b`, `$a * $n`, `$a / $n` | The same as `$a.add($b)`, `$a.sub($b)`, `$a.mul($n)` and `$a.div($n)` |
 | `add($duration)`, `sub($duration)`, `mul($n)`, `div($n): dur` | `$n` is an `int` |
 
@@ -4307,7 +4308,7 @@ fn main() {
 }
 ```
 
-| Constant | Value (`f64`) |
+| Constant | Value (`float`) |
 | --- | --- |
 | `math.PI`, `math.TAU`, `math.E` | $\pi$, $2\pi$, $e$ |
 | `math.SQRT_2`, `math.LN_2`, `math.LN_10` | $\sqrt{2}$, $\ln 2$, $\ln 10$ |
@@ -4316,11 +4317,11 @@ fn main() {
 | --- | --- |
 | `math.gcd($a: int, $b: int): int` | Greatest common divisor, always non-negative |
 | `math.lcm($a: int, $b: int): int` | Least common multiple, always non-negative |
-| `math.lerp<T: Float>($a: T, $b: T, $t: T): T` | Linear interpolation: `$a + ($b - $a) * $t` |
+| `math.lerp<T: Floating>($a: T, $b: T, $t: T): T` | Linear interpolation: `$a + ($b - $a) * $t` |
 | `math.min($a, $b)`, `math.max($a, $b)`, `math.clamp($x, $lo, $hi)`, `math.pow($base, $exp)` | Generic over `T: Num` |
-| `math.sqrt`, `cbrt`, `exp`, `exp2`, `ln`, `log`, `log2`, `log10` | Function forms generic over `T: Float` |
-| `math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh` | Function forms generic over `T: Float` |
-| `math.hypot`, `floor`, `ceil`, `round`, `trunc`, `fract`, `to_radians`, `to_degrees` | Function forms generic over `T: Float` |
+| `math.sqrt`, `cbrt`, `exp`, `exp2`, `ln`, `log`, `log2`, `log10` | Function forms generic over `T: Floating` |
+| `math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh` | Function forms generic over `T: Floating` |
+| `math.hypot`, `floor`, `ceil`, `round`, `trunc`, `fract`, `to_radians`, `to_degrees` | Function forms generic over `T: Floating` |
 
 ### `rand`
 
@@ -4354,7 +4355,7 @@ fn main() {
 
 These use the random numbers of the operating system, which nobody can guess, so they are safe for passwords and keys.
 
-All integers and `char`s in a range are equally likely, and so are all items and all orders. A decimal is one of evenly spaced steps from the start to the end: 2^53 of them for `f64` and 2^24 for `f32`.
+All integers and `char`s in a range are equally likely, and so are all items and all orders. A decimal is one of evenly spaced steps from the start to the end: 2^53 of them for `float` and 2^24 for `f32`.
 
 `pick` stops the program if nothing is in the range, as in `5..<5`, if it has no end, as in `5...`, or if an end is infinite or NaN:
 

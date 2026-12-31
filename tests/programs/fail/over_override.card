@@ -1,10 +1,10 @@
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
   fn describe($self): str { "a shape" }
 }
 
 struct Circle impl Shape {
-  r: f64
+  r: float
   override fn describe($self): str { "a circle" }  //! there is no `override`
 }
 fn main() {}

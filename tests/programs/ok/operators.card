@@ -1,13 +1,13 @@
 // Operators of structs and enums, from the traits `Add` to `Neg`.
 
-struct Vec2 impl Add, Sub, Mul<f64>, Div<f64>, Neg {
-  x: f64
-  y: f64
+struct Vec2 impl Add, Sub, Mul<float>, Div<float>, Neg {
+  x: float
+  y: float
 
   pub fn add($self, $other: self): self { self { x: $self.x + $other.x, y: $self.y + $other.y } }
   pub fn sub($self, $other: self): self { self { x: $self.x - $other.x, y: $self.y - $other.y } }
-  pub fn mul($self, $by: f64): self { self { x: $self.x * $by, y: $self.y * $by } }
-  pub fn div($self, $by: f64): self { $self * (1.0 / $by) }
+  pub fn mul($self, $by: float): self { self { x: $self.x * $by, y: $self.y * $by } }
+  pub fn div($self, $by: float): self { $self * (1.0 / $by) }
   pub fn neg($self): self { self { x: -$self.x, y: -$self.y } }
 }
 

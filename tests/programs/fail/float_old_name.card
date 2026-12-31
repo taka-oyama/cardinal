@@ -1,0 +1,3 @@
+fn half<T: Float>($x: T): T { $x / 2.0 } //! unknown trait `Float`
+//! write `Floating`
+fn main() { print(half(1.0)) }

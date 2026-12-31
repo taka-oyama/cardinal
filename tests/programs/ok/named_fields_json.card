@@ -14,8 +14,8 @@ enum Label { text(value: str, size: int = 12) }
 
 #[Label.text(value: "A shape")]
 enum Shape {
-  #[Label.text("round")] circle(radius: f64)
-  rect(f64, f64)
+  #[Label.text("round")] circle(radius: float)
+  rect(float, float)
 }
 
 fn read<T: Codec + Num>($text: str, $like: T): str {
@@ -49,9 +49,9 @@ fn main() {
   print(Json.decode<Block>(`{"card": ["A", 1]}`))
   //> err("card: expected an object, found an array (line 1, column 10)")
 
-  print(Json.decode<Page<int>>(`{"of": {"items": [1]}}`)) //> ok(of(items: [1], last: 7))
-  print(Json.decode<Page<f64>>(`{"of": {"items": [1]}}`)) //> ok(of(items: [1.0], last: 7.0))
-  print(read(`{"of": {"items": []}}`, 1.5f32))            //> ok(of(items: [], last: 7.0))
+  print(Json.decode<Page<int>>(`{"of": {"items": [1]}}`))   //> ok(of(items: [1], last: 7))
+  print(Json.decode<Page<float>>(`{"of": {"items": [1]}}`)) //> ok(of(items: [1.0], last: 7.0))
+  print(read(`{"of": {"items": []}}`, 1.5f32))              //> ok(of(items: [], last: 7.0))
 
   $shape := Type.of<Shape>()
   print($shape.attribute<Label>()) //> some(text(value: "A shape", size: 12))
@@ -59,6 +59,6 @@ fn main() {
   $variant := $shape.variant_of($round).unwrap()
   print($variant.attribute<Label>())                 //> some(text(value: "round", size: 12))
   print($variant.fields[0].name)                     //> radius
-  print($variant.fields[0].get<f64>($round))         //> some(2.0)
+  print($variant.fields[0].get<float>($round))       //> some(2.0)
   print($shape.variants[1].fields.map(|$f| $f.name)) //> ["0", "1"]
 }

@@ -1,2 +1,2 @@
 fn main() { print(checked(1.5 * 2.0)) } //! nothing here can overflow
-//! math on `f64` gives `inf` instead
+//! math on `float` gives `inf` instead

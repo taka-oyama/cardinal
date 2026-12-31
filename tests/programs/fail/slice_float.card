@@ -1,4 +1,4 @@
 fn main() {
   $xs := [1, 2, 3]
-  print($xs[0.5...1.5]) //! `f64` cannot be used where an integer is needed
+  print($xs[0.5...1.5]) //! `float` cannot be used where an integer is needed
 }

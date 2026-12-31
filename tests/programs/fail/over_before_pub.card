@@ -1,10 +1,10 @@
 trait Shape {
-  fn area($self): f64
+  fn area($self): float
   fn describe($self): str { "a shape" }
 }
 
 struct Circle impl Shape {
-  fn area($self): f64 { 3.14 }
+  fn area($self): float { 3.14 }
   over pub fn describe($self): str { "a circle" }  //! `pub` goes in front of `over`
 }
 fn main() {}

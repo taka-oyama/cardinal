@@ -2,7 +2,7 @@ mod money
 
 pub struct Money impl Add {
   pub cents: int
-  hidden: f64
+  hidden: float
 
   pub fn new($cents: int): self { self { cents: $cents, hidden: 0.0 / 0.0 } }
   pub fn add($self, $other: self): self { self { cents: $self.cents + $other.cents, hidden: 0.0 } }

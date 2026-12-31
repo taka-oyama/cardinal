@@ -1,4 +1,4 @@
-// `Num` is what all `Integer` and `Float` types share.
+// `Num` is what all `Integer` and `Floating` types share.
 
 fn sum<T: Num>($xs: arr<T>): T {
   $sum: T = 0
@@ -6,7 +6,7 @@ fn sum<T: Num>($xs: arr<T>): T {
   $sum
 }
 fn clamp<T: Num>($x: T, $low: T, $high: T): T { $x.max($low).min($high) }
-fn mean($xs: arr<Num>): f64 { sum($xs) as f64 / $xs.len() as f64 }
+fn mean($xs: arr<Num>): float { sum($xs) as float / $xs.len() as float }
 fn half<T: Num>($x: T): T { $x / 2 }
 fn percent<T: Num>($x: T): T { $x * 100 % 1000 as T }
 fn cut<T: Num>($x: T): T { $x + 1.5 as T }
@@ -19,8 +19,8 @@ fn json($x: Num = 5): str { Json.encode($x) }
 fn try_add<T: Num>($a: T, $b: T): option<T> { checked($a + $b) }
 fn two<T: Num>(): T { 2 }
 fn from_int($x: Integer): str { json($x) + json(half($x)) }
-fn from_float<T: Float>($x: T): T { half($x) }
-fn plus($a: Num, $b: Num): f64 { $a as f64 + $b as f64 }
+fn from_float<T: Floating>($x: T): T { half($x) }
+fn plus($a: Num, $b: Num): float { $a as float + $b as float }
 
 struct Vec<T: Num> {
   x: T
@@ -32,7 +32,7 @@ struct Vec<T: Num> {
 
 fn main() {
   print((sum([1u64, 2]), sum([1.5, 2.0]), sum([0.5f32]), sum([1i128, -3]))) //> (3, 3.5, 0.5, -2)
-  $none: arr<f64> = []
+  $none: arr<float> = []
   print(sum($none))                                                     //> 0.0
   print((clamp(12, 0, 10), clamp(-0.5, 0.0, 1.0)))                      //> (10, 0.0)
   print((mean([1, 2]), mean([1.5f32, 2.5])))                            //> (1.5, 2.0)
@@ -43,8 +43,8 @@ fn main() {
   print([-0.5, 0.0, 1.5, 0.5].map(kind))                                //> ["negative", "zero", "small", "other"]
   print((largest([3u64, 9, 1]), largest([0.5, 0.25])))                  //> (9, 0.5)
   print((same?(1, 1), same?(1.5, 2.5)))                                 //> (true, false)
-  print((read<u64>("5"), read<f64>("5"), read<i128>("5.5")))            //> (some(5), some(5.0), none)
-  print((load<f64>("[1, 2.5]"), load<u64>("[1]")))                      //> (ok([1.0, 2.5]), ok([1]))
+  print((read<u64>("5"), read<float>("5"), read<i128>("5.5")))          //> (some(5), some(5.0), none)
+  print((load<float>("[1, 2.5]"), load<u64>("[1]")))                    //> (ok([1.0, 2.5]), ok([1]))
   print((json(), json(1.5), json(2u64)))                                //> ("5", "1.5", "2")
   print((try_add(18446744073709551600u64, 100), try_add(200.0, 100.0))) //> (none, some(300.0))
   print(two())                                                          //> 2

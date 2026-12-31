@@ -15,7 +15,7 @@ fn main() {
   $c: u64 = 1u64
   $d: u128 = 340282366920938463463374607431768211455u128
   $e: f32 = 2.5f32
-  $f: f64 = 2.5f64
+  $f: float = 2.5float
   print($"{$a}{$b}{$c} {$d} {$e} {$f}")
   //> 111 340282366920938463463374607431768211455 2.5 2.5
 
@@ -35,10 +35,10 @@ fn main() {
   print(0xABCint)                                          //> 2748
 
   // A whole number that ends in a decimal type is a decimal number.
-  print(5f32)                //> 5.0
-  print([1f64, 2.5, 1e3f64]) //> [1.0, 2.5, 1000.0]
-  print(9f64.sqrt())         //> 3.0
-  print(7u64.max(9))         //> 9
+  print(5f32)                    //> 5.0
+  print([1float, 2.5, 1e3float]) //> [1.0, 2.5, 1000.0]
+  print(9float.sqrt())           //> 3.0
+  print(7u64.max(9))             //> 9
 
   for $x in 18446744073709551614u64... { print($x.wrapping_add(1)); if $x == u64.MAX { break } }
   //> 18446744073709551615

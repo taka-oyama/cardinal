@@ -321,7 +321,7 @@ impl Versions<'_, '_> {
         );
         Err(Diag::new(*span, msg).help(match *verb {
             DECODE => "decode before, and keep what you need in a field",
-            _ => "convert to a type such as `i128` or `f64` first, as in `$x as i128`",
+            _ => "convert to a type such as `i128` or `float` first, as in `$x as i128`",
         }))
     }
 

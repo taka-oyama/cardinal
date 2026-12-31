@@ -1,3 +1,0 @@
-fn main() {
-  print(1e400) //! this number does not fit in `f64`
-}

@@ -406,7 +406,7 @@ pub enum Json.Value {
   null
   bool(bool)
   int(int)
-  float(f64)
+  float(float)
   str(str)
   arr(arr<Json.Value>)
   obj(map<str, Json.Value>)
@@ -427,8 +427,8 @@ pub enum Json.Value {
   pub fn as_int($self): option<int> {
     match $self { .int($n) => some($n), _ => none }
   }
-  pub fn as_f64($self): option<f64> {
-    match $self { .float($f) => some($f), .int($n) => some($n as f64), _ => none }
+  pub fn as_float($self): option<float> {
+    match $self { .float($f) => some($f), .int($n) => some($n as float), _ => none }
   }
   pub fn as_str($self): option<str> {
     match $self { .str($s) => some($s), _ => none }
@@ -611,8 +611,8 @@ trait Integer {
   native fn to_binary($self): str
 }
 
-// What `f32` and `f64` have in common, in the same way.
-trait Float {
+// What `f32` and `float` have in common, in the same way.
+trait Floating {
   /// The number without its sign.
   ///
   /// (-1.5).abs()   //> 1.5
@@ -674,13 +674,13 @@ trait Float {
 
   /// Whether it is infinite, in either direction.
   ///
-  /// f64.INF.inf?()   //> true
+  /// float.INF.inf?()   //> true
   native fn inf?($self): bool
 
   /// Whether it is neither infinite nor NaN.
   ///
   /// 1.5.finite?()       //> true
-  /// f64.NAN.finite?()   //> false
+  /// float.NAN.finite?()   //> false
   native fn finite?($self): bool
 
   /// The number `e` raised to this power.
@@ -826,8 +826,8 @@ trait Num {
 // Its own `==`: `pub fn eq($self, $other: self): bool`. Without it, all fields are compared.
 trait Eq {}
 
-// `+`, `-`, `*`, `/`, `%` and `**`. `struct Vec2 impl Add, Mul<f64>` needs `pub fn add($self, $other: self): self`
-// and `pub fn mul($self, $other: f64): self`.
+// `+`, `-`, `*`, `/`, `%` and `**`. `struct Vec2 impl Add, Mul<float>` needs `pub fn add($self, $other: self): self`
+// and `pub fn mul($self, $other: float): self`.
 trait Add {}
 trait Sub {}
 trait Mul {}
@@ -909,7 +909,7 @@ fn __mul<T: Num>($a: T, $b: T): T { $a * $b }
 fn __div<T: Num>($a: T, $b: T): T { $a / $b }
 fn __rem<T: Num>($a: T, $b: T): T { $a % $b }
 fn __pow<T: Num>($a: T, $b: T): T { $a ** $b }
-fn __neg<T: Float>($a: T): T { -$a }
+fn __neg<T: Floating>($a: T): T { -$a }
 
 extend<T> seq<T> impl Iter<T> {
   pub fn to_seq($self): seq<T> { $self }
@@ -1000,11 +1000,11 @@ extend bin impl Iter<int> {
 }
 
 // Only here can an `extend` stand without a trait, as nothing declares these types.
-extend f64 {
-  const INF: self = __f64_inf
-  const NAN: self = __f64_nan
-  const MIN: self = __f64_min
-  const MAX: self = __f64_max
+extend float {
+  const INF: self = __float_inf
+  const NAN: self = __float_nan
+  const MIN: self = __float_min
+  const MAX: self = __float_max
 }
 
 extend f32 {
@@ -1508,7 +1508,7 @@ extend dur {
   pub fn to_millis($self): int { (__dur_nanos($self) / 1_000_000) as int }
   pub fn to_micros($self): int { (__dur_nanos($self) / 1_000) as int }
   pub fn to_nanos($self): int { __dur_nanos($self) as int }
-  pub fn to_secs_f64($self): f64 { __dur_nanos($self) as f64 / 1e9 }
+  pub fn to_secs_float($self): float { __dur_nanos($self) as float / 1e9 }
 
   pub fn add($self, $duration: self): self { $self + $duration }
   pub fn sub($self, $duration: self): self { $self - $duration }
