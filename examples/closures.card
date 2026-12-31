@@ -11,25 +11,25 @@ fn or_zero($f: deferred fn(i64): i64): fn(i64): i64 { |$x| if $x < 0 { 0 } else 
 
 fn main() {
   $double := fn($x: i64): i64 { $x * 2 }
-  print(apply_twice($double, 5))              //> 20
-  print(apply_twice(|$x| $x - 1, 5))          //> 3
-  print(adder(10)(1))                         //> 11
+  print(apply_twice($double, 5))     //> 20
+  print(apply_twice(|$x| $x - 1, 5)) //> 3
+  print(adder(10)(1))                //> 11
 
-  print(or_zero($double)(-4))                 //> 0
+  print(or_zero($double)(-4)) //> 0
 
   $words := ["pear", "fig", "apple"]
-  print($words.map(|$w| $w.len()))            //> [4, 3, 5]
+  print($words.map(|$w| $w.len())) //> [4, 3, 5]
   print($words
     .filter(|$w| $w.len() > 3)
     .map(|$w| $w.to_upper())
-    .join(" "))                               //> PEAR APPLE
+    .join(" ")) //> PEAR APPLE
 
   $sorted := $words
   $sorted.sort_by!(|$w| $w.len())
-  print($sorted)                              //> ["fig", "pear", "apple"]
+  print($sorted) //> ["fig", "pear", "apple"]
 
   // A closure passed to a call can change the variables around it.
   $letters := 0
   each($words, |$w| $letters += $w.len())
-  print($letters)                             //> 12
+  print($letters) //> 12
 }

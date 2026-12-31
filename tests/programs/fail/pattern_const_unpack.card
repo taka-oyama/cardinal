@@ -1,5 +1,5 @@
 const ONE: i64 = 1
 fn main() {
-  (ONE, $x) := (1, 2)   //! this does not cover `(_, _)`
+  (ONE, $x) := (1, 2) //! this does not cover `(_, _)`
   print($x)
 }

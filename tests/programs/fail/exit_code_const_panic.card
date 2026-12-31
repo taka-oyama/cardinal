@@ -1,4 +1,4 @@
-const LIMIT: u8 = 255 + ONE   //! runtime error: the result does not fit
+const LIMIT: u8 = 255 + ONE //! runtime error: the result does not fit
 const ONE: u8 = 1
 
 fn main() { print(LIMIT) }

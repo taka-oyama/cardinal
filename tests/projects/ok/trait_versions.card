@@ -10,12 +10,12 @@ extend Card impl Extra {
 
 fn main() {
   $card := Card { title: "A" }
-  print($card.show())                  //> card A
-  print($card.line())                  //> card A\n
-  print($card.count())                 //> 1
-  print(cards.Draws.show($card))       //> *A
-  print(cards.Prints.show("x"))        //> #x
+  print($card.show())            //> card A
+  print($card.line())            //> card A\n
+  print($card.count())           //> 1
+  print(cards.Draws.show($card)) //> *A
+  print(cards.Prints.show("x"))  //> #x
   // The other `weigh` is private to `cards`.
-  print($card.weigh())                 //> 4
-  print(Card.MARK)                     //> mine
+  print($card.weigh()) //> 4
+  print(Card.MARK)     //> mine
 }

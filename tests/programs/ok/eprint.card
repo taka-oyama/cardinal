@@ -1,9 +1,9 @@
 struct Point { x: i64, y: i64 }
 
 fn main() {
-  print("out")                          //> out
-  eprint("a text")                      //! a text
-  eprint(Point { x: 1, y: 2 })          //! Point { x: 1, y: 2 }
+  print("out")                 //> out
+  eprint("a text")             //! a text
+  eprint(Point { x: 1, y: 2 }) //! Point { x: 1, y: 2 }
   eprint("one, ", newline: false)
-  eprint("two")                         //! one, two
+  eprint("two") //! one, two
 }

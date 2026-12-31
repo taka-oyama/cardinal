@@ -54,34 +54,34 @@ fn read<T: Codec>($text: str): result<T, str> { Json.decode<T>($text) }
 fn items($status: Status, $color: Color = .red): (Status, Color) { ($status, $color) }
 
 fn main() {
-  print(Status.not_found)                  //> not_found
-  print(Status.not_found.value())          //> 404
-  print((Status.gone.value(), Status.odd.value()))    //> (410, -1)
-  print((Status.from(404), Status.from(-1), Status.from(999)))    //> (some(not_found), some(odd), none)
-  print(Status.from(value: 200))           //> some(ok)
-  print((Status.ok.failed?(), Status.gone.failed?()))    //> (false, true)
-  print(shown(Status.gone))                //> 410
-  print(Named.value(Small.some))           //> small 255
+  print(Status.not_found)                                      //> not_found
+  print(Status.not_found.value())                              //> 404
+  print((Status.gone.value(), Status.odd.value()))             //> (410, -1)
+  print((Status.from(404), Status.from(-1), Status.from(999))) //> (some(not_found), some(odd), none)
+  print(Status.from(value: 200))                               //> some(ok)
+  print((Status.ok.failed?(), Status.gone.failed?()))          //> (false, true)
+  print(shown(Status.gone))                                    //> 410
+  print(Named.value(Small.some))                               //> small 255
 
   $s: Status = .ok
-  print(match $s { .ok => "a", .not_found => "b", Status.gone | .odd => "c" })    //> a
-  print($s == .ok and $s is .ok)           //> true
+  print(match $s { .ok => "a", .not_found => "b", Status.gone | .odd => "c" }) //> a
+  print($s == .ok and $s is .ok)                                               //> true
 
-  print((Small.value.value(), Small.some.value(), Small.from(255)))    //> (0, 255, some(some))
-  print(Wide.from(Wide.top.value()))       //> some(top)
-  print(Lone.from(1))                      //> none
+  print((Small.value.value(), Small.some.value(), Small.from(255))) //> (0, 255, some(some))
+  print(Wide.from(Wide.top.value()))                                //> some(top)
+  print(Lone.from(1))                                               //> none
   $tagged: Tagged<i64> = .a
-  print($tagged.value())                   //> x
-  print(["r", "z", ""].map(|$c| Color.from($c)))    //> [some(red), none, some(none)]
-  print((0...210).filter(|$n| Many.from($n).some?()).to_arr().len())    //> 20
-  print((Many.from(200), Many.t.value()))  //> (some(t), 200)
+  print($tagged.value())                                             //> x
+  print(["r", "z", ""].map(|$c| Color.from($c)))                     //> [some(red), none, some(none)]
+  print((0...210).filter(|$n| Many.from($n).some?()).to_arr().len()) //> 20
+  print((Many.from(200), Many.t.value()))                            //> (some(t), 200)
 
   $item := Item { status: .ok, color: some(.blue), by: [.gone: .red] }
   $text := Json.encode($item)
-  print($text)                             //> {"status":200,"color":"b","by":{"410":"r"}}
-  print(read<Item>($text) == ok($item))    //> true
-  print(Json.encode([Wide.top, .low]))     //> [340282366920938463463374607431768211455,0]
-  print(Json.decode<Wide>("0"))            //> ok(low)
+  print($text)                          //> {"status":200,"color":"b","by":{"410":"r"}}
+  print(read<Item>($text) == ok($item)) //> true
+  print(Json.encode([Wide.top, .low]))  //> [340282366920938463463374607431768211455,0]
+  print(Json.decode<Wide>("0"))         //> ok(low)
   print(Json.decode<Status>("999"))
   //> err("expected `200`, `404`, `410` or `-1`, found 999 (line 1, column 1)")
   print(Json.decode<arr<Color>>(`["r", "x"]`))
@@ -90,9 +90,9 @@ fn main() {
   //> err("expected a number, found a string (line 1, column 1)")
   print(Json.decode<map<Status, i64>>(`{"5": 1}`))
   //> err("expected `200`, `404`, `410` or `-1`, found 5 (line 1, column 2)")
-  print(Json.encode(Level.high))           //> "level 2"
-  print(Json.decode<Level>(`"level 1"`))   //> ok(low)
+  print(Json.encode(Level.high))         //> "level 2"
+  print(Json.decode<Level>(`"level 1"`)) //> ok(low)
 
-  print(http.handle(Request.new(.get, "/items/404?color=b")).body)    //> [404,"b"]
-  print(http.handle(Request.new(.get, "/items/ok")).status)           //> 400
+  print(http.handle(Request.new(.get, "/items/404?color=b")).body) //> [404,"b"]
+  print(http.handle(Request.new(.get, "/items/ok")).status)        //> 400
 }

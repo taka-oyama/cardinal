@@ -1,5 +1,5 @@
 fn name($n: i64): str {
   match $n { 1 => "one", _ => "many" }
-    .to_upper() //! to go on from its value, put it in parentheses
+  .to_upper() //! to go on from its value, put it in parentheses
 }
 fn main() { print(name(1)) }

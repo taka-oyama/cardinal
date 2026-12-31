@@ -1,4 +1,4 @@
 fn load(): i64 { 1 }
 fn main() {
-  print(spawn load() + 1)     //! `task<i64>` cannot be added
+  print(spawn load() + 1) //! `task<i64>` cannot be added
 }

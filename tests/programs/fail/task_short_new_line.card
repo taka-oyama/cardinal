@@ -1,5 +1,5 @@
 fn load(): i64 { 1 }
 fn main() {
-  $t := spawn     //! unknown name `spawn`
+  $t := spawn //! unknown name `spawn`
   load()
 }

@@ -33,12 +33,12 @@ fn each($xs: arr<Prints>): seq<str> { for $x in $xs { yield $x.show() } }
 
 fn main() {
   $card := Card { title: "Ace" }
-  print((show($card), show(7), show(Dot {})))    //> ("Ace", "number 7", ".")
-  print(two($card, 7))                           //> Acenumber 7
-  print(all([1, 2]))                             //> number 1 number 2
-  print((maybe(some(3)), maybe(some(Dot {}))))   //> ("number 3", ".")
+  print((show($card), show(7), show(Dot {})))  //> ("Ace", "number 7", ".")
+  print(two($card, 7))                         //> Acenumber 7
+  print(all([1, 2]))                           //> number 1 number 2
+  print((maybe(some(3)), maybe(some(Dot {})))) //> ("number 3", ".")
   change!(&$card)
-  print($card.title)                             //> Ace!!
+  print($card.title) //> Ace!!
   print(mixed<i64>(Dot {}, 5) + 1)
   //> .
   //> 6

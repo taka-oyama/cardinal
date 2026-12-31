@@ -1,5 +1,5 @@
-struct User { name: str 
+struct User { name: str
   fn greet($self): str { "hi" }
 }
 fn load(): result<User, str> { ok(User { name: "Ana" }) }
-fn main() { print(load().greet()) }     //! put `try` in front to go on with the `User` inside
+fn main() { print(load().greet()) } //! put `try` in front to go on with the `User` inside

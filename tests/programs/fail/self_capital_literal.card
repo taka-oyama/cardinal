@@ -1,2 +1,2 @@
-struct P { x: i64, fn new(): P { Self { x: 1 } } }  //! write `self`
+struct P { x: i64, fn new(): P { Self { x: 1 } } } //! write `self`
 fn main() {}

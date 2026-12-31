@@ -1,2 +1,2 @@
-fn nothing() {}     //! `nothing` already exists
+fn nothing() {} //! `nothing` already exists
 fn main() {}

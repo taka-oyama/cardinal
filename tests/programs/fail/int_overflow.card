@@ -1,5 +1,5 @@
-fn double<T: Int>($x: T): T { $x + $x }    //! the result does not fit in `u8`
+fn double<T: Int>($x: T): T { $x + $x } //! the result does not fit in `u8`
 fn main() {
-  print(double(100u8))    //> 200
+  print(double(100u8)) //> 200
   print(double(200u8))
 }

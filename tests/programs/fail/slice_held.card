@@ -1,4 +1,4 @@
 fn main() {
   $xs := [[1], [2]]
-  for &$x in &$xs { print($xs[0...]); $x = [] }  //! this is being changed by the loop around it
+  for &$x in &$xs { print($xs[0...]); $x = [] } //! this is being changed by the loop around it
 }

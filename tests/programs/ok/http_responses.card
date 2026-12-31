@@ -42,42 +42,42 @@ fn through($r: Request, $path: str): result<Response, Error> {
 fn main() {
   $get := Request.new(.get, "/x?a=1", headers: [("Authorization", "Bearer x"), ("X-Api-Key", "k"), ("A", "b")])
   $empty := Response.new($get)
-  print(($empty.status, $empty.headers, $empty.body, $empty.request == $get))   //> (200, [], "", true)
+  print(($empty.status, $empty.headers, $empty.body, $empty.request == $get)) //> (200, [], "", true)
 
   // Each step gives a new one.
   $text := $empty.with_text("é").with_status(202)
   print(($text.status, $text.headers, $text.body))
   //> (202, [("Content-Type", "text/plain; charset=utf-8")], "é")
-  print($empty.status)                                                 //> 200
+  print($empty.status) //> 200
   $html := $text.with_added_header("A", "1").with_html("<p>").with_added_header("a", "2")
   print(($html.headers, $html.body))
   //> ([("Content-Type", "text/html; charset=utf-8"), ("A", "1"), ("a", "2")], "<p>")
-  print($html.with_header("A", "3").headers.len())                     //> 2
+  print($html.with_header("A", "3").headers.len()) //> 2
   $json := $html.with_json(["n": 1])
-  print(($json.header("content-type"), $json.body))                    //> (some("application/json"), "{\"n\":1}")
-  print($json.with_body([1]).body)                                     //> [1]
+  print(($json.header("content-type"), $json.body)) //> (some("application/json"), "{\"n\":1}")
+  print($json.with_body([1]).body)                  //> [1]
   $form := $json.with_body(Form.new().with_field("a", "b c"))
   print(($form.header("content-type"), $form.body))
   //> (some("application/x-www-form-urlencoded"), "a=b%20c")
   $to := $empty.with_redirect(Uri.parse("/a").unwrap().with_query("b", "c d"), status: 303)
-  print(($to.status, $to.header("location")))                          //> (303, some("/a?b=c%20d"))
+  print(($to.status, $to.header("location"))) //> (303, some("/a?b=c%20d"))
 
   // Secrets are only hidden when it is printed.
   print($text)
   //> Response { status: 202, headers: [("Content-Type", "text/plain; charset=utf-8")], body: "é", request: Request { method: get, path: "/x", search: "a=1", headers: [("Authorization", "***"), ("X-Api-Key", "***"), ("A", "b")], body: "" } }
-  print($get.header("authorization"))                                  //> some("Bearer x")
-  print($get.headers.len())                                            //> 3
-  print($"{$get.with_timeout(1s)}".contains?("Bearer"))                //> false
+  print($get.header("authorization"))                   //> some("Bearer x")
+  print($get.headers.len())                             //> 3
+  print($"{$get.with_timeout(1s)}".contains?("Bearer")) //> false
 
   // Bytes that are no text. An error or a text in their place has none of them.
   $png := http.handle(Request.new(.get, "/image"))
-  print(($png.header("content-type"), $png.body, $png.with_text("") == $png))   //> (some("image/png"), "", false)
+  print(($png.header("content-type"), $png.body, $png.with_text("") == $png)) //> (some("image/png"), "", false)
 
   // Whatever a route gives, the response has the request.
-  print(http.handle(Request.new(.get, "/new?from=a")).request.query("from"))   //> some("a")
+  print(http.handle(Request.new(.get, "/new?from=a")).request.query("from")) //> some("a")
   $missing := http.handle(Request.new(.get, "/none"))
-  print(($missing.status, $missing.request.path))                      //> (404, "/none")
-  print(http.handle(Request.new(.delete, "/nowhere")).request.method)  //> delete
+  print(($missing.status, $missing.request.path))                     //> (404, "/none")
+  print(http.handle(Request.new(.delete, "/nowhere")).request.method) //> delete
   $e := Error.conflict("no")
   print(($e.request, $e.to_response($get).request.path, $e.to_response($get).body))
   //> (none, "/x", "{\"error\":\"no\"}")
@@ -90,30 +90,30 @@ fn main() {
   $new := try! $api.send(Request.new(.post, "/old").with_body("text").with_header("X", "1"))
   print($new.request)
   //> Request { method: get, path: "http://localhost:28376/new", search: "from=old", headers: [("authorization", "***"), ("x", "1")], body: "" }
-  print(($new.request.header("Authorization"), $new.request.query("from")))   //> (some("key"), some("old"))
+  print(($new.request.header("Authorization"), $new.request.query("from"))) //> (some("key"), some("old"))
   $put := (try! $api.put("/kept", "text")).request
-  print(($put.method, $put.path, $put.body))    //> (put, "http://localhost:28376/count", "\"text\"")
-  print((try! $api.send($put)).body)            //> 6
+  print(($put.method, $put.path, $put.body)) //> (put, "http://localhost:28376/count", "\"text\"")
+  print((try! $api.send($put)).body)         //> 6
 
   // Errors have it too.
   $e404 := $api.get("/none").err().unwrap()
   // It is not shown twice.
-  print(($"{$e404}".split("Request {").len(), $"{$e404}".contains?("key")))   //> (2, false)
-  print($e404.request == some($e404.response.unwrap().request))        //> true
+  print(($"{$e404}".split("Request {").len(), $"{$e404}".contains?("key"))) //> (2, false)
+  print($e404.request == some($e404.response.unwrap().request))             //> true
   $late := $api.send(Request.new(.get, "/to_slow").with_timeout(100ms)).err().unwrap()
-  print(($late.status, $late.request.unwrap().path))                   //> (504, "http://localhost:28376/slow")
+  print(($late.status, $late.request.unwrap().path)) //> (504, "http://localhost:28376/slow")
   $never := Client.new(timeout: 0s).get(AT).err().unwrap()
-  print(($never.status, $never.request.unwrap().path))                 //> (504, "http://localhost:28376/")
+  print(($never.status, $never.request.unwrap().path)) //> (504, "http://localhost:28376/")
   $wrong := (try! $api.get("/new?from=a")).decode<i64>().err().unwrap()
-  print($wrong.request.unwrap().path)                                  //> http://localhost:28376/new
+  print($wrong.request.unwrap().path) //> http://localhost:28376/new
 
   // Nobody gets to see it.
   $passed := try! $api.get("/through?path=/new?from=a")
-  print($passed.body)                                                  //> "a"
+  print($passed.body) //> "a"
   $error := $api.get("/through?path=/none").err().unwrap().response.unwrap()
   print(($error.status, $error.body))
   //> (502, "{\"error\":\"Request failed with status code 404\"}")
   $all := [..$passed.headers, ..$error.headers].map(|$h| $h.0)
-  print($all.contains?("authorization"))                               //> false
+  print($all.contains?("authorization")) //> false
   $server.wait_for(0s)
 }

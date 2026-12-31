@@ -13,5 +13,5 @@ fn main() {
   // The message is only worked out if it is needed.
   assert(1 == 1, panic("never"))
   $test := test("a")
-  print($test)   //> testing a
+  print($test) //> testing a
 }

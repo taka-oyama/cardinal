@@ -7,14 +7,14 @@ fn main() {
     $seen[$s] = $s.byte_len() as i64
     $s.push!($c)
   }
-  print($s)                                //> abcdefghijklmnopq
-  print($seen.values())                    //> [12, 13, 14, 15, 16]
-  print($seen["abcdefghijklmn"])           //> 14
-  print($seen["abcdefghijkl" + "mno"])     //> 15
-  print("abcdefghijklmno".slice(0, 14) == "abcdefghijklmn")   //> true
-  print("abcdefghijklmn" < "abcdefghijklmno")                 //> true
-  print("b" > "abcdefghijklmnopq")         //> true
-  print("a" == "a\0")                      //> false
+  print($s)                                                 //> abcdefghijklmnopq
+  print($seen.values())                                     //> [12, 13, 14, 15, 16]
+  print($seen["abcdefghijklmn"])                            //> 14
+  print($seen["abcdefghijkl" + "mno"])                      //> 15
+  print("abcdefghijklmno".slice(0, 14) == "abcdefghijklmn") //> true
+  print("abcdefghijklmn" < "abcdefghijklmno")               //> true
+  print("b" > "abcdefghijklmnopq")                          //> true
+  print("a" == "a\0")                                       //> false
 
   // Letters of several bytes, up to and past 14 bytes.
   $k := "ééééé"
@@ -38,6 +38,6 @@ fn main() {
     for $j in ($i + 1)..<20 { assert($m[$"key{$j}"] == $j) }
   }
   $m["key3"] = 33
-  print($m)                                //> ["key18": 18, "key19": 19, "key3": 33]
-  print(($copy.len(), $copy["key7"]))      //> (20, 7)
+  print($m)                           //> ["key18": 18, "key19": 19, "key3": 33]
+  print(($copy.len(), $copy["key7"])) //> (20, 7)
 }

@@ -16,32 +16,32 @@ fn both(): i64 {
 fn main() {
   // In time.
   $a := spawn { slow("a", 5ms) }
-  print($a.wait_for(10s))              //> a is done
+  print($a.wait_for(10s)) //> a is done
   //> some("a")
   // Asked again, it still has its result, and there is no wait.
-  print(($a.wait_for(0s), $a.wait_or_stop(), $a.wait()))   //> (some("a"), some("a"), "a")
+  print(($a.wait_for(0s), $a.wait_or_stop(), $a.wait())) //> (some("a"), some("a"), "a")
 
   // Too late.
   $b := spawn { slow("b", 1h) }
-  print($b.wait_for(5ms))              //> none
+  print($b.wait_for(5ms)) //> none
 
   // The tasks that it started end with it.
   $c := spawn { both() }
-  print($c.wait_for(20ms))             //> none
+  print($c.wait_for(20ms)) //> none
   time.sleep(150ms)
 
   // It has not even started.
   $d := spawn { print("never") }
-  print($d.wait_for(0s))               //> none
+  print($d.wait_for(0s)) //> none
   $e := spawn { print("never") }
-  print($e.wait_for(-1s))              //> none
+  print($e.wait_for(-1s)) //> none
 
   // Without a signal, this is like `wait`.
-  print(spawn { slow("f", 5ms) }.wait_or_stop())   //> f is done
+  print(spawn { slow("f", 5ms) }.wait_or_stop()) //> f is done
   //> some("f")
 
   // The function goes on once the others have ended.
-  print(rest())                        //> x is done
+  print(rest()) //> x is done
   //> rest
 
   // Many of them, whose places others take.
@@ -50,13 +50,13 @@ fn main() {
     $t := spawn { if $i % 3 == 0 { time.sleep(1h) }; $i }
     if $t.wait_for(1ms) is some($n) { $some += if $n == $i { 1 } else { 1000 } }
   }
-  print($some)                         //> 200
+  print($some) //> 200
   $tasks := (1...2000).to_arr().map(|$i| spawn { time.sleep(if $i % 2 == 0 { 1h } else { 0s }); $i })
-  print($tasks.map(|$t| $t.wait_for(1ms)).filter(|$r| $r.some?()).len())   //> 1000
+  print($tasks.map(|$t| $t.wait_for(1ms)).filter(|$r| $r.some?()).len()) //> 1000
 
   // The result of the task can be an `err`.
   $r := spawn { "x".parse<i64>() }
-  print($r.wait_for(1s).unwrap().err?())   //> true
+  print($r.wait_for(1s).unwrap().err?()) //> true
 }
 
 fn rest(): str {

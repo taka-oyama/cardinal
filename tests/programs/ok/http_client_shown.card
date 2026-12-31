@@ -11,10 +11,10 @@ fn main() {
   )
   print($api)
   //> Client { base_url: "https://api.example.com", timeout: 30s, headers: [("Authorization", "***"), ("X-Api-Key", "***"), ("Accept", "text/csv")], max_redirects: 10, extra_ca: "", http_proxy: "http://ana:***@proxy.local:3128", https_proxy: "http://ana:***@proxy.local:3128", no_proxy: "", session: Session(..) }
-  print($"{App { name: "a", api: $api }}".contains?("s3c"))     //> false
+  print($"{App { name: "a", api: $api }}".contains?("s3c")) //> false
   // A name alone may be a key.
-  print($"{Client.new(proxy: some("http://key@proxy.local:3128"))}".split("_proxy: ")[1])   //> "http://***@proxy.local:3128", https
-  print($"{Client.new(proxy: some("ana:pw@proxy.local:3128"))}".split("_proxy: ")[1])       //> "ana:***@proxy.local:3128", https
-  print($"{Client.new(proxy: some("http://proxy.local:3128"))}".split("_proxy: ")[1])       //> "http://proxy.local:3128", https
-  print($"{Client.new()}".split("_proxy: ")[1])                                             //> "", https
+  print($"{Client.new(proxy: some("http://key@proxy.local:3128"))}".split("_proxy: ")[1]) //> "http://***@proxy.local:3128", https
+  print($"{Client.new(proxy: some("ana:pw@proxy.local:3128"))}".split("_proxy: ")[1])     //> "ana:***@proxy.local:3128", https
+  print($"{Client.new(proxy: some("http://proxy.local:3128"))}".split("_proxy: ")[1])     //> "http://proxy.local:3128", https
+  print($"{Client.new()}".split("_proxy: ")[1])                                           //> "", https
 }

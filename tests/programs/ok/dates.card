@@ -13,119 +13,119 @@ fn plan($day: Weekday): str {
 fn main() {
   // Days.
   $d := try! Date.new(2026, 12, 27)
-  print($d)                                      //> 2026-12-27
-  print(($d.year(), $d.month(), $d.day(), $d.weekday()))   //> (2026, 12, 27, sunday)
-  print(plan($d.weekday()))                      //> rest
-  print(try! Date.new(year: 2024, month: 2, day: 29))   //> 2024-02-29
-  print(Date.new(2026, 2, 29))                   //> err("there is no day 2026-02-29")
-  print(Date.new(2026, 13, 1))                   //> err("there is no day 2026-13-01")
-  print(Date.new(10_000, 1, 2))                   //> ok(+010000-01-02)
-  print(Date.parse("2026-12-27"))                //> ok(2026-12-27)
-  print(Date.parse("27.12.2026"))                //> err("expected a date such as 2026-12-27")
-  print(Date.parse("2026-11-31"))                //> err("there is no day 2026-11-31")
-  print([$d.add_days(1), $d.add_days(5), $d.add_days(-27), $d.add_months(2), $d.add_years(-1)])   //> [2026-12-28, 2027-01-01, 2026-11-30, 2027-02-27, 2025-12-27]
+  print($d)                                                                                     //> 2026-12-27
+  print(($d.year(), $d.month(), $d.day(), $d.weekday()))                                        //> (2026, 12, 27, sunday)
+  print(plan($d.weekday()))                                                                     //> rest
+  print(try! Date.new(year: 2024, month: 2, day: 29))                                           //> 2024-02-29
+  print(Date.new(2026, 2, 29))                                                                  //> err("there is no day 2026-02-29")
+  print(Date.new(2026, 13, 1))                                                                  //> err("there is no day 2026-13-01")
+  print(Date.new(10_000, 1, 2))                                                                 //> ok(+010000-01-02)
+  print(Date.parse("2026-12-27"))                                                               //> ok(2026-12-27)
+  print(Date.parse("27.12.2026"))                                                               //> err("expected a date such as 2026-12-27")
+  print(Date.parse("2026-11-31"))                                                               //> err("there is no day 2026-11-31")
+  print([$d.add_days(1), $d.add_days(5), $d.add_days(-27), $d.add_months(2), $d.add_years(-1)]) //> [2026-12-28, 2027-01-01, 2026-11-30, 2027-02-27, 2025-12-27]
   $jan := try! Date.new(2026, 1, 31)
-  print([$jan.add_months(1), $jan.add_months(3), $jan.add_months(25), $jan.add_months(-2)])   //> [2026-02-28, 2026-04-30, 2028-02-29, 2025-11-30]
-  print([1, 2, 4].map(|$m| (try! Date.new(2026, $m, 1)).days_in_month()))   //> [31, 28, 30]
-  print((try! Date.new(2024, 2, 29)).days_in_month())   //> 29
+  print([$jan.add_months(1), $jan.add_months(3), $jan.add_months(25), $jan.add_months(-2)]) //> [2026-02-28, 2026-04-30, 2028-02-29, 2025-11-30]
+  print([1, 2, 4].map(|$m| (try! Date.new(2026, $m, 1)).days_in_month()))                   //> [31, 28, 30]
+  print((try! Date.new(2024, 2, 29)).days_in_month())                                       //> 29
   $born := try! Date.new(1990, 12, 28)
-  print(($d.years_since($born), $d.months_since($born), $d.days_since($born)))   //> (35, 431, 13148)
-  print(($born.years_since($d), $born.months_since($d), $born.days_since($d)))   //> (-35, -431, -13148)
-  print($born < $d and $d == try! Date.parse("2026-12-27"))   //> true
+  print(($d.years_since($born), $d.months_since($born), $d.days_since($born))) //> (35, 431, 13148)
+  print(($born.years_since($d), $born.months_since($d), $born.days_since($d))) //> (-35, -431, -13148)
+  print($born < $d and $d == try! Date.parse("2026-12-27"))                    //> true
   $days := [$d, $born, $jan]
   $days.sort!()
-  print($days)                                   //> [1990-12-28, 2026-01-31, 2026-12-27]
-  print([$d: "today"][$d.add_days(1).add_days(-1)])   //> today
+  print($days)                                      //> [1990-12-28, 2026-01-31, 2026-12-27]
+  print([$d: "today"][$d.add_days(1).add_days(-1)]) //> today
   $week: arr<Weekday> = []
   for $i in 0..<7 { $week.push!($d.add_days($i).weekday()) }
-  print($week)                                   //> [sunday, monday, tuesday, wednesday, thursday, friday, saturday]
-  print((try! Date.new(0, 1, 1)).weekday())      //> saturday
+  print($week)                              //> [sunday, monday, tuesday, wednesday, thursday, friday, saturday]
+  print((try! Date.new(0, 1, 1)).weekday()) //> saturday
 
   // Time zones.
   $tokyo := zone("Asia/Tokyo")
   $york := zone("america/new_york")
-  print([$tokyo, $york, TimeZone.UTC, zone("Etc/UTC"), zone("-03:30")])   //> [Asia/Tokyo, America/New_York, UTC, UTC, -03:30]
-  print($york.name())                            //> America/New_York
-  print(TimeZone.new("Mars/Base"))               //> err("there is no time zone \"Mars/Base\"")
-  print(TimeZone.new("+25:00"))                  //> err("there is no time zone \"+25:00\"")
+  print([$tokyo, $york, TimeZone.UTC, zone("Etc/UTC"), zone("-03:30")]) //> [Asia/Tokyo, America/New_York, UTC, UTC, -03:30]
+  print($york.name())                                                   //> America/New_York
+  print(TimeZone.new("Mars/Base"))                                      //> err("there is no time zone \"Mars/Base\"")
+  print(TimeZone.new("+25:00"))                                         //> err("there is no time zone \"+25:00\"")
   $winter := #2026-12-27T12:00:00.123456789Z#
   $summer := #2026-07-01T12:00Z#
-  print(($tokyo.offset($winter), $york.offset($winter), $york.offset($summer)))   //> (9h, -5h, -4h)
+  print(($tokyo.offset($winter), $york.offset($winter), $york.offset($summer))) //> (9h, -5h, -4h)
 
   // A time in a zone.
   $t := try! DateTime.new(2026, 12, 27, hour: 21, minute: 30, zone: $tokyo)
-  print($t)                                      //> 2026-12-27T21:30:00+09:00[Asia/Tokyo]
-  print($t.instant())                            //> 2026-12-27T12:30:00Z
-  print($t.to_zone($york))                       //> 2026-12-27T07:30:00-05:00[America/New_York]
-  print($t.to_zone(TimeZone.UTC))                //> 2026-12-27T12:30:00Z
-  print(($t.zone(), $t.offset(), $t.date(), $t.weekday()))   //> (Asia/Tokyo, 9h, 2026-12-27, sunday)
+  print($t)                                                //> 2026-12-27T21:30:00+09:00[Asia/Tokyo]
+  print($t.instant())                                      //> 2026-12-27T12:30:00Z
+  print($t.to_zone($york))                                 //> 2026-12-27T07:30:00-05:00[America/New_York]
+  print($t.to_zone(TimeZone.UTC))                          //> 2026-12-27T12:30:00Z
+  print(($t.zone(), $t.offset(), $t.date(), $t.weekday())) //> (Asia/Tokyo, 9h, 2026-12-27, sunday)
   $exact := try! DateTime.new(2026, 1, 2, 3, 4, 5, 6)
-  print($exact)                                  //> 2026-01-02T03:04:05.000000006Z
-  print(($exact.year(), $exact.month(), $exact.day(), $exact.hour(), $exact.minute(), $exact.second(), $exact.nanosecond()))   //> (2026, 1, 2, 3, 4, 5, 6)
+  print($exact)                                                                                                              //> 2026-01-02T03:04:05.000000006Z
+  print(($exact.year(), $exact.month(), $exact.day(), $exact.hour(), $exact.minute(), $exact.second(), $exact.nanosecond())) //> (2026, 1, 2, 3, 4, 5, 6)
   $old := try! DateTime.new(1969, 12, 31, 23, 59, 58, 999_999_999)
-  print(($old, $old.day(), $old.hour(), $old.second(), $old.nanosecond()))   //> (1969-12-31T23:59:58.999999999Z, 31, 23, 58, 999999999)
-  print($d.at(9, 30, zone: $york))               //> ok(2026-12-27T09:30:00-05:00[America/New_York])
-  print($d.at())                                 //> ok(2026-12-27T00:00:00Z)
-  print($d.at(24))                               //> err("there is no time 24:00:00")
-  print($d.at(nanosecond: 1_000_000_000))        //> err("the nanosecond must be from 0 to 999999999")
-  print(DateTime.new(2026, 2, 30, hour: 9))      //> err("there is no day 2026-02-30")
-  print(DateTime.now($york).zone())              //> America/New_York
-  print(DateTime.now().instant() <= instant.now())   //> true
+  print(($old, $old.day(), $old.hour(), $old.second(), $old.nanosecond())) //> (1969-12-31T23:59:58.999999999Z, 31, 23, 58, 999999999)
+  print($d.at(9, 30, zone: $york))                                         //> ok(2026-12-27T09:30:00-05:00[America/New_York])
+  print($d.at())                                                           //> ok(2026-12-27T00:00:00Z)
+  print($d.at(24))                                                         //> err("there is no time 24:00:00")
+  print($d.at(nanosecond: 1_000_000_000))                                  //> err("the nanosecond must be from 0 to 999999999")
+  print(DateTime.new(2026, 2, 30, hour: 9))                                //> err("there is no day 2026-02-30")
+  print(DateTime.now($york).zone())                                        //> America/New_York
+  print(DateTime.now().instant() <= instant.now())                         //> true
 
   // Numbers since 1970.
-  print((DateTime.EPOCH, DateTime.EPOCH == DateTime.from_epoch_secs(0), DateTime.EPOCH.instant() == instant.EPOCH))   //> (1970-01-01T00:00:00Z, true, true)
-  print(DateTime.from_epoch_secs(1_798_372_800))   //> 2026-12-27T12:00:00Z
-  print(DateTime.from_epoch_secs(1_798_372_800, $tokyo))   //> 2026-12-27T21:00:00+09:00[Asia/Tokyo]
-  print(DateTime.from_epoch_millis(1_798_372_800_123, zone: $york))   //> 2026-12-27T07:00:00.123-05:00[America/New_York]
-  print(DateTime.from_epoch_micros(1_798_372_800_123_456))   //> 2026-12-27T12:00:00.123456Z
-  print(DateTime.from_epoch_nanos(-1))           //> 1969-12-31T23:59:59.999999999Z
+  print((DateTime.EPOCH, DateTime.EPOCH == DateTime.from_epoch_secs(0), DateTime.EPOCH.instant() == instant.EPOCH)) //> (1970-01-01T00:00:00Z, true, true)
+  print(DateTime.from_epoch_secs(1_798_372_800))                                                                    //> 2026-12-27T12:00:00Z
+  print(DateTime.from_epoch_secs(1_798_372_800, $tokyo))                                                            //> 2026-12-27T21:00:00+09:00[Asia/Tokyo]
+  print(DateTime.from_epoch_millis(1_798_372_800_123, zone: $york))                                                 //> 2026-12-27T07:00:00.123-05:00[America/New_York]
+  print(DateTime.from_epoch_micros(1_798_372_800_123_456))                                                          //> 2026-12-27T12:00:00.123456Z
+  print(DateTime.from_epoch_nanos(-1))                                                                              //> 1969-12-31T23:59:59.999999999Z
   $z := $tokyo.at($winter)
-  print($z == DateTime.from_instant($winter, $tokyo))   //> true
-  print(DateTime.from_instant($winter) == TimeZone.UTC.at($winter))   //> true
-  print(($z.to_epoch_secs(), $z.to_epoch_millis(), $z.to_epoch_micros(), $z.to_epoch_nanos()))   //> (1798372800, 1798372800123, 1798372800123456, 1798372800123456789)
+  print($z == DateTime.from_instant($winter, $tokyo))                                          //> true
+  print(DateTime.from_instant($winter) == TimeZone.UTC.at($winter))                            //> true
+  print(($z.to_epoch_secs(), $z.to_epoch_millis(), $z.to_epoch_micros(), $z.to_epoch_nanos())) //> (1798372800, 1798372800123, 1798372800123456, 1798372800123456789)
 
   // The same moment is neither before nor after, but the zone is part of `==`.
   $there := $t.to_zone($york)
-  print(($t < $there, $t > $there, $t == $there, $t.instant() == $there.instant(), $there.to_zone($tokyo) == $t))   //> (false, false, false, true, true)
+  print(($t < $there, $t > $there, $t == $there, $t.instant() == $there.instant(), $there.to_zone($tokyo) == $t)) //> (false, false, false, true, true)
 
   // Text.
-  print(DateTime.parse("2026-12-27T21:30:00+09:00[Asia/Tokyo]").unwrap() == $t)   //> true
-  print(DateTime.parse("2026-12-27T21:30:00.5+09:00"))   //> ok(2026-12-27T21:30:00.500+09:00)
-  print(DateTime.parse("2026-12-27T12:30:00Z"))  //> ok(2026-12-27T12:30:00Z)
-  print(DateTime.parse("2026-12-27T21:30:00+01:00[Asia/Tokyo]"))   //> err("the clocks of Asia/Tokyo do not show this time at +01:00")
-  print(DateTime.parse("2026-12-27T21:30:00"))   //> err("expected a time such as 2026-12-27T12:00:00Z or 2026-12-27T21:00:00+09:00[Asia/Tokyo]")
+  print(DateTime.parse("2026-12-27T21:30:00+09:00[Asia/Tokyo]").unwrap() == $t) //> true
+  print(DateTime.parse("2026-12-27T21:30:00.5+09:00"))                          //> ok(2026-12-27T21:30:00.500+09:00)
+  print(DateTime.parse("2026-12-27T12:30:00Z"))                                 //> ok(2026-12-27T12:30:00Z)
+  print(DateTime.parse("2026-12-27T21:30:00+01:00[Asia/Tokyo]"))                //> err("the clocks of Asia/Tokyo do not show this time at +01:00")
+  print(DateTime.parse("2026-12-27T21:30:00"))                                  //> err("expected a time such as 2026-12-27T12:00:00Z or 2026-12-27T21:00:00+09:00[Asia/Tokyo]")
 
   // Adding days keeps what the clock shows. Adding hours goes by the time that passes.
   $eve := try! DateTime.new(2026, 3, 7, hour: 12, zone: $york)
-  print($eve.add_days(1))                        //> 2026-03-08T12:00:00-04:00[America/New_York]
-  print($eve.add(dur.from_hours(24)))            //> 2026-03-08T13:00:00-04:00[America/New_York]
-  print($eve.add_days(1).since($eve))            //> 23h
-  print($eve.add_months(6))                      //> 2026-09-07T12:00:00-04:00[America/New_York]
-  print($eve.add_years(-1).sub(dur.from_nanos(1)))   //> 2025-03-07T11:59:59.999999999-05:00[America/New_York]
-  print($eve.add_days(0) == $eve)                //> true
+  print($eve.add_days(1))                          //> 2026-03-08T12:00:00-04:00[America/New_York]
+  print($eve.add(dur.from_hours(24)))              //> 2026-03-08T13:00:00-04:00[America/New_York]
+  print($eve.add_days(1).since($eve))              //> 23h
+  print($eve.add_months(6))                        //> 2026-09-07T12:00:00-04:00[America/New_York]
+  print($eve.add_years(-1).sub(dur.from_nanos(1))) //> 2025-03-07T11:59:59.999999999-05:00[America/New_York]
+  print($eve.add_days(0) == $eve)                  //> true
 
   // The clocks skip 02:30 on one day, and show 01:30 twice on another.
-  print((try! DateTime.new(2026, 3, 7, 2, 30, zone: $york)).add_days(1))   //> 2026-03-08T03:30:00-04:00[America/New_York]
+  print((try! DateTime.new(2026, 3, 7, 2, 30, zone: $york)).add_days(1)) //> 2026-03-08T03:30:00-04:00[America/New_York]
   $first := try! DateTime.new(2026, 11, 1, 1, 30, zone: $york)
   $second := $first.add(dur.from_hours(1))
-  print($first)                                  //> 2026-11-01T01:30:00-04:00[America/New_York]
-  print($second)                                 //> 2026-11-01T01:30:00-05:00[America/New_York]
-  print(($second > $first, $second.hour() == $first.hour()))   //> (true, true)
-  print(DateTime.parse($"{$second}").unwrap() == $second)   //> true
+  print($first)                                              //> 2026-11-01T01:30:00-04:00[America/New_York]
+  print($second)                                             //> 2026-11-01T01:30:00-05:00[America/New_York]
+  print(($second > $first, $second.hour() == $first.hour())) //> (true, true)
+  print(DateTime.parse($"{$second}").unwrap() == $second)    //> true
 
   // Start of day and parsing local date-times in a zone.
-  print($york.at($winter))                       //> 2026-12-27T07:00:00.123456789-05:00[America/New_York]
-  print(($tokyo.at($winter).date(), TimeZone.UTC))   //> (2026-12-27, UTC)
-  print($d.start_of_day($york))                  //> 2026-12-27T00:00:00-05:00[America/New_York]
-  print((try! Date.new(2026, 3, 8)).start_of_day(zone("America/Havana")))   //> 2026-03-08T01:00:00-04:00[America/Havana]
-  print(DateTime.parse_local("2026-07-01T21:05", $york))   //> ok(2026-07-01T21:05:00-04:00[America/New_York])
-  print(DateTime.parse_local("2026-07-01T21:05:00Z", $york))   //> err("expected a date and a time without a zone, such as 2026-12-27T12:00:00")
+  print($york.at($winter))                                                //> 2026-12-27T07:00:00.123456789-05:00[America/New_York]
+  print(($tokyo.at($winter).date(), TimeZone.UTC))                        //> (2026-12-27, UTC)
+  print($d.start_of_day($york))                                           //> 2026-12-27T00:00:00-05:00[America/New_York]
+  print((try! Date.new(2026, 3, 8)).start_of_day(zone("America/Havana"))) //> 2026-03-08T01:00:00-04:00[America/Havana]
+  print(DateTime.parse_local("2026-07-01T21:05", $york))                  //> ok(2026-07-01T21:05:00-04:00[America/New_York])
+  print(DateTime.parse_local("2026-07-01T21:05:00Z", $york))              //> err("expected a date and a time without a zone, such as 2026-12-27T12:00:00")
 
   // JSON.
   $event := Event { on: $d, at: $t, zone: $york, day: $d.weekday() }
   $text := Json.encode($event)
-  print($text)                                   //> {"on":"2026-12-27","at":"2026-12-27T21:30:00+09:00[Asia/Tokyo]","zone":"America/New_York","day":"sunday"}
-  print(Json.decode<Event>($text).unwrap() == $event)   //> true
-  print(Json.decode<Date>(`"2026-02-30"`))       //> err("there is no day 2026-02-30 (line 1, column 1)")
-  print(Json.decode<TimeZone>(`"Mars"`))         //> err("there is no time zone \"Mars\" (line 1, column 1)")
+  print($text)                                        //> {"on":"2026-12-27","at":"2026-12-27T21:30:00+09:00[Asia/Tokyo]","zone":"America/New_York","day":"sunday"}
+  print(Json.decode<Event>($text).unwrap() == $event) //> true
+  print(Json.decode<Date>(`"2026-02-30"`))            //> err("there is no day 2026-02-30 (line 1, column 1)")
+  print(Json.decode<TimeZone>(`"Mars"`))              //> err("there is no time zone \"Mars\" (line 1, column 1)")
 }

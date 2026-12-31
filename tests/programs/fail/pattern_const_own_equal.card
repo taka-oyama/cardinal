@@ -4,6 +4,6 @@ struct Name impl Eq {
   pub fn eq($self, $other: self): bool { $self.text.len() == $other.text.len() }
 }
 fn main() {
-  print(Name { text: "Bob" } is Name.ANA)   //! a constant with an `==` of its own cannot be a pattern
+  print(Name { text: "Bob" } is Name.ANA) //! a constant with an `==` of its own cannot be a pattern
 }
 //! use a guard, as in `$x if $x == Name.ANA`

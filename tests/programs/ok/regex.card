@@ -56,7 +56,7 @@ fn main() {
   assert($xs[0] / $xs[1] == 4)
   assert((
     18
-    / 3
+      / 3
   ) == 6)
   assert(if true { 10 } else { 4 } / 2 == 5)
 

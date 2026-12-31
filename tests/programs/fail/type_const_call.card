@@ -3,4 +3,3 @@ struct P {
   fn f(): i64 { 1 }
 }
 fn main() {}
-

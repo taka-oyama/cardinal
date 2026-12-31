@@ -14,10 +14,10 @@ fn main() {
 
   // The position is a u64 and can be used as an index.
   $last: option<(u64, str)> = $names.enumerate().find(|($i, _)| $i + 1 == $names.len())
-  print($last)                                    //> some((2, "Cy"))
+  print($last) //> some((2, "Cy"))
   $scores := [5, 6]
   for ($i, $s) in $scores.enumerate() { $scores[$i] = $s * 10 }
-  print($scores)                                  //> [50, 60]
+  print($scores) //> [50, 60]
 
   // It is lazy, and starts again in every loop.
   $pairs := letters().enumerate()
@@ -33,11 +33,11 @@ fn main() {
 
   // It counts what reaches it, so its place in a chain matters.
   $long := $names.to_seq().filter(|$n| $n.len() == 2)
-  print($long.enumerate().to_arr())               //> [(0, "Bo"), (1, "Cy")]
-  print($names.enumerate().filter(|($i, _)| $i % 2 == 0).map(|(_, $n)| $n).to_arr())   //> ["Ana", "Cy"]
-  print("hé".to_seq().enumerate().to_arr())       //> [(0, 'h'), (1, 'é')]
+  print($long.enumerate().to_arr())                                                  //> [(0, "Bo"), (1, "Cy")]
+  print($names.enumerate().filter(|($i, _)| $i % 2 == 0).map(|(_, $n)| $n).to_arr()) //> ["Ana", "Cy"]
+  print("hé".to_seq().enumerate().to_arr())                                          //> [(0, 'h'), (1, 'é')]
   $empty: arr<str> = []
-  print($empty.enumerate().to_arr())              //> []
+  print($empty.enumerate().to_arr()) //> []
   for ($i, ($a, $b)) in [(1, 2), (3, 4)].enumerate() { print($i as i64 + $a * $b) }
   //> 2
   //> 13
@@ -52,8 +52,8 @@ fn main() {
   for ($i, ($name, _)) in $stock.enumerate() {
     if $i > 0 { $stock.remove!($name) }
   }
-  print($stock)                                   //> ["pear": 4]
-  print($stock.enumerate().first())               //> some((0, ("pear", 4)))
+  print($stock)                     //> ["pear": 4]
+  print($stock.enumerate().first()) //> some((0, ("pear", 4)))
   $none: map<(i64, i64), bool> = [:]
-  print($none.enumerate().count())                //> 0
+  print($none.enumerate().count()) //> 0
 }

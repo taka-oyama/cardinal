@@ -3,15 +3,15 @@
 struct P { mut n: i64, mut xs: arr<i64>, mut m: map<str, i64> }
 enum E { one(i64, str), two((i64, i64)), none_ }
 trait Area { fn area($self): i64
-fn grow!(&$self, $by: i64) }
+  fn grow!(&$self, $by: i64) }
 extend P impl Area { fn area($self): i64 { $self.n } fn grow!(&$self, $by: i64) { $self.n += $by } }
 extend i64 impl Area { fn area($self): i64 { $self * 2 } fn grow!(&$self, $by: i64) { $self = $self + $by } }
 
 fn bump(&$x: i64): i64 { $x += 1
-$x }
+  $x }
 fn two(&$a: i64, &$b: i64): i64 { $a += 10
-$b += 100
-$a + $b }
+  $b += 100
+  $a + $b }
 fn find_neg(&$ps: arr<P>): option<i64> {
   for &$p in &$ps {
     $p.n += 1
@@ -25,20 +25,20 @@ fn find_neg(&$ps: arr<P>): option<i64> {
 fn tries(&$xs: arr<i64>, $o: option<i64>): option<i64> {
   $sum := 0
   for &$x in &$xs { $x += 1
-if $x == 3 { $sum += try $o } }
+    if $x == 3 { $sum += try $o } }
   some($sum)
 }
 fn gen($n: i64): seq<i64> { for $i in 0..<$n { yield $i
-if $i == 5 { return } } }
+  if $i == 5 { return } } }
 fn tree($d: i64): seq<str> {
   if $d == 0 { yield "leaf" } else { for $x in tree($d - 1) { yield $"{$d}{$x}" }
-yield "|" }
+    yield "|" }
 }
 fn apply(&$x: i64, $f: fn(i64): i64): i64 { $x = $f($x)
-$x }
+  $x }
 fn deep($n: i64): i64 { if $n == 0 { 0 } else { 1 + deep($n - 1) } }
 fn grow<T: Area>(&$t: T): i64 { $t.grow!(5)
-$t.area() }
+  $t.area() }
 fn show($e: E): str {
   match $e { E.one(1, $s) => $"one! {$s}", E.one($n, _) if $n > 5 => $"big {$n}", E.one($n, $s) => $"{$n}{$s}", E.two(($a, 3)) => $"three {$a}", E.two(($a, $b)) => $"{$a},{$b}", E.none_ => "-" }
 }
@@ -80,12 +80,12 @@ fn main() {
   print(tries(&$xs, some(4)))
   print($xs)
   for $i in gen(3) { for $k in gen(9) { if $k == 2 { continue }
-if $k == 4 { break }
-print($"{$i}{$k}") } }
+    if $k == 4 { break }
+    print($"{$i}{$k}") } }
   print(tree(4).to_arr())
   $total := 0
   print(apply(&$x, |$v| { $total += $v
-$v * 2 }))
+    $v * 2 }))
   print($"{$x} {$total}")
   print(deep(100000))
   print(grow(&$x))
@@ -114,15 +114,15 @@ $v * 2 }))
   $v := 'outer: loop {
     for $i in 0... {
       for &$z in &$xs { $z += $i
-if $i == 3 { break 'outer $z } }
+        if $i == 3 { break 'outer $z } }
     }
   }
   print($v)
   print($xs)
   $m := ["a": [1, 2], "b": [3]]
   for ($k, &$v) in &$m { $v.push!(9)
-if $k == "b" { continue }
-$v[0] = 0 }
+    if $k == "b" { continue }
+    $v[0] = 0 }
   $m.remove!("a")
   for ($k, &$v) in &$m { $v.push!(7) }
   $m["c"] = []

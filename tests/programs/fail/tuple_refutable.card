@@ -1,4 +1,4 @@
 fn main() {
   $maybe := some(1)
-  ($a, some($b)) := (1, $maybe)  //! this does not cover `(_, none)`
+  ($a, some($b)) := (1, $maybe) //! this does not cover `(_, none)`
 }

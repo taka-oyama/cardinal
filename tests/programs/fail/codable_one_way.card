@@ -1,3 +1,3 @@
 struct C { n: i64 }
 extend C impl Codec<i64> { pub fn encode($self): i64 { $self.n } } //! is missing method `decode` of
-fn main() {} //! add `pub fn decode($value: i64): result<C, str>`
+fn main() {}                                                       //! add `pub fn decode($value: i64): result<C, str>`

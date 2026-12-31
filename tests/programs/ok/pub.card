@@ -16,9 +16,9 @@ pub const BEST: Beer = Beer { pub: "Crown", price: 1 }
 
 pub fn main() {
   $pub := Beer.new("Swan")
-  print($pub)                       //> Beer { pub: "Swan", price: 9 }
-  print($pub.price + BEST.price)    //> 10
-  print($pub.name())                //> Swan
-  print(Inn { pub: "x" }.pub)       //> x
-  print(Size.half)                  //> half
+  print($pub)                    //> Beer { pub: "Swan", price: 9 }
+  print($pub.price + BEST.price) //> 10
+  print($pub.name())             //> Swan
+  print(Inn { pub: "x" }.pub)    //> x
+  print(Size.half)               //> half
 }

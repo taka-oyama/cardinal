@@ -2,4 +2,4 @@ struct Vec2 impl Mul<f64> {
   x: f64
   pub fn mul($self, $by: f64): self { self { x: $self.x * $by } }
 }
-fn main() { $v := Vec2 { x: 1.0 }; print($v * $v) }     //! expected `f64`, found `Vec2`
+fn main() { $v := Vec2 { x: 1.0 }; print($v * $v) } //! expected `f64`, found `Vec2`

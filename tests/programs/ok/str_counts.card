@@ -4,34 +4,34 @@ fn counts($s: str): (u64, u64, u64) { ($s.len(), $s.byte_len(), $s.graphemes().c
 fn first($s: str, $n: u64): str { $s.graphemes().take($n).to_arr().join("") }
 
 fn main() {
-  print(counts(""))                    //> (0, 0, 0)
-  print(counts("hello"))               //> (5, 5, 5)
-  print(counts("Zoë"))                 //> (3, 4, 3)
-  print(counts("e\u{301}"))           //> (2, 3, 1)
-  print(counts("👍🏽"))                  //> (2, 8, 1)
-  print(counts("🇯🇵🇫🇷"))                //> (4, 16, 2)
-  print(counts("hi👨‍👩‍👧"))              //> (7, 20, 3)
-  print(counts("한국어 が"))             //> (5, 13, 5)
-  print(counts("a\r\nb"))              //> (4, 4, 3)
+  print(counts(""))         //> (0, 0, 0)
+  print(counts("hello"))    //> (5, 5, 5)
+  print(counts("Zoë"))      //> (3, 4, 3)
+  print(counts("e\u{301}")) //> (2, 3, 1)
+  print(counts("👍🏽"))       //> (2, 8, 1)
+  print(counts("🇯🇵🇫🇷"))     //> (4, 16, 2)
+  print(counts("hi👨‍👩‍👧"))  //> (7, 20, 3)
+  print(counts("한국어 が"))    //> (5, 13, 5)
+  print(counts("a\r\nb"))   //> (4, 4, 3)
 
   // `len` is what a loop gives, and what `slice` counts in.
   $n: u64 = 0
   for $_c in "Zoë🎉" { $n += 1 }
-  print($n == "Zoë🎉".len())           //> true
-  print("Zoë🎉!".slice(2, 4))          //> ë🎉
-  print("Zoë🎉!".slice(3, 5))          //> 🎉!
-  print("é".slice(0, 1))               //> é
-  print("é".slice(1, 1) == "")         //> true
-  print("héllo".slice(0, "héllo".len()))   //> héllo
+  print($n == "Zoë🎉".len())              //> true
+  print("Zoë🎉!".slice(2, 4))             //> ë🎉
+  print("Zoë🎉!".slice(3, 5))             //> 🎉!
+  print("é".slice(0, 1))                 //> é
+  print("é".slice(1, 1) == "")           //> true
+  print("héllo".slice(0, "héllo".len())) //> héllo
 
   // Letters
   for $g in "e\u{301}🇯🇵!".graphemes() { print($g.len()) }
   //> 2
   //> 2
   //> 1
-  print(first("👨‍👩‍👧👨‍👩‍👧abc", 3))      //> 👨‍👩‍👧👨‍👩‍👧a
-  print("ab".graphemes().to_arr())     //> ["a", "b"]
+  print(first("👨‍👩‍👧👨‍👩‍👧abc", 3)) //> 👨‍👩‍👧👨‍👩‍👧a
+  print("ab".graphemes().to_arr()) //> ["a", "b"]
   $letters := "añ".graphemes()
-  print(($letters.count(), $letters.first()))   //> (2, some("a"))
-  print(["a", "bb", "ñññ"].map(|$w| $w.byte_len()))   //> [1, 2, 6]
+  print(($letters.count(), $letters.first()))       //> (2, some("a"))
+  print(["a", "bb", "ñññ"].map(|$w| $w.byte_len())) //> [1, 2, 6]
 }

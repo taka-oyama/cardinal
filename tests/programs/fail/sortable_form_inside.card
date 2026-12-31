@@ -1,4 +1,4 @@
 struct Q { n: i64 }
 struct P { q: Q }
 extend P impl Ord<(i64, Q)> { pub fn order($self): (i64, Q) { (1, $self.q) } } //! `(i64, Q)` cannot be ordered
-fn main() {} //! write `struct Q impl Ord<i64> { .. }`
+fn main() {}                                                                   //! write `struct Q impl Ord<i64> { .. }`

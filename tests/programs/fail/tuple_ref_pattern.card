@@ -1,4 +1,4 @@
 fn main() {
   $t := (1, 2)
-  match $t { (&$a, _) => print($a) }  //! a pattern copies values
+  match $t { (&$a, _) => print($a) } //! a pattern copies values
 }

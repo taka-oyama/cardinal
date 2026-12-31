@@ -1,5 +1,5 @@
 fn f($g: fn()): i64 {
-  $t := ($g, 1)  //! mark the parameter
+  $t := ($g, 1) //! mark the parameter
   $t.1
 }
 fn main() { f(|| {}) }

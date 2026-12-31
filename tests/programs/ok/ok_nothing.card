@@ -35,24 +35,24 @@ fn main() {
   print(FINE)                                  //> ok(nothing)
   print(Job { id: 1, done: ok() })             //> Job { id: 1, done: ok(nothing) }
 
-  print(check(1) is ok())                      //> true
-  print(check(-1) is ok())                     //> false
-  print(check(1) is .ok() and check(1) is result.ok())   //> true
+  print(check(1) is ok())                              //> true
+  print(check(-1) is ok())                             //> false
+  print(check(1) is .ok() and check(1) is result.ok()) //> true
   match (check(1), check(-1)) {
     (ok(), ok()) => print("both"),
     (err($e), _) => print($e),
-    (ok(), _) | (_, ok()) => print("one"),      //> one
+    (ok(), _) | (_, ok()) => print("one"), //> one
   }
 
   $made: result<nothing, str> = result.ok()
-  print($made)                                 //> ok(nothing)
-  print(run(|| ok()))                          //> ok(nothing)
+  print($made)        //> ok(nothing)
+  print(run(|| ok())) //> ok(nothing)
   $all: arr<result<nothing, str>> = [ok(), err("a"), ok(nothing)]
-  print($all)                                  //> [ok(nothing), err("a"), ok(nothing)]
+  print($all) //> [ok(nothing), err("a"), ok(nothing)]
   $in: option<result<nothing, str>> = some(ok())
-  print($in is some(ok()))                     //> true
+  print($in is some(ok())) //> true
 
   // The variant `ok` of another enum holds nothing.
   $reply: Reply = .ok
-  print($reply is .ok)                         //> true
+  print($reply is .ok) //> true
 }

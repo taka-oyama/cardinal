@@ -6,5 +6,5 @@ const A_1_B: i64 = 5
 const 税率: i64 = 6
 
 fn main() {
-  print([X, MAX_SIZE, SHA256_LEN, V2X, A_1_B, 税率])   //> [1, 2, 3, 4, 5, 6]
+  print([X, MAX_SIZE, SHA256_LEN, V2X, A_1_B, 税率]) //> [1, 2, 3, 4, 5, 6]
 }

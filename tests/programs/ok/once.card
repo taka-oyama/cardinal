@@ -146,7 +146,7 @@ fn main() {
   // Basic `once`: empty -> init -> cached across copies and concurrent tasks.
   $cfg := Config.new("prod")
   $cfg_copy := $cfg
-  print($cfg.cached())                                               //> none
+  print($cfg.cached()) //> none
   $t1 := spawn { $cfg.get_id() }
   $t2 := spawn { $cfg_copy.get_id() }
   $t3 := spawn { $cfg.get_id() }
@@ -160,14 +160,14 @@ fn main() {
   // Trait impl inline (`struct ... impl Provider`) and through `any Provider`.
   $svc := Service.new("auth")
   $dyn_p: any Provider = $svc
-  print($dyn_p.value())                                              //> svc:auth
-  print($svc.value())                                                //> svc:auth
+  print($dyn_p.value()) //> svc:auth
+  print($svc.value())   //> svc:auth
 
   // `extend ... impl FallibleProvider` + `get_or_try_init` transient failure then cached success.
   $remote := Remote.new(instant.now() + 25ms)
-  print($remote.peek())                                              //> none
-  print($remote.load())                                              //> err("not ready")
-  print($remote.peek())                                              //> none
+  print($remote.peek()) //> none
+  print($remote.load()) //> err("not ready")
+  print($remote.peek()) //> none
   time.sleep(35ms)
   $dyn_f: any FallibleProvider = $remote
   $first := try! $dyn_f.load()
@@ -181,21 +181,21 @@ fn main() {
   time.sleep(15ms)
   $waiter := spawn { $canc.get() }
   assert($slow.wait_for(50ms).none?())
-  print($waiter.wait())                                              //> recovered
+  print($waiter.wait()) //> recovered
 
   // Immutable `&$app` HTTP route populates both `once` and `lazy`.
   $app := App.new("cardinal")
   assert(not $app.tag.loaded?())
-  print(http.handle_with(&$app, Request.new(.get, "/hello")).body)   //> "hello cardinal [tag:cardinal]"
+  print(http.handle_with(&$app, Request.new(.get, "/hello")).body) //> "hello cardinal [tag:cardinal]"
   assert($app.tag.loaded?())
 
   // `lazy<T>` as a first-class value: returned from functions, shared across copies and tasks.
   $lazy := make_lazy(7)
   $lazy_copy := $lazy
-  print($lazy.loaded?())                                             //> false
-  print($lazy.get())                                                 //> 70
-  print($lazy_copy.loaded?())                                        //> true
-  print($lazy_copy.get())                                            //> 70
+  print($lazy.loaded?())      //> false
+  print($lazy.get())          //> 70
+  print($lazy_copy.loaded?()) //> true
+  print($lazy_copy.get())     //> 70
 
   $slow_lazy := lazy.new(|| {
     time.sleep(20ms)

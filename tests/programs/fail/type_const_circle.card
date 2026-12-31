@@ -3,4 +3,3 @@ struct P {
   const B: i64 = P.A
 }
 fn main() {}
-

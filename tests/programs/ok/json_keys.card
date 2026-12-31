@@ -61,8 +61,8 @@ fn main() {
   print($text)
   //> {"ID":7,"firstName":"Ana","lastLoginAt":null,"e-mail \"1\"":"a@b.c","state":{"IN_TRIAL":14}}
   $back := Json.decode<User>($text).unwrap()
-  print($back.password_hash)                         //> none
-  print($back.state)                                 //> in_trial(14)
+  print($back.password_hash) //> none
+  print($back.state)         //> in_trial(14)
 
   // What is left out is skipped in the text too.
   print(Json.decode<User>(`{"ID": 1, "firstName": "B", "passwordHash": "x", "password_hash": "x", "e-mail \"1\"": "", "state": "gone"}`))
@@ -72,22 +72,22 @@ fn main() {
   print(Json.decode<User>(`{"ID": 1, "firstName": "B", "e-mail \"1\"": "", "state": "open"}`))
   //> err("state: expected `SIGNED_UP`, `IN_TRIAL` or `gone`, found \"open\" (line 1, column 58)")
 
-  print(Json.encode(Job { name: "a", run: || 1 }))    //> {"name":"a"}
-  print(Json.encode(["x": Cache { n: 1, build: some(|| 1) }]))    //> {"x":{"n":1}}
-  print(Json.decode<Cache>(`{"n": 1}`).unwrap().build.none?())    //> true
-  print(Json.encode([State.signed_up, State.deleted]))    //> ["SIGNED_UP","gone"]
+  print(Json.encode(Job { name: "a", run: || 1 }))             //> {"name":"a"}
+  print(Json.encode(["x": Cache { n: 1, build: some(|| 1) }])) //> {"x":{"n":1}}
+  print(Json.decode<Cache>(`{"n": 1}`).unwrap().build.none?()) //> true
+  print(Json.encode([State.signed_up, State.deleted]))         //> ["SIGNED_UP","gone"]
 
-  print(Json.encode(Pascal { first_name: 1, x: 2, line_2: 3, url: 4 }))    //> {"FirstName":1,"X":2,"Line2":3,"Url":4}
+  print(Json.encode(Pascal { first_name: 1, x: 2, line_2: 3, url: 4 })) //> {"FirstName":1,"X":2,"Line2":3,"Url":4}
   print(Json.encode(Kebab { first_name: 1, lineTwo: 2, HTTPPort: 3, _id: 4 }))
   //> {"first-name":1,"line-two":2,"http-port":3,"id":4}
-  print(Json.encode(Snake { firstName: 1, parseHTTPBody: 2, x2: 3 }))    //> {"first_name":1,"parse_http_body":2,"x2":3}
-  print(Json.encode(Camel { FirstName: 1, second_name_: 2, url2_path: 3 }))    //> {"firstName":1,"secondName":2,"url2Path":3}
+  print(Json.encode(Snake { firstName: 1, parseHTTPBody: 2, x2: 3 }))       //> {"first_name":1,"parse_http_body":2,"x2":3}
+  print(Json.encode(Camel { FirstName: 1, second_name_: 2, url2_path: 3 })) //> {"firstName":1,"secondName":2,"url2Path":3}
 
   $swapped := Swapped { a: 1, b: 2, c: some(3), d: 4 }
-  print(Json.encode($swapped))                       //> {"b":1,"a":2,"c":4}
-  print(Json.decode<Swapped>(`{"a": 2, "b": 1, "c": 4}`))    //> ok(Swapped { a: 1, b: 2, c: none, d: 4 })
+  print(Json.encode($swapped))                            //> {"b":1,"a":2,"c":4}
+  print(Json.decode<Swapped>(`{"a": 2, "b": 1, "c": 4}`)) //> ok(Swapped { a: 1, b: 2, c: none, d: 4 })
 
   // Programs can read them like all others.
-  print(Type.of<User>().attribute<Json>())           //> some(case(camel))
-  print(Type.of($user).fields[0].attribute<Json>())    //> some(key("ID"))
+  print(Type.of<User>().attribute<Json>())          //> some(case(camel))
+  print(Type.of($user).fields[0].attribute<Json>()) //> some(key("ID"))
 }

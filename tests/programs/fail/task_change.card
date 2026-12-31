@@ -1,5 +1,5 @@
 fn main() {
   $n := 1
-  $t := spawn { $n += 1 }     //! because a task has its own copy of it
+  $t := spawn { $n += 1 } //! because a task has its own copy of it
   $t.wait()
 }

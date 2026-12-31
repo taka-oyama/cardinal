@@ -1,2 +1,2 @@
 use vault.Secret //! `Secret` is private to the module `vault`
-fn main() {} //! write `pub struct Secret` there
+fn main() {}     //! write `pub struct Secret` there

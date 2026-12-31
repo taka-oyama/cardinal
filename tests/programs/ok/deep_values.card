@@ -73,21 +73,21 @@ fn seqs() {
 }
 
 fn main() {
-  enums()                          //> 999999
-  structs()                        //> 999999
-  arrs()                           //> 2
-  maps()                           //> 1
-  keys()                           //> 1
-  closures()                       //> closures
-  seqs()                           //> seqs
+  enums()    //> 999999
+  structs()  //> 999999
+  arrs()     //> 2
+  maps()     //> 1
+  keys()     //> 1
+  closures() //> closures
+  seqs()     //> seqs
   $l := rest(1000000, 999000)
-  print(first($l))                 //> 999
-  print($l == list(1000))          //> true
+  print(first($l))        //> 999
+  print($l == list(1000)) //> true
   // The next node comes last, so going through a list takes no more stack than one node.
   $long := list(1000000)
-  print($long == list(1000000))    //> true
+  print($long == list(1000000)) //> true
   $m: map<List, i64> = [:]
   for $i in 0..<10 { $m[list($i)] = $i }
   $m[$long] = 10
-  print($m[$long])                 //> 10
+  print($m[$long]) //> 10
 }

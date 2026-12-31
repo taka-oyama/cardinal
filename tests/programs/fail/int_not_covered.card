@@ -1,4 +1,4 @@
 fn kind<T: Int>($x: T): str {
-  match $x { 0...127 => "small" }    //! this `match` does not cover
+  match $x { 0...127 => "small" } //! this `match` does not cover
 }
 fn main() { print(kind(1)) }

@@ -1,4 +1,4 @@
 fn main() {
   $t := spawn { 1 }
-  $t.wait_for(5)     //! expected `dur`
+  $t.wait_for(5) //! expected `dur`
 }

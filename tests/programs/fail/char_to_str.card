@@ -1,4 +1,4 @@
 fn main() {
   $s: str = 'a'
-  print($s)  //! put it in a string, as in `$"{$c}"`
+  print($s) //! put it in a string, as in `$"{$c}"`
 }

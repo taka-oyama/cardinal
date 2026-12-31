@@ -48,38 +48,38 @@ fn main() {
   $ana := User { id: 7, name: "Ana" }
   $csv := Csv { rows: [["a", "b"], ["c", "é"]] }
 
-  show(Request.new(.post, "/").with_body($ana))                 //> application/json: {"id":7,"name":"Ana"}
-  show(Request.new(.post, "/").with_body("text"))               //> application/json: "text"
-  show(Request.new(.post, "/").with_body(nothing))              //> application/json: null
-  show(Request.new(.post, "/").with_body((1, [2])))             //> application/json: [1,[2]]
+  show(Request.new(.post, "/").with_body($ana))     //> application/json: {"id":7,"name":"Ana"}
+  show(Request.new(.post, "/").with_body("text"))   //> application/json: "text"
+  show(Request.new(.post, "/").with_body(nothing))  //> application/json: null
+  show(Request.new(.post, "/").with_body((1, [2]))) //> application/json: [1,[2]]
   show(Request.new(.put, "/").with_body($csv))
   //> text/csv: a,b
   //> c,é
-  show(Request.new(.patch, "/").with_body(Level.low))           //> text/plain: level low
-  show(Request.new(.patch, "/").with_body([Level.low]))         //> application/json: ["low"]
-  show(Request.new(.post, "/").with_body(Level.low).with_json(Level.high))   //> application/json: "high"
-  show(Request.new(.post, "/").with_body(Lines { items: [1, 2] }))           //> text/plain: <1>;<2>
+  show(Request.new(.patch, "/").with_body(Level.low))                      //> text/plain: level low
+  show(Request.new(.patch, "/").with_body([Level.low]))                    //> application/json: ["low"]
+  show(Request.new(.post, "/").with_body(Level.low).with_json(Level.high)) //> application/json: "high"
+  show(Request.new(.post, "/").with_body(Lines { items: [1, 2] }))         //> text/plain: <1>;<2>
 
   // In functions that take many types.
-  show(any(1.5))                                //> application/json: 1.5
-  show(any(Level.high))                         //> text/plain: level high
-  show(own(Level.high))                         //> text/plain: level high
-  show(own(Raw.new("x", content_type: "a/b")))  //> a/b: x
+  show(any(1.5))                               //> application/json: 1.5
+  show(any(Level.high))                        //> text/plain: level high
+  show(own(Level.high))                        //> text/plain: level high
+  show(own(Raw.new("x", content_type: "a/b"))) //> a/b: x
 
   // `Raw`
-  show(Request.new(.post, "/").with_body(Raw.new("a \"b\"", content_type: "text/plain")))    //> text/plain: a "b"
-  show(Request.new(.post, "/").with_body(Raw.new(b"h\x69", content_type: "text/plain")))     //> text/plain: hi
-  print(Raw.new("é", content_type: "a/b").to_bin())                          //> bin(c3a9)
+  show(Request.new(.post, "/").with_body(Raw.new("a \"b\"", content_type: "text/plain"))) //> text/plain: a "b"
+  show(Request.new(.post, "/").with_body(Raw.new(b"h\x69", content_type: "text/plain")))  //> text/plain: hi
+  print(Raw.new("é", content_type: "a/b").to_bin())                                       //> bin(c3a9)
   $png := Raw.new(b"\x89P\0", content_type: "image/png")
-  print(($png.content_type(), $png.to_bin()))   //> ("image/png", bin(895000))
-  show(Request.new(.post, "/").with_body($png))                 //> image/png: 
-  print(Raw.new("", content_type: "a/b").to_bin().empty?())  //> true
+  print(($png.content_type(), $png.to_bin()))               //> ("image/png", bin(895000))
+  show(Request.new(.post, "/").with_body($png))             //> image/png:
+  print(Raw.new("", content_type: "a/b").to_bin().empty?()) //> true
 
   // `Form`
   $form := Form.new().with_field("name", "Ana & é=").with_field("a[]", 1).with_field("a[]", 2.5)
   show(Request.new(.post, "/").with_body($form))
   //> application/x-www-form-urlencoded: name=Ana%20%26%20%C3%A9%3D&a%5B%5D=1&a%5B%5D=2.5
-  show(Request.new(.post, "/").with_body(Form.new()))           //> application/x-www-form-urlencoded: 
+  show(Request.new(.post, "/").with_body(Form.new())) //> application/x-www-form-urlencoded:
 
   // `Multipart`
   $parts := Multipart.new()
@@ -89,43 +89,43 @@ fn main() {
     .with_file("a\"\r\nb", b"AB", filename: "c\"d")
   $request := Request.new(.post, "/").with_body($parts)
   $kind := $request.header("Content-Type").unwrap()
-  print($kind.starts_with?("multipart/form-data; boundary="))    //> true
+  print($kind.starts_with?("multipart/form-data; boundary=")) //> true
   $boundary := $kind.split("=")[1]
-  print($boundary.len())                        //> 32
+  print($boundary.len()) //> 32
   print($request.body.replace($boundary, "B").split("\r\n").join("|"))
   //> --B|Content-Disposition: form-data; name="name"||Ana|M|--B|Content-Disposition: form-data; name="n"||5|--B|Content-Disposition: form-data; name="photo"; filename="é.txt"|Content-Type: text/plain||hi|--B|Content-Disposition: form-data; name="a%22%0D%0Ab"; filename="c%22d"|Content-Type: application/octet-stream||AB|--B--|
-  print($parts.content_type() == $kind and $parts.to_bin() == $request.body.to_bin())   //> true
+  print($parts.content_type() == $kind and $parts.to_bin() == $request.body.to_bin()) //> true
   print(Multipart.new().content_type() == Multipart.new().content_type())             //> false
 
   // The last body counts.
   $r := Request.new(.delete, "/", "old", [("content-type", "x"), ("A", "1")]).with_body($form)
-  print($"{$r.method} {$r.headers.len()}")      //> delete 2
+  print($"{$r.method} {$r.headers.len()}") //> delete 2
   $r = $r.with_body($png)
   $r = $r.with_body("set")
-  print(http.handle($r).status)                 //> 404
-  show($r.with_json(true))                      //> application/json: true
+  print(http.handle($r).status) //> 404
+  show($r.with_json(true))      //> application/json: true
 
   // The server takes only text, and so does `handle`.
   $refused := http.handle(Request.new(.post, "/echo").with_body($png))
-  print(($refused.status, $refused.body))       //> (400, "{\"error\":\"the body is not UTF-8\"}")
-  print(http.handle(Request.new(.post, "/users").with_body($form)).status)   //> 415
+  print(($refused.status, $refused.body))                                  //> (400, "{\"error\":\"the body is not UTF-8\"}")
+  print(http.handle(Request.new(.post, "/users").with_body($form)).status) //> 415
 
   // Through the network.
   $server := spawn http.serve(port: 28374)
   time.sleep(0s)
   $raw := Raw.new("x", content_type: "a/b")
   $api := Client.new(base_url: AT, headers: [("Content-Type", "of/client")])
-  print((try! Client.new().post($"{AT}/echo", $raw)).decode<str>())     //> ok("post a/b: x")
-  print((try! Client.new().put($"{AT}/echo", $raw)).decode<str>())      //> ok("put x")
-  print((try! Client.new().patch($"{AT}/echo", $raw)).decode<str>())    //> ok("patch x")
-  print((try! Client.new().query($"{AT}/echo", $raw)).decode<str>())    //> ok("query x")
-  print((try! $api.post("/echo", $raw)).decode<str>())          //> ok("post a/b: x")
-  print((try! $api.put("/echo", $csv)).decode<str>())           //> ok("put a,b\nc,é")
-  print((try! $api.patch("/echo", Level.low)).decode<str>())    //> ok("patch level low")
+  print((try! Client.new().post($"{AT}/echo", $raw)).decode<str>())  //> ok("post a/b: x")
+  print((try! Client.new().put($"{AT}/echo", $raw)).decode<str>())   //> ok("put x")
+  print((try! Client.new().patch($"{AT}/echo", $raw)).decode<str>()) //> ok("patch x")
+  print((try! Client.new().query($"{AT}/echo", $raw)).decode<str>()) //> ok("query x")
+  print((try! $api.post("/echo", $raw)).decode<str>())               //> ok("post a/b: x")
+  print((try! $api.put("/echo", $csv)).decode<str>())                //> ok("put a,b\nc,é")
+  print((try! $api.patch("/echo", Level.low)).decode<str>())         //> ok("patch level low")
   print((try! $api.query("/echo", $form.with_field("z", true))).decode<str>())
   //> ok("query name=Ana%20%26%20%C3%A9%3D&a%5B%5D=1&a%5B%5D=2.5&z=true")
-  print((try! $api.post("/users", $ana)).decode<i64>())         //> ok(7)
+  print((try! $api.post("/users", $ana)).decode<i64>()) //> ok(7)
   $late := Request.new(.post, "/echo").with_body($raw).with_header("Content-Type", "c/d")
-  print((try! $api.send($late)).decode<str>())                  //> ok("post c/d: x")
+  print((try! $api.send($late)).decode<str>()) //> ok("post c/d: x")
   $server.wait_for(0s)
 }

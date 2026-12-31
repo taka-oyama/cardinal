@@ -25,19 +25,19 @@ fn steps($n: i64): result<nothing, str> {
 }
 
 fn main() {
-  print(quarter(8))     //> ok(2)
-  print(quarter(6))     //> err("3 is odd")
-  print(plus_one(4))     //> ok(5)
-  print(as_float(4))     //> ok(2.0)
-  print(chain(6))     //> some("3")
-  print(chain(7))     //> none
+  print(quarter(8))  //> ok(2)
+  print(quarter(6))  //> err("3 is odd")
+  print(plus_one(4)) //> ok(5)
+  print(as_float(4)) //> ok(2.0)
+  print(chain(6))    //> some("3")
+  print(chain(7))    //> none
 
-  print((try? half(6)).unwrap_or(0) + (try? half(7)).unwrap_or(0))     //> 3
+  print((try? half(6)).unwrap_or(0) + (try? half(7)).unwrap_or(0)) //> 3
   $x := try? half(6)
   $y := try? half(7)
-  print($"{$x} {$y}")     //> some(3) none
-  print(try! half(8))     //> 4
-  print(try! [5].get(0))     //> 5
+  print($"{$x} {$y}")    //> some(3) none
+  print(try! half(8))    //> 4
+  print(try! [5].get(0)) //> 5
 
   print(total())
   //> at 2
@@ -45,5 +45,5 @@ fn main() {
   print(steps(1))
   //> checked 1
   //> ok(nothing)
-  print(steps(-1))     //> err("negative")
+  print(steps(-1)) //> err("negative")
 }

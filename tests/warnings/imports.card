@@ -1,11 +1,11 @@
 // Names that a `use` brings in for nothing.
-use env                          //? nothing in this file uses `env`
+use env //? nothing in this file uses `env`
 use http
-use rand.{pick, sample as any}   //? nothing in this file uses `any`
+use rand.{pick, sample as any} //? nothing in this file uses `any`
 use time as clock
-use time.{Date, Weekday}         //? nothing in this file uses `Weekday`
+use time.{Date, Weekday} //? nothing in this file uses `Weekday`
 use time.Timer as _Timer
-use shop.cart                    //? nothing in this file uses `cart`
+use shop.cart //? nothing in this file uses `cart`
 use shop.cart.{Cart, LIMIT, Priced}
 // Both only have to be read: one has a route, and the other uses a file with an `extend`.
 use shop.pages

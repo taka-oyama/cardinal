@@ -3,5 +3,5 @@ struct Vec2 impl Mul<f64> {
   pub fn mul($self, $by: f64): self { self { x: $self.x * $by } }
 }
 fn square<T: Mul>($x: T): T { $x * $x }
-fn main() { print(square(Vec2 { x: 1.0 })) }     //! `Vec2` does not implement `Mul`
+fn main() { print(square(Vec2 { x: 1.0 })) } //! `Vec2` does not implement `Mul`
 //! help: its `mul` takes a `f64`, and a bound needs one that takes the type itself

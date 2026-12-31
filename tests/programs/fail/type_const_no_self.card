@@ -5,4 +5,3 @@ struct Player {
   fn full?($self): bool { $self.hp == MAX_HP } //! write `self.MAX_HP`
 }
 fn main() {}
-

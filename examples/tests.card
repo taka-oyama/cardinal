@@ -35,5 +35,5 @@ test("stops on a price that is too high") {
 }
 
 fn main() {
-  print(total([Item { name: "pear", cents: 40, count: 3 }]))   //> 120
+  print(total([Item { name: "pear", cents: 40, count: 3 }])) //> 120
 }

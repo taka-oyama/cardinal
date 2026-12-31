@@ -4,4 +4,4 @@ extend<T> Box<T> impl Ord<i64> { pub fn order($self): i64 { 1 } }
 fn main() {
   $p := P { f: fn(): i64 { 1 } }
   print(Box { it: $p } < Box { it: $p }) //! `Box<P>` cannot be ordered
-} //! `Ord` needs `==` too, which `Box<P>` does not have
+}                                        //! `Ord` needs `==` too, which `Box<P>` does not have

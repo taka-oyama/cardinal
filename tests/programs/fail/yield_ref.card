@@ -1,2 +1,2 @@
-fn f(&$x: i64): seq<i64> { yield $x }   //! cannot take a reference
+fn f(&$x: i64): seq<i64> { yield $x } //! cannot take a reference
 fn main() {}

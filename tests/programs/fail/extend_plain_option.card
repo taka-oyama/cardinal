@@ -1,2 +1,2 @@
 extend<T> option<T> { fn both?($self): bool { true } } //! an `extend` always names a trait
-fn main() {} //! declare a trait with these methods, and write `extend option<T> impl Trait { .. }`
+fn main() {}                                           //! declare a trait with these methods, and write `extend option<T> impl Trait { .. }`

@@ -1,4 +1,4 @@
 fn main() {
-  $x: option<nothing> = some()     //! `some` holds 1 value(s), found 0
+  $x: option<nothing> = some() //! `some` holds 1 value(s), found 0
   print($x)
 }

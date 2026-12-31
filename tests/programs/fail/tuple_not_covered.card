@@ -1,4 +1,4 @@
 fn main() {
   $a := some(1)
-  match (true, $a) { (true, _) => 1, (false, none) => 2 }  //! does not cover `(false, some(_))`
+  match (true, $a) { (true, _) => 1, (false, none) => 2 } //! does not cover `(false, some(_))`
 }

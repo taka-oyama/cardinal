@@ -1,3 +1,3 @@
 fn main() {
-  'outer: loop { break outer }     //! a label starts with `'`
+  'outer: loop { break outer } //! a label starts with `'`
 }

@@ -1,5 +1,5 @@
 struct P { x: i64 }
 fn main() {
-  print(P { x: 1 }.y)   //! `P` has no field `y`
+  print(P { x: 1 }.y) //! `P` has no field `y`
   //! `P` has no field `y`
 }

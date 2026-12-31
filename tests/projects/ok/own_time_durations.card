@@ -3,6 +3,6 @@ use time
 use time.Instant
 
 fn main() {
-  print((Instant.now(), 1h + 30m, 5s.to_millis()))   //> (Instant { frame: 7 }, 1h 30m, 5000)
-  print(time.prelude_consts())   //> (00000000-0000-0000-0000-000000000000, 0s, 1970-01-01T00:00:00Z, 2026-12-27T12:00:00Z)
+  print((Instant.now(), 1h + 30m, 5s.to_millis())) //> (Instant { frame: 7 }, 1h 30m, 5000)
+  print(time.prelude_consts())                     //> (00000000-0000-0000-0000-000000000000, 0s, 1970-01-01T00:00:00Z, 2026-12-27T12:00:00Z)
 }

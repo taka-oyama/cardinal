@@ -1,4 +1,4 @@
 struct Job { run: fn() }
-fn same($a: Job, $b: Job): bool { $a == $b }     //! `Job` cannot be compared with `==`
+fn same($a: Job, $b: Job): bool { $a == $b } //! `Job` cannot be compared with `==`
 //! help: write `struct Job impl Eq { .. }` with `pub fn eq($self, $other: Job): bool`
 fn main() {}

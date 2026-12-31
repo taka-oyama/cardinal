@@ -2,8 +2,8 @@
 use slugs.{Post, Slug, Tag}
 
 fn main() {
-  print("Hello World".slug())                        //> hello-world
-  print(["A b", "C"].slug_in())                      //> posts/a-b_c
-  print(Tag { name: "x" }.slug())                    //> tag-x
-  print(Post { title: "A B" }.slug())                //> post/a-b
+  print("Hello World".slug())         //> hello-world
+  print(["A b", "C"].slug_in())       //> posts/a-b_c
+  print(Tag { name: "x" }.slug())     //> tag-x
+  print(Post { title: "A B" }.slug()) //> post/a-b
 }

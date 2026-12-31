@@ -34,56 +34,56 @@ fn count($s: str): map<char, i64> {
 fn main() {
   // A char is one character. It prints as itself, and with quotes inside another value.
   $c := 'é'
-  print($c)                                     //> é
-  print($"<{$c}>")                              //> <é>
-  print(['a', '\'', '"', '\\', '\n', '\u{41}', '{', ' '])   //> ['a', '\'', '"', '\\', '\n', 'A', '{', ' ']
-  print("it\'s")                                //> it's
-  print(some('x'))                              //> some('x')
-  print(Key { letter: 'k', count: 2 })          //> Key { letter: 'k', count: 2 }
-  print(FIRST)                                  //> a
+  print($c)                                               //> é
+  print($"<{$c}>")                                        //> <é>
+  print(['a', '\'', '"', '\\', '\n', '\u{41}', '{', ' ']) //> ['a', '\'', '"', '\\', '\n', 'A', '{', ' ']
+  print("it\'s")                                          //> it's
+  print(some('x'))                                        //> some('x')
+  print(Key { letter: 'k', count: 2 })                    //> Key { letter: 'k', count: 2 }
+  print(FIRST)                                            //> a
 
   // A str is made of them.
   for $x in "añ" { print($x == 'ñ') }
   //> false
   //> true
-  print("héy".to_seq().to_arr())                //> ['h', 'é', 'y']
-  print("a1b22".to_seq().filter(|$x| $x.digit?()).to_arr().join(""))   //> 122
-  print(['a', 'b'].join("-"))                   //> a-b
+  print("héy".to_seq().to_arr())                                     //> ['h', 'é', 'y']
+  print("a1b22".to_seq().filter(|$x| $x.digit?()).to_arr().join("")) //> 122
+  print(['a', 'b'].join("-"))                                        //> a-b
   $s := "ab"
   $before := $s
   $s.push!('c')
   $s.push!('字')
-  print($"{$before} {$s}")                      //> ab abc字
-  print(caesar("hello, World", 3))              //> khoor, Wruog
-  print(count("abca"))                          //> ['a': 2, 'b': 1, 'c': 1]
+  print($"{$before} {$s}")         //> ab abc字
+  print(caesar("hello, World", 3)) //> khoor, Wruog
+  print(count("abca"))             //> ['a': 2, 'b': 1, 'c': 1]
 
   // Compared and sorted by their number, and usable as keys.
-  print('a' < 'b' and 'Z' < 'a' and 'a' == 'a')   //> true
+  print('a' < 'b' and 'Z' < 'a' and 'a' == 'a') //> true
   $letters := ['c', 'a', 'b']
   $letters.sort!()
-  print($letters)                               //> ['a', 'b', 'c']
-  print(('a', 1) < ('b', 0))                    //> true
-  print($letters.contains?('b'))                //> true
+  print($letters)                //> ['a', 'b', 'c']
+  print(('a', 1) < ('b', 0))     //> true
+  print($letters.contains?('b')) //> true
 
   // Numbers
-  print('a' as i64)                             //> 97
-  print('é' as u8)                              //> 233
-  print(98 as char)                             //> b
-  print(0x5b57u32 as char)                      //> 字
-  print('7' as u32 - '0' as u32)                //> 7
-  print('q'.code())                             //> 113
-  print("x".parse<char>())                      //> ok('x')
-  print("xy".parse<char>())                     //> err("\"xy\" is not a valid char")
+  print('a' as i64)              //> 97
+  print('é' as u8)               //> 233
+  print(98 as char)              //> b
+  print(0x5b57u32 as char)       //> 字
+  print('7' as u32 - '0' as u32) //> 7
+  print('q'.code())              //> 113
+  print("x".parse<char>())       //> ok('x')
+  print("xy".parse<char>())      //> err("\"xy\" is not a valid char")
 
   // Methods
-  print(['a', 'Z', '5', ' ', '字', '-'].map(|$x| $x.alphabetic?()))     //> [true, true, false, false, true, false]
-  print(['a', 'Z', '5', ' ', '½', '-'].map(|$x| $x.alphanumeric?()))   //> [true, true, true, false, true, false]
-  print(['5', '½', 'a'].map(|$x| $x.digit?()))                         //> [true, false, false]
-  print(['a', '\u{7f}', 'é', '字'].map(|$x| $x.ascii?()))              //> [true, true, false, false]
-  print([' ', '\t', '\n', 'a'].map(|$x| $x.whitespace?()))             //> [true, true, true, false]
-  print($"{'a'.uppercase?()} {'A'.uppercase?()} {'a'.lowercase?()} {'1'.lowercase?()}")   //> false true true false
-  print(['a', 'É', '1', 'ß'].map(|$x| $x.to_upper()))                  //> ['A', 'É', '1', 'ß']
-  print(['A', 'É', '1'].map(|$x| $x.to_lower()))                       //> ['a', 'é', '1']
+  print(['a', 'Z', '5', ' ', '字', '-'].map(|$x| $x.alphabetic?()))                      //> [true, true, false, false, true, false]
+  print(['a', 'Z', '5', ' ', '½', '-'].map(|$x| $x.alphanumeric?()))                    //> [true, true, true, false, true, false]
+  print(['5', '½', 'a'].map(|$x| $x.digit?()))                                          //> [true, false, false]
+  print(['a', '\u{7f}', 'é', '字'].map(|$x| $x.ascii?()))                                //> [true, true, false, false]
+  print([' ', '\t', '\n', 'a'].map(|$x| $x.whitespace?()))                              //> [true, true, true, false]
+  print($"{'a'.uppercase?()} {'A'.uppercase?()} {'a'.lowercase?()} {'1'.lowercase?()}") //> false true true false
+  print(['a', 'É', '1', 'ß'].map(|$x| $x.to_upper()))                                   //> ['A', 'É', '1', 'ß']
+  print(['A', 'É', '1'].map(|$x| $x.to_lower()))                                        //> ['a', 'é', '1']
 
   // In `match` and ranges
   print(['a', 'b', 'B', '7', ' ', '-', '😀'].map(kind))
@@ -92,10 +92,10 @@ fn main() {
   //> x
   //> y
   //> z
-  print(('a'..<'e').to_arr().join(""))          //> abcd
-  print('a'...'c')                              //> 'a'...'c'
-  print(('y'...).take(3).to_arr())              //> ['y', 'z', '{']
-  print(('\u{d7ff}'...'\u{e000}').count())      //> 2
+  print(('a'..<'e').to_arr().join(""))     //> abcd
+  print('a'...'c')                         //> 'a'...'c'
+  print(('y'...).take(3).to_arr())         //> ['y', 'z', '{']
+  print(('\u{d7ff}'...'\u{e000}').count()) //> 2
   $abc: seq<char> = 'a'...'c'
   for ($i, $x) in $abc.enumerate() { print($"{$i}{$x}") }
   //> 0a

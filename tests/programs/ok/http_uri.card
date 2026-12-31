@@ -12,15 +12,15 @@ fn show($to: Address): str { $"<{$to.address()}>" }
 fn main() {
   $base := Uri.parse("https://api.example.com/v1").unwrap()
   $found := $base.with_segments(["users", "Ana M"]).with_query("page", 2).with_query("search", "a & b")
-  print($found)           //> https://api.example.com/v1/users/Ana%20M?page=2&search=a%20%26%20b
-  print($base)            //> https://api.example.com/v1
+  print($found) //> https://api.example.com/v1/users/Ana%20M?page=2&search=a%20%26%20b
+  print($base)  //> https://api.example.com/v1
 
   // Nothing in an item leaves its part.
   print($base.with_segments(["a/b?c#d", "é%20+:@", "...", "..;"]))
   //> https://api.example.com/v1/a%2Fb%3Fc%23d/%C3%A9%2520%2B%3A%40/.../..%3B
-  print($base.with_path("/x/").with_segments(["y"]))   //> https://api.example.com/x/y
-  print(Uri.new("example.com").with_segments(["y"]))   //> https://example.com/y
-  print($base.with_segments([]))                       //> https://api.example.com/v1
+  print($base.with_path("/x/").with_segments(["y"])) //> https://api.example.com/x/y
+  print(Uri.new("example.com").with_segments(["y"])) //> https://example.com/y
+  print($base.with_segments([]))                     //> https://api.example.com/v1
 
   // Reading.
   $u := Uri.parse("HTTP://Example.com:8080/a%20b?page=2&tag=x+y&tag=%26&none#top?").unwrap()
@@ -31,16 +31,16 @@ fn main() {
   $short := Uri.parse("/users?page=2").unwrap()
   print(($short.scheme, $short.host, $short.port, $short.path, $short.query("page"), $short.fragment))
   //> (none, none, none, "/users", some("2"), none)
-  print($short)           //> /users?page=2
+  print($short) //> /users?page=2
 
   // Changing parts.
   print($u.with_query("tag", "z").with_query("page", 3))
   //> http://example.com:8080/a%20b?page=3&tag=z&none#top?
-  print($short.with_added_query("page", 3).with_added_query("a=b", ""))   //> /users?page=2&page=3&a%3Db=
+  print($short.with_added_query("page", 3).with_added_query("a=b", "")) //> /users?page=2&page=3&a%3Db=
   print($u.with_scheme("https").with_host("[::1]").with_port(81).with_path("b c/%2F?").with_fragment("a b#"))
   //> https://[::1]:81/b%20c/%2F%3F?page=2&tag=x+y&tag=%26&none#a%20b%23
-  print($short.with_port(80).with_host("localhost"))      //> https://localhost:80/users?page=2
-  print(Uri.new(host: "localhost", path: "/v1", scheme: "http", port: some(3000)))   //> http://localhost:3000/v1
+  print($short.with_port(80).with_host("localhost"))                               //> https://localhost:80/users?page=2
+  print(Uri.new(host: "localhost", path: "/v1", scheme: "http", port: some(3000))) //> http://localhost:3000/v1
 
   // All that is text.
   $id := "0190a5f4-0000-7000-8000-000000000000".parse<uuid>().unwrap()
@@ -52,16 +52,16 @@ fn main() {
   //> /users?page=2.5&b=true&c=%26&id=0190a5f4-0000-7000-8000-000000000000&day=2026-12-28&order=newest&size=2&to=http%3A%2F%2Fexample.com%3A8080%2Fa%2520b%3Fpage%3D2%26tag%3Dx%2By%26tag%3D%2526%26none%23top%3F
   print($short.with_query("wait", 30s).with_query("at", #2026-12-27T12:00:00.25Z#))
   //> /users?page=2&wait=PT30S&at=2026-12-27T12%3A00%3A00.250Z
-  print($short.with_query("quote", "\"\\\n").query("quote") == some("\"\\\n"))   //> true
+  print($short.with_query("quote", "\"\\\n").query("quote") == some("\"\\\n")) //> true
 
   // As JSON, and as an address.
   $page := Page { next: $short, before: none }
-  print(Json.encode($page))                           //> {"next":"/users?page=2","before":null}
-  print(Json.decode<Page>("{\"next\":\"/users?page=2\"}").unwrap() == $page)    //> true
+  print(Json.encode($page))                                                  //> {"next":"/users?page=2","before":null}
+  print(Json.decode<Page>("{\"next\":\"/users?page=2\"}").unwrap() == $page) //> true
   print(Json.decode<Page>("{\"next\":\"users\"}"))
   //> err("next: expected an address that starts with `https://` or `/`, found \"users\" (line 1, column 9)")
-  print(show($short) + show("/a b"))                  //> </users?page=2></a b>
-  print([$short: 1])                                  //> [/users?page=2: 1]
+  print(show($short) + show("/a b")) //> </users?page=2></a b>
+  print([$short: 1])                 //> [/users?page=2: 1]
 
   for $wrong in ["example.com", "//example.com", "https://", "https://a:b", "https://me:secret@a.com", "https://bücher.example"] {
     match Uri.parse($wrong) { ok($uri) => print($uri), err($why) => print($why) }
@@ -72,5 +72,4 @@ fn main() {
   //> "b" is not a port
   //> an address cannot hold a user or a password, which go in the header `Authorization`
   //> "bücher.example" is not a host; one with other letters than a to z is written as `xn--..`
-
 }

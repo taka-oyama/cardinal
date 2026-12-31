@@ -1,2 +1,2 @@
 struct Box<T> impl Codec { it: T } //! its field `it` holds `T`
-fn main() {} //! add a bound: `<T: Codec>`
+fn main() {}                       //! add a bound: `<T: Codec>`

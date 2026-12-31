@@ -4,7 +4,7 @@ use slugs
 use slugs.{Post, Short as S}
 
 fn main() {
-  print("Hello World".slug())                        //> short
-  print(Post { title: "A B" }.slug())                //> post/a-b
-  print(slugs.both("A B", slugs.Tag { name: "x" }))  //> a-b tag-x
+  print("Hello World".slug())                       //> short
+  print(Post { title: "A B" }.slug())               //> post/a-b
+  print(slugs.both("A B", slugs.Tag { name: "x" })) //> a-b tag-x
 }

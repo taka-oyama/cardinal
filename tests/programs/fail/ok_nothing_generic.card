@@ -1,2 +1,2 @@
-fn f<T>($x: T): result<T, str> { ok() }     //! `ok()` is missing its value, which is of type `T`
+fn f<T>($x: T): result<T, str> { ok() } //! `ok()` is missing its value, which is of type `T`
 fn main() { print(f(1)) }

@@ -95,32 +95,32 @@ fn draw_all<T: Shape>($shapes: arr<T>): arr<str> { $shapes.map(|$s| $s.draw(scal
 fn main() {
   // Methods.
   $c := Client.new()
-  print($c.get("/a"))                            //> Response { path: "localhost/a", timeout: 30, retries: 3 }
-  print($c.get("/a", 10))                        //> Response { path: "localhost/a", timeout: 10, retries: 3 }
-  print($c.get("/a", 10, 1))                     //> Response { path: "localhost/a", timeout: 10, retries: 1 }
-  print($c.get("/a", retries: 5))                //> Response { path: "localhost/a", timeout: 30, retries: 5 }
-  print($c.get(retries: 5, path: "/b"))          //> Response { path: "localhost/b", timeout: 30, retries: 5 }
-  print($c.get("/a", retries: 1, timeout: 2))    //> Response { path: "localhost/a", timeout: 2, retries: 1 }
+  print($c.get("/a"))                         //> Response { path: "localhost/a", timeout: 30, retries: 3 }
+  print($c.get("/a", 10))                     //> Response { path: "localhost/a", timeout: 10, retries: 3 }
+  print($c.get("/a", 10, 1))                  //> Response { path: "localhost/a", timeout: 10, retries: 1 }
+  print($c.get("/a", retries: 5))             //> Response { path: "localhost/a", timeout: 30, retries: 5 }
+  print($c.get(retries: 5, path: "/b"))       //> Response { path: "localhost/b", timeout: 30, retries: 5 }
+  print($c.get("/a", retries: 1, timeout: 2)) //> Response { path: "localhost/a", timeout: 2, retries: 1 }
   $d := Client.new(host: "example.org")
   $d.retry!()
   $d.retry!(times: 4)
-  print($d.label())                              //> example.org:5
-  print($d.label(" "))                           //> example.org 5
-  print($d.label(text: "none"))                  //> none
+  print($d.label())             //> example.org:5
+  print($d.label(" "))          //> example.org 5
+  print($d.label(text: "none")) //> none
 
   // Functions.
-  print(greet())                                 //> hi you!
-  print(greet("Ana"))                            //> hi Ana!
-  print(greet(mark: "?"))                        //> hi you?
-  print(greet(mark: "?", name: "Bo"))            //> hi Bo?
-  print(area(3))                                 //> 9
-  print(area(3, 5))                              //> 15
+  print(greet())                      //> hi you!
+  print(greet("Ana"))                 //> hi Ana!
+  print(greet(mark: "?"))             //> hi you?
+  print(greet(mark: "?", name: "Bo")) //> hi Bo?
+  print(area(3))                      //> 9
+  print(area(3, 5))                   //> 15
   print(area(h: 2, w: step(4)))
   //> step 4
   //> 8
-  print(add(1))                                  //> [1]
-  print(add(2))                                  //> [2]
-  print(add(3, [0]))                             //> [0, 3]
+  print(add(1))      //> [1]
+  print(add(2))      //> [2]
+  print(add(3, [0])) //> [0, 3]
 
   // Given arguments are worked out as they are written, and defaults after them.
   print(three(1))
@@ -148,60 +148,60 @@ fn main() {
   //> 1 2 3
 
   // Types that the arguments or the defaults decide.
-  print(list([1]))                               //> [1]
-  print(list<str>())                             //> []
-  print(list(more: some(4)))                     //> [4]
-  print(list(["a"], some("b")))                  //> ["a", "b"]
-  print(twice(4))                                //> (4, 4)
-  print(twice("a", "b"))                         //> ("a", "b")
-  print(twice(nothing))                          //> (nothing, nothing)
-  print(twice(nothing, nothing))                 //> (nothing, nothing)
-  print(twice(y: 2.5, x: 1.5))                   //> (1.5, 2.5)
+  print(list([1]))               //> [1]
+  print(list<str>())             //> []
+  print(list(more: some(4)))     //> [4]
+  print(list(["a"], some("b")))  //> ["a", "b"]
+  print(twice(4))                //> (4, 4)
+  print(twice("a", "b"))         //> ("a", "b")
+  print(twice(nothing))          //> (nothing, nothing)
+  print(twice(nothing, nothing)) //> (nothing, nothing)
+  print(twice(y: 2.5, x: 1.5))   //> (1.5, 2.5)
 
   // Closures, sequences and references.
-  print(apply(5))                                //> 15
-  print(apply(5, |$x| $x + 1))                   //> 11
-  print(apply(5, keep: |$x| $x * 10))            //> 100
+  print(apply(5))                     //> 15
+  print(apply(5, |$x| $x + 1))        //> 11
+  print(apply(5, keep: |$x| $x * 10)) //> 100
   $sum := 0
-  print(apply(5, |$x| { $sum += $x; $x }))       //> 10
-  print($sum)                                    //> 5
-  print(count().to_arr())                        //> [1, 2, 3]
-  print(count(3).to_arr())                       //> [3, 4, 5]
-  print(count(to: 2).to_arr())                   //> [1, 2]
+  print(apply(5, |$x| { $sum += $x; $x })) //> 10
+  print($sum)                              //> 5
+  print(count().to_arr())                  //> [1, 2, 3]
+  print(count(3).to_arr())                 //> [3, 4, 5]
+  print(count(to: 2).to_arr())             //> [1, 2]
   $m := Client { host: "m", tries: 0 }
   move!(&$m)
-  print($m)                                      //> Client { host: "m!", tries: 5 }
+  print($m) //> Client { host: "m!", tries: 5 }
   move!(host: "n", p: &$m)
-  print($m)                                      //> Client { host: "n!", tries: 10 }
-  print(parts())                                 //> 3
-  print(parts((3, 4)))                           //> 7
-  print(parts(sum: 9))                           //> 9
-  print(flags())                                 //> false true nothing
-  print(flags(true))                             //> true false nothing
-  print(flags(b: false))                         //> false false nothing
-  print(deep(5))                                 //> 120
-  print(ship("Oslo"))                            //> Oslo slow
-  print(ship("Oslo", speed: .fast))              //> Oslo fast
-  print(checked_length(""))                      //> true
-  print(checked_length("abcdefghij"))            //> false
-  print(checked_length("abcdefghij", max: 20))   //> true
+  print($m)                                    //> Client { host: "n!", tries: 10 }
+  print(parts())                               //> 3
+  print(parts((3, 4)))                         //> 7
+  print(parts(sum: 9))                         //> 9
+  print(flags())                               //> false true nothing
+  print(flags(true))                           //> true false nothing
+  print(flags(b: false))                       //> false false nothing
+  print(deep(5))                               //> 120
+  print(ship("Oslo"))                          //> Oslo slow
+  print(ship("Oslo", speed: .fast))            //> Oslo fast
+  print(checked_length(""))                    //> true
+  print(checked_length("abcdefghij"))          //> false
+  print(checked_length("abcdefghij", max: 20)) //> true
 
   // Traits.
   $s := Square { side: 3 }
-  print($s.draw())                               //> shape 9 at 1
-  print($s.draw(2))                              //> shape 18 at 2
-  print($s.draw(name: "box"))                    //> box at 1
-  print($s.draw(name: "box", scale: 7))          //> box at 7
+  print($s.draw())                      //> shape 9 at 1
+  print($s.draw(2))                     //> shape 18 at 2
+  print($s.draw(name: "box"))           //> box at 1
+  print($s.draw(name: "box", scale: 7)) //> box at 7
   $s.grow!()
   $s.grow!(by: 1)
-  print($s)                                      //> Square { side: 6 }
-  print($s.twice())                              //> 72
-  print($s.twice(n: 4))                          //> 8
-  print(4.draw())                                //> shape 4, a number, at 1
-  print(draw_all([1, 2]))                        //> ["shape 2, a number, at 2", "shape 4, a number, at 2"]
-  print(draw_all([$s]))                          //> ["shape 72 at 2"]
+  print($s)               //> Square { side: 6 }
+  print($s.twice())       //> 72
+  print($s.twice(n: 4))   //> 8
+  print(4.draw())         //> shape 4, a number, at 1
+  print(draw_all([1, 2])) //> ["shape 2, a number, at 2", "shape 4, a number, at 2"]
+  print(draw_all([$s]))   //> ["shape 72 at 2"]
 
   // As a value, a function takes all its arguments.
   $f := area
-  print($f(2, 3))                                //> 6
+  print($f(2, 3)) //> 6
 }

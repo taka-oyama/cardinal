@@ -18,32 +18,32 @@ fn main() {
   ]
   $cart := Cart.new($items)
   $cart.add!(Item { name: "plum", cents: 10 })
-  print(cart.total($cart))                     //> 75
-  print(total())                                //> the total of main
-  print($cart.count())                          //> 3
-  print(TAX + cart.RATE)                       //> 20
+  print(cart.total($cart)) //> 75
+  print(total())           //> the total of main
+  print($cart.count())     //> 3
+  print(TAX + cart.RATE)   //> 20
 
   // Types, functions, constants and variants through the module.
   $other: cart.Cart = cart.Cart { items: [] }
-  print($other)                                 //> Cart { items: [] }
-  print(cart.Cart.new($items).items.len())    //> 2
-  print((cart.Cart.LIMIT, Cart.LIMIT))          //> (13, 13)
-  print(cart.largest<i64>([3, 9, 4]))          //> some(9)
-  print($items.map(words.label))               //> ["pear!", "fig!"]
+  print($other)                            //> Cart { items: [] }
+  print(cart.Cart.new($items).items.len()) //> 2
+  print((cart.Cart.LIMIT, Cart.LIMIT))     //> (13, 13)
+  print(cart.largest<i64>([3, 9, 4]))      //> some(9)
+  print($items.map(words.label))           //> ["pear!", "fig!"]
   $size := cart.Size.big(3)
-  print(match $size { cart.Size.big($n) => $n, .small => 0 })   //> 3
-  print($size is cart.Size.big(_))            //> true
-  print(cart.Size.small)                      //> small
-  print(cart.ship(10))                         //> 15 small
-  print(cart.ship(10, size: .big(2)))          //> 15 big(2)
+  print(match $size { cart.Size.big($n) => $n, .small => 0 }) //> 3
+  print($size is cart.Size.big(_))                            //> true
+  print(cart.Size.small)                                      //> small
+  print(cart.ship(10))                                        //> 15 small
+  print(cart.ship(10, size: .big(2)))                         //> 15 big(2)
   $short: cart.Size = .big(4)
-  print(match $short { .big($n) => $n, .small => 0 })   //> 4
+  print(match $short { .big($n) => $n, .small => 0 }) //> 4
 
   // A trait of another module, for a type of this file.
-  print(shout("hi"))                            //> HI!
-  print(Shape.square(2).area())                //> 4
-  print(describe(Note { text: "abc" }))         //> area 3
-  print(cart.note())                           //> Note { cents: 5 }
+  print(shout("hi"))                    //> HI!
+  print(Shape.square(2).area())         //> 4
+  print(describe(Note { text: "abc" })) //> area 3
+  print(cart.note())                    //> Note { cents: 5 }
 }
 
 extend Note impl shop.Area {

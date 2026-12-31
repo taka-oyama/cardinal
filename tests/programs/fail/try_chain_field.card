@@ -1,3 +1,3 @@
 struct User { name: str }
 fn load(): result<User, str> { ok(User { name: "Ana" }) }
-fn main() { print(load().name) }     //! put `try` in front to go on with the `User` inside
+fn main() { print(load().name) } //! put `try` in front to go on with the `User` inside

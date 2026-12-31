@@ -661,14 +661,14 @@ extend instant {
     __instant_from_nanos(
       (__instant_nanos($self) + __instant_limited($duration))
         .max(-9_223_372_036_854_775_808_000_000_000)
-        .min(9_223_372_036_854_775_807_999_999_999)
+        .min(9_223_372_036_854_775_807_999_999_999),
     )
   }
   pub fn saturating_sub($self, $duration: dur): self {
     __instant_from_nanos(
       (__instant_nanos($self) - __instant_limited($duration))
         .max(-9_223_372_036_854_775_808_000_000_000)
-        .min(9_223_372_036_854_775_807_999_999_999)
+        .min(9_223_372_036_854_775_807_999_999_999),
     )
   }
   pub fn add($self, $duration: dur): self { $self + $duration }

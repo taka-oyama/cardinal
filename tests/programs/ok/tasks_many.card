@@ -10,10 +10,10 @@ fn main() {
     for $i in 0..<2000 { $tasks.push!(spawn { time.sleep(dur.from_micros($i % 7)); $i }) }
     for $t in $tasks { $total += $t.wait() }
   }
-  print($total)     //> 9995000
+  print($total) //> 9995000
 
   // A deep stack in a task.
   $a := spawn { depth(5000) }
   $b := spawn { depth(100) }
-  print($a.wait() + $b.wait())     //> 5100
+  print($a.wait() + $b.wait()) //> 5100
 }

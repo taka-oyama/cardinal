@@ -1,2 +1,2 @@
-struct Money impl Float { cents: i64 }    //! only the built-in types `f32` and `f64` are a `Float`
+struct Money impl Float { cents: i64 } //! only the built-in types `f32` and `f64` are a `Float`
 fn main() { print(1) }

@@ -1,1 +1,1 @@
-fn main() { assert(1 > 2) }   //! assertion failed
+fn main() { assert(1 > 2) } //! assertion failed

@@ -74,17 +74,17 @@ extend User impl Loud { fn loud($self): str { "USER" } }
 fn generic<T: Loud>($x: option<T>): option<str> { some(try $x.loud()) }
 
 fn main() {
-  print(point("{\"x\": 1, \"y\": 2}"))   //> ok(Point { x: 1, y: 2 })
-  print(point("down"))                   //> err("no connection")
-  print(point("[]") is err(_))           //> true
-  print(status("x"))                     //> ok(nothing)
-  print(status(""))                      //> err("empty")
-  print(status("down"))                  //> err("no connection")
-  print(greeting("Ana"))                 //> ok("Ana, greeted by Eve")
-  print(greeting("?"))                   //> err("no such user")
-  print(city("Ana"))                     //> ok("Rome")
-  print(city("?"))                       //> err("no such user")
-  print(size("Ana"))                     //> ok(7)
+  print(point("{\"x\": 1, \"y\": 2}")) //> ok(Point { x: 1, y: 2 })
+  print(point("down"))                 //> err("no connection")
+  print(point("[]") is err(_))         //> true
+  print(status("x"))                   //> ok(nothing)
+  print(status(""))                    //> err("empty")
+  print(status("down"))                //> err("no connection")
+  print(greeting("Ana"))               //> ok("Ana, greeted by Eve")
+  print(greeting("?"))                 //> err("no such user")
+  print(city("Ana"))                   //> ok("Rome")
+  print(city("?"))                     //> err("no such user")
+  print(size("Ana"))                   //> ok(7)
 
   // Nothing after the step that fails is worked out.
   print(renamed("Ana", "Bea"))
@@ -100,59 +100,59 @@ fn main() {
   //> arg [?]
   //> err("no such user")
 
-  print(tag("Ana", 1))        //> ok("b")
-  print(tag("?", 7))          //> err("no such user")
-  print(first_tags("Ana"))    //> ok(["a"])
-  print(part(1))              //> ok("p")
-  print(part(0))              //> err("low")
-  print(add(1))               //> ok(11)
-  print(add(0))               //> err("no adder")
-  print(make(5))              //> ok(5)
-  print(make(0))              //> err("bad")
+  print(tag("Ana", 1))     //> ok("b")
+  print(tag("?", 7))       //> err("no such user")
+  print(first_tags("Ana")) //> ok(["a"])
+  print(part(1))           //> ok("p")
+  print(part(0))           //> err("low")
+  print(add(1))            //> ok(11)
+  print(add(0))            //> err("no adder")
+  print(make(5))           //> ok(5)
+  print(make(0))           //> err("bad")
 
-  print(own("Ana"))           //> ok("ANA")
-  print(own("?"))             //> err("no such user!")
-  print(inner_map("Ana"))     //> ok("the map of a user")
-  print(user("Ana").loud())   //> RESULT
-  print((try! user("Ana")).loud())   //> USER
+  print(own("Ana"))                //> ok("ANA")
+  print(own("?"))                  //> err("no such user!")
+  print(inner_map("Ana"))          //> ok("the map of a user")
+  print(user("Ana").loud())        //> RESULT
+  print((try! user("Ana")).loud()) //> USER
 
   $ana := try? user("Ana")
   $bob := try? user("Bob")
-  print(zip($ana))            //> some("001")
-  print(zip($bob))            //> none
-  print(zip(none))            //> none
-  print(domain(some("ana@home.org")))   //> some("HOME")
-  print(domain(some("ana")))  //> none
-  print(nested(some(some(3))))   //> some(9)
-  print(nested(some(none)))   //> none
-  print(nested(none))         //> none
-  print(all(["Ana", "?"]))    //> [ok("Ana, greeted by all"), err("no such user")]
-  print(generic($ana))        //> some("USER")
+  print(zip($ana))                    //> some("001")
+  print(zip($bob))                    //> none
+  print(zip(none))                    //> none
+  print(domain(some("ana@home.org"))) //> some("HOME")
+  print(domain(some("ana")))          //> none
+  print(nested(some(some(3))))        //> some(9)
+  print(nested(some(none)))           //> none
+  print(nested(none))                 //> none
+  print(all(["Ana", "?"]))            //> [ok("Ana, greeted by all"), err("no such user")]
+  print(generic($ana))                //> some("USER")
 
   // `try?` gives one `option`, whatever the steps are.
-  print(try? user("Ana").greet("Eve"))         //> some("Ana, greeted by Eve")
-  print(try? user("?").greet("Eve"))           //> none
-  print(try? user("Ana").rename("Bea").name)   //> some("Bea")
-  print(try? user("Ana").rename("").name)      //> none
-  print(try? user("Ana").address.zip)          //> some("00100")
-  print(try? user("Bob").address.zip)          //> none
-  print(try? user("Bob").check())              //> none
-  print(try? $bob.tags[1])                     //> some("b")
-  print(try? $ana.address.city.len())          //> some(4)
-  print((try? get("down").decode<Point>()).map(|$p| $p.x).unwrap_or(-1))   //> -1
-  print(mixed("Ana", "Bob"))                   //> ok(some("Bob"))
-  print(mixed("?", "Bob"))                     //> ok(none)
-  print(mixed("Ana", "?"))                     //> err("no such user")
+  print(try? user("Ana").greet("Eve"))                                   //> some("Ana, greeted by Eve")
+  print(try? user("?").greet("Eve"))                                     //> none
+  print(try? user("Ana").rename("Bea").name)                             //> some("Bea")
+  print(try? user("Ana").rename("").name)                                //> none
+  print(try? user("Ana").address.zip)                                    //> some("00100")
+  print(try? user("Bob").address.zip)                                    //> none
+  print(try? user("Bob").check())                                        //> none
+  print(try? $bob.tags[1])                                               //> some("b")
+  print(try? $ana.address.city.len())                                    //> some(4)
+  print((try? get("down").decode<Point>()).map(|$p| $p.x).unwrap_or(-1)) //> -1
+  print(mixed("Ana", "Bob"))                                             //> ok(some("Bob"))
+  print(mixed("?", "Bob"))                                               //> ok(none)
+  print(mixed("Ana", "?"))                                               //> err("no such user")
   $n := 0
   for $name in ["Ana", "?", "Bob"] {
     $size := try? user($name).name.len()
     if $size is some($s) { $n += $s }
   }
-  print($n)                                    //> 6
+  print($n) //> 6
 
   // `try!`
-  print(try! user("Ana").rename("Bea").tags[0])   //> a
-  print(try! [1, 2].get(1).pow(3))                //> 8
+  print(try! user("Ana").rename("Bea").tags[0]) //> a
+  print(try! [1, 2].get(1).pow(3))              //> 8
   for $x in try! user("Ana").tags { print($x) }
   //> a
   //> b

@@ -71,15 +71,15 @@ struct Words { pub: str, test: str, pub fn pub($self): str { $self.pub } }
 
 fn main() {
   $post := Post.new("a")
-  print([$post.reply!("b"), $post.reply!("c"), $post.reply!("d")])    //> [true, true, false]
-  print(($post.count(), $post > Post.NONE, Post.NONE.title))        //> (3, true, "(none)")
+  print([$post.reply!("b"), $post.reply!("c"), $post.reply!("d")]) //> [true, true, false]
+  print(($post.count(), $post > Post.NONE, Post.NONE.title))       //> (3, true, "(none)")
   print(Json.encode($post.replies[0]))                             //> {"title":"b","in":{"title":"a","in":null,"replies":[]},"replies":[]}
   print(Json.decode<Post>(Json.encode($post)) == ok($post))        //> true
   print(Type.of<Post>().fields.map(|$f| $f.type_name))             //> ["str", "option<Post>", "arr<Post>"]
 
   $tree: Tree<i64> = .node(Tree.of(1), 2, .node(.leaf, 3, .leaf))
-  print($tree.map(|$x| $x * 10).values())                          //> [10, 20, 30]
-  print($tree.map(|$x| $"{$x}").total(0, |$s| $s.len() as i64))    //> 3
-  print(Bag.new(["a", "b", "a"]).most())                           //> 2
-  print((Tools.twice(4), Way.up.back(), Words { pub: "x", test: "" }.pub()))   //> (8, down, "x")
+  print($tree.map(|$x| $x * 10).values())                                    //> [10, 20, 30]
+  print($tree.map(|$x| $"{$x}").total(0, |$s| $s.len() as i64))              //> 3
+  print(Bag.new(["a", "b", "a"]).most())                                     //> 2
+  print((Tools.twice(4), Way.up.back(), Words { pub: "x", test: "" }.pub())) //> (8, down, "x")
 }

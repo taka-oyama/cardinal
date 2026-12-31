@@ -1,2 +1,2 @@
-struct Job { work: option<task<i64>> }     //! a struct or an enum cannot hold a task
+struct Job { work: option<task<i64>> } //! a struct or an enum cannot hold a task
 fn main() { print(1) }

@@ -46,49 +46,49 @@ fn with_try(): result<Config, str> {
 
 fn main() {
   // `with` on constants and values
-  print((BASE.host, BASE.port, PROD.host, PROD.port, PROD.tags))   //> ("localhost", 8080, "example.com", 443, ["dev"])
+  print((BASE.host, BASE.port, PROD.host, PROD.port, PROD.tags)) //> ("localhost", 8080, "example.com", 443, ["dev"])
 
   // Chained `with`, and `with` inside `if` condition without parens
   $c := BASE with { port: 3000 } with { host: "0.0.0.0" }
-  print(($c.host, $c.port))                                        //> ("0.0.0.0", 3000)
+  print(($c.host, $c.port)) //> ("0.0.0.0", 3000)
   if BASE with { port: 443 } == (PROD with { host: "localhost" }) {
-    print("equal")                                                 //> equal
+    print("equal") //> equal
   }
 
   // `try ... with { .. }` applies `with` to the unwrapped result
-  print(with_try().unwrap().port)                                  //> 9000
+  print(with_try().unwrap().port) //> 9000
 
   // COW copy of a readonly collection field leaves the struct untouched
   $tags := BASE.tags
   $tags.push!("extra")
-  print((BASE.tags, $tags))                                        //> (["dev"], ["dev", "extra"])
+  print((BASE.tags, $tags)) //> (["dev"], ["dev", "extra"])
 
   // Per-field `mut` + `with` on mixed struct (updates both readonly and mut fields)
   $p := Player { id: 1, name: "Ana", hp: 100, bag: ["key"] }
   $p.damage!(15)
   $p.bag.push!("map")
   $p2 := $p with { id: 2, name: "Bo" }
-  print(($p.id, $p.name, $p.hp, $p.bag))                           //> (1, "Ana", 85, ["key", "map"])
-  print(($p2.id, $p2.name, $p2.hp, $p2.bag))                       //> (2, "Bo", 85, ["key", "map"])
+  print(($p.id, $p.name, $p.hp, $p.bag))     //> (1, "Ana", 85, ["key", "map"])
+  print(($p2.id, $p2.name, $p2.hp, $p2.bag)) //> (2, "Bo", 85, ["key", "map"])
 
   // Generic struct `with`
   $b := Box { label: "a", value: 10 }
   $b2 := $b with { value: 20 }
-  print(($b.value, $b2.label, $b2.value))                          //> (10, "a", 20)
+  print(($b.value, $b2.label, $b2.value)) //> (10, "a", 20)
 
   // Field named `mut` alongside `pub mut` field
   $nm := NamedMut { mut: true, count: 0 }
   $nm.count += 5
-  print(($nm.mut, $nm.count))                                      //> (true, 5)
+  print(($nm.mut, $nm.count)) //> (true, 5)
 
   // `with` resets untouched `once` fields so cached values are never stale
   $cached := Cached.new(5)
-  print($cached.double())                                          //> 10
+  print($cached.double()) //> 10
   $updated := $cached.with_n(7)
-  print(($cached.double(), $updated.double()))                     //> (10, 14)
+  print(($cached.double(), $updated.double())) //> (10, 14)
 
   // Free functions with `&$ ` do not require `!`
   $n := 1
   bump(&$n)
-  print($n)                                                        //> 2
+  print($n) //> 2
 }

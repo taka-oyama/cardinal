@@ -1,4 +1,4 @@
 fn main() {
-  $start := || spawn { 1 }     //! a closure that may run later cannot return a task
+  $start := || spawn { 1 } //! a closure that may run later cannot return a task
   print($start().wait())
 }

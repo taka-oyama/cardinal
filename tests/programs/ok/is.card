@@ -15,32 +15,32 @@ fn main() {
   $names := ["Ann", "Bo"]
 
   // The variables of the pattern can be used in the block.
-  if find($names, "Bo") is some($i) { print($i) }      //> 1
-  if find($names, "Cy") is some($i) { print($i) } else { print("nobody") }   //> nobody
+  if find($names, "Bo") is some($i) { print($i) }                          //> 1
+  if find($names, "Cy") is some($i) { print($i) } else { print("nobody") } //> nobody
 
   // And after `and`, to look closer.
   $shape := Shape.rect(2.0, 5.0)
-  if $shape is .rect($w, $h) and $w < $h { print($w * $h) }   //> 10.0
-  if $shape is .rect($w, _) and $w > 2.0 { print("wide") } else { print("narrow") }   //> narrow
-  if find($names, "Ann") is some($a) and find($names, "Bo") is some($b) and $a < $b { print("in order") }   //> in order
+  if $shape is .rect($w, $h) and $w < $h { print($w * $h) }                                               //> 10.0
+  if $shape is .rect($w, _) and $w > 2.0 { print("wide") } else { print("narrow") }                       //> narrow
+  if find($names, "Ann") is some($a) and find($names, "Bo") is some($b) and $a < $b { print("in order") } //> in order
 
   // It is a `bool`, so it works anywhere.
   $round := $shape is .circle(_)
-  print($round)                                        //> false
-  print(($shape is .empty) == false)                    //> true
-  print(["a", "b"].map(|$x| find($names, $x) is none)) //> [true, true]
-  print(not $shape is .empty)                           //> true
-  print($shape is .circle(_) or $shape is Shape.rect(_, $h) and $h == 5.0)   //> true
+  print($round)                                                            //> false
+  print(($shape is .empty) == false)                                       //> true
+  print(["a", "b"].map(|$x| find($names, $x) is none))                     //> [true, true]
+  print(not $shape is .empty)                                              //> true
+  print($shape is .circle(_) or $shape is Shape.rect(_, $h) and $h == 5.0) //> true
 
-  print([kind('e'), kind('x'), kind('?')])             //> ["vowel", "consonant", "other"]
+  print([kind('e'), kind('x'), kind('?')]) //> ["vowel", "consonant", "other"]
 
   // Ranges, numbers, text and tuples.
   $n := 7
-  print([$n is 0...9, $n is 8..., $n is 1 | 7, $n + 1 is 8])   //> [true, false, true, true]
-  if $n is 5... { print("five or more") }              //> five or more
-  if $n is 5... and $n is ..<8 { print("up to eight") }   //> up to eight
-  print((1, "a") is (1, "a" | "b"))                    //> true
-  print("yes" is "yes")                                //> true
+  print([$n is 0...9, $n is 8..., $n is 1 | 7, $n + 1 is 8]) //> [true, false, true, true]
+  if $n is 5... { print("five or more") }                    //> five or more
+  if $n is 5... and $n is ..<8 { print("up to eight") }      //> up to eight
+  print((1, "a") is (1, "a" | "b"))                          //> true
+  print("yes" is "yes")                                      //> true
   if ($n, some('x')) is ($m, some($c)) { print(($m, $c)) }   //> (7, 'x')
 
   // `while` takes one after another.
@@ -48,38 +48,38 @@ fn main() {
   while $queue.pop!() is some($x) and $x > 1 { print($x) }
   //> 3
   //> 2
-  print($queue)                                        //> []
+  print($queue) //> []
 
   // A name can be used again, and the inner one is another variable.
   $x := some(5)
-  if $x is some($x) { print($x) }                      //> 5
+  if $x is some($x) { print($x) } //> 5
   if $x is some($x) {
     $x += 1
-    print($x)                                          //> 6
+    print($x) //> 6
   }
-  print($x)                                            //> some(5)
+  print($x) //> some(5)
 
   // In a guard, for the rest of the arm.
   $text := match ("12", 3) {
     ($s, $n) if $s.parse<i64>() is ok($m) and $m > $n => $"{$m} is more than {$n}",
     ($s, _) => $s,
   }
-  print($text)                                         //> 12 is more than 3
+  print($text) //> 12 is more than 3
 
   // Over several lines.
   $long := $x
     is some($v)
     and $v == 5
-  print($long)                                         //> true
+  print($long) //> true
   $add := {
     _ = $n is 7
     |$y| $y + 1
   }
-  print($add(1))                                       //> 2
+  print($add(1)) //> 2
 
   // A closure takes the variables with it.
   $adders: arr<fn(i64): i64> = []
   $more := [some(1), none, some(3)]
   for $m in $more { if $m is some($k) { $adders.push!(|$y| $y + $k) } }
-  print($adders.map(|$f| $f(10)))                      //> [11, 13]
+  print($adders.map(|$f| $f(10))) //> [11, 13]
 }

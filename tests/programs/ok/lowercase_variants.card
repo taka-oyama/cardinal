@@ -1,8 +1,8 @@
 fn main() {
   $r: result<i64, str> = ok(1)
-  print($r.ok())                 //> some(1)
-  print($r.err())                //> none
-  print(result.ok(2) == $r)     //> false
-  $ok := 5                       // a variable of the same name is separate
-  print($ok)                     //> 5
+  print($r.ok())            //> some(1)
+  print($r.err())           //> none
+  print(result.ok(2) == $r) //> false
+  $ok := 5                  // a variable of the same name is separate
+  print($ok)                //> 5
 }

@@ -1,2 +1,2 @@
-trait Holds<T> { fn get($self): T }   //! a trait has no type parameters
+trait Holds<T> { fn get($self): T } //! a trait has no type parameters
 fn main() {}

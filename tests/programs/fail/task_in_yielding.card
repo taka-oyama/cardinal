@@ -1,5 +1,5 @@
 fn numbers(): seq<i64> {
-  $t := spawn { 1 }     //! a function that uses `yield` cannot start a task
+  $t := spawn { 1 } //! a function that uses `yield` cannot start a task
   yield $t.wait()
 }
 fn main() { for $n in numbers() { print($n) } }

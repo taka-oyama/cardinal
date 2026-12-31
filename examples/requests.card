@@ -23,7 +23,7 @@ fn ask($api: Client, $shop: str): result<Price, Error> {
 
 fn main() {
   $server := spawn http.serve(port: 28373)
-  time.sleep(0s)   // lets the server start
+  time.sleep(0s) // lets the server start
 
   $api := Client.new(base_url: "http://localhost:28373", timeout: 300ms)
   $asked := ["corner", "slow", "mall", "closed"].map(|$shop| ($shop, spawn ask($api, $shop)))
@@ -38,5 +38,5 @@ fn main() {
   //> mall: 400 cents
   //> closed: Request failed with status code 404
 
-  $server.wait_for(0s)   // cancels it
+  $server.wait_for(0s) // cancels it
 }

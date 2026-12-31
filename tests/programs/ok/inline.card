@@ -56,16 +56,16 @@ fn shout!(&$s: str): str { $s += "!"; $s }
 fn main() {
   $p := Point { x: 1, y: 2 }
   $p.grow!(3)
-  print(($p.sum(), $p.larger?(8), $p.larger?(9)))     //> (9, true, false)
+  print(($p.sum(), $p.larger?(8), $p.larger?(9))) //> (9, true, false)
   $q := $p.moved(10)
-  print(($p.x, $q.x))                                 //> (4, 14)
+  print(($p.x, $q.x)) //> (4, 14)
 
   // A part of a value is changed in place, and a copy of it is not.
   $l := Line { from: $p, to: $q, names: ["a long enough name to be kept apart"] }
   $before := $l
   $l.from.grow!(1)
-  print(($l.name!("b"), $l.last(), $before.last()))   //> (2, some("b"), none)
-  print(($l.from.x, $before.from.x, $p.x))            //> (5, 4, 4)
+  print(($l.name!("b"), $l.last(), $before.last())) //> (2, some("b"), none)
+  print(($l.from.x, $before.from.x, $p.x))          //> (5, 4, 4)
 
   // Arguments are worked out in order and once, also if they are not used.
   print(first(say("one", 1), say("two", 2)))
@@ -73,56 +73,56 @@ fn main() {
   //> two
   //> 1
   $n := 1
-  print(pair($n, add_one(&$n)))                       //> (2, 1)
-  print(both(&$n, $n))                                //> 102
+  print(pair($n, add_one(&$n))) //> (2, 1)
+  print(both(&$n, $n))          //> 102
   $n = first($n, 0) + add_one(&$n)
-  print($n)                                           //> 201
+  print($n) //> 201
 
   $xs := [1, 2, 3]
   $grown := own($xs)
-  print(($xs, $grown))                                //> ([1, 2, 3], [1, 2, 3, 9])
+  print(($xs, $grown)) //> ([1, 2, 3], [1, 2, 3, 9])
   $xs = own($xs)
-  print($xs)                                          //> [1, 2, 3, 9]
+  print($xs) //> [1, 2, 3, 9]
 
-  print([sign(-1), sign(0), sign(1)])                 //> ["below", "zero", "above"]
-  print((index($xs, 3), index($xs, 7)))               //> (some(3), none)
-  print([quarter(12), quarter(6), quarter(3)])        //> [ok(3), err("3 is odd"), err("3 is odd")]
-  print((wide(1), wide(1, 5)))                        //> (3, 6)
+  print([sign(-1), sign(0), sign(1)])          //> ["below", "zero", "above"]
+  print((index($xs, 3), index($xs, 7)))        //> (some(3), none)
+  print([quarter(12), quarter(6), quarter(3)]) //> [ok(3), err("3 is odd"), err("3 is odd")]
+  print((wide(1), wide(1, 5)))                 //> (3, 6)
   $hi := "a word that is rather long"
-  print((shout($hi), $hi))                            //> ("a word that is rather long!", "a word that is rather long")
+  print((shout($hi), $hi)) //> ("a word that is rather long!", "a word that is rather long")
   for $word in ["x", "y"] { print(shout(shout($word))) }
   //> x!!
   //> y!!
 
   // Overflow does what the code around the function says only outside of it.
   $big := 9223372036854775807
-  print(checked { first($big, 1) + 1 })               //> none
-  print(unchecked { first($big, 1) + 1 })             //> -9223372036854775808
-  print(unchecked { [$big].map(|$x| $x + 1) })        //> [-9223372036854775808]
+  print(checked { first($big, 1) + 1 })        //> none
+  print(unchecked { first($big, 1) + 1 })      //> -9223372036854775808
+  print(unchecked { [$big].map(|$x| $x + 1) }) //> [-9223372036854775808]
 
   // Closures
   $k := 10
   $seen := 0
-  print([1, 2, 3].map(|$x| { $seen += $x; $x * $k + $seen }))   //> [11, 23, 36]
-  print($seen)                                        //> 6
-  print($xs.filter(|$x| $x > 1).fold(0, |$a, $x| $a * 10 + $x))   //> 239
-  print([[1, 2], [3]].map(|$row| $row.map(|$x| $x + $k).fold(0, |$a, $b| $a + $b)))   //> [23, 13]
-  print($xs.find(|$x| $x > 2))                        //> some(3)
-  print(($xs.any?(|$x| $x == 9), $xs.all?(|$x| $x == 9)))   //> (true, false)
-  print(["b", "a"].map(|$s| { $t := $s; $t += "?"; $t }))   //> ["b?", "a?"]
-  print([3, 1, 2].map(|$x| { if $x == 1 { return "one" }; $"{$x}" }))   //> ["3", "one", "2"]
+  print([1, 2, 3].map(|$x| { $seen += $x; $x * $k + $seen }))                       //> [11, 23, 36]
+  print($seen)                                                                      //> 6
+  print($xs.filter(|$x| $x > 1).fold(0, |$a, $x| $a * 10 + $x))                     //> 239
+  print([[1, 2], [3]].map(|$row| $row.map(|$x| $x + $k).fold(0, |$a, $b| $a + $b))) //> [23, 13]
+  print($xs.find(|$x| $x > 2))                                                      //> some(3)
+  print(($xs.any?(|$x| $x == 9), $xs.all?(|$x| $x == 9)))                           //> (true, false)
+  print(["b", "a"].map(|$s| { $t := $s; $t += "?"; $t }))                           //> ["b?", "a?"]
+  print([3, 1, 2].map(|$x| { if $x == 1 { return "one" }; $"{$x}" }))               //> ["3", "one", "2"]
   $words := ["ccc", "a", "bb"]
   $words.sort_by!(|$w| $w.len())
-  print($words)                                       //> ["a", "bb", "ccc"]
+  print($words) //> ["a", "bb", "ccc"]
   $adders := [1, 2].map(|$x| fn($y: i64): i64 { $x + $y })
-  print($adders[1](5) + $adders[0](5))                //> 13
-  print(some(4).map(|$x| $x + 1).unwrap_or(0))        //> 5
-  print(count_to(3).map(|$x| $x * $x).to_arr())       //> [0, 1, 4]
-  print((even?(10), odd?(10)))                        //> (true, false)
+  print($adders[1](5) + $adders[0](5))          //> 13
+  print(some(4).map(|$x| $x + 1).unwrap_or(0))  //> 5
+  print(count_to(3).map(|$x| $x * $x).to_arr()) //> [0, 1, 4]
+  print((even?(10), odd?(10)))                  //> (true, false)
 
   // An argument is as it was before a later one changes the variable.
-  print(call_changing(|$a, $b| ($a, $b)))             //> (1, 2)
-  print(call_shouting(|$a, $b| $"{$a}, {$b}"))        //> a word that is rather long, a word that is rather long!
+  print(call_changing(|$a, $b| ($a, $b)))      //> (1, 2)
+  print(call_shouting(|$a, $b| $"{$a}, {$b}")) //> a word that is rather long, a word that is rather long!
 
   // Leaving it from inside a loop leaves nothing behind.
   $last := [0]
@@ -130,12 +130,12 @@ fn main() {
     $found := index([$i, 5, 6], 5)
     $last.push!($found.unwrap())
   }
-  print($last)                                        //> [0, 5, 5, 5]
+  print($last) //> [0, 5, 5, 5]
 
   // A `nothing` that is given is one, also where the sum before it left a number.
   $m := -1
-  print(($m - 100) - (($m - 100) - (($m - 100) - (($m - 100) - ($m - 100)))))   //> -101
-  print(give_nothing())                               //> nothing
-  print(($m - 100) - (($m - 100) - (($m - 100) - (($m - 100) - ($m - 100)))))   //> -101
-  print(nothing_and_default())                        //> (nothing, 5)
+  print(($m - 100) - (($m - 100) - (($m - 100) - (($m - 100) - ($m - 100))))) //> -101
+  print(give_nothing())                                                       //> nothing
+  print(($m - 100) - (($m - 100) - (($m - 100) - (($m - 100) - ($m - 100))))) //> -101
+  print(nothing_and_default())                                                //> (nothing, 5)
 }

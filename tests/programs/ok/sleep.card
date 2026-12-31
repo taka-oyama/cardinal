@@ -20,24 +20,24 @@ fn main() {
   $watch := Stopwatch.start()
   time.sleep(dur.from_millis(30))
   $took := $watch.elapsed()
-  print($took >= dur.from_millis(30))            //> true
-  print($took < dur.from_secs(20))               //> true
+  print($took >= dur.from_millis(30)) //> true
+  print($took < dur.from_secs(20))    //> true
 
   // Less than a millisecond counts too.
   $short := Stopwatch.start()
   time.sleep(dur.from_micros(1_500))
-  print($short.stop!() >= dur.from_micros(1_500))   //> true
+  print($short.stop!() >= dur.from_micros(1_500)) //> true
 
   // There is nothing to wait for here.
   time.sleep(dur.ZERO)
   time.sleep(dur.from_days(-1))
   time.sleep(instant.EPOCH.since(instant.now()))
-  print(time.sleep(dur.from_nanos(1)) == nothing)   //> true
+  print(time.sleep(dur.from_nanos(1)) == nothing) //> true
 
   // In functions, closures and sequences.
   $jobs := [Job { name: "a", takes: dur.from_millis(5) }, Job { name: "b", takes: dur.ZERO }]
-  print($jobs.map(|$j| run($j)))                 //> ["a", "b"]
+  print($jobs.map(|$j| run($j))) //> ["a", "b"]
   $short.restart!()
   print(ticks(3).to_arr())                       //> [1, 2, 3]
-  print($short.elapsed() >= dur.from_millis(15))   //> true
+  print($short.elapsed() >= dur.from_millis(15)) //> true
 }

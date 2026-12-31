@@ -1,7 +1,7 @@
 fn f(): result<i64, str> { ok(1) }
 fn main() {
   match f() {
-    ok() => print("fine")     //! `ok()` is missing its value, which is of type `i64`
+    ok() => print("fine") //! `ok()` is missing its value, which is of type `i64`
     err($e) => print($e)
   }
 }

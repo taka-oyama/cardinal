@@ -67,53 +67,53 @@ fn kind<T>($x: T): str { Type.of($x).name }
 fn main() {
   $user := User { id: 1, name: "", age: 130, email: "ana", password: some("x") }
   $type := Type.of<User>()
-  print($type.name)                                  //> User
+  print($type.name) //> User
   print($type.fields.map(label).join(", "))
   //> id: i64, name: str, age: i64, email: str, password: option<str>
-  print($type.attribute<Column>())                   //> some(Column { name: "users", unique: true })
-  print($type.attribute<Check>())                    //> none
-  print($type.variants.len())                        //> 0
-  print($type.fields[2].attributes<Check>())         //> [min(18), max(120)]
-  print($type.fields[2].attribute<Check>())          //> some(min(18))
-  print($type.fields[2].attribute<Secret>().some?())    //> false
-  print($type.fields.filter(|$f| $f.attribute<Secret>().some?()).map(|$f| $f.name))    //> ["password"]
+  print($type.attribute<Column>())                                                  //> some(Column { name: "users", unique: true })
+  print($type.attribute<Check>())                                                   //> none
+  print($type.variants.len())                                                       //> 0
+  print($type.fields[2].attributes<Check>())                                        //> [min(18), max(120)]
+  print($type.fields[2].attribute<Check>())                                         //> some(min(18))
+  print($type.fields[2].attribute<Secret>().some?())                                //> false
+  print($type.fields.filter(|$f| $f.attribute<Secret>().some?()).map(|$f| $f.name)) //> ["password"]
 
-  print(problems($user))                             //> ["name: filled", "age: max(120)", "an email has an `@`"]
-  print(problems(User { id: 1, name: "Ana", age: 30, email: "a@b", password: none }))    //> []
-  print(problems(5))                                 //> []
-  print(columns($user))                              //> user_id, full_name, age, email, password
+  print(problems($user))                                                              //> ["name: filled", "age: max(120)", "an email has an `@`"]
+  print(problems(User { id: 1, name: "Ana", age: 30, email: "a@b", password: none })) //> []
+  print(problems(5))                                                                  //> []
+  print(columns($user))                                                               //> user_id, full_name, age, email, password
 
   // `get` gives the value if it is of the type that is asked for.
   $id := Type.of($user).fields[0]
-  print(($id.get<i64>($user), $id.get<u8>($user), $id.get<str>($user)))    //> (some(1), none, none)
+  print(($id.get<i64>($user), $id.get<u8>($user), $id.get<str>($user))) //> (some(1), none, none)
   $password := $type.fields[4]
-  print($password.get<option<str>>($user))           //> some(some("x"))
-  print($password.get<str>($user))                   //> none
+  print($password.get<option<str>>($user)) //> some(some("x"))
+  print($password.get<str>($user))         //> none
 
   $status := Type.of<Status>()
-  print($status.variants.map(|$v| $v.name))          //> ["open", "sent"]
-  print($status.attribute<Secret>())                 //> some(Secret {})
-  print($status.fields.len())                        //> 0
-  print($status.variants[0].attribute<Column>().unwrap().name)    //> o
-  print($status.variants[1].fields.map(label))       //> ["0: str", "1: i64"]
+  print($status.variants.map(|$v| $v.name))                    //> ["open", "sent"]
+  print($status.attribute<Secret>())                           //> some(Secret {})
+  print($status.fields.len())                                  //> 0
+  print($status.variants[0].attribute<Column>().unwrap().name) //> o
+  print($status.variants[1].fields.map(label))                 //> ["0: str", "1: i64"]
   $sent := Status.sent("Oslo", 3)
   $variant := $status.variant_of($sent).unwrap()
-  print($variant.name)                               //> sent
-  print($variant.fields[0].get<str>($sent))          //> some("Oslo")
-  print($variant.fields[1].get<i64>($sent))          //> some(3)
-  print($variant.fields[0].get<str>(Status.open))    //> none
-  print($type.variant_of($user).none?())             //> true
+  print($variant.name)                            //> sent
+  print($variant.fields[0].get<str>($sent))       //> some("Oslo")
+  print($variant.fields[1].get<i64>($sent))       //> some(3)
+  print($variant.fields[0].get<str>(Status.open)) //> none
+  print($type.variant_of($user).none?())          //> true
 
   // Type arguments show where they are known.
   $pair := Pair { first: 1u8, second: ["a"] }
-  print(Type.of($pair).fields.map(label))            //> ["first: u8", "second: arr<str>"]
-  print(Type.of<Pair<bool, char>>().fields.map(label))    //> ["first: bool", "second: arr<char>"]
-  print(Type.of($pair).fields[1].get<arr<str>>($pair))    //> some(["a"])
-  print(names($pair))                                //> ["first: A", "second: arr<B>"]
+  print(Type.of($pair).fields.map(label))              //> ["first: u8", "second: arr<str>"]
+  print(Type.of<Pair<bool, char>>().fields.map(label)) //> ["first: bool", "second: arr<char>"]
+  print(Type.of($pair).fields[1].get<arr<str>>($pair)) //> some(["a"])
+  print(names($pair))                                  //> ["first: A", "second: arr<B>"]
 
   print($type.fields[3])
   //> Type.Field { name: "email", attributes: [Rule { test: fn(..), hint: "an email has an `@`" }], type_name: "str", public: false }
-  print(Type.of<Secret>())                           //> Type { name: "Secret", attributes: [], fields: [], variants: [] }
+  print(Type.of<Secret>()) //> Type { name: "Secret", attributes: [], fields: [], variants: [] }
 
   // Other types only have a name.
   print([Type.of(5).name, Type.of(5u8).name, Type.of([1]).name, Type.of((1, 2)).name, Type.of("a").name])
@@ -122,7 +122,7 @@ fn main() {
   //> ["i64", "u8", "arr", "tuple", "str", "map", "range", "char", "nothing"]
   print([kind($user), kind($sent), kind(some(1)), kind(1.5), kind(|| 1), kind(uuid.v4())])
   //> ["User", "Status", "option", "f64", "fn", "uuid"]
-  print(Type.of(some(1)).variants.map(|$v| $v.name))    //> ["some", "none"]
+  print(Type.of(some(1)).variants.map(|$v| $v.name)) //> ["some", "none"]
 
   // The value that is asked about is still worked out.
   print(Type.of(noisy()).name)

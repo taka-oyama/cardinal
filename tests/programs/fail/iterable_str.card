@@ -1,2 +1,2 @@
 fn count<T>($xs: Iter<T>): u64 { $xs.count() }
-fn main() { count("abc") }   //! `to_seq()` gives its `char`s
+fn main() { count("abc") } //! `to_seq()` gives its `char`s

@@ -4,6 +4,6 @@ use http.Route
 
 #[Route.get("/")]
 fn home(): str {
-  $title := "Shop"   //? `$title` is never used
+  $title := "Shop" //? `$title` is never used
   "home"
 }

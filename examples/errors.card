@@ -30,7 +30,7 @@ fn main() {
   //> failed: port 80 is reserved
 
   $maybe := try? parse_port("80")
-  print($maybe)                           //> none
-  $sure := try! parse_port("3000")        // stops the program on an error
-  print($sure)                            //> 3000
+  print($maybe)                    //> none
+  $sure := try! parse_port("3000") // stops the program on an error
+  print($sure)                     //> 3000
 }

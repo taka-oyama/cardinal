@@ -1,5 +1,5 @@
 fn main() {
   $a: i32 = 1
   $b: i64 = 2
-  print($a + $b)     //! convert it with `as i32`
+  print($a + $b) //! convert it with `as i32`
 }

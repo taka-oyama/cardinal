@@ -1,5 +1,5 @@
 struct Circle {
   r: f64
-  over fn area($self): f64 { 3.14 }  //! no trait of `Circle` has a method `area` to replace
+  over fn area($self): f64 { 3.14 } //! no trait of `Circle` has a method `area` to replace
 }
 fn main() {}

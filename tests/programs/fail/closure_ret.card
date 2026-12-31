@@ -1,2 +1,2 @@
 fn f($g: fn(i64): bool) {}
-fn main() { f(|$x| $x + 1) }     //! expected `bool`
+fn main() { f(|$x| $x + 1) } //! expected `bool`

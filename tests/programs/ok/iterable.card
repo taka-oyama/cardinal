@@ -66,61 +66,61 @@ fn lowest<T: Ord>($xs: Iter<T>): option<T> {
 fn main() {
   $list := Playlist { songs: [Song { title: "A", secs: 10 }, Song { title: "B", secs: 200 }] }
   for $s in $list { print($s.title, newline: false) }
-  print("")                                                 //> AB
-  print($list.map(|$s| $s.title))                           //> ["A", "B"]
-  print($list.filter(|$s| $s.secs > 100).len())             //> 1
-  print(($list.count(), $list.first().unwrap().title))      //> (2, "A")
+  print("")                                            //> AB
+  print($list.map(|$s| $s.title))                      //> ["A", "B"]
+  print($list.filter(|$s| $s.secs > 100).len())        //> 1
+  print(($list.count(), $list.first().unwrap().title)) //> (2, "A")
   $secs := 0
-  print($list.map(|$s| { $secs += $s.secs; $secs }))        //> [10, 210]
-  print($secs)                                              //> 210
+  print($list.map(|$s| { $secs += $s.secs; $secs })) //> [10, 210]
+  print($secs)                                       //> 210
 
   // Pairs of a `map`.
   $ages := ["Ana": 31, "Bo": 25, "Cy": 40]
-  print($ages.map(|($name, $age)| $"{$name}: {$age}"))      //> ["Ana: 31", "Bo: 25", "Cy: 40"]
-  print($ages.first())                                      //> some(("Ana", 31))
-  print($ages.filter(|($k, $v)| $v > 30 and $k != "Cy"))    //> ["Ana": 31]
-  print($ages.filter(|$pair| $pair.1 < 30))                 //> ["Bo": 25]
-  print(Iter.filter($ages, |($_k, $v)| $v < 30))        //> [("Bo", 25)]
-  print(($ages.take(2), $ages.skip(2), $ages.count()))      //> ([("Ana", 31), ("Bo", 25)], [("Cy", 40)], 3)
-  print($ages.find(|($k, _)| $k == "Bo"))                   //> some(("Bo", 25))
-  print($ages.fold(0, |$n, ($_k, $v)| $n + $v))             //> 96
-  print(($ages.any?(|($_k, $v)| $v == 25), $ages.all?(|($_k, $v)| $v == 25)))   //> (true, false)
-  print($ages.take_while(|($_k, $v)| $v > 30))              //> [("Ana", 31)]
-  print($ages.flat_map(|($k, $v)| [$k, $"{$v}"]))           //> ["Ana", "31", "Bo", "25", "Cy", "40"]
+  print($ages.map(|($name, $age)| $"{$name}: {$age}"))                        //> ["Ana: 31", "Bo: 25", "Cy: 40"]
+  print($ages.first())                                                        //> some(("Ana", 31))
+  print($ages.filter(|($k, $v)| $v > 30 and $k != "Cy"))                      //> ["Ana": 31]
+  print($ages.filter(|$pair| $pair.1 < 30))                                   //> ["Bo": 25]
+  print(Iter.filter($ages, |($_k, $v)| $v < 30))                              //> [("Bo", 25)]
+  print(($ages.take(2), $ages.skip(2), $ages.count()))                        //> ([("Ana", 31), ("Bo", 25)], [("Cy", 40)], 3)
+  print($ages.find(|($k, _)| $k == "Bo"))                                     //> some(("Bo", 25))
+  print($ages.fold(0, |$n, ($_k, $v)| $n + $v))                               //> 96
+  print(($ages.any?(|($_k, $v)| $v == 25), $ages.all?(|($_k, $v)| $v == 25))) //> (true, false)
+  print($ages.take_while(|($_k, $v)| $v > 30))                                //> [("Ana", 31)]
+  print($ages.flat_map(|($k, $v)| [$k, $"{$v}"]))                             //> ["Ana", "31", "Bo", "25", "Cy", "40"]
   $m := ["a": 1]
   $before := $m.to_seq()
   $m["b"] = 2
-  print(($before.to_arr(), $m.to_seq().skip(1).first()))    //> ([("a", 1)], some(("b", 2)))
+  print(($before.to_arr(), $m.to_seq().skip(1).first())) //> ([("a", 1)], some(("b", 2)))
 
   $xs := [3, 1, 2]
-  print(($xs.take(2), $xs.take(9), $xs.skip(1), $xs.skip(9)))   //> ([3, 1], [3, 1, 2], [1, 2], [])
-  print(($xs.first(), $xs.last(), $xs.count()))             //> (some(3), some(2), 3)
-  print($xs.take_while(|$x| $x > 2))                        //> [3]
-  print($xs.flat_map(|$x| [$x, $x]))                        //> [3, 3, 1, 1, 2, 2]
+  print(($xs.take(2), $xs.take(9), $xs.skip(1), $xs.skip(9))) //> ([3, 1], [3, 1, 2], [1, 2], [])
+  print(($xs.first(), $xs.last(), $xs.count()))               //> (some(3), some(2), 3)
+  print($xs.take_while(|$x| $x > 2))                          //> [3]
+  print($xs.flat_map(|$x| [$x, $x]))                          //> [3, 3, 1, 1, 2, 2]
   $none: arr<i64> = []
-  print(($none.first(), $none.last(), $none.take(3)))       //> (none, none, [])
+  print(($none.first(), $none.last(), $none.take(3))) //> (none, none, [])
   $bytes: arr<u8> = [1, 2, 3]
-  print(($bytes.take(2), $bytes.last(), $bytes.flat_map(|$b| [$b, 9])))   //> ([1, 2], some(3), [1, 9, 2, 9, 3, 9])
+  print(($bytes.take(2), $bytes.last(), $bytes.flat_map(|$b| [$b, 9]))) //> ([1, 2], some(3), [1, 9, 2, 9, 3, 9])
 
   // A `seq` and a range stay lazy, unless the trait is asked.
-  print((1...).map(|$x| $x * 2).filter(|$x| $x > 5).take(3).to_arr())   //> [6, 8, 10]
-  print((Iter.map(1...4, |$x| $x * 2), Iter.take(1..., 2)))     //> ([2, 4, 6, 8], [1, 2])
+  print((1...).map(|$x| $x * 2).filter(|$x| $x > 5).take(3).to_arr()) //> [6, 8, 10]
+  print((Iter.map(1...4, |$x| $x * 2), Iter.take(1..., 2)))           //> ([2, 4, 6, 8], [1, 2])
 
   // As parameters.
-  print((total([1, 2]), total(1...4), total($ages.values()), total((1...9).filter(|$x| $x > 5)), total([])))   //> (3, 10, 96, 30, 0)
-  print((sum([1.5, 2.5]), sum(1u8...3), sum([1f32]), sum([1, 2])))      //> (4.0, 6, 1.0, 3)
-  print((has?([1, 2], 2), has?(["a": 1], ("a", 1)), has?([0.0 / 0.0], 0.0 / 0.0)))   //> (true, true, false)
-  print((all_of('a'...'c'), all_of(Lines { text: "x|y" }), all_of($ages)))   //> (['a', 'b', 'c'], ["x", "y"], [("Ana", 31), ("Bo", 25), ("Cy", 40)])
-  print((Lines { text: "" }.count(), Iter.count(Lines { text: "" })))    //> (99, 99)
-  print((keys($ages), keys([(1, 2)]), both([1], 2...3)))    //> (["Ana", "Bo", "Cy"], [1], [1, 2, 3])
-  print((lazy(2, [3, 1]).to_arr(), lazy(1.5, [1.0]).to_arr(), nested([[1, 2], [3]])))   //> ([7, 3], [2.5], 6)
-  print((colors([.red, .blue]), "".eat([1, 2]), "".same(["a"]), Bag { items: 1...3 }.items.count()))   //> (2, 3, 1, 3)
+  print((total([1, 2]), total(1...4), total($ages.values()), total((1...9).filter(|$x| $x > 5)), total([]))) //> (3, 10, 96, 30, 0)
+  print((sum([1.5, 2.5]), sum(1u8...3), sum([1f32]), sum([1, 2])))                                           //> (4.0, 6, 1.0, 3)
+  print((has?([1, 2], 2), has?(["a": 1], ("a", 1)), has?([0.0 / 0.0], 0.0 / 0.0)))                           //> (true, true, false)
+  print((all_of('a'...'c'), all_of(Lines { text: "x|y" }), all_of($ages)))                                   //> (['a', 'b', 'c'], ["x", "y"], [("Ana", 31), ("Bo", 25), ("Cy", 40)])
+  print((Lines { text: "" }.count(), Iter.count(Lines { text: "" })))                                        //> (99, 99)
+  print((keys($ages), keys([(1, 2)]), both([1], 2...3)))                                                     //> (["Ana", "Bo", "Cy"], [1], [1, 2, 3])
+  print((lazy(2, [3, 1]).to_arr(), lazy(1.5, [1.0]).to_arr(), nested([[1, 2], [3]])))                        //> ([7, 3], [2.5], 6)
+  print((colors([.red, .blue]), "".eat([1, 2]), "".same(["a"]), Bag { items: 1...3 }.items.count()))         //> (2, 3, 1, 3)
   $f := total
-  print($f([5, 6]))                                         //> 11
+  print($f([5, 6])) //> 11
 
   $tree := Tree { value: 1, kids: [Tree { value: 2, kids: [] }, Tree { value: 3, kids: [Tree { value: 4, kids: [] }] }] }
-  print(($tree.map(|$x| $x * 10), total($tree), $tree.to_seq().skip(1).first()))   //> ([10, 20, 30, 40], 10, some(2))
-  print($tree.enumerate().to_arr())                         //> [(0, 1), (1, 2), (2, 3), (3, 4)]
-  print((lowest(Page { items: [3, 1, 2] }), lowest(["b": 1, "a": 2])))   //> (some(1), some(("a", 2)))
-  for $x in some(4) { print($x) }                           //> 4
+  print(($tree.map(|$x| $x * 10), total($tree), $tree.to_seq().skip(1).first())) //> ([10, 20, 30, 40], 10, some(2))
+  print($tree.enumerate().to_arr())                                              //> [(0, 1), (1, 2), (2, 3), (3, 4)]
+  print((lowest(Page { items: [3, 1, 2] }), lowest(["b": 1, "a": 2])))           //> (some(1), some(("a", 2)))
+  for $x in some(4) { print($x) }                                                //> 4
 }

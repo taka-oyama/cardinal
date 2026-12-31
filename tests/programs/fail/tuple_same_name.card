@@ -1,3 +1,3 @@
 fn main() {
-  ($a, $a) := (1, 2)  //! `$a` already exists in this scope
+  ($a, $a) := (1, 2) //! `$a` already exists in this scope
 }

@@ -2,4 +2,4 @@ struct P { n: i64 }
 fn main() {
   $ps := [P { n: 1 }]
   $ps.sort!() //! `P` cannot be ordered
-} //! write `struct P impl Ord<i64> { .. }` with `pub fn order($self): i64`, or with another type
+}             //! write `struct P impl Ord<i64> { .. }` with `pub fn order($self): i64`, or with another type

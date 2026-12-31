@@ -3,4 +3,3 @@ struct P {
   fn X(): i64 { 1 } //! `X` already exists on `P`
 }
 fn main() {}
-

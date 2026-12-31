@@ -1,4 +1,4 @@
 use http.Status
 fn main() {
-  match 200u16 { Status.NOT_FUOND => print(1), _ => {} }   //! `Status` has no constant `NOT_FUOND`
+  match 200u16 { Status.NOT_FUOND => print(1), _ => {} } //! `Status` has no constant `NOT_FUOND`
 }

@@ -1,1 +1,1 @@
-fn main() { [1].map(print) }     //! wrap it, as in `|$x| print($x)`
+fn main() { [1].map(print) } //! wrap it, as in `|$x| print($x)`

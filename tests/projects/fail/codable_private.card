@@ -1,3 +1,3 @@
 use vault.Sealed
 extend Sealed impl Codec //! `Sealed` has private fields, which this would show
-fn main() {} //! write this in the module `vault`
+fn main() {}             //! write this in the module `vault`

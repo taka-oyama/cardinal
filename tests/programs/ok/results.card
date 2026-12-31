@@ -20,12 +20,12 @@ fn retry(
 fn adder($n: i64): fn(i64): fn(i64): i64 { |$x| |$y| $x + $y + $n }
 
 fn main() {
-  print(Square { side: 2.0, scale: |$x|: f64 { $x * 3.0 } }.area())                    //> 12.0
-  print(retry(3, fn($i: i64): result<str, str> { if $i == 2 { ok("third") } else { err("no") } }))  //> ok("third")
-  print(retry(1, |$i| err("no")))                                                      //> err("gave up")
-  print(adder(1)(2)(3))                                                                //> 6
+  print(Square { side: 2.0, scale: |$x|: f64 { $x * 3.0 } }.area())                                //> 12.0
+  print(retry(3, fn($i: i64): result<str, str> { if $i == 2 { ok("third") } else { err("no") } })) //> ok("third")
+  print(retry(1, |$i| err("no")))                                                                  //> err("gave up")
+  print(adder(1)(2)(3))                                                                            //> 6
   $by_name := ["add": fn($a: i64, $b: i64): i64 { $a + $b }, "sub": |$a, $b|: i64 { $a - $b }]
-  print(($by_name["sub"])(5, 3))                                                       //> 2
+  print(($by_name["sub"])(5, 3)) //> 2
   $one := ||: i64 { 1 }
-  print($one())                                                                        //> 1
+  print($one()) //> 1
 }

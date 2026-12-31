@@ -1,3 +1,3 @@
 fn main() {
-  print('字' as u8)  //! '字' has the number 23383, which does not fit in `u8`
+  print('字' as u8) //! '字' has the number 23383, which does not fit in `u8`
 }

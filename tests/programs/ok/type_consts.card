@@ -44,30 +44,30 @@ struct Ops { const TWICE: fn(i64): i64 = |$x| $x * 2 }
 fn sum($names: arr<str>): u64 { $names.map(|$n| $n.len()).fold(0, |$a, $b| $a + $b) }
 
 fn main() {
-  print(Player.MAX_HP)                     //> 100
-  print(Player.START)                      //> Player { name: "Ana", hp: 100 }
-  print(Player.START.name.len())           //> 3
-  print(Player.HALF)                       //> 50
-  print((Player.DOUBLE, TOTAL))            //> (200, 150)
-  print(Player.TAG)                        //> player
+  print(Player.MAX_HP)           //> 100
+  print(Player.START)            //> Player { name: "Ana", hp: 100 }
+  print(Player.START.name.len()) //> 3
+  print(Player.HALF)             //> 50
+  print((Player.DOUBLE, TOTAL))  //> (200, 150)
+  print(Player.TAG)              //> player
   $p := Player.new("Cy")
-  print($p.full?())                        //> true
+  print($p.full?()) //> true
   $p.hp = 95
   $p.heal!(20)
-  print($p.hp)                             //> 100
+  print($p.hp) //> 100
 
-  print(sum(Player.NAMES))                 //> 5
+  print(sum(Player.NAMES)) //> 5
   for $n in Player.NAMES { print($n) }
   //> Ana
   //> Bo
-  if $p.hp == Player.MAX_HP { print("max") }   //> max
+  if $p.hp == Player.MAX_HP { print("max") } //> max
 
-  print(Level.TOP)                         //> high(9)
-  print(Level.ALL)                         //> [low, high(9)]
-  print(Level.TOP is .high(9))              //> true
+  print(Level.TOP)             //> high(9)
+  print(Level.ALL)             //> [low, high(9)]
+  print(Level.TOP is .high(9)) //> true
 
-  print(Stack.LIMIT)                       //> 3
-  print(Stack.SAMPLE.full?())              //> false
-  print(Stack { items: ["a", "b", "c"] }.full?())   //> true
-  print(Ops.TWICE(4))                      //> 8
+  print(Stack.LIMIT)                              //> 3
+  print(Stack.SAMPLE.full?())                     //> false
+  print(Stack { items: ["a", "b", "c"] }.full?()) //> true
+  print(Ops.TWICE(4))                             //> 8
 }

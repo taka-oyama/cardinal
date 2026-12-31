@@ -1,2 +1,2 @@
-fn f(): i64 { try "1".parse<i64>() }   //! needs a function that returns a `result`
+fn f(): i64 { try "1".parse<i64>() } //! needs a function that returns a `result`
 fn main() {}

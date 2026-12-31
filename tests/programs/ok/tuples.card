@@ -54,25 +54,25 @@ fn sign($a: bool, $b: bool): str {
 fn main() {
   // values, types and parts
   $t := (1, "a", 2.5)
-  print($t)                           //> (1, "a", 2.5)
-  print($t.0 + 1)                     //> 2
-  print($t.1.to_upper())                 //> A
+  print($t)              //> (1, "a", 2.5)
+  print($t.0 + 1)        //> 2
+  print($t.1.to_upper()) //> A
   $deep: ((i8, u8), arr<(str, bool)>) = ((1, 2), [("x", true)])
-  print($deep.0.1)                    //> 2
-  print($deep.1[0].0)                 //> x
-  print((5, 6).1)                     //> 6
-  print((7))                          //> 7
-  print(ORIGIN)                       //> (0, 0)
+  print($deep.0.1)    //> 2
+  print($deep.1[0].0) //> x
+  print((5, 6).1)     //> 6
+  print((7))          //> 7
+  print(ORIGIN)       //> (0, 0)
   $long := (
     1,
     2,
   )
-  print($long)                        //> (1, 2)
-  print(swap((1, "b")))               //> ("b", 1)
-  print(scaled("", (1, 2), 3).to_arr())   //> [3, 6]
+  print($long)                          //> (1, 2)
+  print(swap((1, "b")))                 //> ("b", 1)
+  print(scaled("", (1, 2), 3).to_arr()) //> [3, 6]
   $fns := (|$x: i64| $x + 1, 10)
-  print($fns.0($fns.1))               //> 11
-  for $i in $long.0..<$long.1 { print($i) }   //> 1
+  print($fns.0($fns.1))                     //> 11
+  for $i in $long.0..<$long.1 { print($i) } //> 1
 
   // by value, and changed in place
   $p := (1, 2)
@@ -81,41 +81,41 @@ fn main() {
   $p.1 += 5
   move_right!(&$p, 100)
   apply(&$p, |&$q| { $q.1 *= 2 })
-  print($"{$before} {$p}")            //> (1, 2) (110, 14)
+  print($"{$before} {$p}") //> (1, 2) (110, 14)
   $named := ([1], "list")
   $named.0.push!(2)
-  print($named)                       //> ([1, 2], "list")
+  print($named) //> ([1, 2], "list")
   $player := Player { name: "Ana", at: (0.0, 0.0) }
   $player.at.1 -= 1.5
-  print($player)                      //> Player { name: "Ana", at: (0.0, -1.5) }
+  print($player) //> Player { name: "Ana", at: (0.0, -1.5) }
 
   exchange!(&$player.at.0, &$player.at.1)
-  print($player.at)                   //> (-1.5, 0.0)
+  print($player.at) //> (-1.5, 0.0)
 
   // taken apart
   ($a, $b) := (1, "x")
   $b += "y"
-  print($"{$a} {$b}")                 //> 1 xy
+  print($"{$a} {$b}") //> 1 xy
   (($c, _), $d) := ((3, 4), 5)
-  print($c + $d)                      //> 8
+  print($c + $d) //> 8
   ($small, $big): (u8, f32) = (255, 0.5)
-  print($"{$small} {$big}")           //> 255 0.5
+  print($"{$small} {$big}") //> 255 0.5
   (.id($raw), $label) := (Id.id(9), "nine")
-  print($"{$raw} {$label}")           //> 9 nine
+  print($"{$raw} {$label}") //> 9 nine
   match min_max([3, 1, 2]) {
-    some(($lo, $hi)) => print($"{$lo} to {$hi}"),   //> 1 to 3
+    some(($lo, $hi)) => print($"{$lo} to {$hi}"), //> 1 to 3
     none => print("empty"),
   }
-  print(min_max([]))                  //> none
-  print(sign(true, false) + sign(false, false))   //> oneneither
+  print(min_max([]))                            //> none
+  print(sign(true, false) + sign(false, false)) //> oneneither
   match (2, "two") {
     (1, _) => print("one"),
-    (_, "two") => print("word"),      //> word
+    (_, "two") => print("word"), //> word
     _ => print("other"),
   }
   match Shape.box((0, 0), (2, 3)) {
     .dot => print("dot"),
-    .box(_, ($w, $h)) => print($w * $h),   //> 6
+    .box(_, ($w, $h)) => print($w * $h), //> 6
   }
   match run() { ok(_) => print("ran"), err($e) => print($e) }
   //> 3 fine
@@ -125,13 +125,13 @@ fn main() {
   $x := 1
   $y := 2
   ($x, $y) = ($y, $x)
-  print($"{$x} {$y}")                 //> 2 1
+  print($"{$x} {$y}") //> 2 1
   $xs := [1, 2, 3]
   ($xs[0], ($xs[2], _)) = ($xs[2], ($xs[0], "unused"))
-  print($xs)                          //> [3, 2, 1]
+  print($xs) //> [3, 2, 1]
   $m: map<str, i64> = [:]
   ($m["a"], $x) = (1, 2)
-  print($m)                           //> ["a": 1]
+  print($m) //> ["a": 1]
 
   // loops and closures
   for ($name, $n) in [("a", 1), ("b", 2)] { print($"{$name}{$n}") }
@@ -139,7 +139,7 @@ fn main() {
   //> b2
   for ($i, $word) in numbered(["x", "y"]) {
     $word += "!"
-    if $i == 1 { print($"{$i} {$word}") }          //> 1 y!
+    if $i == 1 { print($"{$i} {$word}") } //> 1 y!
   }
   $grid := [(0, 0): "start", (1, 2): "end"]
   for (($col, $row), $what) in $grid { print($"{$col},{$row} {$what}") }
@@ -153,26 +153,26 @@ fn main() {
   //> again
   $pairs := [(1, "a"), (2, "b")]
   for &$pair in &$pairs { $pair.0 *= 10 }
-  print($pairs)                       //> [(10, "a"), (20, "b")]
-  print($pairs.map(|($n, _)| $n + 1)) //> [11, 21]
-  print($pairs.fold(0, |$sum, ($n, _)| $sum + $n))   //> 30
+  print($pairs)                                    //> [(10, "a"), (20, "b")]
+  print($pairs.map(|($n, _)| $n + 1))              //> [11, 21]
+  print($pairs.fold(0, |$sum, ($n, _)| $sum + $n)) //> 30
   $add := fn(($l, $r): (i64, i64)): i64 { $l + $r }
-  print($add((2, 3)))                 //> 5
+  print($add((2, 3))) //> 5
   $flip := |($l, $r)| ($r, $l)
-  print($flip((1, true)))             //> (true, 1)
+  print($flip((1, true))) //> (true, 1)
   $total := 0
   $pairs.map(|($n, _)| { $total += $n; $n })
-  print($total)                       //> 30
+  print($total) //> 30
 
   // compared, sorted and used as keys
-  print((1, "a") == (1, "a"))         //> true
-  print((1, "b") < (1, "a"))          //> false
-  print((1, 9) < (2, 0) and (1, 2) <= (1, 2))   //> true
+  print((1, "a") == (1, "a"))                 //> true
+  print((1, "b") < (1, "a"))                  //> false
+  print((1, 9) < (2, 0) and (1, 2) <= (1, 2)) //> true
   $rows := [("b", 1), ("a", 2), ("a", 0)]
   $rows.sort!()
-  print($rows)                        //> [("a", 0), ("a", 2), ("b", 1)]
+  print($rows) //> [("a", 0), ("a", 2), ("b", 1)]
   $rows.sort_by!(|($s, $n)| ($n, $s))
-  print($rows)                        //> [("a", 0), ("b", 1), ("a", 2)]
-  print($grid[(1, 2)])                //> end
-  print($grid.contains_key?((2, 1)))  //> false
+  print($rows)                       //> [("a", 0), ("b", 1), ("a", 2)]
+  print($grid[(1, 2)])               //> end
+  print($grid.contains_key?((2, 1))) //> false
 }

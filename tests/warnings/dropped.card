@@ -33,42 +33,42 @@ fn later<T>($f: fn(): T): T { $f() }
 
 fn copies() {
   $xs := [3, 1, 2]
-  $xs.sort()                     //? `sort` gives a copy, which is not used
-  $xs.sort_by(|$x| -$x)          //? `sort_by` gives a copy, which is not used
-  $xs.reverse()                  //? `reverse` gives a copy, which is not used
-  $xs.map(|$x| $x * 2)           //? this value is not used
-  $xs.filter(|$x| $x > 1)        //? this value is not used
-  $xs.get(0)                     //? this value is not used
-  Songs { names: ["a"] }.map(|$s| $s.len())   //? this value is not used
-  "a".to_upper()                 //? this value is not used
-  secret.new("a").append("b")    //? this value is not used
+  $xs.sort()                                //? `sort` gives a copy, which is not used
+  $xs.sort_by(|$x| -$x)                     //? `sort_by` gives a copy, which is not used
+  $xs.reverse()                             //? `reverse` gives a copy, which is not used
+  $xs.map(|$x| $x * 2)                      //? this value is not used
+  $xs.filter(|$x| $x > 1)                   //? this value is not used
+  $xs.get(0)                                //? this value is not used
+  Songs { names: ["a"] }.map(|$s| $s.len()) //? this value is not used
+  "a".to_upper()                            //? this value is not used
+  secret.new("a").append("b")               //? this value is not used
   $key := secret.new("a")
-  $key.append("b")               //? `append` gives a copy, which is not used
-  Request.new(.get, "http://localhost").with_header("a", "b")   //? this value is not used
+  $key.append("b")                                            //? `append` gives a copy, which is not used
+  Request.new(.get, "http://localhost").with_header("a", "b") //? this value is not used
   time.Date.new(2026, 1, 31).unwrap().add_days(1)
-  rand.shuffle($xs)              //? this value is not used
-  Json.encode($xs)               //? this value is not used
+  rand.shuffle($xs) //? this value is not used
+  Json.encode($xs)  //? this value is not used
 
   // This changes nothing, but `shuffle!` is next to it.
   $deck := Deck { cards: $xs }
-  $deck.shuffle()                //? `shuffle` gives a copy, which is not used
+  $deck.shuffle() //? `shuffle` gives a copy, which is not used
 }
 
 fn values($a: i64, $b: i64) {
-  $a == $b          //? this value is not used
-  $a + $b           //? this value is not used
-  $"{$a}"           //? this value is not used
-  ($a, [$b])        //? this value is not used
-  $a                //? this value is not used
+  $a == $b   //? this value is not used
+  $a + $b    //? this value is not used
+  $"{$a}"    //? this value is not used
+  ($a, [$b]) //? this value is not used
+  $a         //? this value is not used
   match load() {
-    some(_) => 1    //? this value is not used
+    some(_) => 1 //? this value is not used
     none => print("none")
   }
-  if $a > $b { "more" }   //? this value is not used
+  if $a > $b { "more" } //? this value is not used
   later(|| $a)
 }
 
-fn half($n: i64) { $n / 2 }   //? this value is not used
+fn half($n: i64) { $n / 2 } //? this value is not used
 
 // All of this may do more than give a value.
 fn calls() {
@@ -112,5 +112,5 @@ test("stops") {
   assert(panics?($xs[1]))
   assert(panics?({ $xs[1]; nothing }))
   assert(panics?({ $x := $xs[1] }))
-  $xs.empty?()   //? this value is not used
+  $xs.empty?() //? this value is not used
 }

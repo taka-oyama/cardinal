@@ -10,23 +10,23 @@ fn main() {
   greet_all(["Ana", "Bo"])
   //> hi Ana
   //> hi Bo
-  $x := greet("Cy")     //> hi Cy
-  print($x)     //> nothing
-  print($x == nothing)     //> true
+  $x := greet("Cy")    //> hi Cy
+  print($x)            //> nothing
+  print($x == nothing) //> true
   $y: nothing = {}
-  print([$y, nothing])     //> [nothing, nothing]
+  print([$y, nothing]) //> [nothing, nothing]
 
-  print(save(true))     //> ok(nothing)
-  match save(true) { ok(nothing) => print("saved"), err($e) => print($e) }     //> saved
-  match save(false) { ok(_) => print("saved"), err($e) => print($e) }     //> disk full
-  print(save(true) == ok(nothing))     //> true
+  print(save(true))                                                        //> ok(nothing)
+  match save(true) { ok(nothing) => print("saved"), err($e) => print($e) } //> saved
+  match save(false) { ok(_) => print("saved"), err($e) => print($e) }      //> disk full
+  print(save(true) == ok(nothing))                                         //> true
 
   $f: fn(str): nothing = greet
-  $f("Di")     //> hi Di
-  print(run(|| nothing))     //> nothing
+  $f("Di")               //> hi Di
+  print(run(|| nothing)) //> nothing
 
   // Not the same as `none`, which is an `option` without a value.
   $found: option<nothing> = some(nothing)
-  print($"{$found} {$found == none}")     //> some(nothing) false
-  print(Reply { status: 204, body: nothing })     //> Reply { status: 204, body: nothing }
+  print($"{$found} {$found == none}")         //> some(nothing) false
+  print(Reply { status: 204, body: nothing }) //> Reply { status: 204, body: nothing }
 }

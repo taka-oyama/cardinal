@@ -1,3 +1,3 @@
 fn main() {
-  $x := if true { 1 }     //! this `if` needs an `else`
+  $x := if true { 1 } //! this `if` needs an `else`
 }

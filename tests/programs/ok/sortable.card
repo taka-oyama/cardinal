@@ -2,7 +2,7 @@
 struct Player { name: str, score: i64 }
 
 extend Player impl Ord<i64> {
-  pub fn order($self): i64 { -$self.score }   // the best score comes first
+  pub fn order($self): i64 { -$self.score } // the best score comes first
 }
 
 struct Version { major: i64, minor: i64 }
@@ -79,77 +79,77 @@ fn main() {
   // Equal ones stay as they are.
   $players := [Player { name: "Ann", score: 3 }, Player { name: "Bob", score: 9 }, Player { name: "Cy", score: 3 }]
   $players.sort!()
-  print($players.map(|$p| $p.name))                  //> ["Bob", "Ann", "Cy"]
+  print($players.map(|$p| $p.name)) //> ["Bob", "Ann", "Cy"]
 
   ($bob, $ann, $cy) := ($players[0], $players[1], $players[2])
-  print(($bob < $ann, $bob <= $ann, $bob > $ann, $bob >= $ann))    //> (true, true, false, false)
-  print(($ann < $bob, $ann <= $bob, $ann > $bob, $ann >= $bob))    //> (false, false, true, true)
-  print(($ann < $cy, $ann <= $cy, $ann > $cy, $ann >= $cy))        //> (false, true, false, true)
-  print($ann == $cy)                                 //> false
-  print($bob.order())                                //> -9
+  print(($bob < $ann, $bob <= $ann, $bob > $ann, $bob >= $ann)) //> (true, true, false, false)
+  print(($ann < $bob, $ann <= $bob, $ann > $bob, $ann >= $bob)) //> (false, false, true, true)
+  print(($ann < $cy, $ann <= $cy, $ann > $cy, $ann >= $cy))     //> (false, true, false, true)
+  print($ann == $cy)                                            //> false
+  print($bob.order())                                           //> -9
 
   $team := Team { players: [$cy, $bob] }
   $team.players.sort!()
-  print($team.players[0].name)                       //> Bob
+  print($team.players[0].name) //> Bob
 
   $versions := [Version { major: 1, minor: 10 }, Version { major: 1, minor: 9 }, Version { major: 0, minor: 99 }]
-  print(sorted($versions).map(|$v| $"{$v.major}.{$v.minor}"))      //> ["0.99", "1.9", "1.10"]
-  print(largest($versions))                          //> some(Version { major: 1, minor: 10 })
-  print(largest([3, 9, 2]))                          //> some(9)
-  print(less?(1, 2))                                 //> true
-  print(less?("b", "a"))                             //> false
-  print(less?($bob, $ann))                           //> true
+  print(sorted($versions).map(|$v| $"{$v.major}.{$v.minor}")) //> ["0.99", "1.9", "1.10"]
+  print(largest($versions))                                   //> some(Version { major: 1, minor: 10 })
+  print(largest([3, 9, 2]))                                   //> some(9)
+  print(less?(1, 2))                                          //> true
+  print(less?("b", "a"))                                      //> false
+  print(less?($bob, $ann))                                    //> true
 
   // As the key of `sort_by!`, and inside an `arr` or a tuple.
   $named := [("b", Size.large), ("c", Size.small), ("a", Size.custom(2)), ("d", Size.small)]
   $named.sort_by!(|($_, $size)| $size)
-  print($named.map(|($n, $_)| $n).join(""))          //> cdab
+  print($named.map(|($n, $_)| $n).join("")) //> cdab
   $named.sort_by!(|($n, $size)| ($size, $n != "d"))
-  print($named.map(|($n, $_)| $n).join(""))          //> dcab
+  print($named.map(|($n, $_)| $n).join("")) //> dcab
   $named.sort_by!(|($n, $_)| $n)
-  print($named.map(|($n, $_)| $n).join(""))          //> abcd
-  print([Size.small] < [Size.small, Size.large])     //> true
-  print([Size.large, Size.small] <= [Size.medium])   //> false
-  print((Size.small, 0.0 / 0.0) >= (Size.small, 1.0))    //> false
-  print((1, Size.large) < (1, Size.small))           //> false
-  print((1, Size.custom(3)) >= (1, Size.large))      //> true
+  print($named.map(|($n, $_)| $n).join(""))           //> abcd
+  print([Size.small] < [Size.small, Size.large])      //> true
+  print([Size.large, Size.small] <= [Size.medium])    //> false
+  print((Size.small, 0.0 / 0.0) >= (Size.small, 1.0)) //> false
+  print((1, Size.large) < (1, Size.small))            //> false
+  print((1, Size.custom(3)) >= (1, Size.large))       //> true
 
-  print(sorted([Pile { items: ["a", "b"] }, Pile { items: ["c"] }]))    //> [Pile { items: ["c"] }, Pile { items: ["a", "b"] }]
-  print(sorted([[Size.large], [], [Size.small, Size.large]]))      //> [[], [small, large], [large]]
+  print(sorted([Pile { items: ["a", "b"] }, Pile { items: ["c"] }])) //> [Pile { items: ["c"] }, Pile { items: ["a", "b"] }]
+  print(sorted([[Size.large], [], [Size.small, Size.large]]))        //> [[], [small, large], [large]]
   $none: arr<Size> = []
-  print(sorted($none))                               //> []
+  print(sorted($none)) //> []
 
   $files := ["11. b.txt", "1. b.txt", "notes.txt", "2. c.txt", "1. a.txt"].map(|$name| File { name: $name })
   $files.sort!()
-  print($files.map(|$f| $f.name))                    //> ["notes.txt", "1. a.txt", "1. b.txt", "2. c.txt", "11. b.txt"]
-  print($files[1].order())                           //> (1, "1. a.txt")
-  print($files[3] < $files[4])                       //> true
-  print(largest($files))                             //> some(File { name: "11. b.txt" })
+  print($files.map(|$f| $f.name)) //> ["notes.txt", "1. a.txt", "1. b.txt", "2. c.txt", "11. b.txt"]
+  print($files[1].order())        //> (1, "1. a.txt")
+  print($files[3] < $files[4])    //> true
+  print(largest($files))          //> some(File { name: "11. b.txt" })
 
   ($a, $b) := (Tag { text: "a" }, Tag { text: "b" })
-  print(($a < $b, $b <= $a))                         //> (true, false)
+  print(($a < $b, $b <= $a)) //> (true, false)
   $entries := [
     Entry { size: Size.large, tags: [] },
     Entry { size: Size.small, tags: [$b] },
     Entry { size: Size.small, tags: [$a, $b] },
   ]
   $entries.sort!()
-  print($entries.map(|$e| $e.tags.len()))            //> [2, 1, 0]
-  print(sorted([Box { it: 2 }, Box { it: 1 }]))      //> [Box { it: 1 }, Box { it: 2 }]
-  print(Box { it: Box { it: $b } } > Box { it: Box { it: $a } })      //> true
+  print($entries.map(|$e| $e.tags.len()))                        //> [2, 1, 0]
+  print(sorted([Box { it: 2 }, Box { it: 1 }]))                  //> [Box { it: 1 }, Box { it: 2 }]
+  print(Box { it: Box { it: $b } } > Box { it: Box { it: $a } }) //> true
   $crates := [$b, $a].map(|$t| Crate { boxed: Box { it: Box { it: $t } } })
-  print(sorted($crates)[0].boxed.it.it.text)         //> a
+  print(sorted($crates)[0].boxed.it.it.text) //> a
 
   $leaf := Tree { id: 1, parts: [] }
   $twig := Tree { id: 2, parts: [$leaf] }
   $trees := [Tree { id: 3, parts: [$twig] }, Tree { id: 4, parts: [$leaf, $leaf] }, $twig, $leaf]
-  print(sorted($trees).map(|$t| $t.id))              //> [1, 2, 4, 3]
+  print(sorted($trees).map(|$t| $t.id)) //> [1, 2, 4, 3]
 
   $readings := [0.0 / 0.0, 2.5, -1.0].map(|$value| Reading { value: $value })
-  print(sorted($readings).map(|$r| $r.value))        //> [-1.0, 2.5, NaN]
-  print($readings[0] < $readings[1])                 //> false
-  print(sorted([some(2), none, some(1)]))            //> [none, some(1), some(2)]
+  print(sorted($readings).map(|$r| $r.value)) //> [-1.0, 2.5, NaN]
+  print($readings[0] < $readings[1])          //> false
+  print(sorted([some(2), none, some(1)]))     //> [none, some(1), some(2)]
 
-  print(5.order("pears"))                            //> 5 pears
-  print(Cart { order: "tea" }.order())               //> tea
+  print(5.order("pears"))              //> 5 pears
+  print(Cart { order: "tea" }.order()) //> tea
 }

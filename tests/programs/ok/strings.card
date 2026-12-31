@@ -1,33 +1,33 @@
 fn main() {
   $name := "Zoë"
   print($"Hi {$name}, {$name.len()} letters")        //> Hi Zoë, 3 letters
-  print("{\"plain\": \"braces\"} \{$name}")         //> {"plain": "braces"} {$name}
-  print($"nested {$name.replace("ë", $"{$name}!")}")  //> nested ZoZoë!
-  print("tab\tquote\" \u{41}")                      //> tab	quote" A
+  print("{\"plain\": \"braces\"} \{$name}")          //> {"plain": "braces"} {$name}
+  print($"nested {$name.replace("ë", $"{$name}!")}") //> nested ZoZoë!
+  print("tab\tquote\" \u{41}")                       //> tab	quote" A
   $s := "a"
   $s += "b"
   $t := $s
   $s += "c"
-  print($s + $t)                                    //> abcab
+  print($s + $t) //> abcab
   for $c in "añb" { print($c) }
   //> a
   //> ñ
   //> b
-  print("a,b,,c".split(","))                        //> ["a", "b", "", "c"]
-  print(["x", "y"].join("-"))                       //> x-y
-  print("hello".slice(1, 3))                        //> el
-  print("  pad ".trim().to_upper())                 //> PAD
-  print("abc" < "abd")                              //> true
-  print("12".parse<i32>())                          //> ok(12)
-  print("300".parse<u8>())                          //> err("\"300\" is not a valid u8")
+  print("a,b,,c".split(","))        //> ["a", "b", "", "c"]
+  print(["x", "y"].join("-"))       //> x-y
+  print("hello".slice(1, 3))        //> el
+  print("  pad ".trim().to_upper()) //> PAD
+  print("abc" < "abd")              //> true
+  print("12".parse<i32>())          //> ok(12)
+  print("300".parse<u8>())          //> err("\"300\" is not a valid u8")
   $x: result<f64, str> = "2.5".parse()
-  print($x.unwrap())                                //> 2.5
-  print("true".parse<bool>().unwrap_or(false))      //> true
+  print($x.unwrap())                           //> 2.5
+  print("true".parse<bool>().unwrap_or(false)) //> true
   print("line one"
     .to_upper()
-    .contains?("ONE"))                               //> true
+    .contains?("ONE")) //> true
   print(["", "hello", "a long ascii string!", "café", "a long string with 🎉"].map(|$x| $x.ascii?()))
   //> [true, true, true, false, false]
-  print("Zoë".slice(0, 2).ascii?())                  //> true
-  print("Zoë".replace("ë", "e").ascii?())            //> true
+  print("Zoë".slice(0, 2).ascii?())       //> true
+  print("Zoë".replace("ë", "e").ascii?()) //> true
 }

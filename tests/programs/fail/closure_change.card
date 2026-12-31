@@ -1,4 +1,4 @@
 fn main() {
   $n := 0
-  $f := || { $n += 1 }     //! cannot change `$n` here, because a closure that may run later has its own copy
+  $f := || { $n += 1 } //! cannot change `$n` here, because a closure that may run later has its own copy
 }

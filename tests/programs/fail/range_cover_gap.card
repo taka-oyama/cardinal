@@ -1,4 +1,4 @@
 fn main() {
   $x: i64 = 5
-  match $x { ...-10 => print(1), 5... => print(2) }  //! does not cover `-9..<5`
+  match $x { ...-10 => print(1), 5... => print(2) } //! does not cover `-9..<5`
 }

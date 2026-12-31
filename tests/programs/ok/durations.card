@@ -25,84 +25,84 @@ fn secs($d: dur): i64 { millis($d) / 1000 + $d.to_secs() }
 fn millis($d: dur): i64 { $d.to_millis() }
 
 fn main() {
-  print([1ns, 2us, 3ms, 4s, 5m, 6h])             //> [1ns, 2us, 3ms, 4s, 5m, 6h]
-  print([1.25s, 0.1h, 1.5m, 1_000ms, 0s])        //> [1.25s, 6m, 1m 30s, 1s, 0s]
+  print([1ns, 2us, 3ms, 4s, 5m, 6h])      //> [1ns, 2us, 3ms, 4s, 5m, 6h]
+  print([1.25s, 0.1h, 1.5m, 1_000ms, 0s]) //> [1.25s, 6m, 1m 30s, 1s, 0s]
   // Nothing is rounded.
-  print((0.001us, 1.000000001s, 1.50000000000000000000s, 0.0000000000025h))   //> (1ns, 1.000000001s, 1.5s, 9ns)
-  print((-90s, -0.5ms, -(2h)))                   //> (-(1m 30s), -500us, -2h)
-  print(90s.to_mins())                           //> 1
-  print($"{250ms}, {[1m]}")                      //> 250ms, [1m]
-  print((24h == dur.from_days(1), 59m < 1h, [1s: "a"][1000ms]))   //> (true, true, "a")
+  print((0.001us, 1.000000001s, 1.50000000000000000000s, 0.0000000000025h)) //> (1ns, 1.000000001s, 1.5s, 9ns)
+  print((-90s, -0.5ms, -(2h)))                                              //> (-(1m 30s), -500us, -2h)
+  print(90s.to_mins())                                                      //> 1
+  print($"{250ms}, {[1m]}")                                                 //> 250ms, [1m]
+  print((24h == dur.from_days(1), 59m < 1h, [1s: "a"][1000ms]))             //> (true, true, "a")
 
   // `+` and `-`.
   $h := dur.from_hours(1)
-  print(($h + 30m, 1h - 5m, 1m - $h, 1s + 1s - 1s))   //> (1h 30m, 55m, -59m, 1s)
+  print(($h + 30m, 1h - 5m, 1m - $h, 1s + 1s - 1s)) //> (1h 30m, 55m, -59m, 1s)
   $d := 1h + 30m
   $d += 5s
   $d -= 1m
-  print($d)                                      //> 1h 29m 5s
+  print($d) //> 1h 29m 5s
   $all := [5s, 1m]
   $all[0] += 1ms
-  print($all)                                    //> [5.001s, 1m]
-  print(sum(1s, 2s))                             //> 3s
-  print(diff(1h, 15m))                           //> 45m
-  print([3s, 1s, 2s].to_seq().fold(0s, |$a, $b| $a + $b))   //> 6s
+  print($all)                                             //> [5.001s, 1m]
+  print(sum(1s, 2s))                                      //> 3s
+  print(diff(1h, 15m))                                    //> 45m
+  print([3s, 1s, 2s].to_seq().fold(0s, |$a, $b| $a + $b)) //> 6s
 
   // `*` with a whole number.
   $n := 7
-  print((5s * 2, 1s + 2s * 3, 5s * $n, $h * -1, -5s * 2, 1.5ms * 0))   //> (10s, 7s, 35s, -1h, -10s, 0s)
+  print((5s * 2, 1s + 2s * 3, 5s * $n, $h * -1, -5s * 2, 1.5ms * 0)) //> (10s, 7s, 35s, -1h, -10s, 0s)
   $pause := 100ms
   $pause *= 2
   $pause *= $n
-  print(($pause, $pause == 100ms.mul(n: 14)))    //> (1.4s, true)
+  print(($pause, $pause == 100ms.mul(n: 14))) //> (1.4s, true)
   $all[1] *= 3
-  print($all)                                    //> [5.001s, 3m]
-  print([1s, 2s].map(|$d| $d * 2))               //> [2s, 4s]
+  print($all)                      //> [5.001s, 3m]
+  print([1s, 2s].map(|$d| $d * 2)) //> [2s, 4s]
 
   // `/` with a whole number.
-  print((5s / 2, 1h / 4, 5ns / 2, -5ns / 2, 10s / -2, 0s / 3))   //> (2.5s, 15m, 2ns, -2ns, -5s, 0s)
+  print((5s / 2, 1h / 4, 5ns / 2, -5ns / 2, 10s / -2, 0s / 3)) //> (2.5s, 15m, 2ns, -2ns, -5s, 0s)
   $half := 1.4s
   $half /= 2
   $half /= $n
-  print(($half, $half == 1.4s.div(n: 14)))       //> (100ms, true)
+  print(($half, $half == 1.4s.div(n: 14))) //> (100ms, true)
   $all[1] /= 3
-  print($all)                                    //> [5.001s, 1m]
-  print([5s, 1m].map(|$d| $d / 2))               //> [2.5s, 30s]
-  print(SHORTER)                                 //> (15s, -2ns)
+  print($all)                      //> [5.001s, 1m]
+  print([5s, 1m].map(|$d| $d / 2)) //> [2.5s, 30s]
+  print(SHORTER)                   //> (15s, -2ns)
 
   // In constants, parameters and small functions.
-  print((TIMEOUT, LIMIT, LIMITS, Job.HOURLY))    //> (30s, 1h 29m 30s, [1h 29m 31s, -5m], Job { every: 1h })
-  print(LONGER)                                  //> (1m 31s, 10s)
+  print((TIMEOUT, LIMIT, LIMITS, Job.HOURLY)) //> (30s, 1h 29m 30s, [1h 29m 31s, -5m], Job { every: 1h })
+  print(LONGER)                               //> (1m 31s, 10s)
   $duration := 3m + 20s
-  print(duration(Song { duration: $duration }))   //> 3m 20s
-  print((wait(), wait(2h)))                      //> ("wait 500us", "wait 2h")
-  print((secs(5s), 5s.add(1s), [5s].map(|$d| $d.div(2))))   //> (10, 6s, [2.5s])
+  print(duration(Song { duration: $duration }))           //> 3m 20s
+  print((wait(), wait(2h)))                               //> ("wait 500us", "wait 2h")
+  print((secs(5s), 5s.add(1s), [5s].map(|$d| $d.div(2)))) //> (10, 6s, [2.5s])
   for $i in 0..<2 {
     $x := 7s
     $x += 1s
-    print($x)                                    //> 8s
-  }                                              //> 8s
+    print($x) //> 8s
+  }           //> 8s
 
-  print(instant.EPOCH.add(2h + 1s))              //> 1970-01-01T02:00:01Z
-  print(match 3s { $d if $d < 5s => "short", _ => "long" })   //> short
-  print(match dur.ZERO { dur.ZERO => "zero", _ => "other" })  //> zero
-  print(checked(170141183460469231731687303715884105727ns + 1ns))   //> none
-  print(checked(1s + 2s))                        //> some(3s)
+  print(instant.EPOCH.add(2h + 1s))                               //> 1970-01-01T02:00:01Z
+  print(match 3s { $d if $d < 5s => "short", _ => "long" })       //> short
+  print(match dur.ZERO { dur.ZERO => "zero", _ => "other" })      //> zero
+  print(checked(170141183460469231731687303715884105727ns + 1ns)) //> none
+  print(checked(1s + 2s))                                         //> some(3s)
 
   // ISO 8601 JSON encoding, decoding and parsing.
-  print(Json.encode(Job { every: 1h + 30m }))    //> {"every":"PT1H30M"}
-  print(Json.encode([0s, 250ms, -5s, 24h]))      //> ["PT0S","PT0.25S","-PT5S","PT24H"]
-  print(Json.encode([1ns, (1h + 30m + 250ms) * -1])) //> ["PT0.000000001S","-PT1H30M0.25S"]
-  print(Json.decode<arr<dur>>(`["PT0.000000001S","-PT1H30M0.25S"]`))   //> ok([1ns, -(1h 30m 0.25s)])
-  print(Json.decode<Job>(`{"every":"PT1H30M"}`)) //> ok(Job { every: 1h 30m })
-  print(Json.decode<dur>(`"P1DT2H30M"`))         //> ok(1d 2h 30m)
-  print(Json.decode<dur>(`"P1M"`))               //> err("a duration cannot use years, months or weeks (line 1, column 1)")
-  print(Json.decode<dur>(`"PT"`))                //> err("expected a duration such as PT30S (line 1, column 1)")
-  print(Json.decode<dur>("30"))                  //> err("expected a string, found a number (line 1, column 1)")
-  print(Json.encode([30s: "half"]))              //> {"PT30S":"half"}
-  print(Json.decode<map<dur, str>>(`{"PT30S":"half"}`))   //> ok([30s: "half"])
-  print(dur.parse("PT45S"))                      //> ok(45s)
-  print("PT1M30.5S".parse<dur>())                //> ok(1m 30.5s)
-  print(Type.of(5s).name)                        //> dur
+  print(Json.encode(Job { every: 1h + 30m }))                        //> {"every":"PT1H30M"}
+  print(Json.encode([0s, 250ms, -5s, 24h]))                          //> ["PT0S","PT0.25S","-PT5S","PT24H"]
+  print(Json.encode([1ns, (1h + 30m + 250ms) * -1]))                 //> ["PT0.000000001S","-PT1H30M0.25S"]
+  print(Json.decode<arr<dur>>(`["PT0.000000001S","-PT1H30M0.25S"]`)) //> ok([1ns, -(1h 30m 0.25s)])
+  print(Json.decode<Job>(`{"every":"PT1H30M"}`))                     //> ok(Job { every: 1h 30m })
+  print(Json.decode<dur>(`"P1DT2H30M"`))                             //> ok(1d 2h 30m)
+  print(Json.decode<dur>(`"P1M"`))                                   //> err("a duration cannot use years, months or weeks (line 1, column 1)")
+  print(Json.decode<dur>(`"PT"`))                                    //> err("expected a duration such as PT30S (line 1, column 1)")
+  print(Json.decode<dur>("30"))                                      //> err("expected a string, found a number (line 1, column 1)")
+  print(Json.encode([30s: "half"]))                                  //> {"PT30S":"half"}
+  print(Json.decode<map<dur, str>>(`{"PT30S":"half"}`))              //> ok([30s: "half"])
+  print(dur.parse("PT45S"))                                          //> ok(45s)
+  print("PT1M30.5S".parse<dur>())                                    //> ok(1m 30.5s)
+  print(Type.of(5s).name)                                            //> dur
   time.sleep(0.5ms)
 }

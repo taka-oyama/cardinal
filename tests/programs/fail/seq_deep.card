@@ -1,2 +1,2 @@
-fn f($n: i64): seq<i64> { for $x in f($n + 1) { yield $x } }   //! stack overflow
+fn f($n: i64): seq<i64> { for $x in f($n + 1) { yield $x } } //! stack overflow
 fn main() { print(f(0).count()) }

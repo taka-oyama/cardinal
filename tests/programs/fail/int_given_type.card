@@ -1,2 +1,2 @@
 fn next($x: Int): str { $"{$x + 1}" }
-fn main() { print(next<i64>(1)) }    //! `next` takes 0 type argument(s), found 1
+fn main() { print(next<i64>(1)) } //! `next` takes 0 type argument(s), found 1

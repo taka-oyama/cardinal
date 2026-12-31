@@ -53,16 +53,16 @@ fn over($n: i64): i64 { $n + 1 }
 fn main() {
   $circle := Circle { r: 1.0 }
   $circle.grow!()
-  print($circle.area())                 //> 12.0
-  print(describe($circle))              //> a circle
-  print(describe(7))                    //> the number 7
-  print(Names.name(Pet.cat))            //> the cat
-  print(Labels.name(Pet.dog))           //> the dog
-  print("x".name())                     //> nameless
-  print(Level.high.value())             //> 9
+  print($circle.area())       //> 12.0
+  print(describe($circle))    //> a circle
+  print(describe(7))          //> the number 7
+  print(Names.name(Pet.cat))  //> the cat
+  print(Labels.name(Pet.dog)) //> the dog
+  print("x".name())           //> nameless
+  print(Level.high.value())   //> 9
   $score := Score { over: 1, override: 2 }
-  print($score.over + $score.override)  //> 3
-  print(Phase.over.over?())             //> true
-  print(Game.override.over())           //> 5
-  print(over(1))                        //> 2
+  print($score.over + $score.override) //> 3
+  print(Phase.over.over?())            //> true
+  print(Game.override.over())          //> 5
+  print(over(1))                       //> 2
 }

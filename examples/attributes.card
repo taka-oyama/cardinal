@@ -37,8 +37,8 @@ fn problems<T>($value: T): arr<str> {
 
 fn main() {
   $user := Json.decode<SignUp>(`{"firstName": "", "age": 17, "e-mail": "ana@example.com"}`).unwrap()
-  print(problems($user))                            //> ["first_name breaks filled", "age breaks min(18)"]
-  print(Json.encode($user))                         //> {"firstName":"","age":17,"e-mail":"ana@example.com"}
+  print(problems($user))    //> ["first_name breaks filled", "age breaks min(18)"]
+  print(Json.encode($user)) //> {"firstName":"","age":17,"e-mail":"ana@example.com"}
 
   $type := Type.of<SignUp>()
   for $field in $type.fields { print($"{$type.name}.{$field.name}: {$field.type_name}") }

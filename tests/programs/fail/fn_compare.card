@@ -1,1 +1,1 @@
-fn main() { $f := |$x: i64| $x; print($f == $f) }     //! cannot be compared
+fn main() { $f := |$x: i64| $x; print($f == $f) } //! cannot be compared

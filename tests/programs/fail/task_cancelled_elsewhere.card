@@ -3,8 +3,8 @@ use time
 
 fn main() {
   $t := spawn { time.sleep(1h); 1 }
-  $other := spawn { $t.wait() }     //! this task was cancelled, so it has no result
+  $other := spawn { $t.wait() } //! this task was cancelled, so it has no result
   time.sleep(1ms)
-  print($t.wait_for(1ms))           //> none
+  print($t.wait_for(1ms)) //> none
   print($other.wait())
 }

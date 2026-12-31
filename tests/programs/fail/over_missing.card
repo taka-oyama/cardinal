@@ -5,7 +5,7 @@ trait Shape {
 
 struct Circle impl Shape {
   fn area($self): f64 { 3.14 }
-  fn describe($self): str { "a circle" }  //! `describe` replaces the default of `Shape`, so it needs an `over`
+  fn describe($self): str { "a circle" } //! `describe` replaces the default of `Shape`, so it needs an `over`
   //! write `over fn describe`
 }
 fn main() {}

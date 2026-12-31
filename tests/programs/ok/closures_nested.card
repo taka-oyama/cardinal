@@ -32,23 +32,23 @@ fn first_big($xss: arr<arr<i64>>): option<i64> {
 }
 
 fn main() {
-  print(shifted([1, 2], 10).to_arr())               //> [11, 12]
-  print(pairs([1, 2], ["a", "b"]))                  //> ["1a", "1b", "2a", "2b"]
+  print(shifted([1, 2], 10).to_arr()) //> [11, 12]
+  print(pairs([1, 2], ["a", "b"]))    //> ["1a", "1b", "2a", "2b"]
   $c := Counter { n: 2, log: [] }
   $c.add_all!([1, 2])
-  print($c)                                         //> Counter { n: 8, log: ["2", "4"] }
-  print([3, 5].map(fact))                           //> [6, 120]
-  print(first_big([[1], [2, 30], [40]]))            //> some(30)
+  print($c)                              //> Counter { n: 8, log: ["2", "4"] }
+  print([3, 5].map(fact))                //> [6, 120]
+  print(first_big([[1], [2, 30], [40]])) //> some(30)
   $fs: arr<fn(): i64> = []
   for $i in 0..<3 { $fs.push!(|| $i * $i) }
-  print($fs.map(|$f| $f()))                         //> [0, 1, 4]
+  print($fs.map(|$f| $f())) //> [0, 1, 4]
   $pick := |$n: i64| match $n { 1 => "one", _ => { $s := "many"; $s } }
-  print([1, 2].map($pick))                          //> ["one", "many"]
+  print([1, 2].map($pick)) //> ["one", "many"]
   $x := 1
   $f := {
     $g := || $x
     $x := 5
     $g() + $x
   }
-  print($f)                                         //> 6
+  print($f) //> 6
 }

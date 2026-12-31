@@ -72,7 +72,7 @@ fn first_two($xs: seq<i64>): result<i64, str> {
 
 fn main() {
   $s := noisy(2)
-  print("nothing has run yet")        //> nothing has run yet
+  print("nothing has run yet") //> nothing has run yet
   for $x in $s { print($"got {$x}") }
   //> start
   //> make 0
@@ -96,9 +96,9 @@ fn main() {
   //> end
   //> none
 
-  print(Bag { items: ["a", "b"] }.each().to_arr())      //> ["a", "b"]
-  print(2.twice().to_arr())                             //> ["step 0", "step 0", "step 1", "step 1"]
-  print(chunks([1, 2, 3, 4, 5].to_seq(), 2).to_arr())   //> [[1, 2], [3, 4], [5]]
+  print(Bag { items: ["a", "b"] }.each().to_arr())    //> ["a", "b"]
+  print(2.twice().to_arr())                           //> ["step 0", "step 0", "step 1", "step 1"]
+  print(chunks([1, 2, 3, 4, 5].to_seq(), 2).to_arr()) //> [[1, 2], [3, 4], [5]]
   for $c in chunks([1, 2, 3, 4, 5].to_seq(), 2) {
     for $x in $c.to_seq() {
       if $x == 2 { break }
@@ -111,26 +111,26 @@ fn main() {
   //> [3, 4]: 4
 
   $xs := [1, 2, 3]
-  print(doubled($xs).to_arr())        //> [2, 4, 6, -3]
-  print(doubled($xs).take(2).to_arr())   //> [2, 4]
-  print($xs)                          //> [1, 2, 3]
+  print(doubled($xs).to_arr())         //> [2, 4, 6, -3]
+  print(doubled($xs).take(2).to_arr()) //> [2, 4]
+  print($xs)                           //> [1, 2, 3]
   $total := 10
   add_all(&$total, doubled($xs))
-  print($total)                       //> 19
-  print(pick(false).count())          //> 2
-  print("añ".to_seq().to_arr())       //> ['a', 'ñ']
-  print([1, 2, 3].to_seq().skip(5).first())   //> none
-  print([1, 2, 3].to_seq().take(0).count())   //> 0
+  print($total)                             //> 19
+  print(pick(false).count())                //> 2
+  print("añ".to_seq().to_arr())             //> ['a', 'ñ']
+  print([1, 2, 3].to_seq().skip(5).first()) //> none
+  print([1, 2, 3].to_seq().take(0).count()) //> 0
   print(first_two([0, 1, 2].to_seq()))
   //> parsed 0
   //> err("\"bad\" is not a valid i64")
-  print($s)                           //> seq(..)
+  print($s) //> seq(..)
 
   // A seq keeps the values it was made with.
   $n := 2
   $kept := $n.steps()
   $n = 100
-  print($kept.count())                //> 2
+  print($kept.count()) //> 2
   $jobs := ["x": $kept, "y": 1.steps()]
   for ($k, $v) in $jobs { print($"{$k} {$v.count()}") }
   //> x 2

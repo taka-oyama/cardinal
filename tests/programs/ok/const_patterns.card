@@ -2,7 +2,7 @@
 use http
 use http.Status
 
-const LIMIT: u16 = 400 + 29          // Worked out when the program starts
+const LIMIT: u16 = 400 + 29 // Worked out when the program starts
 const AGAIN: u16 = LIMIT
 const TEAPOT: u16 = 418
 const LOWEST: i64 = -5
@@ -49,26 +49,26 @@ fn text($s: str): str { match $s { NAME => "her", http.Header.ETAG => "etag", _ 
 fn main() {
   print([200u16, 201, 404, 418, 429, 503, 302].map(|$s| kind($s)))
   //> ["fine", "fine", "not found", "teapot", "too many", "server", "other"]
-  print((text("Ana"), text("ETag"), text("ana")))        //> ("her", "etag", "?")
+  print((text("Ana"), text("ETag"), text("ana"))) //> ("her", "etag", "?")
 
   // After `is`, and a number whose type is still open
-  print(-5 is LOWEST)                                    //> true
-  print((ON is ON, not (false is ON)))                   //> (true, true)
-  print(("a-b".to_seq().filter(|$c| $c is DASH).to_arr().len(), 'a' is DASH))   //> (1, false)
-  print((5s is PAUSE, 1m is PAUSE))                      //> (true, false)
+  print(-5 is LOWEST)                                                         //> true
+  print((ON is ON, not (false is ON)))                                        //> (true, true)
+  print(("a-b".to_seq().filter(|$c| $c is DASH).to_arr().len(), 'a' is DASH)) //> (1, false)
+  print((5s is PAUSE, 1m is PAUSE))                                           //> (true, false)
   $s := 429u16
-  if $s is LIMIT and $s > 1 { print("limit") }           //> limit
+  if $s is LIMIT and $s > 1 { print("limit") } //> limit
 
   // Values that hold others
   $none: arr<i64> = []
-  print(($none is EMPTY, [1] is EMPTY))                  //> (true, false)
-  print((("home", 1) is HOME, ("home", 2) is HOME))      //> (true, false)
+  print(($none is EMPTY, [1] is EMPTY))             //> (true, false)
+  print((("home", 1) is HOME, ("home", 2) is HOME)) //> (true, false)
   $nobody: option<str> = none
-  print((some("a") is NOBODY, $nobody is NOBODY))        //> (false, true)
-  print((Point { x: 0, y: 0 }.where?(), Point { x: 0, y: 1 }.where?()))      //> (true, false)
-  print([Level.low, Level.high(9), Level.high(1)].map(|$l| $l.name()))       //> ["low", "top", "high 1"]
-  print(Code.missing.value() is Status.NOT_FOUND)        //> true
-  print(3 is Box.SIZE)                                   //> true
+  print((some("a") is NOBODY, $nobody is NOBODY))                       //> (false, true)
+  print((Point { x: 0, y: 0 }.where?(), Point { x: 0, y: 1 }.where?())) //> (true, false)
+  print([Level.low, Level.high(9), Level.high(1)].map(|$l| $l.name()))  //> ["low", "top", "high 1"]
+  print(Code.missing.value() is Status.NOT_FOUND)                       //> true
+  print(3 is Box.SIZE)                                                  //> true
 
   // Inside other patterns
   $found: arr<option<u16>> = [some(404), some(429), some(1), none]
@@ -79,14 +79,14 @@ fn main() {
   //> limit
   //> 1
   //> -
-  print(match (NAME, 429u16) { (NAME, LIMIT) if ON => 1, (NAME, _) => 2, _ => 3 })   //> 1
+  print(match (NAME, 429u16) { (NAME, LIMIT) if ON => 1, (NAME, _) => 2, _ => 3 }) //> 1
 
-  print(WORD)                                            //> same
+  print(WORD) //> same
 
   // In a loop
   $n := 0
   for $i in 0u16..<1000 { match $i { TEAPOT | LIMIT => { $n += 1 }, _ => {} } }
-  print($n)                                              //> 2
+  print($n) //> 2
 }
 
 const WORD: str = match LATER { LATER => "same", _ => "other" }

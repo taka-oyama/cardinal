@@ -15,7 +15,7 @@ enum Color {
   fn name($self): str {
     match $self {
       Color.red => "red",
-      Color.mix(_, _) => "mix"
+      Color.mix(_, _) => "mix",
     }
   }
   fn first(): str { self.red.name() }
@@ -30,45 +30,45 @@ fn add($x: i64): i64 { $x + 1 }
 
 fn main() {
   // A type
-  print(Point.new(4).twice())               //> 8
-  print(Point.pair().1.x)                   //> 2
-  print(Color.red)                          //> red
-  print(Color.mix(1, 2) == BEST)            //> true
+  print(Point.new(4).twice())    //> 8
+  print(Point.pair().1.x)        //> 2
+  print(Color.red)               //> red
+  print(Color.mix(1, 2) == BEST) //> true
 
   // A value named by its type
-  print(Color.red.name())                   //> red
-  print(Color.mix(3, 4).name())             //> mix
-  print(Color.first())                      //> red
+  print(Color.red.name())       //> red
+  print(Color.mix(3, 4).name()) //> mix
+  print(Color.first())          //> red
 
   // A constant
-  print(LIMITS.len())                       //> 3
-  print(LIMITS[1].to_hex())                 //> 5
-  print(ORIGIN.x)                           //> 1
-  print(ORIGIN.y.1.len())                   //> 3
-  print(ORIGIN.twice())                     //> 2
-  print(BEST.name())                        //> mix
+  print(LIMITS.len())       //> 3
+  print(LIMITS[1].to_hex()) //> 5
+  print(ORIGIN.x)           //> 1
+  print(ORIGIN.y.1.len())   //> 3
+  print(ORIGIN.twice())     //> 2
+  print(BEST.name())        //> mix
 
   // The variants without a type
-  print(none.unwrap_or(5))                  //> 5
-  print(some(3).map(add))                   //> some(4)
+  print(none.unwrap_or(5)) //> 5
+  print(some(3).map(add))  //> some(4)
 
   // In heads, where a `{` starts the block
-  if Color.red == BEST { print("same") } else { print("other") }   //> other
+  if Color.red == BEST { print("same") } else { print("other") } //> other
   for $n in LIMITS { print($n) }
   //> 3
   //> 5
   //> 8
-  match Color.red { .red => print("yes"), _ => print("no") }   //> yes
+  match Color.red { .red => print("yes"), _ => print("no") } //> yes
 
   // Over lines
   print(LIMITS
     .map(|$x| $x * 2)
-    .len())                                 //> 3
+    .len()) //> 3
   $p := Point
     .new(7)
-  print($p.x)                               //> 7
+  print($p.x) //> 7
 
   // Next to ranges and numbers
-  print((ORIGIN.x...LIMITS[0]).to_arr())    //> [1, 2, 3]
-  print($"{Point.new(6).x} {BEST.name()}")  //> 6 mix
+  print((ORIGIN.x...LIMITS[0]).to_arr())   //> [1, 2, 3]
+  print($"{Point.new(6).x} {BEST.name()}") //> 6 mix
 }

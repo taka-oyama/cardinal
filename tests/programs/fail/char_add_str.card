@@ -1,3 +1,3 @@
 fn main() {
-  print("a" + 'b')  //! expected `str`, found `char`
+  print("a" + 'b') //! expected `str`, found `char`
 }

@@ -1,3 +1,3 @@
 fn main() {
-  if not 3 { print(1) }     //! expected `bool`
+  if not 3 { print(1) } //! expected `bool`
 }

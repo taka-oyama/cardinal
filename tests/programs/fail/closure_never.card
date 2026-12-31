@@ -1,4 +1,4 @@
 fn main() {
   $f := || panic("stop")
-  $f()                       //! runtime error: stop
+  $f() //! runtime error: stop
 }

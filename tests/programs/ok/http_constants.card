@@ -10,9 +10,9 @@ fn kind($status: u16): str {
 }
 
 fn main() {
-  print([Status.OK, Status.NOT_FOUND, Status.CREATED].map(|$s| kind($s)))   //> ["ok", "not found", "other"]
-  print((Status.IM_USED, Status.NETWORK_AUTHENTICATION_REQUIRED))           //> (226, 511)
+  print([Status.OK, Status.NOT_FOUND, Status.CREATED].map(|$s| kind($s))) //> ["ok", "not found", "other"]
+  print((Status.IM_USED, Status.NETWORK_AUTHENTICATION_REQUIRED))         //> (226, 511)
   $r := Request.new(.get, "/").with_header(Header.X_REQUEST_ID, "7").with_header(Header.WWW_AUTHENTICATE, "x")
-  print(($r.header("x-request-id"), $r.headers.len()))                      //> (some("7"), 2)
-  print(Response.new($r).with_status(Status.CREATED).with_header(Header.ETAG, "a").headers)   //> [("ETag", "a")]
+  print(($r.header("x-request-id"), $r.headers.len()))                                      //> (some("7"), 2)
+  print(Response.new($r).with_status(Status.CREATED).with_header(Header.ETAG, "a").headers) //> [("ETag", "a")]
 }

@@ -1,3 +1,3 @@
 struct P { n: i64 }
 extend P impl Ord<str> //! is missing method `order` of
-fn main() {} //! add `pub fn order($self): str`
+fn main() {}           //! add `pub fn order($self): str`

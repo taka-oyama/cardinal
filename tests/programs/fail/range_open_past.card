@@ -1,4 +1,4 @@
 fn main() {
   $small: seq<u8> = 254...
-  for $x in $small {}  //! this range has no end, but `u8` stops at 255
+  for $x in $small {} //! this range has no end, but `u8` stops at 255
 }

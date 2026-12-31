@@ -1,6 +1,6 @@
 struct Bag impl Iter<i64> {
   items: arr<i64>
   pub fn to_seq($self): seq<i64> { $self.items.to_seq() }
-  pub fn count($self): u64 { $self.items.len() }   //! write `pub over fn count`
+  pub fn count($self): u64 { $self.items.len() } //! write `pub over fn count`
 }
 fn main() {}

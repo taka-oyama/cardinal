@@ -1,4 +1,4 @@
 // A duration needs no `use`, also if it only stands in a text.
 fn main() {
-  print($"{5s}")   //> 5s
+  print($"{5s}") //> 5s
 }

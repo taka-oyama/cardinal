@@ -1,26 +1,26 @@
 fn main() {
   // Written in hex, binary or octal, a number is the same number.
-  print(0xff == 255 and 0b1010 == 10 and 0o17 == 15)   //> true
-  print(0xDEAD_beef)                            //> 3735928559
-  print(match 0x1f { 0x00..<0x20 => "control", _ => "text" })   //> control
+  print(0xff == 255 and 0b1010 == 10 and 0o17 == 15)          //> true
+  print(0xDEAD_beef)                                          //> 3735928559
+  print(match 0x1f { 0x00..<0x20 => "control", _ => "text" }) //> control
   $flags := 0b0110u8
-  print($flags & 0b0010 != 0)                   //> true
+  print($flags & 0b0010 != 0) //> true
 
   // As text, without a prefix or zeros in front.
-  print(255.to_hex())                           //> ff
-  print(10.to_binary())                         //> 1010
-  print($"0x{0xBEEFu16.to_hex().to_upper()}")   //> 0xBEEF
-  print([0u8, 1, 16].map(|$n| $n.to_hex()))     //> ["0", "1", "10"]
-  print('é' as u32)                             //> 233
-  print(('é' as u32).to_hex())                  //> e9
+  print(255.to_hex())                         //> ff
+  print(10.to_binary())                       //> 1010
+  print($"0x{0xBEEFu16.to_hex().to_upper()}") //> 0xBEEF
+  print([0u8, 1, 16].map(|$n| $n.to_hex()))   //> ["0", "1", "10"]
+  print('é' as u32)                           //> 233
+  print(('é' as u32).to_hex())                //> e9
 
   // A negative number shows its bits, so its type matters.
-  print((-1i8).to_hex())                        //> ff
-  print((-2i8).to_binary())                     //> 11111110
-  print((-1i16).to_hex())                       //> ffff
+  print((-1i8).to_hex())    //> ff
+  print((-2i8).to_binary()) //> 11111110
+  print((-1i16).to_hex())   //> ffff
   $low: i128 = -170141183460469231731687303715884105728
-  print($low.to_hex())                          //> 80000000000000000000000000000000
+  print($low.to_hex()) //> 80000000000000000000000000000000
   $high: u128 = 340282366920938463463374607431768211455
-  print($high.to_hex())                         //> ffffffffffffffffffffffffffffffff
-  print(127i8.to_binary())                      //> 1111111
+  print($high.to_hex())    //> ffffffffffffffffffffffffffffffff
+  print(127i8.to_binary()) //> 1111111
 }

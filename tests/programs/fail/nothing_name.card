@@ -1,2 +1,2 @@
-struct nothing { x: i64 }     //! `nothing` already exists
+struct nothing { x: i64 } //! `nothing` already exists
 fn main() {}

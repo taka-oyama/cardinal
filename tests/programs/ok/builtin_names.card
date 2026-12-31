@@ -1,24 +1,24 @@
 fn main() {
   $s := "hello"
-  print([$s.empty?(), $s.contains?("ell"), $s.starts_with?("he"), $s.ends_with?("x")])   //> [false, true, true, false]
+  print([$s.empty?(), $s.contains?("ell"), $s.starts_with?("he"), $s.ends_with?("x")]) //> [false, true, true, false]
   $xs := [2, 1]
   $xs.push!(3)
   $xs.insert!(0, 9)
   $xs.sort!()
   $xs.reverse!()
-  print($xs)                                  //> [9, 3, 2, 1]
-  print($xs.pop!())                           //> some(1)
-  print($xs.remove!(0))                       //> 9
-  print($xs.contains?(3))                     //> true
+  print($xs)              //> [9, 3, 2, 1]
+  print($xs.pop!())       //> some(1)
+  print($xs.remove!(0))   //> 9
+  print($xs.contains?(3)) //> true
   $xs.clear!()
-  print($xs.empty?())                         //> true
+  print($xs.empty?()) //> true
   $m := ["a": 1]
-  print($m.contains_key?("a"))                //> true
-  print($m.remove!("a"))                      //> some(1)
+  print($m.contains_key?("a")) //> true
+  print($m.remove!("a"))       //> some(1)
   $m.clear!()
-  print($m.empty?())                          //> true
-  print((0.0 / 0.0).nan?())                   //> true
-  print([some(1).some?(), some(1).none?()])   //> [true, false]
+  print($m.empty?())                        //> true
+  print((0.0 / 0.0).nan?())                 //> true
+  print([some(1).some?(), some(1).none?()]) //> [true, false]
   $r := "1".parse<i64>()
-  print([$r.ok?(), $r.err?()])                //> [true, false]
+  print([$r.ok?(), $r.err?()]) //> [true, false]
 }

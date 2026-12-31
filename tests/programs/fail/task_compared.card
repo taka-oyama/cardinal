@@ -1,4 +1,4 @@
 fn main() {
   $t := spawn { 1 }
-  print($t == $t)     //! `task<i64>` cannot be compared with `==`
+  print($t == $t) //! `task<i64>` cannot be compared with `==`
 }

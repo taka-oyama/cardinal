@@ -1,6 +1,6 @@
 use http.Request
 
 fn main() {
-  $r := Request.new("PUT", "/")     //! = help: write `.put`
+  $r := Request.new("PUT", "/") //! = help: write `.put`
   print($r)
 }

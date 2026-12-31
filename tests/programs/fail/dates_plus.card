@@ -1,5 +1,5 @@
 use time.{Date, DateTime}
-fn next($d: Date) { print($d + 1) }          //! use its method `add_days`, as in `$x.add_days(1)`
-fn between($d: Date) { print($d - $d) }      //! use its method `days_since` for the days between two
-fn long($t: DateTime) { print($t - $t) }     //! use its method `since` for the time between two
+fn next($d: Date) { print($d + 1) }      //! use its method `add_days`, as in `$x.add_days(1)`
+fn between($d: Date) { print($d - $d) }  //! use its method `days_since` for the days between two
+fn long($t: DateTime) { print($t - $t) } //! use its method `since` for the time between two
 fn main() {}

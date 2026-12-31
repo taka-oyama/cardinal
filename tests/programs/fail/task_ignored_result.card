@@ -1,4 +1,4 @@
 fn save(): result<nothing, str> { err("full") }
 fn main() {
-  spawn { save() }     //! the `result` of this task is ignored, and it may hold an error
+  spawn { save() } //! the `result` of this task is ignored, and it may hold an error
 }

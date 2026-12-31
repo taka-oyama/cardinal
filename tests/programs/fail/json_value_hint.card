@@ -1,2 +1,2 @@
 fn f($x: JsonValue) { print($x) } //! unknown type `JsonValue`
-fn main() {} //! write `Json.Value`
+fn main() {}                      //! write `Json.Value`

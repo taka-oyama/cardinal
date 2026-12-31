@@ -1,2 +1,2 @@
-fn f($n: i64): i64 { f($n + 1) + 1 }   //! stack overflow
+fn f($n: i64): i64 { f($n + 1) + 1 } //! stack overflow
 fn main() { print(f(0)) }

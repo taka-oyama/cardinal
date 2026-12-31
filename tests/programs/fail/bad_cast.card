@@ -1,4 +1,4 @@
 fn main() {
   $x := 300
-  print($x as u8)    //! 300 does not fit in `u8`
+  print($x as u8) //! 300 does not fit in `u8`
 }

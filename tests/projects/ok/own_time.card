@@ -2,5 +2,5 @@
 use time.Instant
 
 fn main() {
-  print(Instant.now())                           //> Instant { frame: 7 }
+  print(Instant.now()) //> Instant { frame: 7 }
 }

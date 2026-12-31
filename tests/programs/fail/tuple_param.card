@@ -1,2 +1,2 @@
-fn f(($a, some($b)): (i64, option<i64>)) {}  //! this does not cover `(_, none)`
+fn f(($a, some($b)): (i64, option<i64>)) {} //! this does not cover `(_, none)`
 fn main() { f((1, none)) }

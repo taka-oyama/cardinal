@@ -1,2 +1,2 @@
-fn f(): seq<i64> { yield "a" }   //! expected `i64`, found `str`
+fn f(): seq<i64> { yield "a" } //! expected `i64`, found `str`
 fn main() {}

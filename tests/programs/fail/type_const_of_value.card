@@ -2,4 +2,4 @@ struct Player { hp: i32, const MAX_HP: i32 = 100 }
 fn main() {
   $p := Player { hp: 1 }
   print($p.MAX_HP) //! `Player` has no field `MAX_HP`
-} //! this constant belongs to the type: `Player.MAX_HP`
+}                  //! this constant belongs to the type: `Player.MAX_HP`

@@ -4,6 +4,6 @@ trait Shape {
 }
 
 extend f64 impl Shape {
-  over fn area($self): f64 { $self }  //! `area` has no default in `Shape`, so it replaces nothing
+  over fn area($self): f64 { $self } //! `area` has no default in `Shape`, so it replaces nothing
 }
 fn main() {}

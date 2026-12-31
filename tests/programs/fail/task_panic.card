@@ -1,11 +1,11 @@
 use time
 fn half($n: i64): i64 {
-  if $n % 2 == 1 { panic($"{$n} is odd") }     //! runtime error: 3 is odd
+  if $n % 2 == 1 { panic($"{$n} is odd") } //! runtime error: 3 is odd
   $n / 2
 }
 fn main() {
   $a := spawn { time.sleep(dur.from_days(1)); half(2) }
   $b := spawn { half(3) }
-  print("waits")     //> waits
+  print("waits") //> waits
   print($a.wait() + $b.wait())
 }

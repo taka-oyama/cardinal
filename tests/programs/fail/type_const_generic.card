@@ -4,4 +4,3 @@ struct Stack<T> {
   const EMPTY: self = Stack { items: [] } //! so it cannot be a `Stack<T>`
 }
 fn main() {}
-

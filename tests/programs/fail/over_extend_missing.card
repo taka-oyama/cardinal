@@ -5,6 +5,6 @@ trait Shape {
 
 extend f64 impl Shape {
   fn area($self): f64 { $self }
-  fn describe($self): str { "a number" }  //! `describe` replaces the default of `Shape`, so it needs an `over`
+  fn describe($self): str { "a number" } //! `describe` replaces the default of `Shape`, so it needs an `over`
 }
 fn main() {}

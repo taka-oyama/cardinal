@@ -1,5 +1,5 @@
 const HALF: f64 = 0.5
 fn main() {
-  match 0.5 { HALF => print(1), _ => {} }   //! a constant with a decimal number cannot be a pattern
+  match 0.5 { HALF => print(1), _ => {} } //! a constant with a decimal number cannot be a pattern
 }
 //! use a guard, as in `$x if $x == HALF`

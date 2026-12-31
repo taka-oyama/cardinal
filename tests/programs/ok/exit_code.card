@@ -1,8 +1,8 @@
 use proc
 
 fn main(): u8 {
-  print([proc.EXIT_OK, proc.EXIT_FAILURE, proc.EXIT_USAGE, proc.EXIT_PANIC])   //> [0, 1, 2, 101]
-  print(proc.args())                                                           //> []
-  if proc.args().empty?() { return 255 }   //= exit code 255
+  print([proc.EXIT_OK, proc.EXIT_FAILURE, proc.EXIT_USAGE, proc.EXIT_PANIC]) //> [0, 1, 2, 101]
+  print(proc.args())                                                         //> []
+  if proc.args().empty?() { return 255 }                                     //= exit code 255
   proc.EXIT_OK
 }

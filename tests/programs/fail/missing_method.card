@@ -1,4 +1,4 @@
 trait T1 { fn f($self) }
 struct S {}
-extend S impl T1     //! missing method `f`
+extend S impl T1 //! missing method `f`
 fn main() {}

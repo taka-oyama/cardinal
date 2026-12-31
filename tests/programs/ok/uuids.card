@@ -30,53 +30,53 @@ fn main() {
   // Every new one is different.
   $a := uuid.v4()
   $b := uuid.v4()
-  print($a == $a and $a != $b)                  //> true
-  print(($"{$a}".len(), $a.version(), $a.timestamp()))   //> (36, some(4), none)
+  print($a == $a and $a != $b)                         //> true
+  print(($"{$a}".len(), $a.version(), $a.timestamp())) //> (36, some(4), none)
 
   // Version 7 starts with the time, so later ones are greater.
   $made: arr<uuid> = []
   for _ in 0..<1000 { $made.push!(uuid.v7()) }
   $sorted := $made
   $sorted.sort!()
-  print($made == $sorted and $made[0] < $made[999])   //> true
-  print($made[0].version())                     //> some(7)
+  print($made == $sorted and $made[0] < $made[999]) //> true
+  print($made[0].version())                         //> some(7)
   $ts := $made[0].timestamp().unwrap()
-  print($ts >= instant.now().sub(1m) and $ts <= instant.now() + 1m)   //> true
+  print($ts >= instant.now().sub(1m) and $ts <= instant.now() + 1m) //> true
 
   // Text is read in either case and shown in lowercase.
-  print("F81D4FAE-7dec-11d0-a765-00a0c91e6bf6".parse<uuid>())   //> ok(f81d4fae-7dec-11d0-a765-00a0c91e6bf6)
-  print(uuid.parse("F81D4FAE-7dec-11d0-a765-00a0c91e6bf6"))     //> ok(f81d4fae-7dec-11d0-a765-00a0c91e6bf6)
+  print("F81D4FAE-7dec-11d0-a765-00a0c91e6bf6".parse<uuid>()) //> ok(f81d4fae-7dec-11d0-a765-00a0c91e6bf6)
+  print(uuid.parse("F81D4FAE-7dec-11d0-a765-00a0c91e6bf6"))   //> ok(f81d4fae-7dec-11d0-a765-00a0c91e6bf6)
   $id: uuid = try! "f81d4fae-7dec-11d0-a765-00a0c91e6bf6".parse()
-  print($id)                                    //> f81d4fae-7dec-11d0-a765-00a0c91e6bf6
-  print($id.tag())                              //> #f81d4fae-7dec-11d0-a765-00a0c91e6bf6
-  print("f81d4fae".parse<uuid>())               //> err("\"f81d4fae\" is not a valid uuid")
-  print(uuid.parse("f81d4fae"))                 //> err("\"f81d4fae\" is not a valid uuid")
-  print(($id.version(), $id.timestamp()))       //> (some(1), none)
+  print($id)                              //> f81d4fae-7dec-11d0-a765-00a0c91e6bf6
+  print($id.tag())                        //> #f81d4fae-7dec-11d0-a765-00a0c91e6bf6
+  print("f81d4fae".parse<uuid>())         //> err("\"f81d4fae\" is not a valid uuid")
+  print(uuid.parse("f81d4fae"))           //> err("\"f81d4fae\" is not a valid uuid")
+  print(($id.version(), $id.timestamp())) //> (some(1), none)
 
   // Constants, patterns, bytes and u128 conversions.
-  print((uuid.NIL, uuid.NIL.nil?(), $id.nil?()))   //> (00000000-0000-0000-0000-000000000000, true, false)
-  print((uuid.MAX, uuid.NIL.version(), uuid.MAX.version()))   //> (ffffffff-ffff-ffff-ffff-ffffffffffff, none, none)
-  print((describe(), describe(EMPTY_ID), describe(uuid.MAX), describe($id)))   //> ("nil", "nil", "max", "other")
+  print((uuid.NIL, uuid.NIL.nil?(), $id.nil?()))                             //> (00000000-0000-0000-0000-000000000000, true, false)
+  print((uuid.MAX, uuid.NIL.version(), uuid.MAX.version()))                  //> (ffffffff-ffff-ffff-ffff-ffffffffffff, none, none)
+  print((describe(), describe(EMPTY_ID), describe(uuid.MAX), describe($id))) //> ("nil", "nil", "max", "other")
   $nil := uuid.NIL
-  print((EMPTY_ID is uuid.NIL, is_nil_ref(&$nil)))   //> (true, true)
+  print((EMPTY_ID is uuid.NIL, is_nil_ref(&$nil))) //> (true, true)
 
   $bytes := $id.to_bin()
-  print(($bytes.len(), $bytes[0], $bytes[15]))   //> (16, 248, 246)
-  print(uuid.from_bin($bytes) == ok($id))        //> true
-  print(uuid.from_bin(b""))                      //> err("a uuid needs 16 bytes, found 0")
-  print(uuid.from_bin(b"\x01\x02\x03"))          //> err("a uuid needs 16 bytes, found 3")
-  print(uuid.from_bin($bytes + b"\0"))           //> err("a uuid needs 16 bytes, found 17")
+  print(($bytes.len(), $bytes[0], $bytes[15])) //> (16, 248, 246)
+  print(uuid.from_bin($bytes) == ok($id))      //> true
+  print(uuid.from_bin(b""))                    //> err("a uuid needs 16 bytes, found 0")
+  print(uuid.from_bin(b"\x01\x02\x03"))        //> err("a uuid needs 16 bytes, found 3")
+  print(uuid.from_bin($bytes + b"\0"))         //> err("a uuid needs 16 bytes, found 17")
 
-  print((uuid.NIL.to_u128(), uuid.from_u128($id.to_u128()) == $id))   //> (0, true)
-  print(uuid.from_u128(340_282_366_920_938_463_463_374_607_431_768_211_455) == uuid.MAX)   //> true
-  print(uuid.from_u128(0).nil?())                //> true
+  print((uuid.NIL.to_u128(), uuid.from_u128($id.to_u128()) == $id))                      //> (0, true)
+  print(uuid.from_u128(340_282_366_920_938_463_463_374_607_431_768_211_455) == uuid.MAX) //> true
+  print(uuid.from_u128(0).nil?())                                                        //> true
 
   // It can be a key, a field and a type argument.
   $users := [$id: "Ann"]
-  print(find($users, "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"))   //> ok("Ann")
-  print(find($users, "00000000-0000-0000-0000-000000000000"))   //> err("no user 00000000-0000-0000-0000-000000000000")
-  print(find($users, "me").err?())              //> true
-  print(User { id: $id, name: "Ann" })          //> User { id: f81d4fae-7dec-11d0-a765-00a0c91e6bf6, name: "Ann" }
+  print(find($users, "f81d4fae-7dec-11d0-a765-00a0c91e6bf6")) //> ok("Ann")
+  print(find($users, "00000000-0000-0000-0000-000000000000")) //> err("no user 00000000-0000-0000-0000-000000000000")
+  print(find($users, "me").err?())                            //> true
+  print(User { id: $id, name: "Ann" })                        //> User { id: f81d4fae-7dec-11d0-a765-00a0c91e6bf6, name: "Ann" }
   $make := || uuid.v4()
-  print($make() == $make())                     //> false
+  print($make() == $make()) //> false
 }

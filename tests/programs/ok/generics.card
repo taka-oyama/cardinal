@@ -71,7 +71,7 @@ enum Tree<T: Ord> {
         Tree.Node($l.insert($x), $v, $r)
       } else {
         Tree.Node($l, $v, $r.insert($x))
-      }
+      },
     }
   }
   fn list($self): arr<T> {
@@ -95,21 +95,21 @@ fn main() {
   $s := Stack.new()
   $s.push!(1)
   $s.push!(2)
-  print($s.pop!())                             //> some(2)
-  print(intro($s))                            //> I am stack of [i64 1]
-  print($s.swap_with(Stack { items: ["q"] }).a.items)  //> ["q"]
-  print(Set.of([1, 2, 2, 3]).len())          //> 3
+  print($s.pop!())                                    //> some(2)
+  print(intro($s))                                    //> I am stack of [i64 1]
+  print($s.swap_with(Stack { items: ["q"] }).a.items) //> ["q"]
+  print(Set.of([1, 2, 2, 3]).len())                   //> 3
   $nums := [3, 9, 4]
-  print(largest(&$nums))                      //> some(9)
+  print(largest(&$nums)) //> some(9)
   $none: arr<str> = []
-  print(largest<str>(&$none))                 //> none
-  print(intro([["a"], []]))                   //> I am [[str a]; []]
-  print(same(some([1]), some([1])))           //> true
+  print(largest<str>(&$none))       //> none
+  print(intro([["a"], []]))         //> I am [[str a]; []]
+  print(same(some([1]), some([1]))) //> true
   $c := Clicks { n: 0 }
   click(&$c)
   $c.twice!()
-  print($c.n)                                 //> 4
+  print($c.n) //> 4
   $t: Tree<i64> = Tree.Leaf
   for $x in [5, 2, 8, 1] { $t = $t.insert($x) }
-  print($t.list())                            //> [1, 2, 5, 8]
+  print($t.list()) //> [1, 2, 5, 8]
 }

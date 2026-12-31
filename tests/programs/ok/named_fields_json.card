@@ -34,14 +34,14 @@ fn main() {
   $text := Json.encode($all)
   print($text)
   //> [{"card":{"title":"Intro","pageNumber":3,"after":4}},{"img":{"fileName":"a.png"}},{"note":{"text":null}},{"filters":{"a":"b"}},"divider"]
-  print(Json.decode<arr<Block>>($text) == ok($all))      //> true
+  print(Json.decode<arr<Block>>($text) == ok($all)) //> true
 
   // A field that is missing gets its default, or `none`.
   print(Json.decode<Block>(`{"card": {"title": "A"}}`))
   //> ok(card(title: "A", page_number: 1, after: 2))
   print(Json.decode<Block>(`{"card": {"more": 1, "pageNumber": 5, "title": "A"}}`))
   //> ok(card(title: "A", page_number: 5, after: 6))
-  print(Json.decode<Block>(`{"note": {}}`))              //> ok(note(text: none))
+  print(Json.decode<Block>(`{"note": {}}`)) //> ok(note(text: none))
   print(Json.decode<Block>(`{"card": {"pageNumber": 5}}`))
   //> err("card: the field `title` is missing (line 1, column 10)")
   print(Json.decode<Block>(`{"card": {"title": 5}}`))
@@ -49,16 +49,16 @@ fn main() {
   print(Json.decode<Block>(`{"card": ["A", 1]}`))
   //> err("card: expected an object, found an array (line 1, column 10)")
 
-  print(Json.decode<Page<u8>>(`{"of": {"items": [1]}}`))         //> ok(of(items: [1], last: 7))
-  print(Json.decode<Page<f64>>(`{"of": {"items": [1]}}`))        //> ok(of(items: [1.0], last: 7.0))
-  print(read(`{"of": {"items": []}}`, 1.5f32))                   //> ok(of(items: [], last: 7.0))
+  print(Json.decode<Page<u8>>(`{"of": {"items": [1]}}`))  //> ok(of(items: [1], last: 7))
+  print(Json.decode<Page<f64>>(`{"of": {"items": [1]}}`)) //> ok(of(items: [1.0], last: 7.0))
+  print(read(`{"of": {"items": []}}`, 1.5f32))            //> ok(of(items: [], last: 7.0))
 
   $shape := Type.of<Shape>()
-  print($shape.attribute<Label>())                //> some(text(value: "A shape", size: 12))
+  print($shape.attribute<Label>()) //> some(text(value: "A shape", size: 12))
   $round := Shape.circle(radius: 2.0)
   $variant := $shape.variant_of($round).unwrap()
-  print($variant.attribute<Label>())              //> some(text(value: "round", size: 12))
-  print($variant.fields[0].name)                  //> radius
-  print($variant.fields[0].get<f64>($round))      //> some(2.0)
-  print($shape.variants[1].fields.map(|$f| $f.name))   //> ["0", "1"]
+  print($variant.attribute<Label>())                 //> some(text(value: "round", size: 12))
+  print($variant.fields[0].name)                     //> radius
+  print($variant.fields[0].get<f64>($round))         //> some(2.0)
+  print($shape.variants[1].fields.map(|$f| $f.name)) //> ["0", "1"]
 }

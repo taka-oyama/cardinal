@@ -1,4 +1,4 @@
 fn main() {
   $names := ["a"]
   print(names.len()) //! unknown name `names`
-} //! the variable is written `$names`
+}                    //! the variable is written `$names`

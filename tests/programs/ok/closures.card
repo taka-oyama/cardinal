@@ -23,8 +23,8 @@ fn main() {
   $n := 1
   $show := || $n
   $n = 2
-  print($show())                                    //> 1
-  print($n)                                         //> 2
+  print($show()) //> 1
+  print($n)      //> 2
 
   // Functions are values too.
   $routes := [
@@ -35,64 +35,64 @@ fn main() {
   //> / hello bo
   //> /loud HELLO BO!
   $by_name := ["hi": hello]
-  print($by_name["hi"]("cy"))                       //> hello cy
+  print($by_name["hi"]("cy")) //> hello cy
   $id: fn(i64): i64 = same
-  print($id(4))                                     //> 4
-  print(TRIPLE(2))                                  //> 6
-  print(compose(|$x: i64| $x + 1, |$x| $"<{$x}>")(1))   //> <2>
+  print($id(4))                                       //> 4
+  print(TRIPLE(2))                                    //> 6
+  print(compose(|$x: i64| $x + 1, |$x| $"<{$x}>")(1)) //> <2>
 
   // References work as in any call.
   $p := Player { hp: 10, name: "ana" }
   change(&$p, hurt)
   change(&$p, |&$q| $q.hp *= 2)
   change(&$p, fn(&$q: Player) { $q.name += "!" })
-  print($p)                                         //> Player { hp: 18, name: "ana!" }
-  print(look(&$p, |&$q| $q.hp))                     //> 18
-  print($p.healer()(5))                             //> 23
+  print($p)                     //> Player { hp: 18, name: "ana!" }
+  print(look(&$p, |&$q| $q.hp)) //> 18
+  print($p.healer()(5))         //> 23
   $p.label!(|$s| $s.to_upper())
-  print($p.name)                                    //> ANA!
+  print($p.name) //> ANA!
 
   // `return` and `try` belong to the closure.
   $check := fn($x: i64): str {
     if $x > 5 { return "big" }
     "small"
   }
-  print([1, 9].map($check))                         //> ["small", "big"]
+  print([1, 9].map($check)) //> ["small", "big"]
   $half := |$s: str| { $n := try $s.parse<i64>(); ok($n / 2) }
-  print([$half("8"), $half("x")])                   //> [ok(4), err("\"x\" is not a valid i64")]
-  print(run(|| 5) + 1)                              //> 6
-  run(|| print("side"))                             //> side
+  print([$half("8"), $half("x")]) //> [ok(4), err("\"x\" is not a valid i64")]
+  print(run(|| 5) + 1)            //> 6
+  run(|| print("side"))           //> side
   $sum := |$a, $b| $a + $b
-  print($sum(1.5, 2.0))                             //> 3.5
+  print($sum(1.5, 2.0)) //> 3.5
   $nested := |$a: i64| |$b: i64| $a * 10 + $b + $n
-  print($nested(1)(2))                            //> 14
-  print(run(||: i64 { 3 }))                       //> 3
+  print($nested(1)(2))      //> 14
+  print(run(||: i64 { 3 })) //> 3
 
   // Closures can yield.
   $evens := fn($to: i64): seq<i64> { for $i in 0..<$to { if $i % 2 == 0 { yield $i + $n } } }
-  print($evens(5).to_arr())                         //> [2, 4, 6]
+  print($evens(5).to_arr()) //> [2, 4, 6]
 
   // Methods that take functions.
   $xs := [3, 1, 2]
-  print($xs.fold(0, |$a, $x| $a + $x))              //> 6
-  print($xs.fold("", |$a, $x| $"{$a}{$x}"))          //> 312
-  print($xs.find(|$x| $x < 3))                      //> some(1)
-  print([$xs.any?(|$x| $x > 2), $xs.all?(|$x| $x > 2)])   //> [true, false]
-  print($xs.map(|_| 0))                             //> [0, 0, 0]
-  print(count().map(|$x| $x * $x).filter(|$x| $x % 2 == 1).take(3).to_arr())   //> [1, 9, 25]
-  print(count().take_while(|$x| $x < 4).fold(0, |$a, $b| $a + $b))   //> 6
-  print($xs.to_seq().flat_map(|$x| count().take($x as u64)).to_arr())   //> [0, 1, 2, 0, 0, 1]
-  print(["a": 1, "b": 2].filter(|($k, $v)| $v > 1 or $k == "z"))   //> ["b": 2]
-  print(["a": 1].map_values(|$v| [$v]))             //> ["a": [1]]
-  print(some(2).map(|$x| $x + 1))                   //> some(3)
-  print(some(2).and_then(|$x| if $x > 2 { some("y") } else { none }))   //> none
-  print("7".parse<i64>().map(|$x| $x * 2))          //> ok(14)
-  print("q".parse<i64>().map_err(|$e| $e.len()))    //> err(22)
-  print("q".parse<i64>().unwrap_or_else(|_| 0))     //> 0
+  print($xs.fold(0, |$a, $x| $a + $x))                                       //> 6
+  print($xs.fold("", |$a, $x| $"{$a}{$x}"))                                  //> 312
+  print($xs.find(|$x| $x < 3))                                               //> some(1)
+  print([$xs.any?(|$x| $x > 2), $xs.all?(|$x| $x > 2)])                      //> [true, false]
+  print($xs.map(|_| 0))                                                      //> [0, 0, 0]
+  print(count().map(|$x| $x * $x).filter(|$x| $x % 2 == 1).take(3).to_arr()) //> [1, 9, 25]
+  print(count().take_while(|$x| $x < 4).fold(0, |$a, $b| $a + $b))           //> 6
+  print($xs.to_seq().flat_map(|$x| count().take($x as u64)).to_arr())        //> [0, 1, 2, 0, 0, 1]
+  print(["a": 1, "b": 2].filter(|($k, $v)| $v > 1 or $k == "z"))             //> ["b": 2]
+  print(["a": 1].map_values(|$v| [$v]))                                      //> ["a": [1]]
+  print(some(2).map(|$x| $x + 1))                                            //> some(3)
+  print(some(2).and_then(|$x| if $x > 2 { some("y") } else { none }))        //> none
+  print("7".parse<i64>().map(|$x| $x * 2))                                   //> ok(14)
+  print("q".parse<i64>().map_err(|$e| $e.len()))                             //> err(22)
+  print("q".parse<i64>().unwrap_or_else(|_| 0))                              //> 0
   $ps := [Player { hp: 2, name: "b" }, Player { hp: 1, name: "c" }, Player { hp: 2, name: "a" }]
   $ps.sort_by!(|$p| $p.hp)
-  print($ps.map(|$p| $p.name))                      //> ["c", "b", "a"]
-  print($show)                                      //> fn(..)
+  print($ps.map(|$p| $p.name)) //> ["c", "b", "a"]
+  print($show)                 //> fn(..)
   $flag := true
-  print($flag or run(|| false))                     //> true
+  print($flag or run(|| false)) //> true
 }

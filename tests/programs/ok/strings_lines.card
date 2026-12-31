@@ -11,7 +11,7 @@ fn main() {
   print(page("Pets", ["cat", "dog"]))
   //> <h1>Pets</h1>
   //>   <p><b>cat</b>, <b>dog</b></p>
-  //> 
+  //>
   //> "quoted" and ""twice"", a tab:	.
 
   // No indent is removed when the closing quotes have none.
@@ -19,31 +19,31 @@ fn main() {
     a
   b
 """
-  print($flush == "    a\n  b")     //> true
+  print($flush == "    a\n  b") //> true
   print("""
     one line
-    """)     //> one line
+    """) //> one line
 
   // The last newline is not part of the text. An empty line at the end adds one.
   print("""
     a
 
-    """ == "a\n")     //> true
+    """ == "a\n") //> true
   print("""
-    """ == "")     //> true
+    """ == "") //> true
   // An escape is not indentation or a line break in the source.
   print("""
     \ta\nb
-    """ == "\ta\nb")     //> true
+    """ == "\ta\nb") //> true
   print("""
     say \"""hi\"""
-    """)     //> say """hi"""
+    """) //> say """hi"""
 
   // Nothing is special between backticks.
   $path := `C:\new\{$user} "x"`
-  print($path)     //> C:\new\{$user} "x"
-  print(`` == "")     //> true
-  print(`\d+`.len())     //> 3
+  print($path)       //> C:\new\{$user} "x"
+  print(`` == "")    //> true
+  print(`\d+`.len()) //> 3
   $json := ```
     {"name": "{$name}",
       "path": "a\nb", `tick` ``two``}
@@ -51,7 +51,7 @@ fn main() {
   print($json)
   //> {"name": "{$name}",
   //>   "path": "a\nb", `tick` ``two``}
-  match "a\\b" { `a\b` => print("same"), _ => print("other") }     //> same
+  match "a\\b" { `a\b` => print("same"), _ => print("other") } //> same
 
   // A string in an interpolation in a string.
   $n := 2

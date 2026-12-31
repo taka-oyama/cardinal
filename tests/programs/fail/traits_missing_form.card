@@ -1,2 +1,2 @@
 struct A impl Codec<str> { n: i64 } //! `A` is missing method `encode` of `Codec`
-fn main() {} //! add `pub fn encode($self): str`
+fn main() {}                        //! add `pub fn encode($self): str`

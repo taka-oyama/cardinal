@@ -1,4 +1,4 @@
 fn main() {
   $f := |$x: i64| $x
-  $f("a")     //! expected `i64`, found `str`
+  $f("a") //! expected `i64`, found `str`
 }

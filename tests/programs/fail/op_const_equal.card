@@ -2,5 +2,5 @@ struct Tag impl Eq {
   text: str
   pub fn eq($self, $other: self): bool { true }
 }
-const SAME: bool = [Tag { text: "a" }] == [Tag { text: "b" }]     //! a constant cannot call functions
+const SAME: bool = [Tag { text: "a" }] == [Tag { text: "b" }] //! a constant cannot call functions
 fn main() {}

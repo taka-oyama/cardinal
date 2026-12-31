@@ -19,117 +19,117 @@ fn wait($for: dur = dur.from_secs(30)): str { $"wait {$for}" }
 fn main() {
   // Points in time and `#...#` literals.
   $t := #2026-12-27T12:00:00Z#
-  print(($t == #2026-12-27T12:00Z#, $t == #2026-12-27 12:00Z#, $t == #2026-12-27 21:00+09:00#))   //> (true, true, true)
-  print((LAUNCH, GAP))                           //> (2026-12-27T13:00:00Z, 1h)
-  print(match $t { #2026-12-27 12:00Z# => "noon", _ => "other" })   //> noon
-  print(Type.of($t).name)                        //> instant
-  print($t)                                      //> 2026-12-27T12:00:00Z
-  print($"{$t} and {[$t]}")                      //> 2026-12-27T12:00:00Z and [2026-12-27T12:00:00Z]
-  print(instant.EPOCH)                           //> 1970-01-01T00:00:00Z
-  print(instant.from_epoch_secs(1))              //> 1970-01-01T00:00:01Z
-  print(instant.from_epoch_millis(1_500))        //> 1970-01-01T00:00:01.500Z
-  print(instant.from_epoch_millis(-1))           //> 1969-12-31T23:59:59.999Z
-  print($t.to_epoch_secs())                      //> 1798372800
-  print($t.to_epoch_millis())                    //> 1798372800000
-  print(instant.from_epoch_millis(-1).to_epoch_secs())   //> -1
-  print(instant.from_epoch_millis(-1).to_epoch_millis())   //> -1
-  print(instant.from_epoch_millis(-2_000).to_epoch_secs())   //> -2
-  print(instant.from_epoch_secs(253_402_300_799))   //> 9999-12-31T23:59:59Z
+  print(($t == #2026-12-27T12:00Z#, $t == #2026-12-27 12:00Z#, $t == #2026-12-27 21:00+09:00#)) //> (true, true, true)
+  print((LAUNCH, GAP))                                                                          //> (2026-12-27T13:00:00Z, 1h)
+  print(match $t { #2026-12-27 12:00Z# => "noon", _ => "other" })                               //> noon
+  print(Type.of($t).name)                                                                       //> instant
+  print($t)                                                                                     //> 2026-12-27T12:00:00Z
+  print($"{$t} and {[$t]}")                                                                     //> 2026-12-27T12:00:00Z and [2026-12-27T12:00:00Z]
+  print(instant.EPOCH)                                                                          //> 1970-01-01T00:00:00Z
+  print(instant.from_epoch_secs(1))                                                             //> 1970-01-01T00:00:01Z
+  print(instant.from_epoch_millis(1_500))                                                       //> 1970-01-01T00:00:01.500Z
+  print(instant.from_epoch_millis(-1))                                                          //> 1969-12-31T23:59:59.999Z
+  print($t.to_epoch_secs())                                                                     //> 1798372800
+  print($t.to_epoch_millis())                                                                   //> 1798372800000
+  print(instant.from_epoch_millis(-1).to_epoch_secs())                                          //> -1
+  print(instant.from_epoch_millis(-1).to_epoch_millis())                                        //> -1
+  print(instant.from_epoch_millis(-2_000).to_epoch_secs())                                      //> -2
+  print(instant.from_epoch_secs(253_402_300_799))                                               //> 9999-12-31T23:59:59Z
   $exact := instant.from_epoch_nanos(-1)
-  print(($exact, $exact.to_epoch_nanos(), $exact.to_epoch_micros(), instant.from_epoch_micros(1)))   //> (1969-12-31T23:59:59.999999999Z, -1, -1, 1970-01-01T00:00:00.000001Z)
-  print(instant.from_epoch_secs(-62_167_219_200))   //> 0000-01-01T00:00:00Z
+  print(($exact, $exact.to_epoch_nanos(), $exact.to_epoch_micros(), instant.from_epoch_micros(1))) //> (1969-12-31T23:59:59.999999999Z, -1, -1, 1970-01-01T00:00:00.000001Z)
+  print(instant.from_epoch_secs(-62_167_219_200))                                                  //> 0000-01-01T00:00:00Z
 
   // Reading.
-  print(instant.parse("2026-12-27T21:00:00.25+09:00"))   //> ok(2026-12-27T12:00:00.250Z)
-  print("2026-12-27 12:00Z".parse<instant>())    //> ok(2026-12-27T12:00:00Z)
-  print(instant.parse("2026-02-29T12:00:00Z"))   //> err("there is no day 2026-02-29")
-  print(instant.parse("yesterday"))              //> err("expected a time such as 2026-12-27T12:00:00Z")
+  print(instant.parse("2026-12-27T21:00:00.25+09:00")) //> ok(2026-12-27T12:00:00.250Z)
+  print("2026-12-27 12:00Z".parse<instant>())          //> ok(2026-12-27T12:00:00Z)
+  print(instant.parse("2026-02-29T12:00:00Z"))         //> err("there is no day 2026-02-29")
+  print(instant.parse("yesterday"))                    //> err("expected a time such as 2026-12-27T12:00:00Z")
   print(instant.parse("2026-12-27T25:00:00Z").ok?())   //> false
 
   // Now, by the clock of the system.
   $now := instant.now()
-  print($now > $t.sub(dur.from_days(36500)))   //> true
-  print(instant.parse($"{$now}").unwrap() == $now)   //> true
-  print(age($now) < dur.from_secs(60))           //> true
+  print($now > $t.sub(dur.from_days(36500)))       //> true
+  print(instant.parse($"{$now}").unwrap() == $now) //> true
+  print(age($now) < dur.from_secs(60))             //> true
 
   // Lengths of time.
   $h := dur.from_hours(1)
   $later := $t + $h + 30m
-  print($later)                                  //> 2026-12-27T13:30:00Z
-  print($later - $t)                             //> 1h 30m
-  print($t - $later)                             //> -(1h 30m)
-  print($later.since($t))                        //> 1h 30m
-  print($t.since($later))                        //> -(1h 30m)
+  print($later)           //> 2026-12-27T13:30:00Z
+  print($later - $t)      //> 1h 30m
+  print($t - $later)      //> -(1h 30m)
+  print($later.since($t)) //> 1h 30m
+  print($t.since($later)) //> -(1h 30m)
   $moved := $t
   $moved += 90m
-  print($moved == $later)                        //> true
-  print($later.sub($h) > $t)                     //> true
-  print(age($t, $later))                         //> 1h 30m
-  print(dur.from_days(2).add(dur.from_millis(1_500)))   //> 2d 1.5s
-  print([dur.from_millis(250), dur.from_micros(1_500), dur.from_nanos(7), dur.ZERO])   //> [250ms, 1.5ms, 7ns, 0s]
+  print($moved == $later)                                                            //> true
+  print($later.sub($h) > $t)                                                         //> true
+  print(age($t, $later))                                                             //> 1h 30m
+  print(dur.from_days(2).add(dur.from_millis(1_500)))                                //> 2d 1.5s
+  print([dur.from_millis(250), dur.from_micros(1_500), dur.from_nanos(7), dur.ZERO]) //> [250ms, 1.5ms, 7ns, 0s]
   $d := dur.from_secs(100_000)
-  print(($d.to_days(), $d.to_hours(), $d.to_mins(), $d.to_secs()))   //> (1, 27, 1666, 100000)
-  print(($d.to_millis(), $d.to_micros(), $d.to_nanos()))   //> (100000000, 100000000000, 100000000000000)
-  print(dur.from_millis(1_250).to_secs_f64())   //> 1.25
-  print(dur.from_millis(-1_999).to_secs())       //> -1
-  print($h.mul(3).div(2))                        //> 1h 30m
-  print($h.sub(dur.from_hours(3)))               //> -2h
-  print($h == dur.from_mins(60))                 //> true
-  print(wait())                                  //> wait 30s
-  print(wait($h))                                //> wait 1h
+  print(($d.to_days(), $d.to_hours(), $d.to_mins(), $d.to_secs())) //> (1, 27, 1666, 100000)
+  print(($d.to_millis(), $d.to_micros(), $d.to_nanos()))           //> (100000000, 100000000000, 100000000000000)
+  print(dur.from_millis(1_250).to_secs_f64())                      //> 1.25
+  print(dur.from_millis(-1_999).to_secs())                         //> -1
+  print($h.mul(3).div(2))                                          //> 1h 30m
+  print($h.sub(dur.from_hours(3)))                                 //> -2h
+  print($h == dur.from_mins(60))                                   //> true
+  print(wait())                                                    //> wait 30s
+  print(wait($h))                                                  //> wait 1h
 
   // They can be sorted and be keys.
   $all := [$later, instant.EPOCH, $t]
   $all.sort!()
-  print($all)                                    //> [1970-01-01T00:00:00Z, 2026-12-27T12:00:00Z, 2026-12-27T13:30:00Z]
+  print($all) //> [1970-01-01T00:00:00Z, 2026-12-27T12:00:00Z, 2026-12-27T13:30:00Z]
   $names: map<instant, str> = [$t: "noon"]
-  print($names[$t])                              //> noon
-  print([$h, dur.ZERO].to_seq().any?(|$x| $x > dur.ZERO))   //> true
+  print($names[$t])                                       //> noon
+  print([$h, dur.ZERO].to_seq().any?(|$x| $x > dur.ZERO)) //> true
 
   // JSON (including subseconds when present).
   $order := Order { id: 1, created_at: $t, sent_at: none }
   $text := Json.encode($order)
-  print($text)                                   //> {"id":1,"created_at":"2026-12-27T12:00:00Z","sent_at":null}
-  print(Json.decode<Order>($text).unwrap() == $order)   //> true
+  print($text)                                        //> {"id":1,"created_at":"2026-12-27T12:00:00Z","sent_at":null}
+  print(Json.decode<Order>($text).unwrap() == $order) //> true
   print(Json.encode([#2026-12-27T12:00:00.25Z#, #2026-12-27T12:00:00.000001Z#, #2026-12-27T12:00:00.123456789Z#]))
   //> ["2026-12-27T12:00:00.250Z","2026-12-27T12:00:00.000001Z","2026-12-27T12:00:00.123456789Z"]
-  print(Json.decode<Order>(`{"id": 1, "created_at": "2026-12-27T13:00:00+01:00", "sent_at": "2026-12-28 00:00Z"}`))   //> ok(Order { id: 1, created_at: 2026-12-27T12:00:00Z, sent_at: some(2026-12-28T00:00:00Z) })
-  print(Json.decode<Order>(`{"id": 1, "created_at": "today", "sent_at": null}`))   //> err("created_at: expected a time such as 2026-12-27T12:00:00Z (line 1, column 25)")
+  print(Json.decode<Order>(`{"id": 1, "created_at": "2026-12-27T13:00:00+01:00", "sent_at": "2026-12-28 00:00Z"}`)) //> ok(Order { id: 1, created_at: 2026-12-27T12:00:00Z, sent_at: some(2026-12-28T00:00:00Z) })
+  print(Json.decode<Order>(`{"id": 1, "created_at": "today", "sent_at": null}`))                                    //> err("created_at: expected a time such as 2026-12-27T12:00:00Z (line 1, column 25)")
   $by_time: map<instant, str> = [#2026-12-27T12:00:00.25Z#: "quarter"]
-  print(Json.encode($by_time))                   //> {"2026-12-27T12:00:00.250Z":"quarter"}
-  print(Json.decode<map<instant, str>>(`{"2026-12-27 12:00:00.25Z":"quarter"}`).unwrap() == $by_time)   //> true
+  print(Json.encode($by_time))                                                                        //> {"2026-12-27T12:00:00.250Z":"quarter"}
+  print(Json.decode<map<instant, str>>(`{"2026-12-27 12:00:00.25Z":"quarter"}`).unwrap() == $by_time) //> true
 
   // Routes with `instant` and `dur` parameters (and `#[...]` beside `#...#`).
   $r1 := http.handle(Request.new(.get, "/events/2026-12-27T12:00:00.25Z?wait=PT1M"))
-  print(($r1.status, $r1.body))                  //> (200, "\"2026-12-27T12:01:00.250Z\"")
+  print(($r1.status, $r1.body)) //> (200, "\"2026-12-27T12:01:00.250Z\"")
   $r2 := http.handle(Request.new(.get, "/events/2026-12-27T12:00Z"))
-  print(($r2.status, $r2.body))                  //> (200, "\"2026-12-27T12:00:30Z\"")
+  print(($r2.status, $r2.body)) //> (200, "\"2026-12-27T12:00:30Z\"")
   $r3 := http.handle(Request.new(.get, "/events/bad"))
-  print($r3.status)                              //> 400
+  print($r3.status) //> 400
   $r4 := http.handle(Request.new(.get, "/events/2026-12-27T12:00Z?wait=P1M"))
-  print($r4.status)                              //> 400
+  print($r4.status) //> 400
 
   // A stopwatch.
   $w := time.Stopwatch.start()
-  print($w.running?())                           //> true
+  print($w.running?()) //> true
   $a := $w.elapsed()
   $b := $w.elapsed()
-  print($a >= dur.ZERO and $b >= $a)             //> true
+  print($a >= dur.ZERO and $b >= $a) //> true
   $c := $w.stop!()
-  print($c >= $b and $w.elapsed() == $c and $w.stop!() == $c)   //> true
-  print($w.running?())                           //> false
+  print($c >= $b and $w.elapsed() == $c and $w.stop!() == $c) //> true
+  print($w.running?())                                        //> false
   $w.resume!()
   $w.resume!()
-  print($w.running?() and $w.elapsed() >= $c)     //> true
+  print($w.running?() and $w.elapsed() >= $c) //> true
   $e := $w.elapsed()
-  print($w.restart!() >= $e)                      //> true
-  print($w.running?() and $w.elapsed() < dur.from_secs(60))   //> true
+  print($w.restart!() >= $e)                                //> true
+  print($w.running?() and $w.elapsed() < dur.from_secs(60)) //> true
   $w.stop!()
   _ = $w.restart!()
-  print($w.running?())                           //> true
+  print($w.running?()) //> true
   $w.stop!()
   $w.stop!()
-  print($w.elapsed() == $w.elapsed())            //> true
+  print($w.elapsed() == $w.elapsed()) //> true
 
   // It counts in less than microseconds.
   $fine := false
@@ -137,5 +137,5 @@ fn main() {
     $w = time.Stopwatch.start()
     if $w.elapsed().to_nanos() % 1_000 != 0 { $fine = true }
   }
-  print($fine)                                   //> true
+  print($fine) //> true
 }

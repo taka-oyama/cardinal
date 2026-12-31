@@ -38,12 +38,12 @@ struct Stack<T> {
 
 fn main() {
   $p := Point.new(1, 2)
-  print($p.all().map(|$q| $q.x))      //> [0, 1, 2]
-  print($p.copy() == $p)              //> true
+  print($p.all().map(|$q| $q.x)) //> [0, 1, 2]
+  print($p.copy() == $p)         //> true
   $p.reset!()
-  print($p)                           //> Point { x: 0, y: 0 }
-  print(3.both(4))                    //> (3, 4)
-  print(Turn.left.other())            //> right
-  print(Turn.left.left?())            //> true
-  print(Stack.new().with(1).with(2).items)   //> [1, 2]
+  print($p)                                //> Point { x: 0, y: 0 }
+  print(3.both(4))                         //> (3, 4)
+  print(Turn.left.other())                 //> right
+  print(Turn.left.left?())                 //> true
+  print(Stack.new().with(1).with(2).items) //> [1, 2]
 }

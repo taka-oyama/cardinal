@@ -22,15 +22,15 @@ fn parse_first($words: arr<str>): result<i64, str> {
 
 fn main() {
   $x := loop { break 5 }
-  print($x)     //> 5
-  print(first_square(50))     //> 64
-  print(parse_first(["a", "21", "b"]))     //> ok(42)
-  print(parse_first(["a"]))     //> err("none of them")
+  print($x)                            //> 5
+  print(first_square(50))              //> 64
+  print(parse_first(["a", "21", "b"])) //> ok(42)
+  print(parse_first(["a"]))            //> err("none of them")
   $y: u8 = loop { break 7 }
-  print($y)     //> 7
-  print(loop { break LIMIT } + 2)     //> 42
+  print($y)                       //> 7
+  print(loop { break LIMIT } + 2) //> 42
   $found: option<i64> = loop { if $y > 7 { break some(1) } else { break none } }
-  print($found)     //> none
+  print($found) //> none
   loop { break }
 
   // Labels.
@@ -54,7 +54,7 @@ fn main() {
     }
     break 'search [0, 0]
   }
-  print($pair)     //> [7, 6]
+  print($pair) //> [7, 6]
 
   // Three deep, through a `seq`, an `arr` taken by reference and a `map`.
   $grid := [[1, 2], [3, 4], [5, 6]]
@@ -69,7 +69,7 @@ fn main() {
       }
     }
   }
-  print($"{$grid} {$steps}")     //> [[10, 20], [30, 0], [50, -6]] 14
+  print($"{$grid} {$steps}") //> [[10, 20], [30, 0], [50, -6]] 14
 
   $log: arr<i64> = []
   'all: for $n in numbers(1).filter(|$n| $n % 2 == 1) {
@@ -79,7 +79,7 @@ fn main() {
       $log.push!($m)
     }
   }
-  print($log)     //> [1, 2, 3, 3, 5]
+  print($log) //> [1, 2, 3, 3, 5]
 
   for ($k, $v) in ["a": 1, "b": 2, "c": 3] {
     'again: while true { if $v == 2 { break 'again }; print($k); break }

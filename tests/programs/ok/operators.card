@@ -68,27 +68,27 @@ fn said($s: str, $v: Vec2): Vec2 { print($s); $v }
 fn main() {
   $v := Vec2 { x: 1.0, y: 2.0 }
   $w := Vec2 { x: 0.5, y: -1.0 }
-  print($v + $w)                //> Vec2 { x: 1.5, y: 1.0 }
-  print($v - $w * 2.0 / 4.0)    //> Vec2 { x: 0.75, y: 2.5 }
-  print(-$v + -(-$w))           //> Vec2 { x: -0.5, y: -3.0 }
+  print($v + $w)             //> Vec2 { x: 1.5, y: 1.0 }
+  print($v - $w * 2.0 / 4.0) //> Vec2 { x: 0.75, y: 2.5 }
+  print(-$v + -(-$w))        //> Vec2 { x: -0.5, y: -3.0 }
   $pos := $v
   $pos += $w * 2.0
   $pos -= Vec2 { x: 1.0, y: 0.0 }
   $pos *= 3.0
   $pos /= 2.0
-  print(($pos, $v))             //> (Vec2 { x: 1.5, y: 0.0 }, Vec2 { x: 1.0, y: 2.0 })
+  print(($pos, $v)) //> (Vec2 { x: 1.5, y: 0.0 }, Vec2 { x: 1.0, y: 2.0 })
 
-  print(cents(250) + cents(50) * 3 - cents(1) % 2)                     //> Money { cents: 399 }
-  print((cents(1) + cents(1) < cents(3), cents(1) + cents(1) == cents(2)))    //> (true, true)
+  print(cents(250) + cents(50) * 3 - cents(1) % 2)                         //> Money { cents: 399 }
+  print((cents(1) + cents(1) < cents(3), cents(1) + cents(1) == cents(2))) //> (true, true)
   $m := cents(107)
   $m %= 10
-  print($m)                     //> Money { cents: 7 }
+  print($m) //> Money { cents: 7 }
 
-  print((Turn.left + .right, Turn.none_ + .left))   //> (none_, left)
-  print(Pair { a: 1, b: 2 } + Pair { a: 10, b: 20 })          //> Pair { a: 11, b: 22 }
-  print(Pair { a: $v, b: $w } + Pair { a: $w, b: $w })        //> Pair { a: Vec2 { x: 1.5, y: 1.0 }, b: Vec2 { x: 1.0, y: -2.0 } }
-  print(Pair { a: "a", b: "b" } + Pair { a: "c", b: "d" })    //> Pair { a: "ac", b: "bd" }
-  print((Board { cells: [:] } + (2, "x") + (1, "o")).cells)   //> [2: "x", 1: "o"]
+  print((Turn.left + .right, Turn.none_ + .left))           //> (none_, left)
+  print(Pair { a: 1, b: 2 } + Pair { a: 10, b: 20 })        //> Pair { a: 11, b: 22 }
+  print(Pair { a: $v, b: $w } + Pair { a: $w, b: $w })      //> Pair { a: Vec2 { x: 1.5, y: 1.0 }, b: Vec2 { x: 1.0, y: -2.0 } }
+  print(Pair { a: "a", b: "b" } + Pair { a: "c", b: "d" })  //> Pair { a: "ac", b: "bd" }
+  print((Board { cells: [:] } + (2, "x") + (1, "o")).cells) //> [2: "x", 1: "o"]
 
   // In places, whose indices are worked out once and after the value.
   $all := [$v, $w]
@@ -96,29 +96,29 @@ fn main() {
   //> value
   //> index
   $all[0] *= 2.0
-  print($all)                   //> [Vec2 { x: 2.0, y: 4.0 }, Vec2 { x: 1.5, y: 1.0 }]
+  print($all) //> [Vec2 { x: 2.0, y: 4.0 }, Vec2 { x: 1.5, y: 1.0 }]
   $deep := ["a": [(1, cents(5))]]
-  $deep["a"][say("deep", 0)].1 += cents(1)     //> deep
-  print($deep)                  //> ["a": [(1, Money { cents: 6 })]]
+  $deep["a"][say("deep", 0)].1 += cents(1) //> deep
+  print($deep)                             //> ["a": [(1, Money { cents: 6 })]]
   for &$x in &$all { $x -= $v }
-  print($all[0])                //> Vec2 { x: 1.0, y: 2.0 }
+  print($all[0]) //> Vec2 { x: 1.0, y: 2.0 }
   $seen := cents(0)
   [1, 2, 3].map(|$n| { $seen += cents($n); $n }).len()
-  print($seen)                  //> Money { cents: 6 }
+  print($seen) //> Money { cents: 6 }
 
   // Generic code works for numbers and text too.
-  print((sum(0, [1, 2, 3]), sum(0.5, [1.0]), sum("", ["a", "b"]), sum(1u8, [2])))   //> (6, 1.5, "ab", 3)
-  print(sum(cents(0), [cents(1), cents(2)]))    //> Money { cents: 3 }
-  print(sum(Pair { a: 0, b: 0 }, [Pair { a: 1, b: 2 }]))      //> Pair { a: 1, b: 2 }
-  twice("ab")                   //> abab
-  twice(4i128)                  //> 8
-  twice($v)                     //> Vec2 { x: 2.0, y: 4.0 }
-  print((math(7, 2), math(7.5, 2.0)))           //> ((5, 14, 3, 1), (5.5, 15.0, 3.75, 1.5))
-  print((flip(5), flip(-2.5f32), flip($v)))     //> (-5, 2.5, Vec2 { x: -1.0, y: -2.0 })
-  print((next(3u8), next(0.5)))                 //> (7, 2.0)
-  print([$v, $w].fold(-$v, |$a, $b| $a + $b))   //> Vec2 { x: 0.5, y: -1.0 }
+  print((sum(0, [1, 2, 3]), sum(0.5, [1.0]), sum("", ["a", "b"]), sum(1u8, [2]))) //> (6, 1.5, "ab", 3)
+  print(sum(cents(0), [cents(1), cents(2)]))                                      //> Money { cents: 3 }
+  print(sum(Pair { a: 0, b: 0 }, [Pair { a: 1, b: 2 }]))                          //> Pair { a: 1, b: 2 }
+  twice("ab")                                                                     //> abab
+  twice(4i128)                                                                    //> 8
+  twice($v)                                                                       //> Vec2 { x: 2.0, y: 4.0 }
+  print((math(7, 2), math(7.5, 2.0)))                                             //> ((5, 14, 3, 1), (5.5, 15.0, 3.75, 1.5))
+  print((flip(5), flip(-2.5f32), flip($v)))                                       //> (-5, 2.5, Vec2 { x: -1.0, y: -2.0 })
+  print((next(3u8), next(0.5)))                                                   //> (7, 2.0)
+  print([$v, $w].fold(-$v, |$a, $b| $a + $b))                                     //> Vec2 { x: 0.5, y: -1.0 }
 
   // The methods can be called as well.
-  print($v.add($w).mul(2.0) == Mul.mul(Add.add($v, $w), 2.0))   //> true
-  print(Neg.neg($v))            //> Vec2 { x: -1.0, y: -2.0 }
+  print($v.add($w).mul(2.0) == Mul.mul(Add.add($v, $w), 2.0)) //> true
+  print(Neg.neg($v))                                          //> Vec2 { x: -1.0, y: -2.0 }
 }

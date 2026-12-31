@@ -1,3 +1,3 @@
 fn main() {
-  match 'a' { 'z'...'a' => 1, _ => 2 }  //! nothing is in this range
+  match 'a' { 'z'...'a' => 1, _ => 2 } //! nothing is in this range
 }

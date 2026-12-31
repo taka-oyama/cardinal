@@ -1,3 +1,3 @@
 struct Box<T> { it: T }
 extend<T> Box<T> impl Ord<T> { pub fn order($self): T { $self.it } } //! `T` cannot be ordered
-fn main() {} //! add a bound: `<T: Ord>`
+fn main() {}                                                         //! add a bound: `<T: Ord>`

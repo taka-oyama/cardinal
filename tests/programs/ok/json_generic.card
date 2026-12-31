@@ -78,55 +78,55 @@ const LOAD: fn(str): result<Post, str> = load
 
 fn main() {
   $post := `{"id": 1, "title": "Hi"}`
-  print(load<Post>($post))                      //> ok(Post { id: 1, title: "Hi" })
-  print(load<User>($post))                      //> err("the field `name` is missing (line 1, column 1)")
-  print(load<i64>("12"))                        //> ok(12)
+  print(load<Post>($post)) //> ok(Post { id: 1, title: "Hi" })
+  print(load<User>($post)) //> err("the field `name` is missing (line 1, column 1)")
+  print(load<i64>("12"))   //> ok(12)
   $user: result<User, str> = load(`{"name": "Ana"}`)
-  print($user)                                  //> ok(User { name: "Ana" })
-  print(load_or("x", 1.5))                      //> 1.5
-  print(load_or("2", 1.5))                      //> 2.0
-  print(load_all<Post>($"[{$post}]"))           //> ok([Post { id: 1, title: "Hi" }])
-  print(both<i64, str>("1", `"b"`))             //> ok(("b", 1))
-  print(even<u8>(["1", "2", "3"], 0))           //> [1, 3]
-  print(even<str>([`"a"`], 0))                  //> ["a"]
-  print(load_each<bool>(["true", "1"]))         //> [some(true), none]
-  print(loader<i64>("1")("2,3"))                //> [ok(12), ok(13)]
-  print(loader<str>(`"`)(`a"`))                 //> [ok("a")]
+  print($user)                          //> ok(User { name: "Ana" })
+  print(load_or("x", 1.5))              //> 1.5
+  print(load_or("2", 1.5))              //> 2.0
+  print(load_all<Post>($"[{$post}]"))   //> ok([Post { id: 1, title: "Hi" }])
+  print(both<i64, str>("1", `"b"`))     //> ok(("b", 1))
+  print(even<u8>(["1", "2", "3"], 0))   //> [1, 3]
+  print(even<str>([`"a"`], 0))          //> ["a"]
+  print(load_each<bool>(["true", "1"])) //> [some(true), none]
+  print(loader<i64>("1")("2,3"))        //> [ok(12), ok(13)]
+  print(loader<str>(`"`)(`a"`))         //> [ok("a")]
   for $x in lines<option<i64>>("1\nnull") { print($x) }
   //> some(1)
   //> none
-  print(start<i64>("7"))                        //> 7
-  print(start("7", "own"))                      //> own
+  print(start<i64>("7"))   //> 7
+  print(start("7", "own")) //> own
 
   $posts: Store<Post> = Store { texts: [] }
   $posts.add!(Post { id: 2, title: "Two" })
-  print($posts.get(0).title)                    //> Two
-  print($posts.with<bool>(0, "true"))           //> (Post { id: 2, title: "Two" }, true)
+  print($posts.get(0).title)          //> Two
+  print($posts.with<bool>(0, "true")) //> (Post { id: 2, title: "Two" }, true)
   $n: result<i64, str> = Store.read("5")
-  print($n)                                     //> ok(5)
+  print($n) //> ok(5)
 
   $file := File { body: "3" }
-  print($file.read<i64>())                      //> ok(3)
-  print($file.read<f64>())                      //> ok(3.0)
-  print($file.read_or("no"))                    //> no
-  print($file.read_or(0))                       //> 3
-  print(Twice { body: "3" }.read<arr<i64>>())   //> ok([3, 3])
-  print(Twice { body: "3" }.read_or([0]))       //> [3, 3]
-  print("4".read<i64>())                        //> ok(4)
-  print(read_from<Twice, (u8, u8)>(Twice { body: "3" }))    //> ok((3, 3))
-  print(read_from<str, u8>("300"))              //> err("300 does not fit in `u8` (line 1, column 1)")
-  print(refill_all([Box { value: 1 }], "9"))    //> [Box { value: 9 }]
-  print(refill_all([Box { value: "a" }], "9"))  //> [Box { value: "a" }]
-  print(refill_all([1, 2], "9"))                //> [2, 3]
+  print($file.read<i64>())                               //> ok(3)
+  print($file.read<f64>())                               //> ok(3.0)
+  print($file.read_or("no"))                             //> no
+  print($file.read_or(0))                                //> 3
+  print(Twice { body: "3" }.read<arr<i64>>())            //> ok([3, 3])
+  print(Twice { body: "3" }.read_or([0]))                //> [3, 3]
+  print("4".read<i64>())                                 //> ok(4)
+  print(read_from<Twice, (u8, u8)>(Twice { body: "3" })) //> ok((3, 3))
+  print(read_from<str, u8>("300"))                       //> err("300 does not fit in `u8` (line 1, column 1)")
+  print(refill_all([Box { value: 1 }], "9"))             //> [Box { value: 9 }]
+  print(refill_all([Box { value: "a" }], "9"))           //> [Box { value: "a" }]
+  print(refill_all([1, 2], "9"))                         //> [2, 3]
 
   $wrapped := Json.encode([Wrapped { inner: 1 }])
-  print($wrapped)                               //> ["1"]
-  print(Json.decode<arr<Wrapped<i64>>>($wrapped))           //> ok([Wrapped { inner: 1 }])
-  print(load<Wrapped<Wrapped<bool>>>(`"\"true\""`))         //> ok(Wrapped { inner: Wrapped { inner: true } })
+  print($wrapped)                                   //> ["1"]
+  print(Json.decode<arr<Wrapped<i64>>>($wrapped))   //> ok([Wrapped { inner: 1 }])
+  print(load<Wrapped<Wrapped<bool>>>(`"\"true\""`)) //> ok(Wrapped { inner: Wrapped { inner: true } })
 
   $f: fn(str): result<u8, str> = load
-  print($f("8"))                                //> ok(8)
+  print($f("8")) //> ok(8)
   $numbers: arr<result<arr<u8>, str>> = ["[1]", "2"].map(load_all)
-  print($numbers[0])                            //> ok([1])
-  print(LOAD($post))                            //> ok(Post { id: 1, title: "Hi" })
+  print($numbers[0]) //> ok([1])
+  print(LOAD($post)) //> ok(Post { id: 1, title: "Hi" })
 }

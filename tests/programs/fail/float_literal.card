@@ -1,2 +1,2 @@
-fn big<T: Float>($x: T): T { $x + 1.0e300 }    //! this number does not fit in `f32`, which the type may be
+fn big<T: Float>($x: T): T { $x + 1.0e300 } //! this number does not fit in `f32`, which the type may be
 fn main() { print(big(1.0)) }

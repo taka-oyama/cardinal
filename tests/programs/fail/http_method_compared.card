@@ -1,5 +1,5 @@
 use http.Request
 
 fn main() {
-  print(Request.new(.get, "/").method == "post")     //! = help: write `.post`
+  print(Request.new(.get, "/").method == "post") //! = help: write `.post`
 }

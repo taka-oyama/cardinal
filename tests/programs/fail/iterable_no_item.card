@@ -1,4 +1,4 @@
-struct Bag impl Iter {   //! write `impl Iter<str>`
+struct Bag impl Iter { //! write `impl Iter<str>`
   items: arr<str>
   pub fn to_seq($self): seq<str> { $self.items.to_seq() }
 }

@@ -1,2 +1,2 @@
 fn f(): seq<i64> { yield 1 }
-fn main() { f() }   //! this `seq` is not used, so none of it runs
+fn main() { f() } //! this `seq` is not used, so none of it runs

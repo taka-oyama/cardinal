@@ -1,4 +1,4 @@
 fn main() {
-  $tasks := (1...3).map(|$n| spawn { $n })     //! a closure that may run later cannot return a task
+  $tasks := (1...3).map(|$n| spawn { $n }) //! a closure that may run later cannot return a task
   for $t in $tasks { print($t.wait()) }
 }

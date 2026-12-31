@@ -1,4 +1,4 @@
 struct Q { n: i64 }
 struct P { n: i64, qs: arr<Q> }
 extend P impl Codec //! `P` cannot be `Codec`, as its field `qs` holds `arr<Q>`
-fn main() {} //! write `struct Q impl Codec`
+fn main() {}        //! write `struct Q impl Codec`

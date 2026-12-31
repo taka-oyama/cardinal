@@ -2,4 +2,4 @@ struct Money impl Add {
   cents: i64
   pub fn add($self, $other: self): self { self { cents: $self.cents + $other.cents } }
 }
-fn main() { print(checked(Money { cents: 1 } + Money { cents: 1 })) }     //! nothing here can overflow
+fn main() { print(checked(Money { cents: 1 } + Money { cents: 1 })) } //! nothing here can overflow

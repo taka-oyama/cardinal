@@ -58,40 +58,40 @@ extend str impl Prints, Draws {
 
 fn main() {
   $card := Card { title: "A" }
-  print($card.show())                                   //> card A
-  print($card.draw("a wall"))                           //> A on a wall at 6
-  print($card.draw(scale: 3, to: "glass"))              //> A on glass at 3
-  print(prints($card))                                  //> card A, A on paper at 1
-  print(draws($card))                                   //> card A, A on wood at 6
-  print(Prints.draw($card, "x", scale: 4))              //> A on x at 4
-  print(Draws.draw($card, by: 5, on: "y"))              //> A on y at 5
-  print(Draws.draw($card, "z"))                         //> A on z at 6
+  print($card.show())                      //> card A
+  print($card.draw("a wall"))              //> A on a wall at 6
+  print($card.draw(scale: 3, to: "glass")) //> A on glass at 3
+  print(prints($card))                     //> card A, A on paper at 1
+  print(draws($card))                      //> card A, A on wood at 6
+  print(Prints.draw($card, "x", scale: 4)) //> A on x at 4
+  print(Draws.draw($card, by: 5, on: "y")) //> A on y at 5
+  print(Draws.draw($card, "z"))            //> A on z at 6
 
   $plant := Plant { size: 2, of: "fern" }
-  print(Grows.grow!(&$plant))                           //> 3
-  print(Swells.grow!(&$plant))                          //> 30
-  print(both(&$plant))                                  //> 124
-  print($plant)                                         //> Plant { size: 93, of: "fern" }
-  print(Swells.grow!(&$plant, 7))                       //> 100
-  print(Plant.MOST)                                     //> 100
-  print(Swells.twice<u8>($plant, 1))                    //> (1, 1)
-  print(($plant.order(), Ord.order($plant)))       //> (100, 100)
+  print(Grows.grow!(&$plant))                //> 3
+  print(Swells.grow!(&$plant))               //> 30
+  print(both(&$plant))                       //> 124
+  print($plant)                              //> Plant { size: 93, of: "fern" }
+  print(Swells.grow!(&$plant, 7))            //> 100
+  print(Plant.MOST)                          //> 100
+  print(Swells.twice<u8>($plant, 1))         //> (1, 1)
+  print(($plant.order(), Ord.order($plant))) //> (100, 100)
 
   $shelf := Shelf { n: 4 }
-  print(($shelf.order(), Ord.order($shelf)))       //> ("its own", -4)
-  print($shelf < Shelf { n: 3 })                        //> true
-  print((Codec.encode($shelf), $shelf.encode()))      //> ("shelf 4", "shelf 4")
-  print(Shelf.decode("abc"))                            //> ok(Shelf { n: 3 })
+  print(($shelf.order(), Ord.order($shelf)))     //> ("its own", -4)
+  print($shelf < Shelf { n: 3 })                 //> true
+  print((Codec.encode($shelf), $shelf.encode())) //> ("shelf 4", "shelf 4")
+  print(Shelf.decode("abc"))                     //> ok(Shelf { n: 3 })
 
-  print("a".show())                                     //> |a|
-  print(Prints.show("b"))                               //> |b|
-  print("a".draw("ink"))                                //> ink 3
-  print(str.FRAME.len())                                //> 1
-  print(["a", "b"].map(|$x| Draws.show($x)))            //> ["|a|", "|b|"]
+  print("a".show())                          //> |a|
+  print(Prints.show("b"))                    //> |b|
+  print("a".draw("ink"))                     //> ink 3
+  print(str.FRAME.len())                     //> 1
+  print(["a", "b"].map(|$x| Draws.show($x))) //> ["|a|", "|b|"]
 
   // Neither is a word of the language.
   $extend := extend(1)
-  print($extend)                                        //> 2
+  print($extend) //> 2
 }
 
 fn extend($n: i64): i64 { $n + 1 }

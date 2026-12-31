@@ -39,8 +39,8 @@ fn main() {
   //> 1
   //> 2
 
-  print(evens(naturals()).skip(2).take(3).to_arr())   //> [4, 6, 8]
+  print(evens(naturals()).skip(2).take(3).to_arr()) //> [4, 6, 8]
 
   $tree := Tree.Node(Tree.Node(Tree.Leaf, 1, Tree.Leaf), 2, Tree.Node(Tree.Leaf, 3, Tree.Leaf))
-  print($tree.walk().to_arr())                        //> [1, 2, 3]
+  print($tree.walk().to_arr()) //> [1, 2, 3]
 }

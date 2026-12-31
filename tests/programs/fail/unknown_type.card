@@ -1,2 +1,2 @@
-fn f($x: Foo) {}     //! unknown type `Foo`
+fn f($x: Foo) {} //! unknown type `Foo`
 fn main() {}

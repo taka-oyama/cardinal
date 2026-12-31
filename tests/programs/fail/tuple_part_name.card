@@ -1,4 +1,4 @@
 fn main() {
   $t := (1, "a")
-  print($t.first)  //! has no field `first`
+  print($t.first) //! has no field `first`
 }
