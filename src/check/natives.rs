@@ -110,6 +110,7 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("__fs_remove", Some(B::Files(FileOp::Remove))),
     ("__fs_remove_all", Some(B::Files(FileOp::RemoveAll))),
     ("__fs_remove_dir", Some(B::Files(FileOp::RemoveDir))),
+    ("__fs_resolve", Some(B::Files(FileOp::Resolve))),
     ("__fs_write", Some(B::Files(FileOp::Write))),
     ("__fs_write_bin", Some(B::Files(FileOp::Write))),
     ("__hmac_sha256", Some(B::HmacSha256)),

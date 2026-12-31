@@ -687,6 +687,7 @@ pub enum FileOp {
     Glob,
     Info,
     Exists,
+    Resolve,
     Copy,
     Move,
     MakeDir,

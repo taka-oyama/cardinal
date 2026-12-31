@@ -8,6 +8,7 @@ native fn __fs_write($path: str, $text: str, $overwrite: bool, $mode: u32): resu
 native fn __fs_write_bin($path: str, $data: bin, $overwrite: bool, $mode: u32): result<nothing, (u8, str, str)>
 native fn __fs_append($path: str, $text: str): result<nothing, (u8, str, str)>
 native fn __fs_exists($path: str): bool
+native fn __fs_resolve($path: str): result<str, (u8, str, str)>
 // The name, the path, a number for `Kind`, whether it is a link, the size, when it was changed, and its mode,
 // owner and group.
 native fn __fs_info($path: str): result<(str, str, u8, bool, u64, instant, u32, u32, u32), (u8, str, str)>
@@ -386,6 +387,15 @@ pub fn append($path: Path, $text: str): result<nothing, Error> { __fs_append($pa
 ///
 /// fs.exists?(fs.Path.of("notes.txt"))   //> false
 pub fn exists?($path: Path): bool { __fs_exists($path.text) }
+
+/// Where a file or folder really is: the path from `/` on, with all links followed, and without any `..`. It is an
+/// error if there is nothing.
+///
+/// try! fs.write(fs.Path.of("notes.txt"), "Buy milk")
+/// $real := try! fs.resolve(fs.Path.of("notes.txt"))
+/// ($real.absolute?(), $real.name())                            //> (true, "notes.txt")
+/// fs.resolve(fs.Path.of("other.txt")).map_err(|$e| $e.kind)   //> err(not_found)
+pub fn resolve($path: Path): result<Path, Error> { __fs_resolve($path.text).map(|$real| Path.of($real)).map_err(failed) }
 
 /// What the system knows of a file or folder.
 ///

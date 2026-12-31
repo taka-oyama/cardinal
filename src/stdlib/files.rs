@@ -229,6 +229,7 @@ pub fn run(job: &Job) -> Outcome {
         Op::Glob => return find(&job.path).map(Done::List),
         Op::Info => info(path, &job.path).at(path).map(Done::Info),
         Op::Exists => Ok(Done::Bool(path.exists())),
+        Op::Resolve => resolve(path).map(Done::Text),
         Op::Copy => copy(path, to, job.overwrite).map(|()| Done::Nothing),
         Op::Move => rename(path, to, job.overwrite).map(|()| Done::Nothing),
         Op::MakeDir => make_dir(path, job.mode).map(|()| Done::Nothing),
@@ -243,6 +244,7 @@ pub fn run(job: &Job) -> Outcome {
             Op::Append => "append to",
             Op::List | Op::Glob => "list",
             Op::Info | Op::Exists => "look at",
+            Op::Resolve => "resolve",
             Op::Copy => "copy",
             Op::Move => "move",
             Op::MakeDir => "make the folder",
@@ -282,6 +284,18 @@ fn follow(path: &Path) -> PathBuf {
         }
     }
     path
+}
+
+/// Where something really is, from `/` on and without any link.
+fn resolve(path: &Path) -> R<String> {
+    let real = fs::canonicalize(path).map_err(|e| match e.kind() {
+        ErrorKind::NotFound if path.is_symlink() => Wrong::new(Kind::NotFound, "it is a link that leads nowhere"),
+        _ => wrong(path, &e),
+    })?;
+    // One with other characters in the place of the wrong ones would lead somewhere else.
+    real.into_os_string()
+        .into_string()
+        .map_err(|_| Wrong::new(Kind::Other, "the name of what it leads to is not valid UTF-8"))
 }
 
 /// A new file that takes the place of another one once all is in it. Until then, dropping it removes it.

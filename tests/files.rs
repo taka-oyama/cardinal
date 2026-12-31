@@ -3,7 +3,9 @@
 
 #![cfg(unix)]
 
+use std::ffi::OsStr;
 use std::fs::{self, Permissions};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -201,6 +203,74 @@ fn links() {
     assert_eq!(names(&dir.join("dir")), ["file", "made", "sub"]);
     assert_eq!(fs::read(dir.join("dir/file")).unwrap(), b"new");
     assert!(!dir.join("to_dir").is_symlink() && !dir.join("holder").exists());
+}
+
+/// Where links lead, seen from a folder that is behind one itself.
+#[test]
+fn resolved() {
+    let dir = folder(
+        "resolved",
+        r#"
+        $here := try fs.resolve(Path.of("."))
+        for $path in ["to_dir/file", "twice/", "to_dir/../file", "to_dir/..", "out"] {
+          print(try fs.resolve(Path.of($path)).map(|$p| $p.relative_to($here)))
+        }
+        for $path in ["lost", "no/file", "file/a", "circle", "", "bad", "/.."] {
+          print(match fs.resolve(Path.of($path)) { ok($p) => $"{$p}", err($e) => $"{$e.kind} {$e.path}: {$e.message}" })
+        }
+        // Only the real places of both tell whether the one is in the other.
+        ($out, $around) := (Path.of("dir/out"), Path.of("around/dir"))
+        print(($out.within?(Path.of("dir")), (try fs.resolve($out)).within?(try fs.resolve(Path.of("dir")))))
+        $file := try fs.resolve($around / "file")
+        print(($file.within?($around), $file.within?(try fs.resolve($around))))
+        "#,
+    );
+    fs::create_dir_all(dir.join("dir/sub")).unwrap();
+    fs::write(dir.join("dir/file"), "").unwrap();
+    fs::write(dir.join("file"), "").unwrap();
+    for (to, link) in [
+        ("dir/sub", "to_dir"),
+        ("to_dir", "twice"),
+        ("/", "out"),
+        ("/", "dir/out"),
+        ("nowhere", "lost"),
+        ("circle", "circle"),
+        (".", "around"),
+    ] {
+        symlink(to, dir.join(link)).unwrap();
+    }
+    fs::write(dir.join("dir/sub/file"), "").unwrap();
+    // Not all systems allow such a name.
+    let bad = OsStr::from_bytes(b"\xff");
+    let why = if fs::write(dir.join(bad), "").is_ok() {
+        symlink(bad, dir.join("bad")).unwrap();
+        "other bad: cannot resolve `bad`: the name of what it leads to is not valid UTF-8"
+    } else {
+        "not_found bad: cannot resolve `bad`: there is no such file or folder"
+    };
+    let (out, errors) = run_after("", &dir);
+    assert_eq!(errors, "");
+    // The system has its own words for a circle.
+    let out: Vec<&str> = out.lines().map(|l| l.split("circle`: ").next().unwrap()).collect();
+    assert_eq!(
+        out,
+        [
+            "some(dir/sub/file)",
+            "some(dir/sub)",
+            "some(dir/file)",
+            "some(dir)",
+            "none",
+            "not_found lost: cannot resolve `lost`: it is a link that leads nowhere",
+            "not_found no/file: cannot resolve `no/file`: there is no folder `no`",
+            "not_dir file/a: cannot resolve `file/a`: a part of the path is not a folder",
+            "other circle: cannot resolve `",
+            "not_found : cannot resolve ``: there is no such file or folder",
+            why,
+            "/",
+            "(true, false)",
+            "(false, true)",
+        ]
+    );
 }
 
 #[test]

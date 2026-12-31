@@ -3830,6 +3830,7 @@ fn main(): result<nothing, fs.Error> {
 | `fs.escape_glob($text: str): str` | A name for a pattern, in which nothing is special |
 | `fs.info($path: Path): result<Info, Error>` | What the system knows of a file or folder |
 | `fs.exists?($path: Path): bool` | Whether there is a file or folder. It is `false` too if the program may not look there |
+| `fs.resolve($path: Path): result<Path, Error>` | Where a file or folder [really is](#paths-with-), from `/` on and with all links followed. It is an error if there is nothing |
 | `fs.copy($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error>` | Copies a file, and [replaces](#replacing-a-file) the one that is there |
 | `fs.move($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error>` | Gives a file or folder another path. A file that is there is replaced. Only a file can move to another disk |
 | `fs.make_dir($path: Path, $mode: u32 = DEFAULT_MODE): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine, and it stays as it is |
@@ -3915,7 +3916,7 @@ fn main() {
 
 A `..` after the folder always gives `false` and `none`, also where it might not lead out, as `a` can be a link. If that does not matter, [`normalize`](#paths-with-) the path first, and then use that one. Both go by the text alone and do not look at the disk:
 
-- A symbolic link in the folder can lead somewhere else, and the path is still `within?` the folder.
+- A symbolic link in the folder can lead somewhere else, and the path is still `within?` the folder. To know where it leads, [`fs.resolve`](#paths-from-others) both first.
 - A path that starts with `/` is never in one that does not, and the other way round, even if both lead to the same place.
 
 ##### Paths with `..`
@@ -3936,6 +3937,27 @@ fn main() {
 A `..` with no name before it stays, except behind a `/` at the start, as nothing is above that.
 
 This goes by the text alone and does not look at the disk, so the new path can lead to another file. If `photos/2026` is a link to `/archive/2026`, then `photos/2026/../cat.png` is `/archive/cat.png` for the system, and not `photos/cat.png`. This is why a path keeps its `..` until `normalize` is called.
+
+`fs.resolve` asks the disk instead. It follows all links, and gives the path from `/` on to where the file or folder really is:
+
+```
+use fs
+use fs.Path
+
+fn main(): result<nothing, fs.Error> {
+  try fs.make_dir(Path.of("photos/2026"))
+  try fs.write(Path.of("photos/cat.png"), "")
+
+  $here := try fs.resolve(Path.of("."))
+  $cat := try fs.resolve(Path.of("photos/2026/../cat.png"))
+  print($cat.absolute?())                                                 //> true
+  print($cat.relative_to($here))                                          //> some(photos/cat.png)
+  print(fs.resolve(Path.of("photos/dog.png")).map_err(|$e| $e.kind))      //> err(not_found)
+  ok()
+}
+```
+
+All methods of a `Path` only look at the text, and what asks the disk is a function of `fs`.
 
 #### Replacing a file
 
@@ -4147,6 +4169,31 @@ fn main() {
 ```
 
 `child` only looks at the name, not at the disk. So a symbolic link in the folder can still lead out of it, and a name such as `.env` is fine for it.
+
+If someone else can make links in the folder, compare where the two really are. Both have to go through `fs.resolve`, as the folder can be behind a link too:
+
+```
+use fs
+use fs.Path
+
+// Reads a file, or gives `none` if a link leads out of the folder.
+fn read_in($folder: Path, $name: str): result<option<str>, fs.Error> {
+  $path := try fs.resolve(try $folder.child($name))
+  if not $path.within?(try fs.resolve($folder)) { return ok(none) }
+  ok(some(try fs.read($path)))
+}
+
+fn main(): result<nothing, fs.Error> {
+  $notes := Path.of("notes")
+  try fs.make_dir($notes)
+  try fs.write($notes / "a.txt", "Buy milk")
+  print(try read_in($notes, "a.txt"))                         //> some("Buy milk")
+  print(read_in($notes, "../key").map_err(|$e| $e.kind))      //> err(bad_name)
+  ok()
+}
+```
+
+Then use the path that `fs.resolve` gave, and not the first one. A link that is made between the check and the read can still get around this. A new file has no real place yet, so resolve its folder.
 
 ### `math`
 
