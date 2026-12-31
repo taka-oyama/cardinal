@@ -765,3 +765,51 @@ pub struct Client {
     $self.send(Request.new(.patch, $url).with_body($value))
   }
 }
+
+// The server. It gets its limits, and hands out one request after the other until it has to stop.
+native fn __listen($host: str, $port: u16, $max_body: u64, $keep_alive_nanos: i128, $gzip: bool): result<nothing, str>
+native fn __next_request(): option<Request>
+native fn __respond($response: Response)
+native fn __done()
+// Whether the code stops with an error, and the error itself, which goes to standard error.
+native fn __caught<T>($code: T): bool
+native fn __report($request: Request)
+// Moves the state to where the routes find it and back again, and lets others have it.
+native fn __share<T>($state: T)
+native fn __unshare<T>($state: T)
+native fn __unlock<T>($state: T)
+
+// The `Content-Type` of a value with its content as `__content` gives it: as a text, or as `""` and its bytes.
+native fn __body<T: __Body>($value: T): (str, str, option<bin>)
+native fn __content<T: __Bytes>($content: T): (str, option<bin>)
+native fn __joined($parts: arr<(str, option<bin>)>): bin
+
+// The client. These give what is wrong with its options, and the others belong to a session.
+native fn __check_client(
+  $base_url: str,
+  $headers: arr<(str, str)>,
+  $secret_headers: arr<str>,
+  $extra_ca: str,
+): option<str>
+native fn __check_proxy($proxy: str): option<str>
+native fn __session($max_connections: u32, $keep_alive_nanos: i128, $keeps: bool, $cache_size: u64): Kept
+native fn __cookies($kept: Kept): arr<(str, str, str, str)>
+native fn __clear_cookies($kept: Kept)
+native fn __close_connections($kept: Kept)
+native fn __send(
+  $request: Request,
+  $timeout_nanos: i128,
+  $redirects: u32,
+  $base_url: str,
+  $headers: (arr<(str, str)>, arr<str>),
+  $extra_ca: str,
+  $proxies: (secret, secret, str),
+  $kept: Kept,
+): result<Response, Error>
+
+// Addresses.
+native fn __query($search: str, $name: str): arr<str>
+native fn __parse_uri($text: str): result<(option<str>, option<str>, option<u16>, str, str, option<str>), str>
+native fn __uri_part($part: str, $text: str): result<str, str>
+native fn __uri_query($search: str, $name: str, $value: str, $add: bool): str
+native fn __unquoted($json: str): str

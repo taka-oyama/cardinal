@@ -131,6 +131,8 @@ pub struct Fn {
     pub public: bool,
     /// Where it is marked `over`, as it replaces the default of a trait.
     pub over: Option<Span>,
+    /// Where it is marked `native`, as its code is in Rust. Only what comes with the interpreter has some.
+    pub native: Option<Span>,
     pub name: Ident,
     pub generics: Vec<Generic>,
     pub self_mode: Option<(Mode, Span)>,

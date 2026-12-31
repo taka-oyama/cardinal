@@ -58,8 +58,8 @@ fn item_info(item: &Item) -> Option<(&ast::Ident, ItemKind)> {
         Item::Struct { name, .. } | Item::Enum { name, .. } => Some((name, ItemKind::Type)),
         Item::Trait { name, .. } => Some((name, ItemKind::Trait)),
         Item::Const(c) => Some((&c.name, ItemKind::Const)),
-        Item::Fn(f) => Some((&f.name, ItemKind::Fn)),
-        Item::Extend { .. } | Item::Test(_) => None,
+        Item::Fn(f) if f.native.is_none() => Some((&f.name, ItemKind::Fn)),
+        Item::Fn(_) | Item::Extend { .. } | Item::Test(_) => None,
     }
 }
 
@@ -154,7 +154,7 @@ impl Checker<'_> {
     }
 
     /// Finds out what each `use` brings in. The files it names are loaded already.
-    pub(super) fn resolve_uses(&mut self, files: &[ast::File]) -> R<()> {
+    pub(super) fn resolve_uses(&mut self, files: &[Rc<ast::File>]) -> R<()> {
         let mut consts = HashSet::new();
         for (i, f) in files.iter().enumerate() {
             let prefix = match &f.module {

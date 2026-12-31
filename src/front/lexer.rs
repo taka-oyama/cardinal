@@ -60,6 +60,19 @@ const PUNCTS: &[&str] = &[
     "[", "]", "{", "}", ",", ":", ".", "?", ";",
 ];
 
+fn keyword(name: &str) -> Option<&'static str> {
+    let first = name.as_bytes().first();
+    let mut all = KEYWORDS.iter().filter(|k| k.as_bytes().first() == first);
+    all.find(|k| **k == name).copied()
+}
+
+/// The one that a text starts with. Most of them begin with another character, which is quick to tell.
+fn punct(text: &str) -> Option<&'static str> {
+    let first = text.as_bytes().first();
+    let mut all = PUNCTS.iter().filter(|p| p.as_bytes().first() == first);
+    all.find(|p| text.starts_with(**p)).copied()
+}
+
 /// The units of time that a number can end in, and their nanoseconds. There are no days, as those of a
 /// calendar are not always 24 hours long.
 const UNITS: [(&str, u128); 6] = [
@@ -189,7 +202,7 @@ pub fn module_header(text: &str) -> Result<Option<Vec<Token>>, Diag> {
             }
             Some(c) if c.is_alphabetic() || c == '_' => {
                 let name = lx.ident();
-                let tok = match KEYWORDS.iter().find(|k| **k == name) {
+                let tok = match keyword(&name) {
                     Some(k) => Tok::Kw(k),
                     None => Tok::Ident(name),
                 };
@@ -275,7 +288,7 @@ impl Lexer<'_> {
                 }
                 Some('/') if self.rest().starts_with("//") => {
                     let start = self.pos;
-                    self.take_while(|c| c != '\n');
+                    self.pos += self.rest().find('\n').unwrap_or(self.rest().len());
                     self.comments.push(self.span(start));
                 }
                 Some('/') if self.rest().starts_with("/*") => {
@@ -317,7 +330,9 @@ impl Lexer<'_> {
                     Some(Tok::Punct(".")) => self.part()?,
                     _ => self.number()?,
                 }
-            } else if let Some(text) = self.text()? {
+            } else if matches!(c, '$' | '"' | '`')
+                && let Some(text) = self.text()?
+            {
                 Tok::Str(text)
             } else if c == '$' {
                 self.pos += 1;
@@ -342,7 +357,7 @@ impl Lexer<'_> {
                 self.hex_lit()?
             } else if c.is_alphabetic() || c == '_' {
                 let name = self.ident();
-                match KEYWORDS.iter().find(|k| **k == name) {
+                match keyword(&name) {
                     Some(k) => Tok::Kw(k),
                     None => Tok::Ident(name),
                 }
@@ -357,8 +372,8 @@ impl Lexer<'_> {
                 self.pos += 2;
                 return Err(Diag::new(self.span(start), "there is no `::`")
                     .help("write `.`, as in `Shape.circle(2.0)` and `use shop.cart`"));
-            } else if let Some(p) = PUNCTS.iter().find(|p| self.rest().starts_with(**p)) {
-                if nested && *p == "}" && depth == 0 {
+            } else if let Some(p) = punct(self.rest()) {
+                if nested && p == "}" && depth == 0 {
                     out.push(Token {
                         tok: Tok::Eof,
                         span: self.span(start),
@@ -376,8 +391,8 @@ impl Lexer<'_> {
                     self.code = outer;
                     return Ok(out);
                 }
-                depth += (*p == "{") as i32 - (*p == "}") as i32;
-                parens = (parens + matches!(*p, "(" | "[") as i32 - matches!(*p, ")" | "]") as i32).max(0);
+                depth += (p == "{") as i32 - (p == "}") as i32;
+                parens = (parens + matches!(p, "(" | "[") as i32 - matches!(p, ")" | "]") as i32).max(0);
                 self.pos += p.len();
                 Tok::Punct(p)
             } else {
@@ -682,7 +697,8 @@ impl Lexer<'_> {
     /// A string, if one starts here. Each `$` in front is one brace needed around code in it.
     fn text(&mut self) -> Result<Option<Vec<StrPart>>, Diag> {
         let start = self.pos;
-        let code = self.take_while(|c| c == '$').len();
+        let code = self.rest().bytes().take_while(|b| *b == b'$').count();
+        self.pos += code;
         for quote in ["\"\"\"", "```", "\"", "`"] {
             if self.rest().starts_with(quote) {
                 self.pos += quote.len();

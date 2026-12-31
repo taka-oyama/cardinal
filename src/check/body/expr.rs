@@ -464,7 +464,7 @@ impl<'a> Checker<'a> {
             };
             if let Some(m) = method {
                 // For a slip such as `is_ok`, it is better to hear about `ok?`.
-                let slip = self.marked_method(&ty, m)?.is_some() && !self.can_call(&args[0], m, at)?;
+                let slip = self.marked_method(&ty, m).is_some() && !self.can_call(&args[0], m);
                 if slip || self.has_method(Head::Adt(*id), m) {
                     return Ok(o);
                 }
@@ -1185,7 +1185,7 @@ impl<'a> Checker<'a> {
         }
         let of_json = path.name == "Json" && matches!(name.name.as_str(), "encode" | "decode");
         let is_fn = of_json || path.name == "Type" && name.name == "of";
-        if is_fn || self.type_fn(path, name)?.is_some() {
+        if is_fn || self.native_type_fn(path, name)?.is_some() {
             return Err(Diag::new(span, format!("`{full}` is a function")).help(format!("call it, as in `{full}()`")));
         }
         if let Some(tid) = self.find_trait(&path.name) {

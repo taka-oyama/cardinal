@@ -1,5 +1,7 @@
 mod rand
 
+native fn __seeded($seed: u64): arr<u64>
+
 const ANY: range<u64> = 0...18_446_744_073_709_551_615
 
 // The functions use the random numbers of the operating system, as `Secure` does.

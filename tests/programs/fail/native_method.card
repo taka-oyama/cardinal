@@ -1,0 +1,7 @@
+struct Song {
+  title: str
+
+  pub native fn play($self) //! only functions that come with the interpreter can be `native`
+}
+
+fn main() { Song { title: "One" }.play() }

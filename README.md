@@ -236,7 +236,9 @@ A program is parsed, checked as a whole, compiled to bytecode and run by a virtu
 | `src/http/` | HTTP runtime (`mod.rs`), server, client, cookies, cache, compression, and URI handling |
 | `src/stdlib/` | `prelude.card`, standard modules (`env.card`, `hash.card`, `http.card`, `math.card`, `proc.card`, `rand.card`, `time.card`), and their Rust backing (`time.rs`, `zone.rs`, `json.rs`, `reflect.rs`, `uuid.rs`, `rand.rs`, `digest.rs`, `signals.rs`, `input.rs`, `bell.rs`) |
 
-`cargo test` runs the programs in [`tests`](tests) and [`examples`](examples), and the code in this file and in the spec, and compares what they print. Set `CARDINAL_TEST=<substring>` to filter `.card` tests in `tests/programs.rs`.
+`cargo test` runs the programs in [`tests`](tests) and [`examples`](examples), the code in this file and in the spec, and the examples in the `///` comments of `src/stdlib`, and compares what they print. Set `CARDINAL_TEST=<substring>` to filter `.card` tests in `tests/programs.rs`.
+
+The functions whose code is in Rust are declared in `src/stdlib` too, as `native fn` with a `///` comment. The type checker takes their types from there, and `src/check/natives.rs` names the code for each. The tests fail if a declaration has no code, code has no declaration, or a public one has no example.
 
 ## License
 

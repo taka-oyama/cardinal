@@ -1,0 +1,15 @@
+// `native` only means something in front of `fn`, so it is a name like any other.
+struct Bird {
+  native: bool
+
+  fn native($self): str { if $self.native { "from here" } else { "from elsewhere" } }
+}
+
+fn native($name: str): str { $"a native {$name}" }
+
+fn main() {
+  $native := Bird { native: true }
+  print($native.native)   //> true
+  print($native.native()) //> from here
+  print(native("wren"))   //> a native wren
+}

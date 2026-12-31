@@ -1,5 +1,9 @@
 mod proc
 
+native fn __args(): arr<str>
+// This waits at most for that many nanoseconds, as `__stop_requested` in the prelude does.
+native fn __next_signal($signals: arr<Signal>, $wait: i128): option<Signal>
+
 // What `main` can return. The interpreter has the same numbers in `src/vm.rs`.
 pub const EXIT_OK: u8 = 0
 // Also what an `err` from `main` gives.

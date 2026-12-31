@@ -7,7 +7,7 @@ use crate::value::OrdMap;
 impl<'a> Checker<'a> {
     /// Works out what the variants of all enums with values stand for. The constants they may use are
     /// known by now.
-    pub(super) fn check_values(&mut self, files: &'a [ast::File]) {
+    pub(super) fn check_values(&mut self, files: &'a [Rc<ast::File>]) {
         for (file, f) in files.iter().enumerate() {
             self.file = file;
             for item in &f.items {

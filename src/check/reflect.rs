@@ -213,7 +213,8 @@ impl<'a> Checker<'a> {
         first
     }
 
-    /// The built-in methods of `Type`, `Type.Field` and `Type.Variant`.
+    /// The built-in methods of `Type`, `Type.Field` and `Type.Variant` that have to know a type, and so look
+    /// at the one in the call. The others are `native` in the prelude.
     pub(super) fn type_method(
         &mut self,
         id: u32,
@@ -222,50 +223,6 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<Option<TypeMethod>> {
         let example = match (id, name.name.as_str()) {
-            (TYPE, "variant_of") => {
-                if !targs.is_empty() {
-                    return err(name.span, "`variant_of` takes no type arguments");
-                }
-                return Ok(Some(TypeMethod {
-                    builtin: B::VariantOf,
-                    args: vec![self.fresh(VarKind::Any, span)],
-                    needs_module: false,
-                    ret: builtins::option(Ty::Adt(VARIANT, [].into())),
-                }));
-            }
-            (TYPE, "args") => {
-                if !targs.is_empty() {
-                    return err(name.span, "`args` takes no type arguments");
-                }
-                return Ok(Some(TypeMethod {
-                    builtin: B::TypeArgs,
-                    args: vec![],
-                    needs_module: false,
-                    ret: Ty::Arr(Ty::Adt(TYPE, [].into()).into()),
-                }));
-            }
-            (TYPE, "kind") => {
-                if !targs.is_empty() {
-                    return err(name.span, "`kind` takes no type arguments");
-                }
-                return Ok(Some(TypeMethod {
-                    builtin: B::TypeKind,
-                    args: vec![],
-                    needs_module: false,
-                    ret: Ty::Adt(TYPE_KIND, [].into()),
-                }));
-            }
-            (FIELD, "type") => {
-                if !targs.is_empty() {
-                    return err(name.span, "`type` takes no type arguments");
-                }
-                return Ok(Some(TypeMethod {
-                    builtin: B::FieldType,
-                    args: vec![],
-                    needs_module: false,
-                    ret: Ty::Adt(TYPE, [].into()),
-                }));
-            }
             (FIELD, "get") => "get<i64>($user)",
             (_, "attribute") => "attribute<Label>()",
             (_, "attributes") => "attributes<Label>()",

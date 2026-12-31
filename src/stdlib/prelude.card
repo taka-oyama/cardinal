@@ -1,6 +1,97 @@
-// Loaded before every program. `option`, `result`, `seq` and `range` must stay first and in this order.
+// Loaded before every program. `option`, `result`, `seq` and `range` must stay the first types, in this order.
 //
-// All methods here can be used everywhere. Those with a `pub` also have names for their arguments.
+// All methods here can be used everywhere. Those with a `pub` also have names for their arguments. Of the
+// others, only an argument that has a default has one.
+//
+// The code of a `native` function is in Rust, and the checker takes from here what it needs and gives. The
+// file `src/check/natives.rs` names the code for each, and says how to add one. In the `///` in front of it, a
+// paragraph with `//>` or `//!` is an example, which `cargo test` runs. A line with `//>` prints its value.
+
+/// Writes a value of any type to standard output, and then a newline unless `$newline` is `false`.
+///
+/// print("1, 2", newline: false)
+/// print(", 3")   //> 1, 2, 3
+native fn print<T>($value: T, $newline: bool = true)
+
+/// Writes a value of any type to standard error, and then a newline unless `$newline` is `false`. This is for
+/// what is not a result of the program, such as an error or its progress.
+///
+/// eprint("cannot read the file")   //! cannot read the file
+native fn eprint<T>($value: T, $newline: bool = true)
+
+/// Reads a line from standard input, without its newline. It gives `none` at the end, as here, where there
+/// is no input.
+///
+/// read_line()   //> none
+native fn read_line(): option<str>
+
+/// Stops the program with this message. Its type fits everywhere, as nothing goes on after it.
+///
+/// $x: i64 = if 1 > 2 { 5 } else { panic("no such number") }   //! no such number
+native fn panic($message: str): never
+
+// The checker looks at the calls of the next four by itself, as they are about the code in them and not only
+// about its value.
+
+/// Stops the program, or the test it is in, unless the condition holds. The error shows both sides of a
+/// comparison, and the message if there is one.
+///
+/// assert(1 + 1 == 3, "this is odd")   //! this is odd
+native fn assert($condition: bool, $message: str = "")
+
+/// Whether the code stops with an error, and with exactly this message if there is one. Only a test can call it.
+///
+/// test("cannot divide by zero") { assert(panics?(1 / 0)) }
+native fn panics?<T>($code: T, $message: str = ""): bool
+
+/// The value of the math in it, or `none` if any of it overflows.
+///
+/// checked(250u8 + 5)    //> some(255)
+/// checked(250u8 + 10)   //> none
+native fn checked<T>($math: T): option<T>
+
+/// The value of the math in it, where a number that is too large or too small goes on at the other end.
+///
+/// unchecked(250u8 + 10)   //> 4
+native fn unchecked<T>($math: T): T
+
+// Only the files in this folder can call what starts with `__`.
+
+// A random text of that many bytes as hex, the value of an environment variable, and the time in nanoseconds
+// since 1970.
+native fn __token($bytes: u64): str
+native fn __env($name: str): option<str>
+native fn __now(): i128
+
+// Whether the program is asked to stop. It waits for that for at most this many nanoseconds.
+native fn __stop_requested($wait: i128): bool
+
+native fn __dur_nanos($duration: dur): i128
+native fn __dur_from_nanos($nanos: i128): dur
+native fn __dur_parse($text: str): result<dur, str>
+
+native fn __instant_nanos($instant: instant): i128
+native fn __instant_from_nanos($nanos: i128): instant
+native fn __parse_instant($text: str): result<i128, str>
+
+native fn __regex_new(
+  $pattern: str,
+  $ignore_case: bool,
+  $multiline: bool,
+  $dot_all: bool,
+  $ignore_whitespace: bool,
+): result<regex, str>
+native fn __regex_escape($text: str): str
+native fn __regex_pattern($regex: regex): str
+native fn __regex_is_match($regex: regex, $text: str): bool
+native fn __regex_is_full_match($regex: regex, $text: str): bool
+native fn __regex_find($regex: regex, $text: str): option<regex.Match>
+native fn __regex_find_all($regex: regex, $text: str): arr<regex.Match>
+native fn __regex_split($regex: regex, $text: str): arr<str>
+native fn __regex_replace_all($regex: regex, $text: str, $with: str): str
+native fn __regex_replace_first($regex: regex, $text: str, $with: str): str
+
+native fn __once_new<T>(): once<T>
 
 enum option<T> {
   some(T)
@@ -112,6 +203,24 @@ struct range<T> {
   pub end: option<T>
   // Whether it is written with `...`.
   pub inclusive: bool
+
+  /// Whether `$x` is in the range. NaN never is.
+  ///
+  /// (1...5).contains?(5)   //> true
+  /// (1..<5).contains?(5)   //> false
+  native fn contains?($self, $x: T): bool
+
+  // Any of its numbers by the operating system. The other one takes the random numbers from a list, and gives
+  // `none` if it needs more.
+  native fn __pick($self): T
+  native fn __pick_from($self, $numbers: arr<u64>): option<T>
+}
+
+extend<T: __Count> range<T> {
+  /// The numbers or `char`s in the range, one after the other.
+  ///
+  /// ('a'...'c').to_seq().to_arr()   //> ['a', 'b', 'c']
+  native fn to_seq($self): seq<T>
 }
 
 // The next six must follow, in this order. `Type.of` makes the first three, and only the
@@ -122,6 +231,48 @@ pub struct Type {
   pub fields: arr<Type.Field>
   pub variants: arr<Type.Variant>
   place: u32
+
+  /// The type of a value, or the one between `<` and `>`, as in `Type.of<User>()`.
+  ///
+  /// Type.of(5u8).name          //> u8
+  /// Type.of<arr<str>>().name   //> arr
+  native fn of<T>($value: T): Type
+
+  /// The types between the `<` and the `>`, or the parts of a tuple.
+  ///
+  /// Type.of<map<str, i64>>().args().map(|$t| $t.name)   //> ["str", "i64"]
+  native fn args($self): arr<Type>
+
+  /// What kind of type it is.
+  ///
+  /// Type.of(5).kind()   //> primitive
+  native fn kind($self): Type.Kind
+
+  /// The variant that a value of this type is, or `none` if the type is no enum.
+  ///
+  /// Type.of<option<i64>>().variant_of(some(5)).unwrap().name   //> some
+  native fn variant_of<T>($self, $value: T): option<Type.Variant>
+
+  // The checker looks at the calls of these two by itself, here and below, as they need a type that is known
+  // before the program runs.
+
+  /// The first attribute of the type `T`, which a call always names.
+  ///
+  /// struct Table { name: str }
+  /// #[Table { name: "users" }] struct User { id: i64 }
+  /// fn main() {
+  ///   print(Type.of<User>().attribute<Table>())   //> some(Table { name: "users" })
+  /// }
+  native fn attribute<T>($self): option<T>
+
+  /// All attributes of the type `T`, which a call always names.
+  ///
+  /// struct Tag { name: str }
+  /// #[Tag { name: "a" }, Tag { name: "b" }] struct User { id: i64 }
+  /// fn main() {
+  ///   print(Type.of<User>().attributes<Tag>().map(|$t| $t.name))   //> ["a", "b"]
+  /// }
+  native fn attributes<T>($self): arr<T>
 }
 
 // `place` is the type, the variant and the place in it.
@@ -131,6 +282,42 @@ pub struct Type.Field {
   pub type_name: str
   pub public: bool
   place: (u32, u32, u32)
+
+  /// The type of the field.
+  ///
+  /// struct User { id: i64 }
+  /// fn main() {
+  ///   print(Type.of<User>().fields[0].type().name)   //> i64
+  /// }
+  native fn type($self): Type
+
+  /// What the field of this value holds, or `none` if that is no `T`. A call names only the `T`.
+  ///
+  /// struct User { id: i64 }
+  /// fn main() {
+  ///   $id := Type.of<User>().fields[0]
+  ///   print($id.get<i64>(User { id: 5 }))   //> some(5)
+  ///   print($id.get<str>(User { id: 5 }))   //> none
+  /// }
+  native fn get<T, Whole>($self, $value: Whole): option<T>
+
+  /// The first attribute of the type `T`, which a call always names.
+  ///
+  /// struct Label { text: str }
+  /// struct User { #[Label { text: "ID" }] id: i64 }
+  /// fn main() {
+  ///   print(Type.of<User>().fields[0].attribute<Label>())   //> some(Label { text: "ID" })
+  /// }
+  native fn attribute<T>($self): option<T>
+
+  /// All attributes of the type `T`, which a call always names.
+  ///
+  /// struct Label { text: str }
+  /// struct User { #[Label { text: "ID" }] id: i64 }
+  /// fn main() {
+  ///   print(Type.of<User>().fields[0].attributes<Label>())   //> [Label { text: "ID" }]
+  /// }
+  native fn attributes<T>($self): arr<T>
 }
 
 // The names of its fields are "0", "1" and so on.
@@ -138,14 +325,73 @@ pub struct Type.Variant {
   pub name: str
   attributes: arr<fn()>
   pub fields: arr<Type.Field>
+
+  /// The first attribute of the type `T`, which a call always names.
+  ///
+  /// struct Label { text: str }
+  /// enum Size { #[Label { text: "S" }] small, large }
+  /// fn main() {
+  ///   print(Type.of<Size>().variants.map(|$v| $v.attribute<Label>()))   //> [some(Label { text: "S" }), none]
+  /// }
+  native fn attribute<T>($self): option<T>
+
+  /// All attributes of the type `T`, which a call always names.
+  ///
+  /// struct Label { text: str }
+  /// enum Size { #[Label { text: "S" }] small, large }
+  /// fn main() {
+  ///   print(Type.of<Size>().variants.map(|$v| $v.attributes<Label>().len()))   //> [1, 0]
+  /// }
+  native fn attributes<T>($self): arr<T>
 }
 
-// Only `spawn` makes one. Its methods are built in.
-enum task<T> {}
+// Only `spawn` makes one.
+enum task<T> {
+  /// Waits until the task has ended, and gives its result.
+  ///
+  /// $sum := spawn { 1 + 1 }
+  /// $sum.wait()   //> 2
+  native fn wait($self): T
+
+  /// Waits until the task has ended, but at most for `$longest`. After that, it cancels the task and gives `none`.
+  ///
+  /// use time
+  /// fn main() {
+  ///   $slow := spawn { time.sleep(1h) }
+  ///   print($slow.wait_for(5ms))    //> none
+  ///   $quick := spawn { 1 + 1 }
+  ///   print($quick.wait_for(1m))    //> some(2)
+  /// }
+  native fn wait_for($self, $longest: dur): option<T>
+
+  /// Waits until the task has ended, or until the program is asked to stop, as by Ctrl+C. Then it cancels the
+  /// task and gives `none`.
+  ///
+  /// $sum := spawn { 1 + 1 }
+  /// $sum.wait_or_stop()   //> some(2)
+  native fn wait_or_stop($self): option<T>
+}
 
 // Attributes for a type that is written down by its fields or variants. The first goes on one of
 // them, the second on a field, and `case` on the whole type.
-pub enum Json { key(str), skip, case(Json.Case) }
+pub enum Json {
+  key(str)
+  skip
+  case(Json.Case)
+
+  // The checker looks at the calls of these two by itself, as it works out how the type is written down.
+
+  /// Writes a value as JSON.
+  ///
+  /// Json.encode([some(1), none])   //> [1,null]
+  native fn encode<T: Codec>($value: T): str
+
+  /// Reads a value of the type `T`, which a call always names. The error says what does not fit, and where.
+  ///
+  /// Json.decode<arr<i64>>("[1, 2]")           //> ok([1, 2])
+  /// Json.decode<arr<i64>>("[1, 2").err?()     //> true
+  native fn decode<T: Codec>($text: str): result<T, str>
+}
 
 // Any JSON value, for data whose shape is not fixed in advance. Encoded and decoded as raw JSON.
 pub enum Json.Value {
@@ -237,6 +483,13 @@ pub enum Type.Kind {
 
 // A write-once cache slot, allowed only as a private field of a struct.
 pub enum once<T> {
+  // What it holds. `__once_acquire` gives `none` to the task that has to work it out, which then calls
+  // `__once_set`, or `__once_abort` if it cannot. All others wait for that.
+  native fn __once_get($self): option<T>
+  native fn __once_acquire($self): option<T>
+  native fn __once_set($self, $value: T)
+  native fn __once_abort($self)
+
   pub fn new(): self { __once_new() }
   pub fn get($self): option<T> { $self.__once_get() }
   pub fn get_or_init($self, $init: fn(): T): T {
@@ -291,13 +544,267 @@ trait Ord {}
 trait Codec {}
 
 // What `i8` to `i128` and `u8` to `u128` have in common. No other type can have it.
-trait Int {}
+trait Int {
+  /// The number multiplied by itself that many times.
+  ///
+  /// 2.pow(10)   //> 1024
+  native fn pow($self, $exponent: u32): self
+
+  /// Adds without the bits that do not fit, so that it goes on at the other end.
+  ///
+  /// 250u8.wrapping_add(10)   //> 4
+  native fn wrapping_add($self, $other: self): self
+
+  /// Subtracts without the bits that do not fit, so that it goes on at the other end.
+  ///
+  /// 5u8.wrapping_sub(10)   //> 251
+  native fn wrapping_sub($self, $other: self): self
+
+  /// Multiplies without the bits that do not fit.
+  ///
+  /// 100u8.wrapping_mul(3)   //> 44
+  native fn wrapping_mul($self, $other: self): self
+
+  /// Adds, or gives `none` if the result does not fit.
+  ///
+  /// 250u8.checked_add(5)    //> some(255)
+  /// 250u8.checked_add(10)   //> none
+  native fn checked_add($self, $other: self): option<self>
+
+  /// Subtracts, or gives `none` if the result does not fit.
+  ///
+  /// 5u8.checked_sub(5)    //> some(0)
+  /// 5u8.checked_sub(10)   //> none
+  native fn checked_sub($self, $other: self): option<self>
+
+  /// Multiplies, or gives `none` if the result does not fit.
+  ///
+  /// 100u8.checked_mul(2)   //> some(200)
+  /// 100u8.checked_mul(3)   //> none
+  native fn checked_mul($self, $other: self): option<self>
+
+  /// The number in base 16, in lowercase and without a prefix. A negative one shows its bits.
+  ///
+  /// 255.to_hex()      //> ff
+  /// (-1i8).to_hex()   //> ff
+  native fn to_hex($self): str
+
+  /// The number in base 2, without a prefix. A negative one shows its bits.
+  ///
+  /// 5.to_binary()        //> 101
+  /// (-1i8).to_binary()   //> 11111111
+  native fn to_binary($self): str
+}
 
 // What `f32` and `f64` have in common, in the same way.
-trait Float {}
+trait Float {
+  /// The number without its sign.
+  ///
+  /// (-1.5).abs()   //> 1.5
+  native fn abs($self): self
+
+  /// `1.0` for a positive number and `-1.0` for a negative one. Zeros have a sign too, and NaN stays NaN.
+  ///
+  /// (-2.5).signum()   //> -1.0
+  /// 0.0.signum()      //> 1.0
+  native fn signum($self): self
+
+  /// The number raised to this power.
+  ///
+  /// 2.0.pow(0.5)   //> 1.4142135623730951
+  native fn pow($self, $exponent: self): self
+
+  /// The square root, or NaN for a negative number.
+  ///
+  /// 9.0.sqrt()   //> 3.0
+  native fn sqrt($self): self
+
+  /// The cube root.
+  ///
+  /// 27.0.cbrt()   //> 3.0
+  native fn cbrt($self): self
+
+  /// The largest whole number that is not above it.
+  ///
+  /// 1.7.floor()      //> 1.0
+  /// (-1.2).floor()   //> -2.0
+  native fn floor($self): self
+
+  /// The smallest whole number that is not below it.
+  ///
+  /// 1.2.ceil()      //> 2.0
+  /// (-1.7).ceil()   //> -1.0
+  native fn ceil($self): self
+
+  /// The nearest whole number. Halves go away from zero.
+  ///
+  /// 2.5.round()      //> 3.0
+  /// (-2.5).round()   //> -3.0
+  native fn round($self): self
+
+  /// The number without the digits after its point.
+  ///
+  /// (-1.7).trunc()   //> -1.0
+  native fn trunc($self): self
+
+  /// Only what is after the point, with the sign of the number.
+  ///
+  /// (-1.25).fract()   //> -0.25
+  native fn fract($self): self
+
+  /// Whether it is NaN, which is equal to nothing.
+  ///
+  /// (0.0 / 0.0).nan?()   //> true
+  native fn nan?($self): bool
+
+  /// Whether it is infinite, in either direction.
+  ///
+  /// f64.INF.inf?()   //> true
+  native fn inf?($self): bool
+
+  /// Whether it is neither infinite nor NaN.
+  ///
+  /// 1.5.finite?()       //> true
+  /// f64.NAN.finite?()   //> false
+  native fn finite?($self): bool
+
+  /// The number `e` raised to this power.
+  ///
+  /// 0.0.exp()   //> 1.0
+  native fn exp($self): self
+
+  /// 2 raised to this power.
+  ///
+  /// 3.0.exp2()   //> 8.0
+  native fn exp2($self): self
+
+  /// The logarithm to the base `e`.
+  ///
+  /// 1.0.ln()   //> 0.0
+  native fn ln($self): self
+
+  /// The logarithm to this base.
+  ///
+  /// 9.0.log(3.0)   //> 2.0
+  native fn log($self, $base: self): self
+
+  /// The logarithm to the base 2, more exact than `log(2.0)`.
+  ///
+  /// 8.0.log2()   //> 3.0
+  native fn log2($self): self
+
+  /// The logarithm to the base 10, more exact than `log(10.0)`.
+  ///
+  /// 1000.0.log10()   //> 3.0
+  native fn log10($self): self
+
+  /// The sine of an angle in radians.
+  ///
+  /// 0.0.sin()   //> 0.0
+  native fn sin($self): self
+
+  /// The cosine of an angle in radians.
+  ///
+  /// 0.0.cos()   //> 1.0
+  native fn cos($self): self
+
+  /// The tangent of an angle in radians.
+  ///
+  /// 0.0.tan()   //> 0.0
+  native fn tan($self): self
+
+  /// The angle in radians with this sine, or NaN if the number is not from -1 to 1.
+  ///
+  /// 1.0.asin().to_degrees()   //> 90.0
+  native fn asin($self): self
+
+  /// The angle in radians with this cosine, or NaN if the number is not from -1 to 1.
+  ///
+  /// 1.0.acos()   //> 0.0
+  native fn acos($self): self
+
+  /// The angle in radians with this tangent.
+  ///
+  /// 1.0.atan().to_degrees()   //> 45.0
+  native fn atan($self): self
+
+  /// The angle in radians of the point whose `y` is this number. Unlike `atan`, it covers the whole circle.
+  ///
+  /// 1.0.atan2(-1.0).to_degrees()   //> 135.0
+  native fn atan2($self, $x: self): self
+
+  /// The hyperbolic sine.
+  ///
+  /// 0.0.sinh()   //> 0.0
+  native fn sinh($self): self
+
+  /// The hyperbolic cosine.
+  ///
+  /// 0.0.cosh()   //> 1.0
+  native fn cosh($self): self
+
+  /// The hyperbolic tangent.
+  ///
+  /// 0.0.tanh()   //> 0.0
+  native fn tanh($self): self
+
+  /// The longest side of a right triangle with these two as the others.
+  ///
+  /// 3.0.hypot(4.0)   //> 5.0
+  native fn hypot($self, $other: self): self
+
+  /// An angle in degrees as radians.
+  ///
+  /// 180.0.to_radians()   //> 3.141592653589793
+  native fn to_radians($self): self
+
+  /// An angle in radians as degrees.
+  ///
+  /// 3.141592653589793.to_degrees()   //> 180.0
+  native fn to_degrees($self): self
+}
 
 // What all of these have in common.
-trait Num {}
+trait Num {
+  /// The smaller of the two. Of a decimal number and NaN, it is the number.
+  ///
+  /// 3.min(5)   //> 3
+  native fn min($self, $other: self): self
+
+  /// The larger of the two. Of a decimal number and NaN, it is the number.
+  ///
+  /// 3.max(5)   //> 5
+  native fn max($self, $other: self): self
+
+  /// The number itself, or the nearer end if it is outside of the two. It stops the program if the ends are the
+  /// wrong way round, or NaN.
+  ///
+  /// 15.clamp(0, 10)   //> 10
+  /// 5.clamp(0, 10)    //> 5
+  /// 5.clamp(10, 0)    //! cannot clamp from 10 to 0, which is smaller
+  native fn clamp($self, $low: self, $high: self): self
+
+  /// Whether it is in the range. NaN never is.
+  ///
+  /// 5.between?(1...5)       //> true
+  /// 0.5.between?(1.0...)    //> false
+  native fn between?($self, $range: range<self>): bool
+
+  /// Whether it is zero.
+  ///
+  /// 0.zero?()   //> true
+  native fn zero?($self): bool
+
+  /// Whether it is greater than zero.
+  ///
+  /// 0.positive?()   //> false
+  native fn positive?($self): bool
+
+  /// Whether it is less than zero.
+  ///
+  /// (-5).negative?()   //> true
+  native fn negative?($self): bool
+}
 
 // The operators that a struct or an enum can have. The checker knows their functions too.
 //
@@ -362,6 +869,22 @@ trait Iter<T> {
     for $x in $self { if not $f($x) { return false } }
     true
   }
+}
+
+// What only `i8` to `i128` have in common. A `T: Int` may be unsigned, so it has none of this. It is just for
+// this file, and must come after the traits above.
+trait __Signed {
+  /// The number without its sign. It stops the program for the smallest number of a type, as that is too large
+  /// then.
+  ///
+  /// (-5).abs()     //> 5
+  /// i8.MIN.abs()   //! the result does not fit in `i8`
+  native fn abs($self): self
+
+  /// 1 for a positive number, -1 for a negative one, and 0 for zero.
+  ///
+  /// (-5).signum()   //> -1
+  native fn signum($self): self
 }
 
 // What numbers do for a `T: Add` and the like, and `+` for a `str` too, as the run looks at the values.
@@ -526,9 +1049,385 @@ extend u128 {
   const MAX: self = 340_282_366_920_938_463_463_374_607_431_768_211_455
 }
 
+extend char {
+  /// Whether it is a letter of any script.
+  ///
+  /// 'é'.alphabetic?()   //> true
+  native fn alphabetic?($self): bool
+
+  /// Whether it is a letter or a digit of any script.
+  ///
+  /// '5'.alphanumeric?()   //> true
+  native fn alphanumeric?($self): bool
+
+  /// Whether it is one of `0` to `9`, and not a digit of another script.
+  ///
+  /// '5'.digit?()   //> true
+  native fn digit?($self): bool
+
+  /// Whether it is a space, a newline or the like.
+  ///
+  /// '\n'.whitespace?()   //> true
+  native fn whitespace?($self): bool
+
+  /// Whether it is an uppercase letter.
+  ///
+  /// 'É'.uppercase?()   //> true
+  native fn uppercase?($self): bool
+
+  /// Whether it is a lowercase letter.
+  ///
+  /// 'É'.lowercase?()   //> false
+  native fn lowercase?($self): bool
+
+  /// Whether its number is below 128, as those of English letters are.
+  ///
+  /// 'é'.ascii?()   //> false
+  native fn ascii?($self): bool
+
+  /// Whether it is in the range.
+  ///
+  /// 'c'.between?('a'...'f')   //> true
+  native fn between?($self, $range: range<char>): bool
+
+  /// Its uppercase form, or the `char` itself if there is none, or one of several `char`s.
+  ///
+  /// 'é'.to_upper()   //> É
+  /// 'ß'.to_upper()   //> ß
+  native fn to_upper($self): char
+
+  /// Its lowercase form, or the `char` itself if there is none, or one of several `char`s.
+  ///
+  /// 'É'.to_lower()   //> é
+  native fn to_lower($self): char
+}
+
+extend str {
+  /// The number of `char`s.
+  ///
+  /// "né".len()   //> 2
+  native fn len($self): u64
+
+  /// The number of bytes in UTF-8.
+  ///
+  /// "né".byte_len()   //> 3
+  native fn byte_len($self): u64
+
+  /// Whether there is nothing in it, not even a space.
+  ///
+  /// "".empty?()   //> true
+  native fn empty?($self): bool
+
+  /// Whether the numbers of all its `char`s are below 128, as those of English letters are.
+  ///
+  /// "né".ascii?()   //> false
+  native fn ascii?($self): bool
+
+  /// Whether `$part` is anywhere in the text.
+  ///
+  /// "cardinal".contains?("din")   //> true
+  native fn contains?($self, $part: str): bool
+
+  /// Whether the text starts with `$prefix`.
+  ///
+  /// "cardinal".starts_with?("car")   //> true
+  native fn starts_with?($self, $prefix: str): bool
+
+  /// Whether the text ends with `$suffix`.
+  ///
+  /// "cardinal".ends_with?("car")   //> false
+  native fn ends_with?($self, $suffix: str): bool
+
+  /// Whether the regex fits any part of the text.
+  ///
+  /// "id-42".matches?(/\d+/)   //> true
+  native fn matches?($self, $regex: regex): bool
+
+  /// The text in uppercase.
+  ///
+  /// "straße".to_upper()   //> STRASSE
+  native fn to_upper($self): str
+
+  /// The text in lowercase.
+  ///
+  /// "ÉCOLE".to_lower()   //> école
+  native fn to_lower($self): str
+
+  /// The text without the whitespace at both of its ends.
+  ///
+  /// "  a b\n".trim()   //> a b
+  native fn trim($self): str
+
+  /// The parts between each `$by`. With `""`, it is one `str` for each `char`.
+  ///
+  /// "a,b,,c".split(",")   //> ["a", "b", "", "c"]
+  /// "né".split("")        //> ["n", "é"]
+  native fn split($self, $by: str): arr<str>
+
+  /// The text with `$new` in place of every `$old`.
+  ///
+  /// "a-b-c".replace("-", "+")   //> a+b+c
+  native fn replace($self, $old: str, $new: str): str
+
+  /// The `char`s from position `$start` up to `$end`, without the one at `$end`. A position that is not in the text
+  /// stops the program.
+  ///
+  /// "cardinal".slice(0, 3)   //> car
+  /// "car".slice(0, 5)        //! index 5 is out of range for length 3
+  native fn slice($self, $start: Int, $end: Int): str
+
+  /// The `char`s, one after the other.
+  ///
+  /// "né".to_seq().to_arr()   //> ['n', 'é']
+  native fn to_seq($self): seq<char>
+
+  /// The letters that a reader sees, which can be several `char`s each.
+  ///
+  /// "👨‍👩‍👧!".graphemes().to_arr().len()   //> 2
+  native fn graphemes($self): seq<str>
+
+  /// The text in UTF-8.
+  ///
+  /// "né".to_bin()   //> bin(6ec3a9)
+  native fn to_bin($self): bin
+
+  /// Reads a number, a `bool`, a `char`, a `uuid`, a `dur` or an `instant`. The whole text must be one.
+  ///
+  /// "42".parse<i64>()           //> ok(42)
+  /// "42 ".parse<i64>().ok?()    //> false
+  /// "PT1.5S".parse<dur>()       //> ok(1.5s)
+  native fn parse<T: __Parse>($self): result<T, str>
+
+  /// Adds a `char` at the end.
+  ///
+  /// $text := "car"
+  /// $text.push!('d')
+  /// $text   //> card
+  native fn push!(&$self, $char: char)
+}
+
+extend bin {
+  /// One without any bytes, as `b""` is.
+  ///
+  /// bin.new().len()   //> 0
+  native fn new(): bin
+
+  /// One with these bytes.
+  ///
+  /// bin.from_arr([1, 255])   //> bin(01ff)
+  native fn from_arr($bytes: arr<u8>): bin
+
+  /// The text in UTF-8, as `to_bin` gives it.
+  ///
+  /// bin.from_str("né")   //> bin(6ec3a9)
+  native fn from_str($text: str): bin
+
+  /// Reads hex, in uppercase or lowercase.
+  ///
+  /// bin.from_hex("01FF")       //> ok(bin(01ff))
+  /// bin.from_hex("01F").ok?()   //> false
+  native fn from_hex($text: str): result<bin, str>
+
+  /// Reads standard base64.
+  ///
+  /// bin.from_base64("aGk=").unwrap().to_str()   //> ok("hi")
+  native fn from_base64($text: str): result<bin, str>
+
+  /// The number of bytes.
+  ///
+  /// b"hi".len()   //> 2
+  native fn len($self): u64
+
+  /// Whether there are no bytes in it.
+  ///
+  /// b"".empty?()   //> true
+  native fn empty?($self): bool
+
+  /// The byte at this position, or `none` if there is none.
+  ///
+  /// b"hi".get(0)   //> some(104)
+  /// b"hi".get(2)   //> none
+  native fn get($self, $index: Int): option<u8>
+
+  /// The bytes from position `$start` up to `$end`, without the one at `$end`. A position that is not in it stops
+  /// the program.
+  ///
+  /// h"01020304".slice(1, 3)   //> bin(0203)
+  native fn slice($self, $start: Int, $end: Int): bin
+
+  /// Whether these bytes are anywhere in it, next to each other.
+  ///
+  /// h"010203".contains?(h"0203")   //> true
+  native fn contains?($self, $part: bin): bool
+
+  /// Whether it starts with these bytes.
+  ///
+  /// b"\x89PNG".starts_with?(h"89")   //> true
+  native fn starts_with?($self, $prefix: bin): bool
+
+  /// Whether it ends with these bytes.
+  ///
+  /// b"\x89PNG".ends_with?(b"PNG")   //> true
+  native fn ends_with?($self, $suffix: bin): bool
+
+  /// Reads the bytes as UTF-8.
+  ///
+  /// b"hi".to_str()          //> ok("hi")
+  /// h"ff".to_str().ok?()    //> false
+  native fn to_str($self): result<str, str>
+
+  /// The bytes as a list.
+  ///
+  /// b"hi".to_arr()   //> [104, 105]
+  native fn to_arr($self): arr<u8>
+
+  /// The bytes, one after the other.
+  ///
+  /// b"hi".to_seq().first()   //> some(104)
+  native fn to_seq($self): seq<u8>
+
+  /// The bytes as hex in lowercase.
+  ///
+  /// b"hi".to_hex()   //> 6869
+  native fn to_hex($self): str
+
+  /// The bytes as standard base64.
+  ///
+  /// b"hi".to_base64()   //> aGk=
+  native fn to_base64($self): str
+
+  /// Adds a byte at the end.
+  ///
+  /// $bytes := b"hi"
+  /// $bytes.push!(33)
+  /// $bytes.to_str()   //> ok("hi!")
+  native fn push!(&$self, $byte: u8)
+
+  /// Adds all bytes of `$other` at the end.
+  ///
+  /// $bytes := b"hi"
+  /// $bytes.append!(b" you")
+  /// $bytes.to_str()   //> ok("hi you")
+  native fn append!(&$self, $other: bin)
+
+  /// Removes all bytes.
+  ///
+  /// $bytes := b"hi"
+  /// $bytes.clear!()
+  /// $bytes.len()   //> 0
+  native fn clear!(&$self)
+}
+
 extend uuid {
   const NIL: uuid = __uuid_nil
   const MAX: uuid = __uuid_max
+
+  /// A random one.
+  ///
+  /// uuid.v4().version()   //> some(4)
+  native fn v4(): uuid
+
+  /// One that starts with the time. Each is greater than the last one that the program made.
+  ///
+  /// $first := uuid.v7()
+  /// $first < uuid.v7()   //> true
+  native fn v7(): uuid
+
+  /// Reads the form with hyphens, in uppercase or lowercase.
+  ///
+  /// uuid.parse("F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6")   //> ok(f81d4fae-7dec-11d0-a765-00a0c91e6bf6)
+  /// uuid.parse("f81d").ok?()                             //> false
+  native fn parse($text: str): result<uuid, str>
+
+  /// Makes one of its 16 bytes, the highest one first.
+  ///
+  /// uuid.from_bin(uuid.NIL.to_bin()) == ok(uuid.NIL)   //> true
+  /// uuid.from_bin(b"short").ok?()                      //> false
+  native fn from_bin($bytes: bin): result<uuid, str>
+
+  /// Makes one of its 128 bits.
+  ///
+  /// uuid.from_u128(1)   //> 00000000-0000-0000-0000-000000000001
+  native fn from_u128($bits: u128): uuid
+
+  /// Whether it is `uuid.NIL`, with only zeros.
+  ///
+  /// uuid.NIL.nil?()   //> true
+  native fn nil?($self): bool
+
+  /// Its 16 bytes, the highest one first.
+  ///
+  /// uuid.v4().to_bin().len()   //> 16
+  native fn to_bin($self): bin
+
+  /// Its 128 bits as a number.
+  ///
+  /// uuid.from_u128(5).to_u128()   //> 5
+  native fn to_u128($self): u128
+
+  /// The version by RFC 9562, which says how it was made. `uuid.NIL`, `uuid.MAX` and those of other kinds have
+  /// none.
+  ///
+  /// uuid.v7().version()   //> some(7)
+  /// uuid.NIL.version()    //> none
+  native fn version($self): option<u8>
+
+  /// The time in one of version 7, and `none` for the others.
+  ///
+  /// uuid.v7().timestamp().some?()   //> true
+  /// uuid.v4().timestamp()           //> none
+  native fn timestamp($self): option<instant>
+}
+
+extend secret {
+  /// Hides a text from `print` and JSON.
+  ///
+  /// secret.new("hunter2")   //> ***
+  native fn new($text: str): secret
+
+  /// The text itself. Nothing else gives it.
+  ///
+  /// secret.new("hunter2").reveal()   //> hunter2
+  native fn reveal($self): str
+
+  /// The number of `char`s.
+  ///
+  /// secret.new("hunter2").len()   //> 7
+  native fn len($self): u64
+
+  /// Whether there is nothing in it.
+  ///
+  /// secret.new("").empty?()   //> true
+  native fn empty?($self): bool
+
+  /// The same without the whitespace at both ends, as a file with a key often ends in a newline.
+  ///
+  /// secret.new("hunter2\n").trim().len()   //> 7
+  native fn trim($self): secret
+
+  /// One with a text in front.
+  ///
+  /// secret.new("abc").prepend("key-").reveal()   //> key-abc
+  native fn prepend($self, $prefix: str): secret
+
+  /// One with a text at the end.
+  ///
+  /// secret.new("abc").append("-1").reveal()   //> abc-1
+  native fn append($self, $suffix: str): secret
+
+  /// Adds a text in front.
+  ///
+  /// $key := secret.new("abc")
+  /// $key.prepend!("key-")
+  /// $key.reveal()   //> key-abc
+  native fn prepend!(&$self, $prefix: str)
+
+  /// Adds a text at the end.
+  ///
+  /// $key := secret.new("abc")
+  /// $key.append!("-1")
+  /// $key.reveal()   //> abc-1
+  native fn append!(&$self, $suffix: str)
 }
 
 extend regex {
@@ -685,6 +1584,76 @@ extend instant {
 }
 
 extend<T> arr<T> {
+  /// The number of items.
+  ///
+  /// ["a", "b"].len()   //> 2
+  native fn len($self): u64
+
+  /// Whether there are no items.
+  ///
+  /// [1].empty?()   //> false
+  native fn empty?($self): bool
+
+  /// The item at this position, or `none` if there is none. `$xs[$index]` stops the program then.
+  ///
+  /// ["a", "b"].get(1)   //> some("b")
+  /// ["a", "b"].get(2)   //> none
+  native fn get($self, $index: Int): option<T>
+
+  /// The items from position `$start` up to `$end`, without the one at `$end`. A position that is not in the `arr`
+  /// stops the program.
+  ///
+  /// [1, 2, 3, 4].slice(1, 3)   //> [2, 3]
+  native fn slice($self, $start: Int, $end: Int): arr<T>
+
+  /// The items, one after the other, for methods that work out only what is asked for.
+  ///
+  /// [1, 2, 3].to_seq().map(|$x| $x * 2).first()   //> some(2)
+  native fn to_seq($self): seq<T>
+
+  /// Adds an item at the end.
+  ///
+  /// $xs := [1, 2]
+  /// $xs.push!(3)
+  /// $xs   //> [1, 2, 3]
+  native fn push!(&$self, $item: T)
+
+  /// Takes out the last item, or gives `none` if there is none.
+  ///
+  /// $xs := [1, 2]
+  /// $xs.pop!()   //> some(2)
+  /// $xs          //> [1]
+  native fn pop!(&$self): option<T>
+
+  /// Puts an item at this position, in front of the one there. The number of items is a position too. Any
+  /// other one that is not in the `arr` stops the program.
+  ///
+  /// $xs := [1, 3]
+  /// $xs.insert!(1, 2)
+  /// $xs   //> [1, 2, 3]
+  native fn insert!(&$self, $index: Int, $item: T)
+
+  /// Takes out the item at this position. If there is none, it stops the program.
+  ///
+  /// $xs := [1, 2, 3]
+  /// $xs.remove!(0)   //> 1
+  /// $xs              //> [2, 3]
+  native fn remove!(&$self, $index: Int): T
+
+  /// Removes all items.
+  ///
+  /// $xs := [1, 2]
+  /// $xs.clear!()
+  /// $xs   //> []
+  native fn clear!(&$self)
+
+  /// Turns the order of the items round.
+  ///
+  /// $xs := [1, 2, 3]
+  /// $xs.reverse!()
+  /// $xs   //> [3, 2, 1]
+  native fn reverse!(&$self)
+
   fn last($self): option<T> { if $self.empty?() { none } else { $self.get($self.len() - 1) } }
   fn sort_by!<K: Ord>(&$self, $key: fn(T): K) {
     $keys := $self.map($key)
@@ -698,9 +1667,40 @@ extend<T> arr<T> {
     $self.reverse!()
     $self
   }
+
+  // Sorts the items by the key of each at the same position in `$keys`, for `sort_by!`.
+  native fn __sort_by_keys!<K: Ord>(&$self, $keys: arr<K>)
+
+  // For the module `rand`. The first and the last use the state of a generator, and `__shuffle_by!` gives
+  // the new one.
+  native fn __pick!<N>(&$self, $range: range<N>): N
+  native fn __shuffle!(&$self)
+  native fn __shuffle_by!(&$self, $state: arr<u64>): arr<u64>
+}
+
+extend<T: Eq> arr<T> {
+  /// Whether an item is equal to this one.
+  ///
+  /// [1, 2].contains?(2)   //> true
+  native fn contains?($self, $item: T): bool
+}
+
+extend<T: __Joined> arr<T> {
+  /// All items as one text, with `$between` between each two. `$prefix` and `$suffix` go once around the whole.
+  ///
+  /// ["a", "b"].join(", ")                            //> a, b
+  /// ["a", "b"].join(", ", prefix: "[", suffix: "]")   //> [a, b]
+  pub native fn join($self, $between: str, $prefix: str = "", $suffix: str = ""): str
 }
 
 extend<T: Ord> arr<T> {
+  /// Sorts the items, the lowest first. Equal ones keep their order.
+  ///
+  /// $xs := [3, 1, 2]
+  /// $xs.sort!()
+  /// $xs   //> [1, 2, 3]
+  native fn sort!(&$self)
+
   fn sort($self): arr<T> {
     $self.sort!()
     $self
@@ -708,6 +1708,51 @@ extend<T: Ord> arr<T> {
 }
 
 extend<K: Hash, V> map<K, V> {
+  /// The number of keys.
+  ///
+  /// ["a": 1, "b": 2].len()   //> 2
+  native fn len($self): u64
+
+  /// Whether there are no keys.
+  ///
+  /// ["a": 1].empty?()   //> false
+  native fn empty?($self): bool
+
+  /// The value of this key, or `none` if it is not there. `$map[$key]` stops the program then.
+  ///
+  /// ["a": 1].get("a")   //> some(1)
+  /// ["a": 1].get("b")   //> none
+  native fn get($self, $key: K): option<V>
+
+  /// Whether this key is there.
+  ///
+  /// ["a": 1].contains_key?("b")   //> false
+  native fn contains_key?($self, $key: K): bool
+
+  /// All keys, in the order in which they were added.
+  ///
+  /// ["b": 1, "a": 2].keys()   //> ["b", "a"]
+  native fn keys($self): arr<K>
+
+  /// All values, in the order in which their keys were added.
+  ///
+  /// ["b": 1, "a": 2].values()   //> [1, 2]
+  native fn values($self): arr<V>
+
+  /// Takes out a key and gives its value, or `none` if it is not there. The others keep their order.
+  ///
+  /// $ages := ["Ana": 30, "Bo": 25]
+  /// $ages.remove!("Ana")   //> some(30)
+  /// $ages                  //> ["Bo": 25]
+  native fn remove!(&$self, $key: K): option<V>
+
+  /// Removes all keys and values.
+  ///
+  /// $ages := ["Ana": 30]
+  /// $ages.clear!()
+  /// $ages.len()   //> 0
+  native fn clear!(&$self)
+
   // This one gives a `map`, unlike the one in `Iter`.
   fn filter($self, $f: fn((K, V)): bool): map<K, V> {
     $out: map<K, V> = [:]

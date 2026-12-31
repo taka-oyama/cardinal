@@ -1,5 +1,13 @@
 mod hash
 
+native fn __sha256($data: bin): bin
+native fn __sha512($data: bin): bin
+native fn __crc32($data: bin): u32
+native fn __xxh3($data: bin, $seed: u64): u64
+native fn __xxh3_128($data: bin): u128
+native fn __hmac_sha256($data: bin, $key: bin): bin
+native fn __verify_hmac_sha256($data: bin, $signature: bin, $key: bin): bool
+
 pub fn sha256($data: bin): bin { __sha256($data) }
 pub fn sha512($data: bin): bin { __sha512($data) }
 

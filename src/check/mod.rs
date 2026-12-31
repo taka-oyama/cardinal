@@ -12,6 +12,7 @@ mod exhaustive;
 mod forms;
 mod infer;
 mod names;
+mod natives;
 mod operators;
 mod reflect;
 mod routes;
@@ -27,6 +28,7 @@ use crate::value::Value;
 use attributes::Attribute;
 use body::FnCx;
 use names::Names;
+use natives::{Home, Native, Within};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::mem::take;
@@ -56,6 +58,10 @@ enum Bound {
     Body,
     /// Has a next value, so a range can go through it. Only the prelude can ask for it, as `__Count`.
     Count,
+    /// Can be read from a text with `parse`, for the prelude, as `__Parse`.
+    Parse,
+    /// Is a `str` or a `char`, for `join` in the prelude, as `__Joined`.
+    Joined,
     Trait(u32),
 }
 
@@ -179,7 +185,7 @@ struct Sig {
     inputs: Vec<(Mode, Ty)>,
     ret: Ty,
     /// What the parameters after `self` are called, and whether a call can leave them out. Empty if
-    /// calls cannot name them, as for the functions of the prelude without a `pub`.
+    /// calls cannot name them, as for most functions of the prelude without a `pub`.
     named: Vec<(String, bool)>,
 }
 
@@ -275,6 +281,8 @@ pub struct Checker<'a> {
     /// Whether each of them comes with the interpreter.
     built_in_fns: Vec<bool>,
     fn_names: HashMap<String, u32>,
+    /// The functions whose code is in Rust, by where they stand and their names. They are not among `fns`.
+    natives: HashMap<(Home, &'a str), Native<'a>>,
     /// Those that stand in the type.
     methods: HashMap<(Head, String), u32>,
     /// Those of `Ord` and `Codec` in an `extend`, with the trait.
@@ -345,68 +353,12 @@ pub struct Checker<'a> {
 /// Checks the prelude, the file a program starts with and those it uses. Only a program that will
 /// run needs a `main`. Gives the program and its warnings, or what is wrong with it.
 pub fn check(
-    files: &[ast::File],
+    files: &[Rc<ast::File>],
     user_start: u32,
     end: Span,
     needs_main: bool,
 ) -> Result<(ir::Program, Vec<Diag>), Vec<Diag>> {
-    let mut c = Checker {
-        file: PRELUDE,
-        names: vec![],
-        all_names: HashSet::new(),
-        public_names: HashSet::new(),
-        private: HashMap::new(),
-        modules: HashSet::new(),
-        dot_lines: files.iter().flat_map(|f| f.dot_lines.iter().copied()).collect(),
-        adts: vec![],
-        adt_names: HashMap::new(),
-        traits: vec![],
-        trait_names: HashMap::new(),
-        params: vec![],
-        fns: vec![],
-        built_in_fns: vec![],
-        fn_names: HashMap::new(),
-        methods: HashMap::new(),
-        added_methods: HashMap::new(),
-        serves: HashMap::new(),
-        private_fns: HashMap::new(),
-        impls: HashMap::new(),
-        impl_fns: HashMap::new(),
-        consts: vec![],
-        const_names: HashMap::new(),
-        type_consts: HashMap::new(),
-        const_code: vec![],
-        jobs: vec![],
-        fixing: vec![],
-        pool: vec![],
-        regex_pool: HashMap::new(),
-        new_forms: vec![],
-        shapes: vec![],
-        shape_ids: vec![],
-        open_decodes: HashMap::new(),
-        open_lits: HashMap::new(),
-        uses: vec![],
-        fn_values: HashMap::new(),
-        equals: vec![],
-        types: vec![],
-        type_places: HashMap::new(),
-        asked: vec![],
-        type_needs: vec![],
-        any_uses: vec![],
-        used_as_any: HashSet::new(),
-        allow_once_ty: false,
-        in_pub_field: false,
-        once_inits: HashMap::new(),
-        unnamed: None,
-        routes: Default::default(),
-        cx: FnCx::default(),
-        tests: vec![],
-        closures: vec![],
-        sessions: Cell::new(false),
-        user_start,
-        diags: vec![],
-        warnings: vec![],
-    };
+    let mut c = Checker::new(files, user_start);
     if let Err(d) = c.resolve_uses(files).and_then(|()| c.declare(files)) {
         c.diags.push(d);
         c.diags.sort_by_key(|d| d.span.start);
@@ -528,6 +480,68 @@ fn is_builtin_type(n: &str) -> bool {
 }
 
 impl<'a> Checker<'a> {
+    /// One that knows nothing yet. The text of the program itself starts at `user_start`.
+    fn new(files: &[Rc<ast::File>], user_start: u32) -> Self {
+        Checker {
+            file: PRELUDE,
+            names: vec![],
+            all_names: HashSet::new(),
+            public_names: HashSet::new(),
+            private: HashMap::new(),
+            modules: HashSet::new(),
+            dot_lines: files.iter().flat_map(|f| f.dot_lines.iter().copied()).collect(),
+            adts: vec![],
+            adt_names: HashMap::new(),
+            traits: vec![],
+            trait_names: HashMap::new(),
+            params: vec![],
+            fns: vec![],
+            built_in_fns: vec![],
+            fn_names: HashMap::new(),
+            natives: HashMap::new(),
+            methods: HashMap::new(),
+            added_methods: HashMap::new(),
+            serves: HashMap::new(),
+            private_fns: HashMap::new(),
+            impls: HashMap::new(),
+            impl_fns: HashMap::new(),
+            consts: vec![],
+            const_names: HashMap::new(),
+            type_consts: HashMap::new(),
+            const_code: vec![],
+            jobs: vec![],
+            fixing: vec![],
+            pool: vec![],
+            regex_pool: HashMap::new(),
+            new_forms: vec![],
+            shapes: vec![],
+            shape_ids: vec![],
+            open_decodes: HashMap::new(),
+            open_lits: HashMap::new(),
+            uses: vec![],
+            fn_values: HashMap::new(),
+            equals: vec![],
+            types: vec![],
+            type_places: HashMap::new(),
+            asked: vec![],
+            type_needs: vec![],
+            any_uses: vec![],
+            used_as_any: HashSet::new(),
+            allow_once_ty: false,
+            in_pub_field: false,
+            once_inits: HashMap::new(),
+            unnamed: None,
+            routes: Default::default(),
+            cx: FnCx::default(),
+            tests: vec![],
+            closures: vec![],
+            sessions: Cell::new(false),
+            user_start,
+            diags: vec![],
+            warnings: vec![],
+        }
+    }
+
     // ---- declarations ----
 
     /// Ensures the hardcoded ADT and trait IDs in `types.rs` stay in sync with `prelude.card`.
@@ -572,6 +586,7 @@ impl<'a> Checker<'a> {
             (POW, "Pow"),
             (NEG, "Neg"),
             (ITER, "Iter"),
+            (SIGNED, "__Signed"),
         ];
         for (id, name) in expected_traits {
             debug_assert_eq!(
@@ -582,7 +597,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn declare(&mut self, files: &'a [ast::File]) -> R<()> {
+    fn declare(&mut self, files: &'a [Rc<ast::File>]) -> R<()> {
         let items: Vec<(usize, &'a Item)> = files
             .iter()
             .enumerate()
@@ -774,6 +789,7 @@ impl<'a> Checker<'a> {
                     };
                     self.declare_members(&owner, members)?
                 }
+                Item::Fn(f) if f.native.is_some() => self.add_native(Home::File, &Rc::default(), f)?,
                 Item::Fn(f) => {
                     let full = self.own(&f.name.name);
                     if self.fn_names.contains_key(&full) || builtins::is_reserved(&f.name.name) {
@@ -970,6 +986,8 @@ impl<'a> Checker<'a> {
             "__Bytes" if self.in_built_in() => Bound::Bytes,
             "__Body" if self.in_built_in() => Bound::Body,
             "__Count" if self.in_built_in() => Bound::Count,
+            "__Parse" if self.in_built_in() => Bound::Parse,
+            "__Joined" if self.in_built_in() => Bound::Joined,
             n => match self.look(&self.trait_names, names::ItemKind::Trait, n) {
                 Some(t) => Bound::Trait(t),
                 None => return Err(self.no_such("trait", n, b.span)),
@@ -1051,6 +1069,8 @@ impl<'a> Checker<'a> {
             "instant" => Some(Ty::Instant),
             "secret" => Some(Ty::Secret),
             "regex" => Some(Ty::Regex),
+            // What `panic` gives.
+            "never" if self.in_built_in() => Some(Ty::Never),
             _ => None,
         };
         if let Some(ty) = simple {
@@ -1216,8 +1236,16 @@ impl<'a> Checker<'a> {
             .help("write `: bool`, or drop the `?`"));
         }
         let has_self = f.self_mode.is_some();
-        let names = f.params.iter().filter(|_| self.file != PRELUDE || f.public);
-        let named = names.map(|p| (p.name.name.clone(), p.default.is_some())).collect();
+        // In the prelude, a call can only name the parameters of a function without a `pub` that it can
+        // leave out, as in `print($x, newline: false)`.
+        let all = self.file != PRELUDE || f.public;
+        let some = all || f.params.iter().any(|p| p.default.is_some());
+        let named = f.params.iter().filter(|_| some).map(|p| {
+            let optional = p.default.is_some();
+            let name = if all || optional { p.name.name.as_str() } else { "" };
+            (name.into(), optional)
+        });
+        let named = named.collect();
         Ok((
             Sig {
                 name: f.name.name.clone(),
@@ -1243,7 +1271,13 @@ impl<'a> Checker<'a> {
             scope.insert(self.params[p as usize].name.clone(), Ty::Param(p));
         }
         let mut defaults = Vec::new();
+        let mut within = None;
         for f in fns {
+            if f.native.is_some() {
+                let within = within.get_or_insert_with(|| Within::new(&name.name, &outer, &scope));
+                self.add_native(Home::Trait(id as u32), within, f)?;
+                continue;
+            }
             if f.self_mode.is_none() {
                 return err(f.name.span, "a trait function must take `self`");
             }
@@ -1560,7 +1594,13 @@ impl<'a> Checker<'a> {
             traits.push((tid.ok_or_else(|| self.no_such("trait", name, *span))?, t));
         }
         let mut fns = Fns::new();
+        let mut within = None;
         for f in &members.fns {
+            if f.native.is_some() {
+                let within = within.get_or_insert_with(|| Within::new(name, &owner.params, owner.scope));
+                self.add_native(Home::Type(head), within, f)?;
+                continue;
+            }
             let n = &f.name;
             let of = traits.iter().map(|(tid, _)| *tid);
             let of: Vec<u32> = of

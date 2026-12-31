@@ -124,7 +124,8 @@ impl Parser {
             return Err(Diag::new(self.span(), "a function outside of types replaces nothing")
                 .help("remove this, as only a method can replace the default of a trait"));
         }
-        if public {
+        let native = self.native();
+        if public && native.is_none() {
             self.after_pub()?;
         }
         if let Some(first) = attributes.first()
@@ -149,8 +150,15 @@ impl Parser {
                     return Err(Diag::new(self.toks[self.pos + 1].span, format!("`{k}` is an operator"))
                         .help("only a method can have this name"));
                 }
-                let func = self.func(public, false)?;
-                Ok(Item::Fn(Fn { attributes, ..func }))
+                let func = self.func(public, native.is_some())?;
+                if native.is_some() {
+                    self.no_body(&func)?;
+                }
+                Ok(Item::Fn(Fn {
+                    attributes,
+                    native,
+                    ..func
+                }))
             }
             "struct" => {
                 self.bump();
@@ -428,6 +436,7 @@ impl Parser {
             attributes: vec![],
             public: false,
             over: None,
+            native: None,
             name,
             generics: vec![],
             self_mode: None,
@@ -537,6 +546,7 @@ impl Parser {
             attributes: vec![],
             public: false,
             over: None,
+            native: None,
             name: variant.clone(),
             generics: vec![],
             self_mode: None,
@@ -591,7 +601,7 @@ impl Parser {
         let mut n = 0;
         while let Tok::Ident(word) = self.peek_at(n) {
             let same_line = self.toks.get(self.pos + n + 1).is_some_and(|t| !t.nl);
-            if same_line && word == "pub" || self.marks_over(n) {
+            if same_line && word == "pub" || self.marks_over(n) || self.marks_native(n) {
                 n += 1;
             } else {
                 break;
@@ -615,6 +625,30 @@ impl Parser {
     pub(super) fn marks_over(&self, n: usize) -> bool {
         let same_line = self.toks.get(self.pos + n + 1).is_some_and(|t| !t.nl);
         same_line && matches!(self.peek_at(n), Tok::Ident(w) if w == "over" || w == "override")
+    }
+
+    /// Whether the word `n` tokens from here is `native` in front of a function, and not a name.
+    fn marks_native(&self, n: usize) -> bool {
+        let next = self.toks.get(self.pos + n + 1);
+        matches!(self.peek_at(n), Tok::Ident(w) if w == "native")
+            && next.is_some_and(|t| !t.nl && t.tok == Tok::Kw("fn"))
+    }
+
+    /// Takes the `native` of a function, if it is next. It goes right in front of the `fn`.
+    fn native(&mut self) -> Option<Span> {
+        self.marks_native(0).then(|| self.bump().span)
+    }
+
+    /// Checks that a `native` function has no code here.
+    fn no_body(&self, func: &Fn) -> R<()> {
+        match &func.body {
+            Some(body) => Err(Diag::new(
+                body.span,
+                format!("`{}` is `native`, so its code is in Rust", func.name.name),
+            )
+            .help("leave out the `{ .. }`, or the `native`")),
+            None => Ok(()),
+        }
     }
 
     /// Takes the `over` of a method, if it is next. It goes after the `pub`.
@@ -669,6 +703,7 @@ impl Parser {
             }
             let public = self.public()?;
             let over = self.over(of)?;
+            let native = self.native();
             if self.is("impl") {
                 return Err(match of {
                     Owner::Type { head, has_traits, .. } => self.impl_inside(head, *has_traits)?,
@@ -703,8 +738,11 @@ impl Parser {
                     _ => "`fn`, `const` or `}`",
                 }));
             }
-            let func = self.func(public, matches!(of, Owner::Trait))?;
-            out.fns.push(Fn { over, ..func });
+            let func = self.func(public, native.is_some() || matches!(of, Owner::Trait))?;
+            if native.is_some() {
+                self.no_body(&func)?;
+            }
+            out.fns.push(Fn { over, native, ..func });
             self.no_comma("a method")?;
         }
         Ok(out)
@@ -893,6 +931,7 @@ impl Parser {
             attributes: vec![],
             public,
             over: None,
+            native: None,
             name,
             generics,
             self_mode,
@@ -1065,6 +1104,7 @@ pub(super) fn add_value_fns(enum_: &Ident, ty: &TypeExpr, variants: &[Variant], 
         attributes: vec![],
         public: true,
         over: None,
+        native: None,
         name: named(name),
         generics: vec![],
         self_mode,

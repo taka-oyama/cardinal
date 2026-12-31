@@ -53,11 +53,6 @@ impl<'a> Checker<'a> {
         self.is_built_in(&self.adts[id as usize].module).then_some(id)
     }
 
-    /// A struct of that module, for the functions that only it can call.
-    pub(super) fn http_struct(&self, name: &str) -> Ty {
-        Ty::Adt(self.adt_names[&format!("http.{name}")], [].into())
-    }
-
     /// Adds how to make a `Request` or a `Response`, if one would look for a function that does only that.
     pub(super) fn made_with_new(&self, d: Diag, id: u32, name: &str) -> Diag {
         let is = |n: &str| self.http_type(n) == Some(id);
@@ -84,7 +79,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks the attributes of functions.
-    pub(super) fn check_routes(&mut self, files: &'a [ast::File]) {
+    pub(super) fn check_routes(&mut self, files: &'a [Rc<ast::File>]) {
         let errors = self.diags.len();
         for (file, f) in files.iter().enumerate() {
             self.file = file;

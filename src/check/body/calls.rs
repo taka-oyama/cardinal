@@ -603,18 +603,11 @@ impl<'a> Checker<'a> {
                     return self.call_fn(fid, name, targs, args, span);
                 }
             }
-            if let Some((b, takes, ty)) = self.type_fn(t, name)? {
-                no_type_args(name, targs)?;
+            if let Some(home) = self.native_type_fn(t, name)? {
                 self.not_in_const(span)?;
-                self.arg_count(&name.name, takes.len(), args, span)?;
-                let mut given = Vec::new();
-                for (a, t) in args.iter().zip(takes) {
-                    if a.by_ref {
-                        return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
-                    }
-                    given.push(self.expr(&a.expr, &Want::Ty(t))?.0);
+                if let Some(call) = self.call_native(home, name, targs, args, span)? {
+                    return Ok(call);
                 }
-                return Ok((E::Builtin(b, given, span), ty));
             }
             if let Some(tid) = self.find_trait(&t.name) {
                 return self.trait_fn(tid, name, targs, args, span);
@@ -737,19 +730,8 @@ impl<'a> Checker<'a> {
             no_type_args(name, targs)?;
             return self.checked(name, args, want, span);
         }
-        if let Some((b, inputs, ret)) = self.builtin_fn(&name.name, span) {
-            no_type_args(name, targs)?;
-            let named = builtins::param_names(&name.name);
-            let (given, _) = self.match_args(&name.name, &named, inputs.len(), args, span)?;
-            let mut out = Vec::new();
-            // What is left out is at the end.
-            for (a, t) in given.into_iter().flatten().zip(inputs) {
-                if a.by_ref {
-                    return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
-                }
-                out.push(self.expr(&a.expr, &t.map_or(Want::Any, Want::Ty))?.0);
-            }
-            return Ok((E::Builtin(b, out, span), ret));
+        if let Some(call) = self.call_native(Home::File, name, targs, args, span)? {
+            return Ok(call);
         }
         if let Some(c) = self.find_const(&name.name) {
             no_type_args(name, targs)?;
@@ -768,6 +750,33 @@ impl<'a> Checker<'a> {
                 })
             }
         }
+    }
+
+    /// A call of a `native` function outside of types, or of one of a type.
+    fn call_native(
+        &mut self,
+        home: Home,
+        name: &ast::Ident,
+        targs: &[TypeExpr],
+        args: &'a [ast::Arg],
+        span: Span,
+    ) -> R<Option<(E, Ty)>> {
+        let Some(call) = self.native_fn(home, &name.name, span)? else {
+            return Ok(None);
+        };
+        no_type_args(name, targs)?;
+        let (given, _) = self.match_args(&name.name, call.named(), call.inputs.len(), args, span)?;
+        let args = self.native_args(&call, given, "argument")?;
+        Ok(Some((E::Builtin(call.builtin, args, span), call.ret)))
+    }
+
+    /// Where the function `name` of a type stands, such as `uuid.v4`, if its code is in Rust.
+    pub(super) fn native_type_fn(&self, type_: &ast::Ident, name: &ast::Ident) -> R<Option<Home>> {
+        let head = self.head_named(&type_.name);
+        if let Some(head) = head.filter(|h| self.has_native_type_fn(*h, &name.name)) {
+            return Ok(Some(Home::Type(head)));
+        }
+        builtins::no_type_fn(&type_.name, name).map_or(Ok(None), Err)
     }
 
     /// `checked($a + $b)`, which gives `none` if math in it overflows, or `unchecked`, where it wraps.
@@ -922,7 +931,7 @@ impl<'a> Checker<'a> {
 
     /// Finds the argument for each parameter after the receiver, and the order they are written in.
     /// `params` is what `Sig::named` holds.
-    pub(super) fn match_args(
+    pub(in crate::check) fn match_args(
         &self,
         name: &str,
         params: &[(String, bool)],
@@ -987,7 +996,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Applies explicit type arguments to a function's own type parameters.
-    pub(super) fn apply_targs(&mut self, sig: &Sig, s: &Subst, targs: &[TypeExpr], span: Span) -> R<()> {
+    pub(in crate::check) fn apply_targs(&mut self, sig: &Sig, s: &Subst, targs: &[TypeExpr], span: Span) -> R<()> {
         if targs.is_empty() {
             return Ok(());
         }
@@ -1353,41 +1362,17 @@ impl<'a> Checker<'a> {
             *b = ir::Builtin::FieldUnwrap(asked, span);
             return Ok((self.by_value(recv, recv_span)?.0, inner[0].clone()));
         }
-        let mut tys = Vec::new();
-        if matches!(ty, Ty::Str) && name.name == "parse" {
-            for t in targs {
-                tys.push(self.lower_here(t)?);
-            }
-        }
-        let targs_given = !targs.is_empty() && tys.is_empty();
-        if !targs_given && let Some(m) = self.builtin_method(&ty, &name.name, &tys, span)? {
+        if let Some(m) = self.native_method(&ty, &name.name, targs, span)? {
             if let ir::Builtin::Pow | ir::Builtin::Abs = m.builtin {
                 self.math(&ty);
             }
-            if let Some((t, need)) = m.needs {
-                self.need(&t, need, span);
-            }
-            let named = builtins::method_param_names(m.builtin);
-            let (given, order) = self.match_args(&name.name, &named, m.args.len(), args, span)?;
-            let recv_ir = if m.mutates {
+            let (given, order) = self.match_args(&name.name, m.named(), m.inputs.len(), args, span)?;
+            let recv_ir = if m.changes {
                 Err(self.mutable(recv, "call a method that changes", recv_span)?.ir)
             } else {
                 Ok(self.by_value(recv, recv_span)?.0)
             };
-            let mut out = Vec::new();
-            // What is left out at the end is not passed.
-            let passed = given.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
-            for (a, t) in given.into_iter().take(passed).zip(m.args) {
-                let Some(a) = a else {
-                    // Only `join` has such a parameter, its `prefix`.
-                    out.push(self.pooled(Value::str("")));
-                    continue;
-                };
-                if a.by_ref {
-                    return err(a.expr.span, format!("`{}` takes its arguments by value", name.name));
-                }
-                out.push(self.expr(&a.expr, &Want::Ty(t))?.0);
-            }
+            let mut out = self.native_args(&m, given, "arguments")?;
             let e = match recv_ir {
                 Err(place) => E::BuiltinMut(m.builtin, place, out, span),
                 Ok(r) => {
@@ -1400,8 +1385,8 @@ impl<'a> Checker<'a> {
                         // They are worked out as written, after the receiver.
                         let mut steps = Vec::new();
                         for i in std::iter::once(0).chain(order.iter().map(|i| i + 1)) {
-                            let slot =
-                                self.declare_local("", if i == 0 { ty.clone() } else { Ty::Str }, span)?;
+                            let t = if i == 0 { &ty } else { &m.inputs[i - 1] };
+                            let slot = self.declare_local("", t.clone(), span)?;
                             let load = E::Load(ir::Place { slot, steps: vec![] });
                             steps.push(E::Let(slot, Box::new(std::mem::replace(&mut out[i], load))));
                         }
@@ -1499,6 +1484,9 @@ impl<'a> Checker<'a> {
                     let d = format!("`{shown}` may be a built-in type, which has no `{}`", name.name);
                     return Err(Diag::new(name.span, d).help(help));
                 }
+                if self.has_native_method(&ty, &name.name) {
+                    no_type_args(name, targs)?;
+                }
                 let d = Diag::new(name.span, format!("`{shown}` has no method `{}`", name.name));
                 let field = match &ty {
                     Ty::Adt(id, _) => match &self.adts[*id as usize].kind {
@@ -1513,10 +1501,10 @@ impl<'a> Checker<'a> {
                         name.name
                     )));
                 }
-                return Err(match self.marked_method(&ty, &name.name)? {
+                return Err(match self.marked_method(&ty, &name.name) {
                     Some(m) => d.help(format!("the method is called `{m}`")),
                     None => match self.inside(&ty) {
-                        Some(inner) if self.can_call(&inner, &name.name, name.span)? => self.needs_try(d, &inner),
+                        Some(inner) if self.can_call(&inner, &name.name) => self.needs_try(d, &inner),
                         _ => self.maybe_variant(d, name),
                     },
                 });
@@ -1593,18 +1581,18 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether a value of this type has such a method, declared or built in.
-    pub(super) fn can_call(&mut self, ty: &Ty, name: &str, span: Span) -> R<bool> {
+    pub(super) fn can_call(&self, ty: &Ty, name: &str) -> bool {
         let ty = self.shallow(ty);
         if let Ty::Any(t) = &ty {
-            return Ok(self.trait_methods(*t).contains(&name));
+            return self.trait_methods(*t).contains(&name);
         }
         if let Ty::Param(p) = &ty {
             let mut bounds = self.params[*p as usize].bounds.iter();
-            return Ok(bounds.any(|b| matches!(b, Bound::Trait(t) if self.trait_methods(*t).contains(&name))));
+            return bounds.any(|b| matches!(b, Bound::Trait(t) if self.trait_methods(*t).contains(&name)));
         }
-        Ok(ty.head().is_some_and(|h| self.has_method(h, name))
+        ty.head().is_some_and(|h| self.has_method(h, name))
             || matches!(ty, Ty::Adt(RANGE, _)) && self.has_method(Head::Adt(SEQ), name)
-            || self.builtin_method(&ty, name, &[], span)?.is_some())
+            || self.has_native_method(&ty, name)
     }
 
     /// `between?` or `contains?`, whose arguments are in this order. If the range is written out, this
@@ -1768,7 +1756,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The name of a method that differs only by its `!` or `?`, or by an `is_` in place of the `?`.
-    pub(super) fn marked_method(&mut self, ty: &Ty, name: &str) -> R<Option<String>> {
+    pub(super) fn marked_method(&self, ty: &Ty, name: &str) -> Option<String> {
         let other = match (ty, name) {
             (Ty::Str | Ty::Bin | Ty::Arr(_) | Ty::Map(..), "length" | "size") | (Ty::Str, "count") => "len",
             (Ty::Str, "chars") => "to_seq",
@@ -1777,18 +1765,16 @@ impl<'a> Checker<'a> {
             _ => "",
         };
         if !other.is_empty() {
-            return Ok(Some(other.into()));
+            return Some(other.into());
         }
         let plain = name.strip_prefix("is_").unwrap_or(name);
         for m in [format!("{name}!"), format!("{plain}?")] {
             let own = ty.head().and_then(|h| self.methods.get(&(h, m.clone())));
-            if own.is_some_and(|f| self.reach_fn(*f, Span::default()).is_ok())
-                || self.builtin_method(ty, &m, &[], Span::default())?.is_some()
-            {
-                return Ok(Some(m));
+            if own.is_some_and(|f| self.reach_fn(*f, Span::default()).is_ok()) || self.has_native_method(ty, &m) {
+                return Some(m);
             }
         }
-        Ok(None)
+        None
     }
 }
 

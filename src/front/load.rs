@@ -10,6 +10,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// The modules that come with the interpreter, written in Cardinal.
 const BUILT_IN: [(&str, &str); 7] = [
@@ -25,9 +26,9 @@ const BUILT_IN: [(&str, &str); 7] = [
 /// Pre-parsed prelude and lazily-parsed built-in modules, cached per thread.
 struct Base {
     sources: Sources,
-    prelude: File,
+    prelude: Rc<File>,
     built_in_starts: [u32; BUILT_IN.len()],
-    built_in: [OnceCell<File>; BUILT_IN.len()],
+    built_in: [OnceCell<Rc<File>>; BUILT_IN.len()],
 }
 
 fn with_base<R>(f: impl FnOnce(&Base) -> R) -> R {
@@ -44,7 +45,7 @@ fn with_base<R>(f: impl FnOnce(&Base) -> R) -> R {
             let prelude = parser::parse(prelude_text, prelude_start).expect("the prelude parses");
             Base {
                 sources,
-                prelude,
+                prelude: prelude.into(),
                 built_in_starts,
                 built_in: std::array::from_fn(|_| OnceCell::new()),
             }
@@ -63,7 +64,7 @@ enum ModState {
 pub struct Program {
     pub sources: Sources,
     /// The prelude, the file the program starts with, and those it uses.
-    pub files: Vec<File>,
+    pub files: Vec<Rc<File>>,
     /// Where the text of the file it starts with is.
     pub entry: Span,
     path: PathBuf,
@@ -84,6 +85,11 @@ pub enum Error {
     Read(io::Error),
     /// Errors in the text, as they are shown.
     Text(Vec<String>),
+}
+
+#[cfg(test)]
+pub fn built_in_names() -> impl Iterator<Item = &'static str> {
+    BUILT_IN.iter().map(|(name, _)| *name)
 }
 
 fn parts(module: &str) -> PathBuf {
@@ -115,7 +121,7 @@ impl Program {
         };
         Ok(Program {
             sources,
-            files: vec![prelude, file],
+            files: vec![prelude, file.into()],
             entry: Span { start, end },
             path,
             canonical,
@@ -148,12 +154,13 @@ impl Program {
         ))
     }
 
-    fn built_in(&self, name: &str) -> Option<File> {
+    fn built_in(&self, name: &str) -> Option<Rc<File>> {
         let i = BUILT_IN.iter().position(|(n, _)| *n == name)?;
         let file = with_base(|base| {
             base.built_in[i]
                 .get_or_init(|| {
-                    parser::parse(BUILT_IN[i].1, base.built_in_starts[i]).expect("a built-in module parses")
+                    let file = parser::parse(BUILT_IN[i].1, base.built_in_starts[i]);
+                    file.expect("a built-in module parses").into()
                 })
                 .clone()
         });
@@ -258,7 +265,7 @@ impl Program {
             Ok(f) => match &f.module {
                 Some(n) if n.name != module => diags.push(misplaced(n)),
                 _ => {
-                    self.files.push(f);
+                    self.files.push(f.into());
                     return true;
                 }
             },

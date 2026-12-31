@@ -252,3 +252,5 @@ pub const POW: u32 = 11;
 pub const NEG: u32 = 12;
 /// What a `for` can go through.
 pub const ITER: u32 = 13;
+/// `i8` to `i128`. Only the prelude names it, for its `native` methods.
+pub const SIGNED: u32 = 14;

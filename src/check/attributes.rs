@@ -44,7 +44,7 @@ enum JsonAttr {
 
 impl<'a> Checker<'a> {
     /// Checks the attributes of all structs and enums. The constants they may use are known by now.
-    pub(super) fn check_attributes(&mut self, files: &'a [ast::File]) {
+    pub(super) fn check_attributes(&mut self, files: &'a [Rc<ast::File>]) {
         for (file, item) in files
             .iter()
             .enumerate()

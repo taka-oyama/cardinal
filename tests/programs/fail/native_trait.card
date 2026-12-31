@@ -1,0 +1,3 @@
+trait Plays { native fn play($self) } //! only functions that come with the interpreter can be `native`
+
+fn main() {}

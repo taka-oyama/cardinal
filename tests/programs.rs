@@ -1,4 +1,5 @@
-//! Runs the programs in `tests/programs`, the examples and the code in `docs/spec.md` and `README.md`.
+//! Runs the programs in `tests/programs`, the examples, the code in `docs/spec.md` and `README.md`, and what the
+//! `///` comments in `src/stdlib` show.
 //!
 //! `//> text` is a line the program must print, in order. `//! text` is part of what it must write
 //! to standard error, which is the error it stops with or comes from `eprint`. `//= exit code 2` is
@@ -252,6 +253,88 @@ fn spec() {
 #[test]
 fn readme() {
     run_blocks("README.md");
+}
+
+/// The programs in the `///` comments of `src/stdlib`, with the file and line of each. A paragraph is one if it
+/// has a mark or a `test`. If it has no `main`, it holds statements of it, and a line with `//>` prints its value.
+///
+/// Each public `native` function must have one, as only a call shows that its types fit its Rust code.
+fn documented() -> (Vec<(String, String)>, Vec<String>) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/stdlib");
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    paths.retain(|p| p.extension().is_some_and(|e| e == "card"));
+    paths.sort();
+    let (mut programs, mut without) = (Vec::new(), Vec::new());
+    for path in paths {
+        let file = path.file_stem().unwrap().to_str().unwrap().to_string();
+        let text = std::fs::read_to_string(&path).unwrap();
+        // The lines of the comment above, each with its number.
+        let mut comment: Vec<(usize, &str)> = Vec::new();
+        for (i, line) in text.lines().enumerate() {
+            let line = line.trim_start();
+            if let Some(text) = line.strip_prefix("///") {
+                comment.push((i + 1, text.strip_prefix(' ').unwrap_or(text)));
+                continue;
+            }
+            let before = programs.len();
+            for lines in comment.split(|(_, l)| l.is_empty()) {
+                let is_test = lines.iter().any(|(_, l)| l.starts_with("test("));
+                if is_test || lines.iter().any(|(_, l)| l.contains("//>") || l.contains("//!")) {
+                    programs.push((format!("{file}_{}", lines[0].0), program(lines, is_test)));
+                }
+            }
+            comment.clear();
+            let name = line.strip_prefix("pub ").unwrap_or(line).strip_prefix("native fn ");
+            if let Some(name) = name
+                && !name.starts_with("__")
+                && programs.len() == before
+            {
+                without.push(format!("{file}.card:{} `{line}` has no example\n", i + 1));
+            }
+        }
+    }
+    (programs, without)
+}
+
+fn program(lines: &[(usize, &str)], is_test: bool) -> String {
+    let whole = is_test || lines.iter().any(|(_, l)| l.starts_with("fn main()"));
+    let mut text = String::new();
+    for (_, line) in lines {
+        text += &match line.split_once("//>") {
+            Some((code, want)) if !whole && !code.trim().is_empty() && !code.starts_with("print(") => {
+                format!("print({})   //>{want}\n", code.trim_end())
+            }
+            _ => format!("{line}\n"),
+        };
+    }
+    match whole {
+        true => text,
+        false => format!("fn main() {{\n{text}}}\n"),
+    }
+}
+
+#[test]
+fn documented_functions() {
+    let filter = filter();
+    let (mut programs, mut failures) = documented();
+    if let Some(ref f) = filter {
+        programs.retain(|(name, _)| name.contains(f.as_str()));
+    }
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("documented");
+    std::fs::create_dir_all(&dir).unwrap();
+    failures.extend(run_parallel(&programs, |(name, text)| {
+        let path = dir.join(format!("{name}.card"));
+        std::fs::write(&path, text).unwrap();
+        let failure = match text.starts_with("test(") {
+            true => {
+                let (out, errors, ok) = run_tests(&[path.to_str().unwrap()]);
+                (!ok).then(|| out + &errors)
+            }
+            false => failure(&path, text),
+        };
+        failure.map(|f| format!("== {name}\n{text}{f}"))
+    }));
+    no_failures(programs.len(), filter.is_some(), failures);
 }
 
 /// Runs `cardinal test` on these paths, and gives its output, its errors and whether it succeeded.

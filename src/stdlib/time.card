@@ -1,5 +1,25 @@
 mod time
 
+native fn __sleep($nanos: i128)
+// A clock that never goes back, in nanoseconds since the program started.
+native fn __clock(): i64
+
+// A date is a number of days since 1970, and a time of the day a number of nanoseconds.
+native fn __parse_date($text: str): result<i64, str>
+native fn __date($days: i64): (i64, i64, i64)
+native fn __day($year: i64, $month: i64, $day: i64): result<i64, str>
+native fn __time($hour: i64, $minute: i64, $second: i64, $nanosecond: i64): result<i64, str>
+native fn __add_months($days: i64, $months: i64): i64
+
+// `__parse_local` gives the nanoseconds since 1970 as the clocks of a zone show them, and `__shown` takes them.
+// The time in a zone is the nanoseconds since 1970 in UTC, the seconds that the zone is ahead, and its name.
+native fn __parse_local($text: str): result<i128, str>
+native fn __parse_zoned($text: str): result<(i128, i64, str), str>
+native fn __zoned($zone: str, $nanos: i128): result<(i128, i64, str), str>
+native fn __shown($zone: str, $nanos: i128): result<(i128, i64, str), str>
+native fn __zone($name: str): result<str, str>
+native fn __local_zone(): str
+
 const DAY: i128 = 86_400_000_000_000
 const FAR: str = "the time is out of range"
 const FAR_DAY: str = "the date is out of range"

@@ -95,8 +95,7 @@ impl Checker<'_> {
         }
         let (twin, ty) = (format!("{}!", sig.name), sig.inputs[0].1.clone());
         let own = ty.head().and_then(|head| self.methods.get(&(head, twin.clone())));
-        Ok(own.is_some_and(|f| self.reach_fn(*f, Span::default()).is_ok())
-            || self.builtin_method(&ty, &twin, &[], Span::default())?.is_some())
+        Ok(own.is_some_and(|f| self.reach_fn(*f, Span::default()).is_ok()) || self.has_native_method(&ty, &twin))
     }
 
     /// Whether working this out does nothing but give a value. A call of the program's own functions may
@@ -197,7 +196,7 @@ impl Checker<'_> {
     }
 
     /// Warns about each `use` whose name its file never mentions.
-    pub(super) fn check_uses(&mut self, files: &[ast::File]) {
+    pub(super) fn check_uses(&mut self, files: &[Rc<ast::File>]) {
         for (file, names) in files.iter().zip(&self.names) {
             for u in &file.uses {
                 let name = &u.name.name;
@@ -224,7 +223,7 @@ impl Checker<'_> {
 
     /// Whether a `use` of this module does something by itself, as it makes the program read files with
     /// routes, or with an `extend`, which holds everywhere.
-    fn loads_more(&self, files: &[ast::File], module: &str) -> bool {
+    fn loads_more(&self, files: &[Rc<ast::File>], module: &str) -> bool {
         let mut modules = vec![module];
         let mut next = 0;
         while let Some(&module) = modules.get(next) {

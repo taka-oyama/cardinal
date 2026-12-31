@@ -448,6 +448,8 @@ impl Checker<'_> {
                     Bound::Bytes => "be sent as it is",
                     Bound::Body => "be sent as a body",
                     Bound::Count => return self.require(t, Need::Count, span),
+                    Bound::Parse => return self.require(t, Need::Parse, span),
+                    Bound::Joined => "be joined",
                     ORDERED => "be ordered",
                     Bound::Trait(CODEC) => "be encoded or decoded",
                     Bound::Trait(id) => {
@@ -523,10 +525,7 @@ impl Checker<'_> {
                 };
                 return Err(Diag::new(span, msg).help(help));
             }
-            Need::Parse => (
-                is_num || matches!(t, Ty::Bool | Ty::Char | Ty::Uuid | Ty::Dur | Ty::Instant),
-                "be parsed from a `str`",
-            ),
+            Need::Parse => (self.supports(t, Bound::Parse), "be parsed from a `str`"),
         };
         if ok {
             return Ok(());
@@ -682,7 +681,7 @@ impl Checker<'_> {
             return bounds.contains(&b)
                 || b == EQUAL && bounds.iter().any(|b| matches!(*b, ORDERED | Bound::Hash))
                 || (of_num || b == Bound::Hash) && self.is_int(t)
-                || (of_num || b == ANY_NUM || b == Bound::Text) && self.is_num(t)
+                || (of_num || b == ANY_NUM || matches!(b, Bound::Text | Bound::Parse)) && self.is_num(t)
                 || b == Bound::Trait(NEG) && self.is_float(t)
                 || b == Bound::Count && self.is_int(t)
                 || b == Bound::Trait(CODEC) && bounds.contains(&Bound::Text)
@@ -698,6 +697,10 @@ impl Checker<'_> {
             Bound::Count => return self.is_int(t) || *t == Ty::Char,
             Bound::Text => return self.is_text(t),
             Bound::Bytes => return matches!(t, Ty::Str | Ty::Bin),
+            Bound::Joined => return matches!(t, Ty::Str | Ty::Char),
+            Bound::Parse => {
+                return self.is_num(t) || matches!(t, Ty::Bool | Ty::Char | Ty::Uuid | Ty::Dur | Ty::Instant);
+            }
             Bound::Body => {
                 // One that has the trait is always sent by it, so its bounds must be met.
                 let own = self
