@@ -29,9 +29,6 @@ fn main() {
   print(Client.new().get($base.with_path("/go")).unwrap().body)   //> "x|&"
   print(Client.new().get($full.with_query("q", 2.5)).unwrap().body)   //> "a/b?é|2.5"
   print(Client.new(timeout: 1s, base_url: "http://localhost:28375/v1/").get("/users/k").unwrap().body)   //> "k|-"
-  @u := $base
-  @u.host = some("a.com/x")
-  print(Client.new().get(@u))   //> err(Error { status: 502, message: "the address has no valid host", headers: [], response: none, request: some(Request { method: get, path: "http://a.com%2Fx:28375/v1", headers: [], body: "" }) })
   print(Client.new().get("/x"))   //> err(Error { status: 502, message: "the address must start with `http://` or `https://`", headers: [], response: none, request: some(Request { method: get, path: "/x", headers: [], body: "" }) })
   $server.wait_for(0s)
 }

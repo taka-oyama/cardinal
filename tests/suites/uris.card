@@ -26,15 +26,11 @@ test("no part of an address reaches into another") {
   }
 }
 
-test("a field can be set to anything") {
+test("with_* methods stay valid") {
   for $odd in ODD {
-    @u := Uri.parse("/v1?q=1").unwrap()
-    @u.path = $odd
-    assert(sent(@u).host is none)
-    @u.host = some("a.com")
-    @u.fragment = some($odd)
-    assert(sent(@u).host == some("a.com"))
-    assert(sent(@u).query("q") == some("1"))
+    $u := Uri.parse("/v1?q=1").unwrap().with_path($odd).with_host("a.com").with_fragment($odd)
+    assert(sent($u).host == some("a.com"))
+    assert(sent($u).query("q") == some("1"))
   }
 }
 

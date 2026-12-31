@@ -419,7 +419,7 @@ impl Checker<'_> {
             d
         } else {
             Diag::new(path.span, format!("unknown name `{name}`")).help(format!(
-                "variables are written `${name}` or `@{name}`, and a module needs `use {name}` at the top of the file"
+                "variables are written `${name}`, and a module needs `use {name}` at the top of the file"
             ))
         }
     }

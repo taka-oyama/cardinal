@@ -2,8 +2,8 @@
 
 struct Response { path: str, timeout: i64, retries: i64 }
 struct Client {
-  host: str,
-  tries: i64,
+  mut host: str,
+  mut tries: i64,
 
   const TIMEOUT: i64 = 30
 
@@ -13,7 +13,7 @@ struct Client {
     Response { path: $self.host + $path, timeout: $timeout, retries: $retries }
   }
 
-  fn retry!(&@self, $times: i64 = 1) { @self.tries += $times }
+  fn retry!(&$self, $times: i64 = 1) { $self.tries += $times }
 
   // A default can use the parameters before it, `self` too.
   fn label($self, $sep: str = ":", $text: str = $"{$self.host}{$sep}{$self.tries}"): str { $text }
@@ -31,9 +31,9 @@ fn greet($name: str = "you", $mark: str = "!"): str { $"hi {$name}{$mark}" }
 fn area($w: i64, $h: i64 = $w): i64 { $w * $h }
 
 // Worked out again for every call.
-fn add($x: i64, @to: arr<i64> = []): arr<i64> {
-  @to.push!($x)
-  @to
+fn add($x: i64, $to: arr<i64> = []): arr<i64> {
+  $to.push!($x)
+  $to
 }
 
 fn three($a: i64, $b: i64 = step(20), $c: i64 = step(30)): str { $"{$a} {$b} {$c}" }
@@ -52,9 +52,9 @@ fn count($from: i64 = 1, $to: i64 = $from + 2): seq<i64> {
   for $i in $from...$to { yield $i }
 }
 
-fn move!(&@p: Client, $by: i64 = 5, $host: str = @p.host) {
-  @p.tries += $by
-  @p.host = $host + "!"
+fn move!(&$p: Client, $by: i64 = 5, $host: str = $p.host) {
+  $p.tries += $by
+  $p.host = $host + "!"
 }
 
 fn parts(($a, $b): (i64, i64) = (1, 2), $sum: i64 = $a + $b): i64 { $sum }
@@ -72,22 +72,22 @@ fn checked_length($s: str, $max: i64 = match $s.len() { 0 => 1, _ => 9 }): bool 
 trait Shape {
   fn size($self): i64
   fn draw($self, $scale: i64 = 1, $name: str = $"shape {$self.size() * $scale}"): str
-  fn grow!(&@self, $by: i64 = 2)
+  fn grow!(&$self, $by: i64 = 2)
   fn twice($self, $n: i64 = $self.size()): i64 { $n * 2 }
 }
 
-struct Square { side: i64 }
+struct Square { mut side: i64 }
 extend Square impl Shape {
   fn size($self): i64 { $self.side * $self.side }
   // The names here are its own. Calls go by those of the trait.
   fn draw($self, $s: i64, $n: str): str { $"{$n} at {$s}" }
-  fn grow!(&@self, $by: i64) { @self.side += $by }
+  fn grow!(&$self, $by: i64) { $self.side += $by }
 }
 
 extend i64 impl Shape {
   fn size($self): i64 { $self }
   fn draw($self, $scale: i64, $name: str): str { $"{$name}, a number, at {$scale}" }
-  fn grow!(&@self, $by: i64) { @self += $by }
+  fn grow!(&$self, $by: i64) { $self += $by }
 }
 
 fn draw_all<T: Shape>($shapes: arr<T>): arr<str> { $shapes.map(|$s| $s.draw(scale: 2)) }
@@ -101,12 +101,12 @@ fn main() {
   print($c.get("/a", retries: 5))                //> Response { path: "localhost/a", timeout: 30, retries: 5 }
   print($c.get(retries: 5, path: "/b"))          //> Response { path: "localhost/b", timeout: 30, retries: 5 }
   print($c.get("/a", retries: 1, timeout: 2))    //> Response { path: "localhost/a", timeout: 2, retries: 1 }
-  @d := Client.new(host: "example.org")
-  @d.retry!()
-  @d.retry!(times: 4)
-  print(@d.label())                              //> example.org:5
-  print(@d.label(" "))                           //> example.org 5
-  print(@d.label(text: "none"))                  //> none
+  $d := Client.new(host: "example.org")
+  $d.retry!()
+  $d.retry!(times: 4)
+  print($d.label())                              //> example.org:5
+  print($d.label(" "))                           //> example.org 5
+  print($d.label(text: "none"))                  //> none
 
   // Functions.
   print(greet())                                 //> hi you!
@@ -162,17 +162,17 @@ fn main() {
   print(apply(5))                                //> 15
   print(apply(5, |$x| $x + 1))                   //> 11
   print(apply(5, keep: |$x| $x * 10))            //> 100
-  @sum := 0
-  print(apply(5, |$x| { @sum += $x; $x }))       //> 10
-  print(@sum)                                    //> 5
+  $sum := 0
+  print(apply(5, |$x| { $sum += $x; $x }))       //> 10
+  print($sum)                                    //> 5
   print(count().to_arr())                        //> [1, 2, 3]
   print(count(3).to_arr())                       //> [3, 4, 5]
   print(count(to: 2).to_arr())                   //> [1, 2]
-  @m := Client { host: "m", tries: 0 }
-  move!(&@m)
-  print(@m)                                      //> Client { host: "m!", tries: 5 }
-  move!(host: "n", p: &@m)
-  print(@m)                                      //> Client { host: "n!", tries: 10 }
+  $m := Client { host: "m", tries: 0 }
+  move!(&$m)
+  print($m)                                      //> Client { host: "m!", tries: 5 }
+  move!(host: "n", p: &$m)
+  print($m)                                      //> Client { host: "n!", tries: 10 }
   print(parts())                                 //> 3
   print(parts((3, 4)))                           //> 7
   print(parts(sum: 9))                           //> 9
@@ -187,19 +187,19 @@ fn main() {
   print(checked_length("abcdefghij", max: 20))   //> true
 
   // Traits.
-  @s := Square { side: 3 }
-  print(@s.draw())                               //> shape 9 at 1
-  print(@s.draw(2))                              //> shape 18 at 2
-  print(@s.draw(name: "box"))                    //> box at 1
-  print(@s.draw(name: "box", scale: 7))          //> box at 7
-  @s.grow!()
-  @s.grow!(by: 1)
-  print(@s)                                      //> Square { side: 6 }
-  print(@s.twice())                              //> 72
-  print(@s.twice(n: 4))                          //> 8
+  $s := Square { side: 3 }
+  print($s.draw())                               //> shape 9 at 1
+  print($s.draw(2))                              //> shape 18 at 2
+  print($s.draw(name: "box"))                    //> box at 1
+  print($s.draw(name: "box", scale: 7))          //> box at 7
+  $s.grow!()
+  $s.grow!(by: 1)
+  print($s)                                      //> Square { side: 6 }
+  print($s.twice())                              //> 72
+  print($s.twice(n: 4))                          //> 8
   print(4.draw())                                //> shape 4, a number, at 1
   print(draw_all([1, 2]))                        //> ["shape 2, a number, at 2", "shape 4, a number, at 2"]
-  print(draw_all([@s]))                          //> ["shape 72 at 2"]
+  print(draw_all([$s]))                          //> ["shape 72 at 2"]
 
   // As a value, a function takes all its arguments.
   $f := area

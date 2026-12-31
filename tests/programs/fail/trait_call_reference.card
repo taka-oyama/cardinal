@@ -1,6 +1,6 @@
-trait Grows { fn grow!(&@self) }
-extend i64 impl Grows { fn grow!(&@self) { @self += 1 } }
+trait Grows { fn grow!(&$self) }
+extend i64 impl Grows { fn grow!(&$self) { $self += 1 } }
 fn main() {
-  @n := 1
-  Grows.grow!(@n) //! `grow!` takes this by reference
+  $n := 1
+  Grows.grow!($n) //! `grow!` takes this by reference
 }

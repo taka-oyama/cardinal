@@ -184,10 +184,10 @@ fn main() {
   print($waiter.wait())                                              //> recovered
 
   // Immutable `&$app` HTTP route populates both `once` and `lazy`.
-  @app := App.new("cardinal")
-  assert(not @app.tag.loaded?())
-  print(http.handle_with(&@app, Request.new(.get, "/hello")).body)   //> "hello cardinal [tag:cardinal]"
-  assert(@app.tag.loaded?())
+  $app := App.new("cardinal")
+  assert(not $app.tag.loaded?())
+  print(http.handle_with(&$app, Request.new(.get, "/hello")).body)   //> "hello cardinal [tag:cardinal]"
+  assert($app.tag.loaded?())
 
   // `lazy<T>` as a first-class value: returned from functions, shared across copies and tasks.
   $lazy := make_lazy(7)

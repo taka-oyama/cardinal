@@ -104,11 +104,10 @@ pub struct Generic {
     pub bounds: Vec<TraitName>,
 }
 
-/// How a parameter is passed: `$p`, `@p`, `&$p` or `&@p`.
+/// How a parameter is passed: `$p` or `&$p`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Mode {
     pub by_ref: bool,
-    pub mutable: bool,
     /// A `fn(..)` that is not marked `deferred`: it is only used until the call ends.
     pub immediate: bool,
 }
@@ -207,11 +206,10 @@ impl fmt::Display for TypeExpr {
         let list = |parts: Vec<String>| parts.join(", ");
         let args = || list(self.args.iter().map(TypeExpr::to_string).collect());
         if let Some(func) = &self.func {
-            let params = func.params.iter().map(|(mode, t)| match (mode.by_ref, mode.mutable) {
-                (true, true) => format!("&@{t}"),
-                (true, false) => format!("&${t}"),
-                _ if t.func.is_some() && !mode.immediate => format!("deferred {t}"),
-                _ => t.to_string(),
+            let params = func.params.iter().map(|(mode, t)| match mode.by_ref {
+                true => format!("&${t}"),
+                false if t.func.is_some() && !mode.immediate => format!("deferred {t}"),
+                false => t.to_string(),
             });
             write!(f, "fn({})", list(params.collect()))?;
             return func.ret.iter().try_for_each(|t| write!(f, ": {t}"));
@@ -255,6 +253,7 @@ pub fn show_generics(generics: &[Generic]) -> String {
 pub struct Field {
     pub attributes: Vec<Expr>,
     pub public: bool,
+    pub mutable: bool,
     pub name: Ident,
     pub ty: TypeExpr,
 }
@@ -355,15 +354,9 @@ pub struct Pat {
 #[derive(Clone, Debug)]
 pub enum PatKind {
     Wild,
-    Var {
-        name: String,
-        mutable: bool,
-    },
-    /// `&$x` or `&@x`, which only a loop can have.
-    Ref {
-        name: String,
-        mutable: bool,
-    },
+    Var(String),
+    /// `&$x`, which only a loop can have.
+    Ref(String),
     Int {
         value: u128,
         neg: bool,
@@ -422,10 +415,7 @@ pub enum ExprKind {
     Char(char),
     Str(Vec<Piece>),
     Bin(Vec<u8>),
-    Var {
-        name: String,
-        mutable: bool,
-    },
+    Var(String),
     /// A bare name: a constant, a function or a variant such as `none`. In front of a
     /// `.`, it can also be a type or a module, which only the checker can tell.
     Name(String),
@@ -433,6 +423,8 @@ pub enum ExprKind {
     Tuple(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
     Struct(Ident, Vec<(Ident, Expr)>),
+    /// `$value with { field: expr, .. }`
+    With(Box<Expr>, Vec<(Ident, Expr)>),
     /// `name(..)`
     Call {
         name: Ident,

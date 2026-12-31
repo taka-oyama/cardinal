@@ -1,0 +1,4 @@
+struct Bad {
+  mut pub x: i64 //! `pub` goes before `mut`
+}
+fn main() {}

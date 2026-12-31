@@ -4,12 +4,12 @@ trait Prints {
   fn show($self): str
   fn both($self, $other: Prints, $end: str = "."): str { $"{$self.show()} and {$other.show()}{$end}" }
 }
-trait Grows { fn grow!(&@self) }
+trait Grows { fn grow!(&$self) }
 
 struct Card impl Prints, Grows {
-  title: str
+  mut title: str
   fn show($self): str { $self.title }
-  fn grow!(&@self) { @self.title = @self.title + "!" }
+  fn grow!(&$self) { $self.title = $self.title + "!" }
 }
 struct Dot impl Prints {
   fn show($self): str { "." }
@@ -25,27 +25,27 @@ fn show($x: Prints): str { $x.show() }
 fn two($a: Prints, $b: Prints): str { show($a) + show($b) }
 fn all($xs: arr<Prints>): str { $xs.map(|$x| $x.show()).join(" ") }
 fn maybe($x: option<Prints>): str { match $x { some($x) => Prints.show($x), none => "-" } }
-fn change!(&@x: Grows) { @x.grow!(); @x.grow!() }
+fn change!(&$x: Grows) { $x.grow!(); $x.grow!() }
 fn mixed<T: Prints>($x: Prints, $y: T): T { print($x.show()); $y }
-fn lowest($xs: arr<Ord>): str { @xs := $xs; @xs.sort!(); $"{@xs[0]}" }
+fn lowest($xs: arr<Ord>): str { $xs := $xs; $xs.sort!(); $"{$xs[0]}" }
 fn json($x: Codec, $count: Int = 1): str { $"{Json.encode($x)} {$count + 1}" }
 fn each($xs: arr<Prints>): seq<str> { for $x in $xs { yield $x.show() } }
 
 fn main() {
-  @card := Card { title: "Ace" }
-  print((show(@card), show(7), show(Dot {})))    //> ("Ace", "number 7", ".")
-  print(two(@card, 7))                           //> Acenumber 7
+  $card := Card { title: "Ace" }
+  print((show($card), show(7), show(Dot {})))    //> ("Ace", "number 7", ".")
+  print(two($card, 7))                           //> Acenumber 7
   print(all([1, 2]))                             //> number 1 number 2
   print((maybe(some(3)), maybe(some(Dot {}))))   //> ("number 3", ".")
-  change!(&@card)
-  print(@card.title)                             //> Ace!!
+  change!(&$card)
+  print($card.title)                             //> Ace!!
   print(mixed<i64>(Dot {}, 5) + 1)
   //> .
   //> 6
   print((lowest([3, 1, 2]), lowest(["b", "a"]))) //> ("1", "a")
   print((json([1, 2]), json("a", 4u8)))          //> ("[1,2] 2", "\"a\" 5")
   print(each([1, 2]).to_arr())                   //> ["number 1", "number 2"]
-  print(@card.both(7))                           //> Ace!! and number 7.
-  print(Dot {}.both(@card, end: "?"))            //> dot, Ace!!?
+  print($card.both(7))                           //> Ace!! and number 7.
+  print(Dot {}.both($card, end: "?"))            //> dot, Ace!!?
   print(Box { item: 1u8 }.with(Dot {}))          //> 1 .
 }

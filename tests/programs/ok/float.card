@@ -2,9 +2,9 @@
 
 fn half<T: Float>($x: T): T { $x / 2.0 }
 fn mean<T: Float>($xs: arr<T>): T {
-  @sum: T = 0.0
-  for $x in $xs { @sum += $x }
-  @sum / ($xs.len() as T)
+  $sum: T = 0.0
+  for $x in $xs { $sum += $x }
+  $sum / ($xs.len() as T)
 }
 fn length<T: Float>($x: T, $y: T): T { ($x * $x + $y * $y).sqrt() }
 fn both($a: Float, $b: Float): f64 { $a as f64 + $b as f64 }
@@ -16,7 +16,7 @@ fn kind($x: Float): str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small",
 fn read<T: Float>($text: str): option<T> { $text.parse<T>().ok() }
 fn load<T: Float>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }
 fn json($x: Float): str { Json.encode($x) }
-fn largest<T: Float>($xs: arr<T>): T { @xs := $xs; @xs.sort!(); @xs[@xs.len() - 1] }
+fn largest<T: Float>($xs: arr<T>): T { $xs := $xs; $xs.sort!(); $xs[$xs.len() - 1] }
 fn rest<T: Float>($x: T): T { $x % 1.0 }
 fn shown($x: Float = 2.5): str { $"{$x}" }
 

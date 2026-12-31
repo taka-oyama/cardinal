@@ -20,10 +20,10 @@ const FIRST: i64 = SIZES[0]
 const HTTP: u16 = PORTS["http"]
 const HOME: str = ROUTES["home"].path
 
-struct Size { n: i64, fn is_in?($self, &$all: arr<i64>): bool { $all.contains?($self.n) } }
+struct Size { n: i64, fn is_in?($self, $all: arr<i64>): bool { $all.contains?($self.n) } }
 
-fn total(&$xs: arr<i64>): i64 { $xs.fold(0, |$sum, $x| $sum + $x) }
-fn port(&$ports: map<str, u16>, $name: str): u16 { $ports.get($name).unwrap_or(0) }
+fn total($xs: arr<i64>): i64 { $xs.fold(0, |$sum, $x| $sum + $x) }
+fn port($ports: map<str, u16>, $name: str): u16 { $ports.get($name).unwrap_or(0) }
 
 fn main() {
   print(SIZES)                            //> [1, 2, 3]
@@ -39,31 +39,31 @@ fn main() {
   print(BY_NAME)                          //> ["sizes": [1, 2, 3], "more": [4]]
   print($"{FIRST} {HTTP} {HOME}")         //> 1 80 /
 
-  // By reference
-  print(total(&SIZES))                    //> 6
-  print(total(&GRID[1]))                  //> 7
-  print(total(&BY_NAME["more"]))          //> 4
-  print(port(&PORTS, "http"))             //> 80
-  print(Size { n: 2 }.is_in?(&SIZES))     //> true
+  // Passed to functions
+  print(total(SIZES))                     //> 6
+  print(total(GRID[1]))                   //> 7
+  print(total(BY_NAME["more"]))           //> 4
+  print(port(PORTS, "http"))              //> 80
+  print(Size { n: 2 }.is_in?(SIZES))      //> true
 
   for $s in SIZES { print($s) }
   //> 1
   //> 2
   //> 3
-  for &$row in &GRID { print($row) }
+  for $row in GRID { print($row) }
   //> [1, 2]
   //> [3, 4]
-  for ($name, &$port) in &PORTS { print($"{$name} {$port}") }
+  for ($name, $port) in PORTS { print($"{$name} {$port}") }
   //> http 80
   //> https 443
 
   // A copy can change, and the constant stays as it is.
-  @ports := PORTS
-  @ports["ftp"] = 21
-  print(@ports.len())                     //> 3
+  $ports := PORTS
+  $ports["ftp"] = 21
+  print($ports.len())                     //> 3
   print(PORTS.len())                      //> 2
-  @sizes := SIZES
-  @sizes.push!(4)
-  print(@sizes)                           //> [1, 2, 3, 4]
+  $sizes := SIZES
+  $sizes.push!(4)
+  print($sizes)                           //> [1, 2, 3, 4]
   print(SIZES)                            //> [1, 2, 3]
 }

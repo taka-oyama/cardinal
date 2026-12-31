@@ -22,10 +22,10 @@ fn main() {
   print(both<i64>([], []))                           //> []
 
   // A copy, as always.
-  @b := [..$a]
-  @b.push!(9)
-  @b = [0, ..@b, ..@b]
-  print((@b, $a))                                    //> ([0, 2, 3, 9, 2, 3, 9], [2, 3])
+  $b := [..$a]
+  $b.push!(9)
+  $b = [0, ..$b, ..$b]
+  print(($b, $a))                                    //> ([0, 2, 3, 9, 2, 3, 9], [2, 3])
 
   // The type comes from any of the parts, or from outside.
   $bytes: arr<u8> = [1, ..[2, 3], ..[]]

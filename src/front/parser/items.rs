@@ -158,14 +158,22 @@ impl Parser {
                 let generics = self.generics()?;
                 let head = format!("struct {}{}", name.name, show_generics(&generics));
                 let (fields, members) = self.type_body("fields", head, |p, attributes| {
-                    // A field can have the name `pub` too.
+                    // A field can have the name `pub` or `mut` too.
                     let public = p.peek_at(1) != &Tok::Punct(":") && p.public()?;
+                    let mutable = p.peek_at(1) != &Tok::Punct(":") && p.is_word("mut");
+                    if mutable {
+                        p.bump();
+                        if !public && p.is_word("pub") && matches!(p.peek_at(1), Tok::Ident(_)) {
+                            return Err(Diag::new(p.span(), "`pub` goes before `mut`").help("write `pub mut`"));
+                        }
+                    }
                     let name = p.ident("a field name")?;
                     p.expect(":")?;
                     let ty = p.ty()?;
                     Ok(Field {
                         attributes,
                         public,
+                        mutable,
                         name,
                         ty,
                     })
@@ -481,7 +489,6 @@ impl Parser {
     pub(super) fn variant_fields(&mut self, variant: &Ident) -> R<(Vec<TypeExpr>, Option<Box<Fn>>)> {
         let mode = Mode {
             by_ref: false,
-            mutable: false,
             immediate: false,
         };
         let fields = self.list(")", |p| {
@@ -491,8 +498,8 @@ impl Parser {
                         .help("remove this"),
                 );
             }
-            if let (Tok::Var { name, .. }, Tok::Punct(":")) = (p.peek(), p.peek_at(1)) {
-                return Err(Diag::new(p.span(), "a field has no `$` or `@`").help(format!("write `{name}: ..`")));
+            if let (Tok::Var(name), Tok::Punct(":")) = (p.peek(), p.peek_at(1)) {
+                return Err(Diag::new(p.span(), "a field has no `$`").help(format!("write `{name}: ..`")));
             }
             let name = p.arg_name();
             let ty = p.ty()?;
@@ -749,18 +756,17 @@ impl Parser {
         let start = self.span();
         let by_ref = self.eat("&");
         match self.peek().clone() {
-            Tok::Var { name, mutable } => {
+            Tok::Var(name) => {
                 let span = start.to(self.bump().span);
                 let mode = Mode {
                     by_ref,
-                    mutable,
                     immediate: false,
                 };
                 Ok((mode, Ident { name, span }))
             }
             Tok::Ident(n) if n == "self" => Err(Diag::new(self.span(), "`self` alone is the type, not the value")
-                .help("write `$self` or `@self`, with `&` in front to take it by reference")),
-            _ => Err(self.unexpected("a variable such as `$name` or `@name`")),
+                .help("write `$self`, with `&` in front to take it by reference")),
+            _ => Err(self.unexpected("a variable such as `$name`")),
         }
     }
 
@@ -773,7 +779,6 @@ impl Parser {
         let pat = self.simple_pattern()?;
         let mode = Mode {
             by_ref: false,
-            mutable: false,
             immediate: false,
         };
         let name = Ident {
@@ -947,11 +952,10 @@ impl Parser {
         self.ty_after(name)
     }
 
-    /// `T`, `&$T` or `&@T` in a function type.
+    /// `T` or `&$T` in a function type.
     pub(super) fn fn_type_param(&mut self) -> R<(Mode, TypeExpr)> {
         let mut mode = Mode {
             by_ref: self.eat("&"),
-            mutable: false,
             immediate: false,
         };
         if !mode.by_ref {
@@ -959,8 +963,7 @@ impl Parser {
             return Ok((mode, ty));
         }
         match self.peek().clone() {
-            Tok::Var { name, mutable } if name == "fn" && self.peek_at(1) == &Tok::Punct("(") => {
-                mode.mutable = mutable;
+            Tok::Var(name) if name == "fn" && self.peek_at(1) == &Tok::Punct("(") => {
                 self.depth += 1;
                 let start = self.bump().span;
                 self.expect("(")?;
@@ -978,24 +981,21 @@ impl Parser {
                     },
                 ))
             }
-            Tok::Var { name, mutable } if name == "any" && matches!(self.peek_at(1), Tok::Ident(_)) => {
-                mode.mutable = mutable;
+            Tok::Var(name) if name == "any" && matches!(self.peek_at(1), Tok::Ident(_)) => {
                 let start = self.bump().span;
                 self.depth += 1;
                 Ok((mode, self.any_ty(start)?))
             }
-            Tok::Var { name, mutable } => {
-                mode.mutable = mutable;
+            Tok::Var(name) => {
                 self.depth += 1;
                 let span = self.bump().span;
                 Ok((mode, self.ty_after(Ident { name, span })?))
             }
-            Tok::Punct(p @ ("$" | "@")) => {
-                mode.mutable = p == "@";
+            Tok::Punct("$") => {
                 self.bump();
                 Ok((mode, self.ty()?))
             }
-            _ => Err(self.unexpected("`$` or `@` and a type, as in `&@Player`")),
+            _ => Err(self.unexpected("`$` and a type, as in `&$Player`")),
         }
     }
 
@@ -1036,7 +1036,6 @@ pub(super) fn add_value_fns(enum_: &Ident, ty: &TypeExpr, variants: &[Variant], 
     }
     let mode = Mode {
         by_ref: false,
-        mutable: false,
         immediate: false,
     };
     let named = |name: &str| Ident {

@@ -20,26 +20,26 @@ fn prints<T: Prints>($x: T): str { $x.show() + ", " + $x.draw("paper", scale: 1)
 fn draws<T: Draws>($x: T): str { $x.show() + ", " + $x.draw("wood") }
 
 // A version for each trait.
-trait Grows { fn grow!(&@self, $by: i64 = 1): i64 }
+trait Grows { fn grow!(&$self, $by: i64 = 1): i64 }
 trait Swells {
-  fn grow!(&@self, $by: i64 = 10): i64
+  fn grow!(&$self, $by: i64 = 10): i64
   fn twice<T>($self, $x: T): (T, T) { ($x, $x) }
 }
 struct Plant<T> impl Grows, Ord<i64> {
-  size: i64,
+  mut size: i64,
   of: T,
 
-  fn grow!(&@self, $by: i64): i64 { @self.size += $by; @self.size }
+  fn grow!(&$self, $by: i64): i64 { $self.size += $by; $self.size }
   pub fn order($self): i64 { $self.size }
 }
 extend<T> Plant<T> impl Swells {
   const MOST: i64 = 100
-  fn grow!(&@self, $by: i64): i64 {
-    @self.size = (@self.size * $by).min(self.MOST)
-    @self.size
+  fn grow!(&$self, $by: i64): i64 {
+    $self.size = ($self.size * $by).min(self.MOST)
+    $self.size
   }
 }
-fn both<T: Grows + Swells>(&@x: T): i64 { Grows.grow!(&@x) + Swells.grow!(&@x, by: 3) }
+fn both<T: Grows + Swells>(&$x: T): i64 { Grows.grow!(&$x) + Swells.grow!(&$x, by: 3) }
 
 // `order` is a method of its own here, and not what `<` goes by.
 struct Shelf { n: i64, fn order($self): str { "its own" } }
@@ -67,15 +67,15 @@ fn main() {
   print(Draws.draw($card, by: 5, on: "y"))              //> A on y at 5
   print(Draws.draw($card, "z"))                         //> A on z at 6
 
-  @plant := Plant { size: 2, of: "fern" }
-  print(Grows.grow!(&@plant))                           //> 3
-  print(Swells.grow!(&@plant))                          //> 30
-  print(both(&@plant))                                  //> 124
-  print(@plant)                                         //> Plant { size: 93, of: "fern" }
-  print(Swells.grow!(&@plant, 7))                       //> 100
+  $plant := Plant { size: 2, of: "fern" }
+  print(Grows.grow!(&$plant))                           //> 3
+  print(Swells.grow!(&$plant))                          //> 30
+  print(both(&$plant))                                  //> 124
+  print($plant)                                         //> Plant { size: 93, of: "fern" }
+  print(Swells.grow!(&$plant, 7))                       //> 100
   print(Plant.MOST)                                     //> 100
-  print(Swells.twice<u8>(@plant, 1))                    //> (1, 1)
-  print((@plant.order(), Ord.order(@plant)))       //> (100, 100)
+  print(Swells.twice<u8>($plant, 1))                    //> (1, 1)
+  print(($plant.order(), Ord.order($plant)))       //> (100, 100)
 
   $shelf := Shelf { n: 4 }
   print(($shelf.order(), Ord.order($shelf)))       //> ("its own", -4)

@@ -1,5 +1,5 @@
-fn add(&@n: i64) { @n += 1 }
+fn add(&$n: i64) { $n += 1 }
 fn main() {
-  @n := 1
-  spawn add(&@n)     //! because a task has its own copy of it
+  $n := 1
+  spawn add(&$n)     //! because a task has its own copy of it
 }

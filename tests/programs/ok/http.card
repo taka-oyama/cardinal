@@ -3,9 +3,9 @@ use http
 use http.{Error, Request, Response, Route}
 use time.Date
 
-struct Row { cells: arr<i64> }
+struct Row { mut cells: arr<i64> }
 extend Row impl Codec
-struct App { count: i64, rows: arr<Row> }
+struct App { mut count: i64, mut rows: arr<Row> }
 enum Color { red, blue }
 extend Color impl Codec
 struct Point { x: i64, y: i64 }
@@ -47,19 +47,19 @@ fn quiet() {}
 #[Route.get("/count")]
 fn count(&$app: App): i64 { $app.count }
 
-fn fill(&@row: Row, &@count: i64) {
-  for &@cell in &@row.cells {
-    @count += 1
-    @cell += 100
-    if @cell > 101 { panic("too much") }
+fn fill(&$row: Row, &$count: i64) {
+  for &$cell in &$row.cells {
+    $count += 1
+    $cell += 100
+    if $cell > 101 { panic("too much") }
   }
 }
 
 // It stops half way, with the state taken apart.
 #[Route.post("/fill")]
-fn fill_all(&@app: App) {
+fn fill_all(&$app: App) {
   _ = [1].map(|$n| {
-    for &@row in &@app.rows { fill(&@row, &@app.count) }
+    for &$row in &$app.rows { fill(&$row, &$app.count) }
     $n
   })
 }
@@ -68,44 +68,44 @@ fn fill_all(&@app: App) {
 fn bad_header($r: Request): Response { Response.new($r).with_header("X", "a\nSet-Cookie: b") }
 
 fn main() {
-  @app := App { count: 0, rows: [Row { cells: [1, 2, 3] }] }
+  $app := App { count: 0, rows: [Row { cells: [1, 2, 3] }] }
   $show := |$r: Response| print($"{$r.status} {$r.body}")
-  $show(http.handle_with(&@app, Request.new(.get, "/users/Ana%20B%2f%C3%A9")))   //> 200 "Ana B/é"
-  $show(http.handle_with(&@app, Request.new(.get, "/users/me")))      //> 200 "it is me"
-  $show(http.handle_with(&@app, Request.new(.get, "/users/")))        //> 404 {"error":"not found"}
-  $show(http.handle_with(&@app, Request.new(.get, "/search")))        //> 200 [[],null,"red",10]
-  $show(http.handle_with(&@app, Request.new(.get, "/search?tag=a&tag=b+c%21&day=2026-12-27&color=blue&limit=3")))
+  $show(http.handle_with(&$app, Request.new(.get, "/users/Ana%20B%2f%C3%A9")))   //> 200 "Ana B/é"
+  $show(http.handle_with(&$app, Request.new(.get, "/users/me")))      //> 200 "it is me"
+  $show(http.handle_with(&$app, Request.new(.get, "/users/")))        //> 404 {"error":"not found"}
+  $show(http.handle_with(&$app, Request.new(.get, "/search")))        //> 200 [[],null,"red",10]
+  $show(http.handle_with(&$app, Request.new(.get, "/search?tag=a&tag=b+c%21&day=2026-12-27&color=blue&limit=3")))
   //> 200 [["a","b c!"],"2026-12-27","blue",3]
-  $show(http.handle_with(&@app, Request.new(.get, "/search?limit=x")))
+  $show(http.handle_with(&$app, Request.new(.get, "/search?limit=x")))
   //> 400 {"error":"limit: expected a number that fits in `i64`, found \"x\""}
-  $show(http.handle_with(&@app, Request.new(.get, "/must")))          //> 400 {"error":"`q` is missing after the `?`"}
-  $show(http.handle_with(&@app, Request.new(.get, "/must?q=1.5")))    //> 200 1.5
-  $show(http.handle_with(&@app, Request.new(.post, "/points").with_body(Point { x: 1, y: 2 })))   //> 200 3
+  $show(http.handle_with(&$app, Request.new(.get, "/must")))          //> 400 {"error":"`q` is missing after the `?`"}
+  $show(http.handle_with(&$app, Request.new(.get, "/must?q=1.5")))    //> 200 1.5
+  $show(http.handle_with(&$app, Request.new(.post, "/points").with_body(Point { x: 1, y: 2 })))   //> 200 3
   $query := Request.new(.query, "/points").with_json(Point { x: 3, y: 2 })
-  $show(http.handle_with(&@app, $query))                        //> 200 5
-  $show(http.handle_with(&@app, Request.new(.query, "/points")))
+  $show(http.handle_with(&$app, $query))                        //> 200 5
+  $show(http.handle_with(&$app, Request.new(.query, "/points")))
   //> 400 {"error":"a `QUERY` request needs a `Content-Type`"}
-  $show(http.handle_with(&@app, Request.new(.query, "/points", "x", [("content-type", "text/plain")])))
+  $show(http.handle_with(&$app, Request.new(.query, "/points", "x", [("content-type", "text/plain")])))
   //> 415 {"error":"send the body as JSON, with `Content-Type: application/json`"}
-  $show(http.handle_with(&@app, Request.new(.put, "/points")))                   //> 200 0
-  $show(http.handle_with(&@app, Request.new(.post, "/points").with_body([1])))
+  $show(http.handle_with(&$app, Request.new(.put, "/points")))                   //> 200 0
+  $show(http.handle_with(&$app, Request.new(.post, "/points").with_body([1])))
   //> 400 {"error":"in the body: expected an object, found an array (line 1, column 1)"}
-  $show(http.handle_with(&@app, Request.new(.post, "/points", "{}")))
+  $show(http.handle_with(&$app, Request.new(.post, "/points", "{}")))
   //> 415 {"error":"send the body as JSON, with `Content-Type: application/json`"}
-  $show(http.handle_with(&@app, Request.new(.get, "/found/1")))       //> 200 "yes"
-  $show(http.handle_with(&@app, Request.new(.get, "/found/0")))       //> 404 {"error":"not found"}
-  $denied := http.handle_with(&@app, Request.new(.get, "/found/-1"))
+  $show(http.handle_with(&$app, Request.new(.get, "/found/1")))       //> 200 "yes"
+  $show(http.handle_with(&$app, Request.new(.get, "/found/0")))       //> 404 {"error":"not found"}
+  $denied := http.handle_with(&$app, Request.new(.get, "/found/-1"))
   print($denied.header("www-authenticate"))                     //> some("Bearer")
-  print(http.handle_with(&@app, Request.new(.get, "/raw?a=1").with_header("X-Name", "n")))
+  print(http.handle_with(&$app, Request.new(.get, "/raw?a=1").with_header("X-Name", "n")))
   //> Response { status: 200, headers: [("content-type", "text/csv"), ("Set-Cookie", "***"), ("Set-Cookie", "***")], body: "n1", request: Request { method: get, path: "/raw", search: "a=1", headers: [("X-Name", "n")], body: "" } }
-  $show(http.handle_with(&@app, Request.new(.get, "/quiet")))         //> 204 
-  $wrong := http.handle_with(&@app, Request.new(.delete, "/points"))
+  $show(http.handle_with(&$app, Request.new(.get, "/quiet")))         //> 204 
+  $wrong := http.handle_with(&$app, Request.new(.delete, "/points"))
   print(($wrong.status, $wrong.header("Allow")))                //> (405, some("QUERY, POST, PUT"))
 
-  $show(http.handle_with(&@app, Request.new(.post, "/fill")))  //> 500 {"error":"internal server error"}
-  print(@app)   //> App { count: 2, rows: [Row { cells: [101, 102, 3] }] }
-  $show(http.handle_with(&@app, Request.new(.get, "/bad_header")))    //> 500 {"error":"internal server error"}
-  $show(http.handle_with(&@app, Request.new(.head, "/count"))) //> 200 2
+  $show(http.handle_with(&$app, Request.new(.post, "/fill")))  //> 500 {"error":"internal server error"}
+  print($app)   //> App { count: 2, rows: [Row { cells: [101, 102, 3] }] }
+  $show(http.handle_with(&$app, Request.new(.get, "/bad_header")))    //> 500 {"error":"internal server error"}
+  $show(http.handle_with(&$app, Request.new(.head, "/count"))) //> 200 2
 
   $authed := Request.new(.get, "/users/me").with_bearer(secret.new("old")).with_bearer(secret.new("tok"))
   print($authed.header("Authorization"))                       //> some("Bearer tok")

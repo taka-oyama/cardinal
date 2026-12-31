@@ -3,10 +3,9 @@ use super::*;
 impl<'a> Checker<'a> {
     // ---- variables and places ----
 
-    pub(in crate::check) fn declare_local(&mut self, name: &str, mutable: bool, ty: Ty, span: Span) -> R<u32> {
+    pub(in crate::check) fn declare_local(&mut self, name: &str, ty: Ty, span: Span) -> R<u32> {
         let slot = self.cx.f.locals.len() as u32;
         let local = Local {
-            mutable,
             captured: false,
             in_task: false,
             lent: false,
@@ -18,14 +17,9 @@ impl<'a> Checker<'a> {
             return Ok(slot);
         }
         let scope = self.cx.f.scopes.last_mut().expect("a scope is open");
-        if let Some(old) = scope.insert(name.into(), slot) {
-            let old = if self.cx.f.locals[old as usize].mutable {
-                '@'
-            } else {
-                '$'
-            };
-            return Err(Diag::new(span, format!("`{old}{name}` already exists in this scope"))
-                .help("use `=` to change a mutable variable, or pick another name"));
+        if scope.insert(name.into(), slot).is_some() {
+            return Err(Diag::new(span, format!("`${name}` already exists in this scope"))
+                .help("use `=` to change it, or pick another name"));
         }
         Ok(slot)
     }
@@ -57,10 +51,9 @@ impl<'a> Checker<'a> {
                 return Err(not_deferred(&format!("${name}"), span));
             }
             if is_task && local.lent {
-                let sigil = if local.mutable { '@' } else { '$' };
                 let d = Diag::new(
                     span,
-                    format!("a task cannot use `{sigil}{name}`, which is only a reference here"),
+                    format!("a task cannot use `${name}`, which is only a reference here"),
                 );
                 return Err(d.help("copy what it needs into a variable before the `spawn`"));
             }
@@ -81,13 +74,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    pub(super) fn lookup(&mut self, name: &str, mutable: bool, span: Span) -> R<u32> {
-        let sigil = |m| if m { '@' } else { '$' };
-        let shown = format!("{}{name}", sigil(mutable));
+    pub(super) fn lookup(&mut self, name: &str, span: Span) -> R<u32> {
+        let shown = format!("${name}");
         let Some(slot) = self.find(name, self.cx.outer.len(), span)? else {
             let help = if self.find_const(name).is_some() {
-                let why = if mutable { ", and cannot change" } else { "" };
-                format!("the constant is written `{name}`{why}")
+                format!("the constant is written `{name}`")
             } else if self.cx.later.iter().any(|n| n == name) {
                 "a default can only use the parameters before its own".into()
             } else if self.cx.gone.iter().any(|n| n == name) {
@@ -97,20 +88,12 @@ impl<'a> Checker<'a> {
             };
             return Err(Diag::new(span, format!("unknown variable `{shown}`")).help(help));
         };
-        let local = &self.cx.f.locals[slot as usize];
-        if local.mutable != mutable {
-            let kind = if local.mutable { "mutable" } else { "immutable" };
-            return Err(Diag::new(
-                span,
-                format!("`{name}` is {kind}, so it is written `{}{name}`", sigil(local.mutable)),
-            ));
-        }
         Ok(slot)
     }
 
     pub(super) fn is_place(e: &Expr) -> bool {
         match &e.kind {
-            ExprKind::Var { .. } => true,
+            ExprKind::Var(_) => true,
             ExprKind::Field(b, _) | ExprKind::Index(b, _) => Self::is_place(b),
             _ => false,
         }
@@ -136,10 +119,10 @@ impl<'a> Checker<'a> {
 
     /// The slot of a function that may only be used until the call ends, if `e` is one.
     pub(super) fn immediate_fn(&mut self, e: &'a Expr) -> R<Option<u32>> {
-        let ExprKind::Var { name, mutable } = &e.kind else {
+        let ExprKind::Var(name) = &e.kind else {
             return Ok(None);
         };
-        let slot = self.lookup(name, *mutable, e.span)?;
+        let slot = self.lookup(name, e.span)?;
         if !self.cx.f.locals[slot as usize].immediate {
             return Ok(None);
         }
@@ -152,18 +135,17 @@ impl<'a> Checker<'a> {
 
     pub(super) fn place_in(&mut self, e: &'a Expr) -> R<Operand> {
         Ok(Operand::Place(match &e.kind {
-            ExprKind::Var { name, mutable } => {
-                let slot = self.lookup(name, *mutable, e.span)?;
+            ExprKind::Var(name) => {
+                let slot = self.lookup(name, e.span)?;
                 if self.cx.f.locals[slot as usize].immediate {
-                    let name = format!("{}{name}", if *mutable { '@' } else { '$' });
-                    return Err(not_deferred(&name, e.span));
+                    return Err(not_deferred(&format!("${name}"), e.span));
                 }
                 PlaceInfo {
                     ir: ir::Place { slot, steps: vec![] },
                     path: vec![],
                     ty: self.cx.f.locals[slot as usize].ty.clone(),
-                    root: format!("{}{name}", if *mutable { '@' } else { '$' }),
-                    mutable: *mutable,
+                    root: format!("${name}"),
+                    readonly_field: None,
                     captured: self.cx.f.locals[slot as usize].captured,
                     in_task: self.cx.f.locals[slot as usize].in_task,
                 }
@@ -184,7 +166,7 @@ impl<'a> Checker<'a> {
     pub(super) fn field_in(&mut self, o: Operand, f: &ast::Ident, at: Span) -> R<Operand> {
         Ok(match o {
             Operand::Place(mut p) => {
-                let (i, ty) = self.field(&p.ty, f, at)?;
+                let (i, ty, readonly_struct) = self.field(&p.ty, f, at)?;
                 if matches!(self.shallow(&ty), Ty::Adt(ONCE, _)) && self.file != PRELUDE {
                     if !self.cx.allow_once_recv {
                         return Err(Diag::new(
@@ -196,7 +178,7 @@ impl<'a> Checker<'a> {
                         ));
                     }
                     if p.ir.steps.is_empty()
-                        && matches!(p.root.as_str(), "$self" | "@self")
+                        && p.root == "$self"
                         && let Ty::Adt(adt_id, _) = self.shallow(&p.ty)
                         && self.cx.owner_adt == Some(adt_id)
                         && self.is_method_self(p.ir.slot)
@@ -212,13 +194,18 @@ impl<'a> Checker<'a> {
                         ));
                     }
                 }
+                if p.readonly_field.is_none()
+                    && let Some(struct_name) = readonly_struct
+                {
+                    p.readonly_field = Some((struct_name, f.name.clone()));
+                }
                 p.ir.steps.push(ir::Step::Field(i));
                 p.path.push(Some(i));
                 p.ty = ty;
                 Operand::Place(p)
             }
             Operand::Value(v, t, constant) => {
-                let (i, t) = self.field(&t, f, at)?;
+                let (i, t, _) = self.field(&t, f, at)?;
                 if matches!(self.shallow(&t), Ty::Adt(ONCE, _)) && self.file != PRELUDE {
                     return Err(Diag::new(
                         f.span,
@@ -299,23 +286,27 @@ impl<'a> Checker<'a> {
             Operand::Value(.., Some(name)) => {
                 let own = name.rsplit('.').next().unwrap_or(&name).to_lowercase();
                 return Err(Diag::new(span, format!("cannot {action} the constant `{name}`"))
-                    .help(format!("copy it into a variable first, as in `@{own} := {name}`")));
+                    .help(format!("copy it into a variable first, as in `${own} := {name}`")));
             }
             Operand::Value(e, ..) if in_slice(&e) => {
                 return Err(Diag::new(span, format!("cannot {action} a slice, which is a copy"))
-                    .help("change the items by their index, or store the slice in a mutable variable"));
+                    .help("change the items by their index, or store the slice in a variable"));
             }
             Operand::Value(..) => {
                 return Err(Diag::new(span, format!("cannot {action} a temporary value"))
-                    .help("store it in a mutable variable first"));
+                    .help("store it in a variable first"));
             }
         };
         self.check_free(&p, span)?;
-        if !p.mutable {
-            return Err(
-                Diag::new(span, format!("cannot {action} `{}` because it is immutable", p.root))
-                    .help(format!("make it mutable: `@{}`", &p.root[1..])),
-            );
+        if let Some((ty_name, field_name)) = &p.readonly_field {
+            return Err(Diag::new(
+                span,
+                format!("cannot {action} field `{field_name}` of `{ty_name}` because it is not mutable"),
+            )
+            .help(format!(
+                "mark the field `mut {field_name}`, or make a copy with `{} with {{ {field_name}: .. }}`",
+                p.root
+            )));
         }
         if p.in_task {
             let msg = format!(
@@ -332,7 +323,7 @@ impl<'a> Checker<'a> {
                     p.root
                 ),
             )
-            .help("take the variable as a `&@` parameter, or pass the closure straight to a parameter that is not `deferred`"));
+            .help("take the variable as a `&$` parameter, or pass the closure straight to a parameter that is not `deferred`"));
         }
         self.note_use(&p, true);
         Ok(p)
@@ -379,7 +370,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    pub(super) fn field(&mut self, ty: &Ty, f: &ast::Ident, span: Span) -> R<(u32, Ty)> {
+    /// Returns `(field_index, field_ty, readonly_struct_name)`.
+    pub(super) fn field(&mut self, ty: &Ty, f: &ast::Ident, span: Span) -> R<(u32, Ty, Option<String>)> {
         let ty = self.known(ty, span)?;
         if let Ty::Adt(id, args) = &ty {
             let adt = &self.adts[*id as usize];
@@ -387,7 +379,9 @@ impl<'a> Checker<'a> {
                 && let Some(i) = fields.iter().position(|(n, _)| *n == f.name)
             {
                 let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();
-                let found = (i as u32, subst(&fields[i].1, &s));
+                let is_mut = adt.mutable_fields.get(i).copied().unwrap_or(false);
+                let readonly = (!is_mut).then(|| adt.shown.clone());
+                let found = (i as u32, subst(&fields[i].1, &s), readonly);
                 self.reach_field(*id, f)?;
                 return Ok(found);
             }
@@ -396,7 +390,7 @@ impl<'a> Checker<'a> {
             && let Ok(i) = f.name.parse::<u32>()
             && let Some(t) = parts.get(i as usize)
         {
-            return Ok((i, t.clone()));
+            return Ok((i, t.clone(), None));
         }
         let d = Diag::new(
             f.span,
@@ -511,9 +505,7 @@ impl<'a> Checker<'a> {
                     };
                     never |= self.shallow(&got) == Ty::Never;
                     out.push(match &pat.kind {
-                        PatKind::Var { name, mutable } => {
-                            E::Let(self.declare_local(name, *mutable, t, pat.span)?, Box::new(e))
-                        }
+                        PatKind::Var(name) => E::Let(self.declare_local(name, t, pat.span)?, Box::new(e)),
                         _ => E::Unpack(self.unpack(pat, &t)?, Box::new(e)),
                     });
                 }

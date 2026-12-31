@@ -307,7 +307,7 @@ impl<'a> Checker<'a> {
                     "`{function}` takes a `{}` by reference, which this does not give",
                     self.show(&state)
                 );
-                Err(Diag::new(span, msg).help(format!("call `http.{name}_with(&@state)`")))
+                Err(Diag::new(span, msg).help(format!("call `http.{name}_with(&$state)`")))
             }
             (Some((state, function)), true) => {
                 let given = s[&self.fns[fid as usize].params[0]].clone();
@@ -350,12 +350,12 @@ impl<'a> Checker<'a> {
             // Without a state, both work.
             if !with {
                 let fid = self.fn_names["http.route"];
-                bodies[fid as usize] = Some(self.dispatch(&found, Lends::Nothing));
+                bodies[fid as usize] = Some(self.dispatch(&found, Lends::Nothing, bodies));
             }
             let fid = self.fn_names["http.route_with"];
-            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Given));
+            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Given, bodies));
             let fid = self.fn_names["http.route_shared"];
-            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Shared));
+            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Shared, bodies));
         }
         Some(Http {
             method: self.http_type("Method")?,
@@ -369,19 +369,27 @@ impl<'a> Checker<'a> {
     }
 
     /// The function that finds the route of a request and calls what answers it.
-    fn dispatch(&mut self, found: &[Found], lends: Lends) -> ir::Func {
+    fn dispatch(&mut self, found: &[Found], lends: Lends, bodies: &[Option<ir::Func>]) -> ir::Func {
         let request = (lends != Lends::Nothing) as u32;
         let route = request + 1;
         let part = |i: usize| {
             let values = E::Field(load(route).into(), 1);
             E::Field(values.into(), i as u32)
         };
+        let route_mutates = |fid: u32, slot: usize| -> bool {
+            let Some(func) = &bodies[fid as usize] else {
+                return true;
+            };
+            let mut changed = vec![false; func.slots as usize];
+            crate::compile::Changed(&mut changed).expr(&func.body);
+            changed.get(slot).copied().unwrap_or(false)
+        };
         let mut arms = Vec::new();
         for (n, f) in found.iter().enumerate() {
             let args = f.route.params.iter().enumerate().map(|(i, p)| match p.from {
                 From::State => ir::Arg::Ref {
                     place: Place { slot: 0, steps: vec![] },
-                    mutable: self.fns[f.fid as usize].inputs[i].0.mutable,
+                    mutable: route_mutates(f.fid, i),
                 },
                 _ => ir::Arg::Value(part(i)),
             });
@@ -393,7 +401,7 @@ impl<'a> Checker<'a> {
             let mut answer = E::Builtin(B::HttpReply, vec![E::Call(f.fid, Box::new(call)), load(request)], f.at);
             let state = f.route.params.iter().position(|p| matches!(p.from, From::State));
             if let (Lends::Shared, Some(i)) = (lends, state) {
-                let changes = self.fns[f.fid as usize].inputs[i].0.mutable;
+                let changes = route_mutates(f.fid, i);
                 let lock = E::Builtin(B::HttpLock, vec![self.pooled(Value::Bool(changes))], f.at);
                 let state = Place { slot: 0, steps: vec![] };
                 answer = E::Block(vec![E::Assign(state, lock.into()), answer]);

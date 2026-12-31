@@ -38,9 +38,9 @@ fn main() {
   print($n.abs().max(3).min(4))                             //> 4
   print(2.0.sqrt().floor())                                 //> 1.0
 
-  @count := 0          // becomes a u8 from its use below
-  @count += 3
-  print(takes_u8(@count))                                   //> 3
+  $count := 0          // becomes a u8 from its use below
+  $count += 3
+  print(takes_u8($count))                                   //> 3
   $wide: u64 = 18446744073709551615
   print($wide.wrapping_mul($wide))                          //> 1
   $minus: i64 = -9

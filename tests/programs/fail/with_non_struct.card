@@ -1,0 +1,4 @@
+fn main() {
+  $n := 1
+  _ = $n with { x: 2 } //! `with` only works on a struct, found `i64`
+}

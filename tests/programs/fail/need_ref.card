@@ -1,5 +1,5 @@
-fn f(&@a: i64) { @a = 2 }
+fn f(&$a: i64) { $a = 2 }
 fn main() {
-  @a := 1
-  f(@a)              //! put `&` in front of the argument
+  $a := 1
+  f($a)              //! put `&` in front of the argument
 }

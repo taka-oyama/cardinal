@@ -13,8 +13,8 @@ extend Money impl Neg { fn neg?($self): bool { $self.cents < 0 } }
 
 fn main() {
   $a := Money.new(5)
-  @b := $a + $a - Money.new(1)
-  @b -= $a
-  print((@b.cents, @b == Money.new(4), [$a] == [$a]))    //> (4, true, true)
-  print((Add { by: 1 }, @b.neg?()))                      //> (Add { by: 1 }, false)
+  $b := $a + $a - Money.new(1)
+  $b -= $a
+  print(($b.cents, $b == Money.new(4), [$a] == [$a]))    //> (4, true, true)
+  print((Add { by: 1 }, $b.neg?()))                      //> (Add { by: 1 }, false)
 }

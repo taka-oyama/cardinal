@@ -15,9 +15,9 @@ fn fee(): i64 { FEE + 1 }
 pub fn ship($cents: i64, $fee: i64 = fee(), $size: Size = .small): str { $"{$cents + $fee} {$size}" }
 
 pub fn largest<T: Ord>($xs: arr<T>): option<T> {
-  @best: option<T> = none
+  $best: option<T> = none
   for $x in $xs {
-    if not (@best is some($b) and $b > $x) { @best = some($x) }
+    if not ($best is some($b) and $b > $x) { $best = some($x) }
   }
-  @best
+  $best
 }

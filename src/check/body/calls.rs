@@ -77,14 +77,11 @@ impl<'a> Checker<'a> {
         Err(self.no_such_path(t))
     }
 
-    /// A variable as it is written, found by its name without the `$` or `@`.
+    /// A variable as it is written, found by its name without the `$`.
     pub(super) fn variable(&self, name: &str) -> Option<String> {
         let mut frames = self.cx.outer.iter().chain([&self.cx.f]).rev();
-        let mutable = frames.find_map(|f| {
-            let slot = f.scopes.iter().rev().find_map(|s| s.get(name))?;
-            Some(f.locals[*slot as usize].mutable)
-        })?;
-        Some(format!("{}{name}", if mutable { '@' } else { '$' }))
+        frames.find_map(|f| f.scopes.iter().rev().find_map(|s| s.get(name)))?;
+        Some(format!("${name}"))
     }
 
     pub(in crate::check) fn variant_named(&self, id: u32, name: &str) -> Option<u32> {
@@ -238,6 +235,96 @@ impl<'a> Checker<'a> {
             return err(span, format!("`{}` is missing {}", name.name, missing.join(", ")));
         }
         Ok((E::Struct(id, out), ty))
+    }
+
+    pub(super) fn struct_with(
+        &mut self,
+        base: &'a Expr,
+        fields: &'a [(ast::Ident, Expr)],
+        want: &Want,
+        span: Span,
+    ) -> R<(E, Ty)> {
+        let (base_ir, base_ty) = self.expr(base, want)?;
+        let base_ty = self.known(&base_ty, base.span)?;
+        let Ty::Adt(id, args) = &base_ty else {
+            return err(
+                base.span,
+                format!(
+                    "`with` only works on a struct, found `{}`",
+                    self.show(&self.apply(&base_ty))
+                ),
+            );
+        };
+        let id = *id;
+        if id == RANGE {
+            return Err(Diag::new(base.span, "a range cannot be updated with `with`")
+                .help("write `lo...hi` or `lo..<hi`"));
+        }
+        let AdtKind::Struct(decl) = &self.adts[id as usize].kind else {
+            return err(
+                base.span,
+                format!("`{}` is an enum, not a struct", self.adts[id as usize].shown),
+            );
+        };
+        if fields.is_empty() {
+            return err(span, "`with` needs at least one field");
+        }
+        let decl = decl.clone();
+        let name = ast::Ident {
+            name: self.adts[id as usize].shown.clone(),
+            span: base.span,
+        };
+        for (f, _) in fields {
+            self.reach_field(id, f)?;
+        }
+        self.all_fields(id, &name)?;
+        let s: Subst = self.adts[id as usize]
+            .params
+            .iter()
+            .copied()
+            .zip(args.iter().cloned())
+            .collect();
+        let slot = self.declare_local("", base_ty.clone(), span)?;
+        let mut stmts = vec![E::Let(slot, Box::new(base_ir))];
+        let mut seen: Vec<u32> = Vec::new();
+        for (f, value) in fields {
+            let Some(i) = decl.iter().position(|(n, _)| *n == f.name) else {
+                return err(f.span, format!("`{}` has no field `{}`", name.name, f.name));
+            };
+            if seen.contains(&(i as u32)) {
+                return err(f.span, format!("field `{}` is given twice", f.name));
+            }
+            seen.push(i as u32);
+            let field_ty = subst(&decl[i].1, &s);
+            let is_once = matches!(self.shallow(&field_ty), Ty::Adt(ONCE, _));
+            if is_once {
+                self.cx.allow_once_new = true;
+            }
+            let res = self.expr(value, &Want::Ty(field_ty));
+            self.cx.allow_once_new = false;
+            let (e, _) = res?;
+            stmts.push(E::Assign(
+                ir::Place {
+                    slot,
+                    steps: vec![ir::Step::Field(i as u32)],
+                },
+                Box::new(e),
+            ));
+        }
+        // Reset any untouched `once` fields so the copy does not inherit stale cached values.
+        for (i, (_, ty)) in decl.iter().enumerate() {
+            if !seen.contains(&(i as u32)) && matches!(self.shallow(&subst(ty, &s)), Ty::Adt(ONCE, _)) {
+                stmts.push(E::Assign(
+                    ir::Place {
+                        slot,
+                        steps: vec![ir::Step::Field(i as u32)],
+                    },
+                    Box::new(E::Builtin(ir::Builtin::OnceNew, vec![], span)),
+                ));
+            }
+        }
+        stmts.push(E::Load(ir::Place { slot, steps: vec![] }));
+        Ok((E::Block(stmts), base_ty))
     }
 
     /// Refuses to make a struct whose module keeps some of its fields to itself.
@@ -787,7 +874,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<(E, Ty)> {
         let name = match &callee.kind {
-            ExprKind::Var { name, mutable } => format!("{}{name}", if *mutable { '@' } else { '$' }),
+            ExprKind::Var(name) => format!("${name}"),
             _ => self.show(&self.apply(t)),
         };
         self.call_value(f, t, name, held, args, callee.span, span)
@@ -1055,31 +1142,19 @@ impl<'a> Checker<'a> {
                     let o = self.operand(&a.expr)?;
                     // Those in an index. The reference itself is among `refs`.
                     changes.push((i, self.changes_since(noted), a.expr.span));
-                    (o, a.expr.span, "take a mutable reference to")
+                    (o, a.expr.span, "take a reference to")
                 }
             };
-            let p = match o {
-                o if mode.mutable && mode.by_ref => self.mutable(o, action, span)?,
-                Operand::Place(p) if mode.by_ref => {
-                    self.check_free(&p, span)?;
-                    p
-                }
-                // A method may read its receiver from a temporary. A constant is always there.
-                o if arg.is_none() || matches!(o, Operand::Value(.., Some(_))) => {
-                    let (e, t) = self.by_value(o, span)?;
-                    self.coerce(&t, &ty, span)?;
-                    out.push(ir::Arg::Value(e));
-                    continue;
-                }
-                _ => return err(span, "`&` needs a variable"),
-            };
-            if mode.mutable && mode.by_ref {
-                self.coerce_exact(&p.ty, &ty, span)?;
-            } else {
-                self.coerce(&p.ty, &ty, span)?;
+            if !mode.by_ref {
+                let (e, t) = self.by_value(o, span)?;
+                self.coerce(&t, &ty, span)?;
+                out.push(ir::Arg::Value(e));
+                continue;
             }
-            for (slot, path, mutable) in &refs {
-                if *slot != p.ir.slot || !(mode.mutable || *mutable) {
+            let p = self.mutable(o, action, span)?;
+            self.coerce_exact(&p.ty, &ty, span)?;
+            for (slot, path, _) in &refs {
+                if *slot != p.ir.slot {
                     continue;
                 }
                 match overlap(path, &p.path) {
@@ -1094,12 +1169,12 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            let new = (p.ir.slot, p.path, mode.mutable);
+            let new = (p.ir.slot, p.path, true);
             self.no_clash(std::slice::from_ref(&new), uses.iter(), span)?;
             refs.push(new);
             out.push(ir::Arg::Ref {
                 place: p.ir,
-                mutable: mode.mutable,
+                mutable: true,
             });
         }
         // Whether a closure sees a change that is made after it stands there would be hard to tell.
@@ -1179,11 +1254,11 @@ impl<'a> Checker<'a> {
         Ok((e, ty))
     }
 
-    /// Whether `e` is `$self.<field>` or `@self.<field>`.
+    /// Whether `e` is `$self.<field>`.
     pub(super) fn is_self_field(&self, e: &Expr) -> bool {
         matches!(
             &e.kind,
-            ExprKind::Field(base, _) if matches!(&base.kind, ExprKind::Var { name, .. } if name == "self")
+            ExprKind::Field(base, _) if matches!(&base.kind, ExprKind::Var(name) if name == "self")
         )
     }
 
@@ -1326,7 +1401,7 @@ impl<'a> Checker<'a> {
                         let mut steps = Vec::new();
                         for i in std::iter::once(0).chain(order.iter().map(|i| i + 1)) {
                             let slot =
-                                self.declare_local("", false, if i == 0 { ty.clone() } else { Ty::Str }, span)?;
+                                self.declare_local("", if i == 0 { ty.clone() } else { Ty::Str }, span)?;
                             let load = E::Load(ir::Place { slot, steps: vec![] });
                             steps.push(E::Let(slot, Box::new(std::mem::replace(&mut out[i], load))));
                         }
@@ -1553,7 +1628,7 @@ impl<'a> Checker<'a> {
         let fixed = |e: &E| matches!(e, E::Lit(_) | E::Const(_));
         if !parts.iter().all(|e| fixed(e) || is_variable(e)) {
             for e in parts.iter_mut().filter(|e| !fixed(e)) {
-                let slot = self.declare_local("", false, Ty::Unit, span)?;
+                let slot = self.declare_local("", Ty::Unit, span)?;
                 let load = E::Load(ir::Place { slot, steps: vec![] });
                 steps.push(E::Let(slot, Box::new(std::mem::replace(e, load))));
             }

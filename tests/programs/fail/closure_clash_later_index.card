@@ -1,8 +1,8 @@
-fn at($f: fn(): i64, &@x: i64): i64 { $f() + @x }
+fn at($f: fn(): i64, &$x: i64): i64 { $f() + $x }
 fn beside($f: fn(): i64, $n: i64): (i64, i64) { ($f(), $n) }
-fn next!(&@i: i64): i64 { @i += 1; @i }
+fn next!(&$i: i64): i64 { $i += 1; $i }
 fn main() {
-  @n := 0
-  @xs := [1, 2]
-  at(|| @n, &@xs[{ @n += 1; @n }])     //! a closure in this call uses the same variable
+  $n := 0
+  $xs := [1, 2]
+  at(|| $n, &$xs[{ $n += 1; $n }])     //! a closure in this call uses the same variable
 }

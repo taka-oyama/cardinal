@@ -1,5 +1,5 @@
 trait Prints { fn show($self): str }
 extend i64 impl Prints { fn show($self): str { "i" } }
-fn sort($xs: arr<Prints>): u64 { @xs := $xs; @xs.sort!(); @xs.len() }    //! `Prints` cannot be ordered
+fn sort($xs: arr<Prints>): u64 { $xs := $xs; $xs.sort!(); $xs.len() }    //! `Prints` cannot be ordered
 //! take a type parameter: `<T: Prints + Ord>`
 fn main() { print(sort([1])) }

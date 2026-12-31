@@ -40,7 +40,7 @@ struct Pair<A, B> { first: A, second: arr<B> }
 
 // Works for every struct, as the attributes say what to do.
 fn problems<T>($value: T): arr<str> {
-  @out: arr<str> = []
+  $out: arr<str> = []
   for $f in Type.of($value).fields {
     for $check in $f.attributes<Check>() {
       $fine := match $check {
@@ -48,13 +48,13 @@ fn problems<T>($value: T): arr<str> {
         .max($n) => $f.get<i64>($value).unwrap_or($n) <= $n,
         .filled => $f.get<str>($value) != some(""),
       }
-      if not $fine { @out.push!($"{$f.name}: {$check}") }
+      if not $fine { $out.push!($"{$f.name}: {$check}") }
     }
     if $f.attribute<Rule>() is some($rule) and $f.get<str>($value) is some($text) {
-      if not ($rule.test)($text) { @out.push!($rule.hint) }
+      if not ($rule.test)($text) { $out.push!($rule.hint) }
     }
   }
-  @out
+  $out
 }
 
 fn columns<T>($value: T): str {

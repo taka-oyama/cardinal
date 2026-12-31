@@ -125,27 +125,27 @@ fn find_header($headers: arr<(str, str)>, $name: str): option<str> {
 
 fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str)> {
   $lower := $name.to_lower()
-  @out: arr<(str, str)> = []
-  @put := false
+  $out: arr<(str, str)> = []
+  $put := false
   for $h in $headers {
     if $h.0.to_lower() == $lower {
-      if not @put {
-        @out.push!(($name, $value))
-        @put = true
+      if not $put {
+        $out.push!(($name, $value))
+        $put = true
       }
     } else {
-      @out.push!($h)
+      $out.push!($h)
     }
   }
-  if not @put { @out.push!(($name, $value)) }
-  @out
+  if not $put { $out.push!(($name, $value)) }
+  $out
 }
 
 fn mark_secret_header($secrets: arr<str>, $name: str, $is_secret: bool, $replace: bool): arr<str> {
   $low := $name.to_lower()
-  @out := if $replace { $secrets.filter(|$s| $s != $low) } else { $secrets }
-  if $is_secret and not @out.contains?($low) { @out.push!($low) }
-  @out
+  $out := if $replace { $secrets.filter(|$s| $s != $low) } else { $secrets }
+  if $is_secret and not $out.contains?($low) { $out.push!($low) }
+  $out
 }
 
 // What can say how it is sent as a body. Any other `Codec` value is sent as JSON.
@@ -175,9 +175,8 @@ pub struct Form impl Body {
 
   pub fn new(): self { self { text: "" } }
   // Goes beside others with the same name.
-  pub fn with_field<T: __Text>(@self, $name: str, $value: T): self {
-    @self.text = __uri_query(@self.text, $name, plain($value), true)
-    @self
+  pub fn with_field<T: __Text>($self, $name: str, $value: T): self {
+    $self with { text: __uri_query($self.text, $name, plain($value), true) }
   }
   pub fn content_type($self): str { "application/x-www-form-urlencoded" }
   pub fn to_bin($self): bin { $self.text.to_bin() }
@@ -191,12 +190,13 @@ pub struct Multipart impl Body {
 
   pub fn new(): self { self { boundary: __token(16), parts: [] } }
   // Both go beside others with the same name.
-  pub fn with_field<T: __Text>(@self, $name: str, $value: T): self {
-    @self.parts.push!(($"--{@self.boundary}\r\n{disposition($name)}\r\n\r\n{plain($value)}\r\n", none))
-    @self
+  pub fn with_field<T: __Text>($self, $name: str, $value: T): self {
+    $parts := $self.parts
+    $parts.push!(($"--{$self.boundary}\r\n{disposition($name)}\r\n\r\n{plain($value)}\r\n", none))
+    $self with { parts: $parts }
   }
   pub fn with_file<T: __Bytes>(
-    @self,
+    $self,
     $name: str,
     $content: T,
     $filename: str,
@@ -205,10 +205,11 @@ pub struct Multipart impl Body {
     $kind := (Header.CONTENT_TYPE, $content_type)
     if __check_client("", [$kind], [], "") is some($why) { panic($why) }
     $about := $"{disposition($name)}; filename=\"{quoted($filename)}\"\r\n{$kind.0}: {$kind.1}"
-    @self.parts.push!(($"--{@self.boundary}\r\n{$about}\r\n\r\n", none))
-    @self.parts.push!(__content($content))
-    @self.parts.push!(("\r\n", none))
-    @self
+    $parts := $self.parts
+    $parts.push!(($"--{$self.boundary}\r\n{$about}\r\n\r\n", none))
+    $parts.push!(__content($content))
+    $parts.push!(("\r\n", none))
+    $self with { parts: $parts }
   }
   pub fn content_type($self): str { $"multipart/form-data; boundary={$self.boundary}" }
   pub fn to_bin($self): bin { __joined([..$self.parts, ($"--{$self.boundary}--\r\n", none)]) }
@@ -256,45 +257,39 @@ pub struct Uri impl Address, Codec<str> {
   pub fn query_all($self, $name: str): arr<str> { __query($self.search, $name) }
 
   // Each of these gives a new address. One that cannot hold what it is given stops the program.
-  pub fn with_scheme(@self, $scheme: str): self {
-    @self.scheme = some(uri_part("scheme", $scheme))
-    @self
+  pub fn with_scheme($self, $scheme: str): self {
+    $self with { scheme: some(uri_part("scheme", $scheme)) }
   }
-  pub fn with_host(@self, $host: str): self {
-    @self.host = some(uri_part("host", $host))
-    if @self.scheme is none { @self.scheme = some("https") }
-    @self
+  pub fn with_host($self, $host: str): self {
+    $scheme := if $self.scheme is none { some("https") } else { $self.scheme }
+    $self with { host: some(uri_part("host", $host)), scheme: $scheme }
   }
-  pub fn with_port(@self, $port: u16): self {
-    @self.port = some($port)
-    @self
+  pub fn with_port($self, $port: u16): self {
+    $self with { port: some($port) }
   }
   // In place of the whole path. A `/` in it divides it, and `%20` stays as it is.
-  pub fn with_path(@self, $path: str): self {
-    @self.path = uri_part("path", $path)
-    @self
+  pub fn with_path($self, $path: str): self {
+    $self with { path: uri_part("path", $path) }
   }
   // Adds to the path. Each item stays one part of it, whatever it holds.
-  pub fn with_segments(@self, $segments: arr<str>): self {
+  pub fn with_segments($self, $segments: arr<str>): self {
+    $path := $self.path
     for $s in $segments {
-      if not @self.path.ends_with?("/") { @self.path += "/" }
-      @self.path += uri_part("segment", $s)
+      if not $path.ends_with?("/") { $path += "/" }
+      $path += uri_part("segment", $s)
     }
-    @self
+    $self with { path: $path }
   }
   // Takes the place of all values with this name.
-  pub fn with_query<T: __Text>(@self, $name: str, $value: T): self {
-    @self.search = __uri_query(@self.search, $name, plain($value), false)
-    @self
+  pub fn with_query<T: __Text>($self, $name: str, $value: T): self {
+    $self with { search: __uri_query($self.search, $name, plain($value), false) }
   }
   // Goes beside them.
-  pub fn with_added_query<T: __Text>(@self, $name: str, $value: T): self {
-    @self.search = __uri_query(@self.search, $name, plain($value), true)
-    @self
+  pub fn with_added_query<T: __Text>($self, $name: str, $value: T): self {
+    $self with { search: __uri_query($self.search, $name, plain($value), true) }
   }
-  pub fn with_fragment(@self, $fragment: str): self {
-    @self.fragment = some(uri_part("fragment", $fragment))
-    @self
+  pub fn with_fragment($self, $fragment: str): self {
+    $self with { fragment: some(uri_part("fragment", $fragment)) }
   }
 
   pub fn address($self): str { $"{$self}" }
@@ -350,28 +345,30 @@ pub struct Request {
   // In capitals or not. If it was sent several times, this is the first one.
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
   pub fn with_header($self, $name: str, $value: str): self {
-    @new := $self
-    @new.headers = set_header($self.headers, $name, $value)
-    @new.secret_headers = mark_secret_header($self.secret_headers, $name, false, replace: true)
-    @new
+    $self with {
+      headers: set_header($self.headers, $name, $value),
+      secret_headers: mark_secret_header($self.secret_headers, $name, false, replace: true),
+    }
   }
   // Goes beside others with the same name.
   pub fn with_added_header($self, $name: str, $value: str): self {
-    @new := $self
-    @new.headers.push!(($name, $value))
-    @new
+    $headers := $self.headers
+    $headers.push!(($name, $value))
+    $self with { headers: $headers }
   }
   pub fn with_secret_header($self, $name: str, $value: secret): self {
-    @new := $self
-    @new.headers = set_header($self.headers, $name, $value.reveal())
-    @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: true)
-    @new
+    $self with {
+      headers: set_header($self.headers, $name, $value.reveal()),
+      secret_headers: mark_secret_header($self.secret_headers, $name, true, replace: true),
+    }
   }
   pub fn with_added_secret_header($self, $name: str, $value: secret): self {
-    @new := $self
-    @new.headers.push!(($name, $value.reveal()))
-    @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: false)
-    @new
+    $headers := $self.headers
+    $headers.push!(($name, $value.reveal()))
+    $self with {
+      headers: $headers,
+      secret_headers: mark_secret_header($self.secret_headers, $name, true, replace: false),
+    }
   }
   pub fn with_bearer($self, $token: secret): self {
     $self.with_secret_header(Header.AUTHORIZATION, $token.prepend("Bearer "))
@@ -380,34 +377,22 @@ pub struct Request {
   // else it is sent as JSON.
   pub fn with_body<T: __Body>($self, $value: T): self {
     ($content_type, $body, $binary) := __body($value)
-    @new := $self.with_header(Header.CONTENT_TYPE, $content_type)
-    @new.body = $body
-    @new.binary = $binary
-    @new
+    $self.with_header(Header.CONTENT_TYPE, $content_type) with { body: $body, binary: $binary }
   }
   // As JSON in any case.
   pub fn with_json<T: Codec>($self, $value: T): self {
-    @new := $self.with_header(JSON.0, JSON.1)
-    @new.body = Json.encode($value)
-    @new.binary = none
-    @new
+    $self.with_header(JSON.0, JSON.1) with { body: Json.encode($value), binary: none }
   }
   pub fn with_timeout($self, $timeout: dur): self {
     if $timeout < 0s { panic("`timeout` cannot be negative") }
-    @new := $self
-    @new.timeout = some($timeout)
-    @new
+    $self with { timeout: some($timeout) }
   }
   pub fn with_max_redirects($self, $max: u32): self {
-    @new := $self
-    @new.max_redirects = some($max)
-    @new
+    $self with { max_redirects: some($max) }
   }
   // Any answer is `ok` then, and not only one with a status from 200 to 299.
   pub fn with_any_status($self): self {
-    @new := $self
-    @new.any_status = true
-    @new
+    $self with { any_status: true }
   }
   // What follows the `?` in the address.
   pub fn query($self, $name: str): option<str> { __query($self.search, $name).get(0) }
@@ -442,27 +427,27 @@ pub struct Response {
     })
   }
 
-  pub fn with_status(@self, $status: u16): self {
-    @self.status = $status
-    @self
+  pub fn with_status($self, $status: u16): self {
+    $self with { status: $status }
   }
   // Takes the place of one with the same name.
-  pub fn with_header(@self, $name: str, $value: str): self {
-    @self.headers = set_header(@self.headers, $name, $value)
-    @self
+  pub fn with_header($self, $name: str, $value: str): self {
+    $self with { headers: set_header($self.headers, $name, $value) }
   }
   // Goes beside others with the same name, as several `Set-Cookie` do.
-  pub fn with_added_header(@self, $name: str, $value: str): self {
-    @self.headers.push!(($name, $value))
-    @self
+  pub fn with_added_header($self, $name: str, $value: str): self {
+    $headers := $self.headers
+    $headers.push!(($name, $value))
+    $self with { headers: $headers }
   }
   // These four take the place of the body, and set the `Content-Type` for it. The first one is as in a `Request`.
-  pub fn with_body<T: __Body>(@self, $value: T): self {
+  pub fn with_body<T: __Body>($self, $value: T): self {
     ($content_type, $body, $binary) := __body($value)
-    @self.headers = set_header(@self.headers, Header.CONTENT_TYPE, $content_type)
-    @self.body = $body
-    @self.binary = $binary
-    @self
+    $self with {
+      headers: set_header($self.headers, Header.CONTENT_TYPE, $content_type),
+      body: $body,
+      binary: $binary,
+    }
   }
   // As JSON in any case.
   pub fn with_json<T: Codec>($self, $value: T): self {
@@ -501,11 +486,10 @@ pub struct Error {
 
   // What a route answers to this request if it gives the error.
   pub fn to_response($self, $request: Request): Response {
-    @response := Response.new($request).with_status($self.status).with_json(ErrorBody { error: $self.message })
+    $response := Response.new($request).with_status($self.status).with_json(ErrorBody { error: $self.message })
     $has_type := $self.headers.any?(|$h| $h.0.to_lower() == "content-type")
-    if $has_type { @response.headers = [] }
-    @response.headers = [..@response.headers, ..$self.headers]
-    @response
+    $base := if $has_type { [] } else { $response.headers }
+    $response with { headers: [..$base, ..$self.headers] }
   }
 }
 
@@ -514,8 +498,8 @@ struct ErrorBody impl Codec { error: str }
 // The checker writes these three: they find the route and call its function. `route` is for programs
 // whose functions take no state, and `route_shared` first waits until its function can have the state.
 fn route($request: Request): result<Response, Error> { panic($request.path) }
-fn route_with<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
-fn route_shared<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
+fn route_with<S>(&$state: S, $request: Request): result<Response, Error> { panic($request.path) }
+fn route_shared<S>(&$state: S, $request: Request): result<Response, Error> { panic($request.path) }
 
 fn answer($request: Request, $result: result<Response, Error>): Response {
   match $result { ok($response) => $response, err($e) => $e.to_response($request) }
@@ -531,31 +515,31 @@ fn failed($request: Request): Response {
 // then stays changed, as undoing it would mean to copy the state for every request.
 
 pub fn handle($request: Request): Response {
-  @response: option<Response> = none
-  if __caught({ @response = some(answer($request, route($request))) }) {
+  $response: option<Response> = none
+  if __caught({ $response = some(answer($request, route($request))) }) {
     return failed($request)
   }
-  @response.unwrap()
+  $response.unwrap()
 }
 
-pub fn handle_with<S>(&@state: S, $request: Request): Response {
-  @response: option<Response> = none
-  if __caught({ @response = some(answer($request, route_with(&@state, $request))) }) {
+pub fn handle_with<S>(&$state: S, $request: Request): Response {
+  $response: option<Response> = none
+  if __caught({ $response = some(answer($request, route_with(&$state, $request))) }) {
     return failed($request)
   }
-  @response.unwrap()
+  $response.unwrap()
 }
 
-// The same for `serve_with`, whose state is shared by all requests. `route_shared` puts it in `@state`,
+// The same for `serve_with`, whose state is shared by all requests. `route_shared` puts it in `$state`,
 // whatever its type is, once the function can have it, and `__unlock` lets others have it.
 fn handle_shared($request: Request): Response {
-  @state := nothing
-  @response: option<Response> = none
-  $failed := __caught({ @response = some(answer($request, route_shared(&@state, $request))) })
-  __unlock(@state)
-  @state = nothing
+  $state := nothing
+  $response: option<Response> = none
+  $failed := __caught({ $response = some(answer($request, route_shared(&$state, $request))) })
+  __unlock($state)
+  $state = nothing
   if $failed { return failed($request) }
-  @response.unwrap()
+  $response.unwrap()
 }
 
 // Each request is a task, and these two wait for all of them in the end.
@@ -588,7 +572,7 @@ pub fn serve(
 }
 
 pub fn serve_with<S>(
-  &@state: S,
+  &$state: S,
   $port: u16 = 8080,
   $host: str = "127.0.0.1",
   $max_body: u64 = 2_097_152,
@@ -596,9 +580,9 @@ pub fn serve_with<S>(
   $gzip: bool = false,
 ) {
   if __listen($host, $port, $max_body, not_negative($keep_alive_timeout), $gzip) is err($why) { panic($why) }
-  __share(@state)
+  __share($state)
   answer_all_shared()
-  __unshare(@state)
+  __unshare($state)
   __done()
 }
 
@@ -696,53 +680,51 @@ pub struct Client {
 
   // Takes the proxies from the environment, as many programs do. What is not set there stays as it is.
   pub fn with_env_proxy($self): self {
-    @new := $self
     // A web server that starts a program for each request puts the header `Proxy` of the client there.
     $http := if __env("REQUEST_METHOD").some?() { ["http_proxy"] } else { ["http_proxy", "HTTP_PROXY"] }
     $all := ["all_proxy", "ALL_PROXY"]
-    if env_proxy([..$http, ..$all]) is some($proxy) { @new.http_proxy = secret.new($proxy) }
-    if env_proxy(["https_proxy", "HTTPS_PROXY", ..$all]) is some($proxy) { @new.https_proxy = secret.new($proxy) }
-    if first_env(["no_proxy", "NO_PROXY"]) is some($found) { @new.no_proxy = $found.1 }
-    @new
+    $http_proxy := if env_proxy([..$http, ..$all]) is some($proxy) { secret.new($proxy) } else { $self.http_proxy }
+    $https_proxy := if env_proxy(["https_proxy", "HTTPS_PROXY", ..$all]) is some($proxy) {
+      secret.new($proxy)
+    } else {
+      $self.https_proxy
+    }
+    $no_proxy := if first_env(["no_proxy", "NO_PROXY"]) is some($found) { $found.1 } else { $self.no_proxy }
+    $self with { http_proxy: $http_proxy, https_proxy: $https_proxy, no_proxy: $no_proxy }
   }
 
   pub fn with_proxy($self, $proxy: secret): self {
     if __check_proxy($proxy.reveal()) is some($why) { panic($"`proxy`: {$why}") }
-    @new := $self
-    @new.http_proxy = $proxy
-    @new.https_proxy = $proxy
-    @new
+    $self with { http_proxy: $proxy, https_proxy: $proxy }
   }
 
   pub fn with_header($self, $name: str, $value: str): self {
-    @new := $self
-    @new.headers = set_header($self.headers, $name, $value)
-    @new.secret_headers = mark_secret_header($self.secret_headers, $name, false, replace: true)
-    if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
-    @new
+    $headers := set_header($self.headers, $name, $value)
+    $secret_headers := mark_secret_header($self.secret_headers, $name, false, replace: true)
+    if __check_client("", $headers, $secret_headers, "") is some($why) { panic($why) }
+    $self with { headers: $headers, secret_headers: $secret_headers }
   }
 
   pub fn with_added_header($self, $name: str, $value: str): self {
-    @new := $self
-    @new.headers.push!(($name, $value))
-    if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
-    @new
+    $headers := $self.headers
+    $headers.push!(($name, $value))
+    if __check_client("", $headers, $self.secret_headers, "") is some($why) { panic($why) }
+    $self with { headers: $headers }
   }
 
   pub fn with_secret_header($self, $name: str, $value: secret): self {
-    @new := $self
-    @new.headers = set_header($self.headers, $name, $value.reveal())
-    @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: true)
-    if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
-    @new
+    $headers := set_header($self.headers, $name, $value.reveal())
+    $secret_headers := mark_secret_header($self.secret_headers, $name, true, replace: true)
+    if __check_client("", $headers, $secret_headers, "") is some($why) { panic($why) }
+    $self with { headers: $headers, secret_headers: $secret_headers }
   }
 
   pub fn with_added_secret_header($self, $name: str, $value: secret): self {
-    @new := $self
-    @new.headers.push!(($name, $value.reveal()))
-    @new.secret_headers = mark_secret_header($self.secret_headers, $name, true, replace: false)
-    if __check_client("", @new.headers, @new.secret_headers, "") is some($why) { panic($why) }
-    @new
+    $headers := $self.headers
+    $headers.push!(($name, $value.reveal()))
+    $secret_headers := mark_secret_header($self.secret_headers, $name, true, replace: false)
+    if __check_client("", $headers, $secret_headers, "") is some($why) { panic($why) }
+    $self with { headers: $headers, secret_headers: $secret_headers }
   }
 
   pub fn with_bearer($self, $token: secret): self {

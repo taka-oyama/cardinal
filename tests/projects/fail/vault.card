@@ -1,16 +1,16 @@
 mod vault
 
 pub struct Safe {
-  pub label: str,
-  count: i64,
-  xs: arr<i64>,
+  pub mut label: str,
+  mut count: i64,
+  mut xs: arr<i64>,
 
   pub const TOP: i64 = 5
   const MAX: i64 = 9
   pub fn open($label: str): self { self { label: $label, count: 0, xs: [] } }
   pub fn new(): self { self.open("") }
   pub fn size($self): i64 { $self.count }
-  fn reset!(&@self) { @self.count = 0 }
+  fn reset!(&$self) { $self.count = 0 }
   fn bare(): self { self.new() }
 }
 

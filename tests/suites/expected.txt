@@ -96,7 +96,7 @@ half is 0.5
 
 tests/suites/uris.card
   ✓ no part of an address reaches into another
-  ✓ a field can be set to anything
+  ✓ with_* methods stay valid
   ✓ what an address cannot hold stops the program
 
 22 passed, 8 failed

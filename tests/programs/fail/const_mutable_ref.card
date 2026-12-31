@@ -1,7 +1,7 @@
 const SIZES: arr<i64> = [1, 2, 3]
 const PORTS: map<str, u16> = ["http": 80]
-fn grow!(&@xs: arr<i64>) { @xs.push!(1) }
+fn grow!(&$xs: arr<i64>) { $xs.push!(1) }
 fn main() {
-  grow!(&@SIZES) //! unknown variable `@SIZES`
+  grow!(&SIZES) //! cannot take a reference to the constant `SIZES`
 }
-//! the constant is written `SIZES`, and cannot change
+//! copy it into a variable first, as in `$sizes := SIZES`

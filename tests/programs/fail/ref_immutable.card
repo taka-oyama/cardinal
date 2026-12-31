@@ -1,5 +1,6 @@
-fn f(&@a: i64) { @a = 2 }
+struct S { a: i64 }
+fn f(&$a: i64) { $a = 2 }
 fn main() {
-  $a := 1
-  f(&$a)             //! cannot take a mutable reference to `$a`
+  $s := S { a: 1 }
+  f(&$s.a)             //! cannot take a reference to field `a` of `S` because it is not mutable
 }

@@ -1,0 +1,5 @@
+use vault.Safe
+fn main() {
+  $s := Safe.new()
+  _ = $s with { label: "x" } //! private
+}

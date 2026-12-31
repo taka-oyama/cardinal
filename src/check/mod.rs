@@ -150,6 +150,8 @@ struct Adt {
     module: String,
     /// The fields that are not `pub`.
     private: Vec<String>,
+    /// Whether each struct field is marked `mut`.
+    mutable_fields: Vec<bool>,
     attributes: Vec<Attribute>,
     /// Those of each field or variant.
     member_attributes: Vec<Vec<Attribute>>,
@@ -605,6 +607,7 @@ impl<'a> Checker<'a> {
                         kind,
                         module: self.prefix(),
                         private: vec![],
+                        mutable_fields: vec![],
                         attributes: vec![],
                         member_attributes: vec![],
                         keys: vec![],
@@ -684,8 +687,10 @@ impl<'a> Checker<'a> {
                         out.push((n.name.clone(), ty));
                     }
                     let private = fields.iter().filter(|f| !f.public).map(|f| f.name.name.clone());
+                    let mutable_fields = fields.iter().map(|f| f.mutable).collect();
                     let adt = &mut self.adts[id as usize];
                     adt.private = private.collect();
+                    adt.mutable_fields = mutable_fields;
                     adt.kind = AdtKind::Struct(out);
                 }
                 Item::Enum {
@@ -1132,7 +1137,7 @@ impl<'a> Checker<'a> {
                         tr.name, sig.name
                     ),
                 )
-                .help("only the receiver (`$self` or `&@self`) can be `self` in a trait used with `any`"));
+                .help("only the receiver (`$self` or `&$self`) can be `self` in a trait used with `any`"));
             }
         }
         Ok(())
@@ -1163,13 +1168,26 @@ impl<'a> Checker<'a> {
             }
             None => Ty::Unit,
         };
-        let changes = inputs.iter().any(|(m, _)| m.by_ref && m.mutable);
+        let changes = inputs.iter().any(|(m, _)| m.by_ref);
+        let mutates_self = f.self_mode.is_some_and(|(m, _)| m.by_ref);
+        if mutates_self && !f.name.name.ends_with('!') {
+            let help = if f.name.name.ends_with('?') {
+                "take `$self` by value, or rename it to end in `!`".into()
+            } else {
+                format!("rename it to `{}!`", f.name.name)
+            };
+            return Err(Diag::new(
+                f.name.span,
+                format!("`{}` takes `&$self`, so its name must end in `!`", f.name.name),
+            )
+            .help(help));
+        }
         if f.name.name.ends_with('!') && !changes {
             return Err(Diag::new(
                 f.name.span,
                 format!("`{}` changes nothing, so it cannot end in `!`", f.name.name),
             )
-            .help("take `&@self` or another `&@` parameter, or drop the `!`"));
+            .help("take `&$self` or another `&$` parameter, or drop the `!`"));
         }
         if f.name.name.ends_with('?') && ret != Ty::Bool {
             return Err(Diag::new(
@@ -1645,11 +1663,7 @@ impl<'a> Checker<'a> {
             .iter()
             .enumerate()
             .map(|(i, (m, t))| {
-                let prefix = format!(
-                    "{}{}",
-                    if m.by_ref { "&" } else { "" },
-                    if m.mutable { '@' } else { '$' }
-                );
+                let prefix = if m.by_ref { "&$" } else { "$" };
                 if i == 0 && sig.has_self {
                     format!("{prefix}self")
                 } else {

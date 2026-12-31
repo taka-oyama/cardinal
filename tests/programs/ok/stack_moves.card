@@ -28,20 +28,20 @@ fn items($x: i64): seq<i64> {
 
 fn loop_each($n: i64, $xs: seq<i64>): i64 {
   if $n == 0 { return 0 }
-  @sum := 0
-  for $x in $xs { @sum += $x }
-  @sum + loop_each($n - 1, $xs)
+  $sum := 0
+  for $x in $xs { $sum += $x }
+  $sum + loop_each($n - 1, $xs)
 }
 
 fn main() {
   print(call_each(300000, wide(7)))           //> 45011250000
 
-  @sum := 0
+  $sum := 0
   count_each(300000, |$x| {
     $a := [$x, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
-    @sum += $a.len() as i64
+    $sum += $a.len() as i64
   })
-  print(@sum)                                 //> 9000000
+  print($sum)                                 //> 9000000
 
   print(loop_each(300000, items(5)))          //> 10500000
 }

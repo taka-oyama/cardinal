@@ -59,29 +59,29 @@ fn main() {
   print($par.elapsed() >= 25ms and $par.elapsed() < 5s)   //> true
 
   // Re-arming trigger pattern.
-  @ticks := 0
-  @trigger := Timer.start(5ms)
-  while @ticks < 3 {
-    @trigger.wait()
-    if @trigger.expired?() {
-      @ticks += 1
-      @trigger = Timer.start(5ms)
+  $ticks := 0
+  $trigger := Timer.start(5ms)
+  while $ticks < 3 {
+    $trigger.wait()
+    if $trigger.expired?() {
+      $ticks += 1
+      $trigger = Timer.start(5ms)
     }
   }
-  print(@ticks)                                  //> 3
+  print($ticks)                                  //> 3
 
   // Fire-once trigger with `option<Timer>`.
-  @alarm := some(Timer.start(5ms))
-  @fired := 0
-  while @alarm.some?() {
-    match @alarm {
+  $alarm := some(Timer.start(5ms))
+  $fired := 0
+  while $alarm.some?() {
+    match $alarm {
       some($a) if $a.expired?() => {
-        @fired += 1
-        @alarm = none
+        $fired += 1
+        $alarm = none
       }
       some($a) => $a.wait()
       none => {}
     }
   }
-  print((@fired, @alarm.none?()))                //> (1, true)
+  print(($fired, $alarm.none?()))                //> (1, true)
 }

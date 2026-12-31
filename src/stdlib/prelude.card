@@ -40,23 +40,23 @@ enum result<T, E> {
 // Only a function that uses `yield`, or `to_seq`, makes one.
 enum seq<T> {
   fn to_arr($self): arr<T> {
-    @out: arr<T> = []
-    for $x in $self { @out.push!($x) }
-    @out
+    $out: arr<T> = []
+    for $x in $self { $out.push!($x) }
+    $out
   }
   fn take($self, $n: u64): seq<T> {
     if $n == 0 { return }
-    @left := $n
+    $left := $n
     for $x in $self {
       yield $x
-      @left -= 1
-      if @left == 0 { return }
+      $left -= 1
+      if $left == 0 { return }
     }
   }
   fn skip($self, $n: u64): seq<T> {
-    @left := $n
+    $left := $n
     for $x in $self {
-      if @left == 0 { yield $x } else { @left -= 1 }
+      if $left == 0 { yield $x } else { $left -= 1 }
     }
   }
   fn first($self): option<T> {
@@ -64,15 +64,15 @@ enum seq<T> {
     none
   }
   fn count($self): u64 {
-    @n: u64 = 0
-    for $x in $self { @n += 1 }
-    @n
+    $n: u64 = 0
+    for $x in $self { $n += 1 }
+    $n
   }
   fn enumerate($self): seq<(u64, T)> {
-    @i: u64 = 0
+    $i: u64 = 0
     for $x in $self {
-      yield (@i, $x)
-      @i += 1
+      yield ($i, $x)
+      $i += 1
     }
   }
   fn map<U>($self, $f: deferred fn(T): U): seq<U> { for $x in $self { yield $f($x) } }
@@ -89,9 +89,9 @@ enum seq<T> {
     }
   }
   fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
-    @acc := $start
-    for $x in $self { @acc = $f(@acc, $x) }
-    @acc
+    $acc := $start
+    for $x in $self { $acc = $f($acc, $x) }
+    $acc
   }
   fn find($self, $f: fn(T): bool): option<T> {
     for $x in $self { if $f($x) { return some($x) } }
@@ -322,36 +322,36 @@ trait Iter<T> {
   fn to_seq($self): seq<T>
   fn enumerate($self): seq<(u64, T)> { $self.to_seq().enumerate() }
   fn map<U>($self, $f: fn(T): U): arr<U> {
-    @out: arr<U> = []
-    for $x in $self { @out.push!($f($x)) }
-    @out
+    $out: arr<U> = []
+    for $x in $self { $out.push!($f($x)) }
+    $out
   }
   fn filter($self, $f: fn(T): bool): arr<T> {
-    @out: arr<T> = []
-    for $x in $self { if $f($x) { @out.push!($x) } }
-    @out
+    $out: arr<T> = []
+    for $x in $self { if $f($x) { $out.push!($x) } }
+    $out
   }
   fn flat_map<U>($self, $f: fn(T): arr<U>): arr<U> {
-    @out: arr<U> = []
-    for $x in $self { for $y in $f($x) { @out.push!($y) } }
-    @out
+    $out: arr<U> = []
+    for $x in $self { for $y in $f($x) { $out.push!($y) } }
+    $out
   }
   fn take($self, $n: u64): arr<T> { $self.to_seq().take($n).to_arr() }
   fn skip($self, $n: u64): arr<T> { $self.to_seq().skip($n).to_arr() }
   fn take_while($self, $f: fn(T): bool): arr<T> {
-    @out: arr<T> = []
+    $out: arr<T> = []
     for $x in $self {
       if not $f($x) { break }
-      @out.push!($x)
+      $out.push!($x)
     }
-    @out
+    $out
   }
   fn first($self): option<T> { $self.to_seq().first() }
   fn count($self): u64 { $self.to_seq().count() }
   fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
-    @acc := $start
-    for $x in $self { @acc = $f(@acc, $x) }
-    @acc
+    $acc := $start
+    for $x in $self { $acc = $f($acc, $x) }
+    $acc
   }
   fn find($self, $f: fn(T): bool): option<T> {
     for $x in $self { if $f($x) { return some($x) } }
@@ -385,36 +385,36 @@ extend<T: __Count> range<T> impl Iter<T> {
 extend<T> arr<T> impl Iter<T> {
   pub fn to_seq($self): seq<T> { $self.to_seq() }
   pub over fn map<U>($self, $f: fn(T): U): arr<U> {
-    @out: arr<U> = []
-    for $x in $self { @out.push!($f($x)) }
-    @out
+    $out: arr<U> = []
+    for $x in $self { $out.push!($f($x)) }
+    $out
   }
   pub over fn filter($self, $f: fn(T): bool): arr<T> {
-    @out: arr<T> = []
-    for $x in $self { if $f($x) { @out.push!($x) } }
-    @out
+    $out: arr<T> = []
+    for $x in $self { if $f($x) { $out.push!($x) } }
+    $out
   }
   pub over fn flat_map<U>($self, $f: fn(T): arr<U>): arr<U> {
-    @out: arr<U> = []
-    for $x in $self { for $y in $f($x) { @out.push!($y) } }
-    @out
+    $out: arr<U> = []
+    for $x in $self { for $y in $f($x) { $out.push!($y) } }
+    $out
   }
   pub over fn take($self, $n: u64): arr<T> { $self.slice(0, $n.min($self.len())) }
   pub over fn skip($self, $n: u64): arr<T> { $self.slice($n.min($self.len()), $self.len()) }
   pub over fn take_while($self, $f: fn(T): bool): arr<T> {
-    @out: arr<T> = []
+    $out: arr<T> = []
     for $x in $self {
       if not $f($x) { break }
-      @out.push!($x)
+      $out.push!($x)
     }
-    @out
+    $out
   }
   pub over fn first($self): option<T> { $self.get(0) }
   pub over fn count($self): u64 { $self.len() }
   pub over fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
-    @acc := $start
-    for $x in $self { @acc = $f(@acc, $x) }
-    @acc
+    $acc := $start
+    for $x in $self { $acc = $f($acc, $x) }
+    $acc
   }
   pub over fn find($self, $f: fn(T): bool): option<T> {
     for $x in $self { if $f($x) { return some($x) } }
@@ -432,10 +432,10 @@ extend<K: Hash, V> map<K, V> impl Iter<(K, V)> {
     for ($k, $v) in $self { yield ($k, $v) }
   }
   pub over fn enumerate($self): seq<(u64, (K, V))> {
-    @i: u64 = 0
+    $i: u64 = 0
     for ($k, $v) in $self {
-      yield (@i, ($k, $v))
-      @i += 1
+      yield ($i, ($k, $v))
+      $i += 1
     }
   }
   pub over fn count($self): u64 { $self.len() }
@@ -446,9 +446,9 @@ extend bin impl Iter<u8> {
   pub over fn first($self): option<u8> { $self.get(0) }
   pub over fn count($self): u64 { $self.len() }
   pub over fn fold<A>($self, $start: A, $f: fn(A, u8): A): A {
-    @acc := $start
-    for $x in $self { @acc = $f(@acc, $x) }
-    @acc
+    $acc := $start
+    for $x in $self { $acc = $f($acc, $x) }
+    $acc
   }
   pub over fn find($self, $f: fn(u8): bool): option<u8> {
     for $x in $self { if $f($x) { return some($x) } }
@@ -558,15 +558,15 @@ extend regex {
     if $matches.empty?() {
       return $text
     }
-    @parts: arr<str> = []
-    @pos: u64 = 0
+    $parts: arr<str> = []
+    $pos: u64 = 0
     for $m in $matches {
-      @parts.push!($text.slice(@pos, $m.start))
-      @parts.push!($f($m))
-      @pos = $m.end
+      $parts.push!($text.slice($pos, $m.start))
+      $parts.push!($f($m))
+      $pos = $m.end
     }
-    @parts.push!($text.slice(@pos, $text.len()))
-    @parts.join("")
+    $parts.push!($text.slice($pos, $text.len()))
+    $parts.join("")
   }
 
   pub fn replace_first_with($self, $text: str, $f: fn(regex.Match): str): str {
@@ -686,37 +686,37 @@ extend instant {
 
 extend<T> arr<T> {
   fn last($self): option<T> { if $self.empty?() { none } else { $self.get($self.len() - 1) } }
-  fn sort_by!<K: Ord>(&@self, $key: fn(T): K) {
-    $keys := @self.map($key)
-    @self.__sort_by_keys!($keys)
+  fn sort_by!<K: Ord>(&$self, $key: fn(T): K) {
+    $keys := $self.map($key)
+    $self.__sort_by_keys!($keys)
   }
-  fn sort_by<K: Ord>(@self, $key: fn(T): K): arr<T> {
-    @self.sort_by!($key)
-    @self
+  fn sort_by<K: Ord>($self, $key: fn(T): K): arr<T> {
+    $self.sort_by!($key)
+    $self
   }
-  fn reverse(@self): arr<T> {
-    @self.reverse!()
-    @self
+  fn reverse($self): arr<T> {
+    $self.reverse!()
+    $self
   }
 }
 
 extend<T: Ord> arr<T> {
-  fn sort(@self): arr<T> {
-    @self.sort!()
-    @self
+  fn sort($self): arr<T> {
+    $self.sort!()
+    $self
   }
 }
 
 extend<K: Hash, V> map<K, V> {
   // This one gives a `map`, unlike the one in `Iter`.
   fn filter($self, $f: fn((K, V)): bool): map<K, V> {
-    @out: map<K, V> = [:]
-    for ($k, $v) in $self { if $f(($k, $v)) { @out[$k] = $v } }
-    @out
+    $out: map<K, V> = [:]
+    for ($k, $v) in $self { if $f(($k, $v)) { $out[$k] = $v } }
+    $out
   }
   fn map_values<U>($self, $f: fn(V): U): map<K, U> {
-    @out: map<K, U> = [:]
-    for ($k, $v) in $self { @out[$k] = $f($v) }
-    @out
+    $out: map<K, U> = [:]
+    for ($k, $v) in $self { $out[$k] = $f($v) }
+    $out
   }
 }

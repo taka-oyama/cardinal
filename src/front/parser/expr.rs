@@ -197,27 +197,49 @@ impl Parser {
         } else {
             self.postfix()?
         };
-        while self.continues("as") {
-            self.bump();
-            let ty = if self.any_trait() {
-                let start = self.bump().span;
-                self.depth += 1;
-                self.any_ty(start)?
+        loop {
+            if self.continues("as") {
+                self.bump();
+                let ty = if self.any_trait() {
+                    let start = self.bump().span;
+                    self.depth += 1;
+                    self.any_ty(start)?
+                } else {
+                    let name = self.ident("a number type, `char` or `any Trait`")?;
+                    TypeExpr {
+                        name: name.name,
+                        args: vec![],
+                        func: None,
+                        any: false,
+                        span: name.span,
+                    }
+                };
+                let span = start.to(ty.span);
+                e = Expr {
+                    kind: ExprKind::Cast(Box::new(e), ty),
+                    span,
+                };
+            } else if self.is_word("with")
+                && (self.in_parens || !self.toks[self.pos].nl)
+                && self.peek_at(1) == &Tok::Punct("{")
+            {
+                self.bump();
+                self.bump();
+                let fields = self.context(true, false, |p| {
+                    p.list("}", |p| {
+                        let field = p.ident("a field name")?;
+                        p.expect(":")?;
+                        Ok((field, p.expr()?))
+                    })
+                })?;
+                let span = start.to(self.prev_span());
+                e = Expr {
+                    kind: ExprKind::With(Box::new(e), fields),
+                    span,
+                };
             } else {
-                let name = self.ident("a number type, `char` or `any Trait`")?;
-                TypeExpr {
-                    name: name.name,
-                    args: vec![],
-                    func: None,
-                    any: false,
-                    span: name.span,
-                }
-            };
-            let span = start.to(ty.span);
-            e = Expr {
-                kind: ExprKind::Cast(Box::new(e), ty),
-                span,
-            };
+                break;
+            }
         }
         Ok(e)
     }
@@ -396,7 +418,7 @@ impl Parser {
                 let expr = p.expr()?;
                 if name.is_none()
                     && (p.is(":") || p.is("="))
-                    && let ExprKind::Var { name: n, .. } | ExprKind::Name(n) = &expr.kind
+                    && let ExprKind::Var(n) | ExprKind::Name(n) = &expr.kind
                 {
                     return Err(
                         Diag::new(expr.span, "this is not how an argument is named").help(format!("write `{n}: ..`"))
@@ -507,7 +529,7 @@ impl Parser {
                 ExprKind::Str(pieces)
             }
             Tok::Bin(bytes) => ExprKind::Bin(bytes),
-            Tok::Var { name, mutable } => ExprKind::Var { name, mutable },
+            Tok::Var(name) => ExprKind::Var(name),
             Tok::Label(name) => {
                 self.expect(":")?;
                 let label = Some(Ident { name, span: start });
@@ -850,12 +872,12 @@ impl Parser {
 
     pub(super) fn for_loop(&mut self, label: Option<Ident>) -> R<ExprKind> {
         let starts = match self.peek() {
-            Tok::Var { .. } | Tok::Punct("&" | "(") => true,
+            Tok::Var(_) | Tok::Punct("&" | "(") => true,
             Tok::Ident(n) => n == "_",
             _ => false,
         };
         if !starts {
-            return Err(self.unexpected("a variable such as `$name` or `@name`"));
+            return Err(self.unexpected("a variable such as `$name`"));
         }
         let pat = self.simple_pattern()?;
         self.expect("in")?;

@@ -1,5 +1,5 @@
 use rand.{Generator, Xoshiro}
 fn main() {
-  @rng := Xoshiro.new(seed: 1)
-  print(@rng.pick(5...)) //! cannot pick from 5..., as it has no end
+  $rng := Xoshiro.new(seed: 1)
+  print($rng.pick!(5...)) //! cannot pick from 5..., as it has no end
 }

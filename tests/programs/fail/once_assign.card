@@ -1,7 +1,7 @@
 struct S {
   c: once<i64>
-  fn reset(&@self) {
-    @self.c = once.new() //! the `once` field `c` can only be accessed via `$self.c.get()`, `.get_or_init(..)` or `.get_or_try_init(..)`
+  fn reset!(&$self) {
+    $self.c = once.new() //! the `once` field `c` can only be accessed via `$self.c.get()`, `.get_or_init(..)` or `.get_or_try_init(..)`
   }
 }
 fn main() {}

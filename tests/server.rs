@@ -11,27 +11,27 @@ use http
 use http.{Request, Response, Route}
 use time
 
-struct App { count: i64 }
+struct App { mut count: i64 }
 struct Add { by: i64 }
 extend Add impl Codec
 
 #[Route.post("/add")]
-fn add(&@app: App, $a: Add): i64 {
+fn add(&$app: App, $a: Add): i64 {
   print($"adding {$a.by}")
-  @app.count += $a.by
-  @app.count
+  $app.count += $a.by
+  $app.count
 }
 
 #[Route.get("/count")]
 fn count(&$app: App): i64 { $app.count }
 
 #[Route.get("/fail")]
-fn fail(&@app: App): i64 { [1][@app.count] }
+fn fail(&$app: App): i64 { [1][$app.count] }
 
 #[Route.get("/slow")]
 fn slow(): str {
-  @i := 0
-  while @i < 3_000_000 { @i += 1 }
+  $i := 0
+  while $i < 3_000_000 { $i += 1 }
   "done"
 }
 
@@ -49,11 +49,11 @@ fn look(&$app: App): i64 {
 }
 
 #[Route.get("/hold")]
-fn hold(&@app: App): i64 {
-  $before := @app.count
+fn hold(&$app: App): i64 {
+  $before := $app.count
   time.sleep(dur.from_millis(500))
-  @app.count = $before + 1
-  @app.count
+  $app.count = $before + 1
+  $app.count
 }
 
 #[Route.get("/parts")]
@@ -63,19 +63,19 @@ fn parts(): result<i64, http.Error> {
 }
 
 #[Route.get("/broken")]
-fn broken(&@app: App): i64 {
-  @app.count += 1
+fn broken(&$app: App): i64 {
+  $app.count += 1
   spawn { time.sleep(dur.from_days(1)) }
-  $n := @app.count
+  $n := $app.count
   $t := spawn { [1][$n] }
   $t.wait()
 }
 
 fn main() {
-  @app := App { count: 0 }
-  http.serve_with(&@app, port: 0, max_body: 100)
-  print($"stopped at {@app.count}")
-  if @app.count == 9 { time.sleep(dur.from_days(1)) }
+  $app := App { count: 0 }
+  http.serve_with(&$app, port: 0, max_body: 100)
+  print($"stopped at {$app.count}")
+  if $app.count == 9 { time.sleep(dur.from_days(1)) }
 }
 "#;
 
@@ -367,9 +367,9 @@ fn slow(): str {
 
 #[Route.get("/large")]
 fn large($request: Request): Response {
-  @text := "0123456789"
-  for $_ in 0..<20 { @text = $"{@text}{@text}" }
-  Response.new($request).with_text(@text)
+  $text := "0123456789"
+  for $_ in 0..<20 { $text = $"{$text}{$text}" }
+  Response.new($request).with_text($text)
 }
 
 fn main() { http.serve(port: 0, keep_alive_timeout: TIME) }

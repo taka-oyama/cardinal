@@ -1,4 +1,4 @@
 fn main() {
-  @xs := [(1, 2)]
-  for (&@a, $b) in &@xs { @a += $b }  //! name the whole tuple
+  $xs := [(1, 2)]
+  for (&$a, $b) in &$xs { $a += $b }  //! name the whole tuple
 }

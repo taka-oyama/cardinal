@@ -100,7 +100,6 @@ enum Runs {
 
 #[derive(Clone)]
 struct Local {
-    mutable: bool,
     /// A closure's copy of a variable outside it.
     captured: bool,
     /// Whether that closure is the code of a task.
@@ -204,7 +203,8 @@ struct PlaceInfo {
     ty: Ty,
     /// The variable, as written.
     root: String,
-    mutable: bool,
+    /// The first non-`mut` struct field `(struct_name, field_name)` along this path, if any.
+    readonly_field: Option<(String, String)>,
     captured: bool,
     in_task: bool,
 }
@@ -264,12 +264,9 @@ fn wrong_count(name: &str, least: usize, most: usize, got: usize, span: Span) ->
     Diag::new(span, format!("`{name}` takes {takes} argument{s}, found {got}"))
 }
 
-/// A parameter's mode as far as callers care: whether a value is mutable inside is private.
+/// A parameter's mode as far as callers care.
 pub(super) fn caller_mode(m: ast::Mode) -> ast::Mode {
-    ast::Mode {
-        mutable: m.by_ref && m.mutable,
-        ..m
-    }
+    m
 }
 
 fn no_type_args(name: &ast::Ident, targs: &[TypeExpr]) -> R<()> {
@@ -336,22 +333,13 @@ fn range_cover(lo: Option<&Pat>, hi: Option<&Pat>, inclusive: bool) -> Option<Co
     (from < to).then_some(Cover::Ints(from, to))
 }
 
-/// Whether a loop variable is `&@x`, alone or as a map's value.
-fn changes(p: &Pat) -> bool {
-    match &p.kind {
-        PatKind::Ref { mutable, .. } => *mutable,
-        PatKind::Tuple(parts) => parts.last().is_some_and(changes),
-        _ => false,
-    }
-}
-
 /// Checks that a loop's `&` is on both sides of the `in`, or on neither.
 fn loop_ref(p: &Pat, by_ref: bool) -> R<()> {
     match &p.kind {
         PatKind::Tuple(_) if by_ref => Err(Diag::new(p.span, "a tuple in a `&` loop cannot be taken apart")
-            .help("name the whole tuple, as in `for &@pair in &@pairs`, and use `@pair.0`")),
-        PatKind::Ref { .. } if !by_ref => Err(both_refs(p.span)),
-        PatKind::Ref { .. } | PatKind::Tuple(_) => Ok(()),
+            .help("name the whole tuple, as in `for &$pair in &$pairs`, and use `$pair.0`")),
+        PatKind::Ref(_) if !by_ref => Err(both_refs(p.span)),
+        PatKind::Ref(_) | PatKind::Tuple(_) => Ok(()),
         _ if by_ref => Err(both_refs(p.span)),
         _ => Ok(()),
     }
@@ -362,7 +350,7 @@ fn both_refs(span: Span) -> Diag {
         span,
         "`&` must be on both the loop variable and what it loops over, or neither",
     )
-    .help("write `for &@x in &@xs` or `for $x in $xs`")
+    .help("write `for &$x in &$xs` or `for $x in $xs`")
 }
 
 fn no_else(span: Span) -> Diag {
@@ -403,11 +391,11 @@ impl<'a> Checker<'a> {
         let mut slots = Vec::new();
         if let Some((_, span)) = job.func.self_mode {
             let (mode, ty) = inputs.next().expect("self is the first input");
-            let slot = self.declare_local("self", mode.mutable, ty.clone(), span)?;
+            let slot = self.declare_local("self", ty.clone(), span)?;
             self.cx.f.locals[slot as usize].lent = mode.by_ref;
         }
         for (p, (mode, ty)) in job.func.params.iter().zip(inputs) {
-            let slot = self.declare_local(&p.name.name, mode.mutable, ty.clone(), p.name.span)?;
+            let slot = self.declare_local(&p.name.name, ty.clone(), p.name.span)?;
             let local = &mut self.cx.f.locals[slot as usize];
             (local.immediate, local.lent) = (mode.immediate, mode.by_ref);
             slots.push((p, slot, ty));
@@ -562,10 +550,7 @@ impl<'a> Checker<'a> {
                 steps: vec![],
             };
             match mode.by_ref {
-                true => ir::Arg::Ref {
-                    place,
-                    mutable: mode.mutable,
-                },
+                true => ir::Arg::Ref { place, mutable: true },
                 false => ir::Arg::Value(E::Load(place)),
             }
         });

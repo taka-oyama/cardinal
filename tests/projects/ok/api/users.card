@@ -1,7 +1,7 @@
 mod api.users
 use http.Route as On
 
-pub struct App { count: i64 }
+pub struct App { mut count: i64 }
 pub fn new_app(): App { App { count: 0 } }
 
 struct Id { n: i64 }
@@ -11,9 +11,9 @@ extend Id impl Codec<i64> {
 }
 
 #[On.get("/users/{id}")]
-fn show(&@app: App, $id: Id): str {
-  @app.count += 2
-  $"user {$id.n} of {@app.count}"
+fn show(&$app: App, $id: Id): str {
+  $app.count += 2
+  $"user {$id.n} of {$app.count}"
 }
 
 #[On.get("/users/first")]

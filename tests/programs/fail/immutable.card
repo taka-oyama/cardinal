@@ -1,4 +1,5 @@
+struct S { limit: i64 }
 fn main() {
-  $limit := 11
-  $limit = 12        //! cannot change `$limit` because it is immutable
+  $s := S { limit: 11 }
+  $s.limit = 12        //! cannot change field `limit` of `S` because it is not mutable
 }

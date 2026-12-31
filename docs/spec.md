@@ -107,7 +107,7 @@ A line that starts with any other operator is a new statement. A `/* */` comment
 
 ### Names
 
-A name starts with a letter or `_`, followed by letters, digits and `_`. Letters can be from any script. Variables have a sigil in front: `$name` if immutable and `@name` if mutable.
+A name starts with a letter or `_`, followed by letters, digits and `_`. Letters can be from any script. Variables start with `$`: `$name`.
 
 The name of a function or method can end in `!` or `?`, which [says something about it](#names-that-end-in--or-).
 
@@ -118,7 +118,7 @@ and as break const continue else enum false fn for if impl in is loop
 match not or return struct trait true try while yield
 ```
 
-`mod`, `use`, `pub`, `over`, `test`, `extend`, `deferred` and `spawn` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
+`mod`, `use`, `pub`, `mut`, `over`, `test`, `extend`, `deferred`, `spawn` and `with` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
 
 Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
 
@@ -316,14 +316,14 @@ print([1, ..$more, 4])   //> [1, 2, 3, 4]
 `["a": 1, "b": 2]` makes a `map` and `[:]` an empty one. If a key is given twice, the last value counts.
 
 ```
-@ages := ["ana": 30]
-@ages["bo"] = 40            // adds a key, or changes its value
-@ages["ana"] += 1
-print(@ages)                //> ["ana": 31, "bo": 40]
-print(@ages.get("cy"))      //> none
+$ages := ["ana": 30]
+$ages["bo"] = 40            // adds a key, or changes its value
+$ages["ana"] += 1
+print($ages)                //> ["ana": 31, "bo": 40]
+print($ages.get("cy"))      //> none
 ```
 
-Reading a missing key with `[..]` stops the program, also in `@m["x"] += 1`. Changing a value keeps the place of its key. A key that is removed and added again goes to the end.
+Reading a missing key with `[..]` stops the program, also in `$m["x"] += 1`. Changing a value keeps the place of its key. A key that is removed and added again goes to the end.
 
 ### Tuples
 
@@ -334,31 +334,29 @@ Reading a missing key with `[..]` stops the program, also in `@m["x"] += 1`. Cha
 `:=` declares a variable, and so does `=` after a written type.
 
 ```
-$limit := 10              // immutable
-@count: u8 = 0            // mutable, with a type
-@count += 1
-($low, @high) := (1, 9)   // takes a value apart
-@high = $limit
-print((@count, $low, @high))   //> (1, 1, 10)
+$limit := 10
+$count: u8 = 0
+$count += 1
+($low, $high) := (1, 9)   // takes a value apart
+$high = $limit
+print(($count, $low, $high))   //> (1, 1, 10)
 ```
 
-The sigil is part of how a variable is written everywhere, so reading `@count` as `$count` is an error.
+All variables are read/write. Struct fields are read-only by default unless marked [`mut`](#11-structs-and-enums), and that immutability is deep: if `tags` is not `mut`, neither `$p.tags = ..` nor `$p.tags.push!(..)` is allowed.
 
-Immutability is deep: with `$p`, neither `$p.name = ..` nor `$p.tags.push!(..)` is allowed.
-
-A variable lives until the end of its block. An inner block can declare the same name again, which hides the outer one. In one scope a name can only be declared once, whichever sigil it has.
+A variable lives until the end of its block. An inner block can declare the same name again, which hides the outer one. In one scope a name can only be declared once.
 
 The pattern on the left must fit every value of the type. `_` skips a part.
 
 ### Assignment
 
-`=` changes a mutable variable or a part of one. `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `&=`, `|=` and `^=` combine it with an operator. Several places can be assigned at once, which reads all values first:
+`=` changes a variable or a mutable part of one. `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `&=`, `|=` and `^=` combine it with an operator. Several places can be assigned at once, which reads all values first:
 
 ```
-@a := 1
-@b := 2
-(@a, @b) = (@b, @a)
-print((@a, @b))   //> (2, 1)
+$a := 1
+$b := 2
+($a, $b) = ($b, $a)
+print(($a, $b))   //> (2, 1)
 ```
 
 The value on the right is worked out before the indices on the left. An assignment gives `nothing`.
@@ -370,13 +368,13 @@ The value on the right is worked out before the indices on the left. An assignme
 Assigning, passing, returning and storing all copy the value. A copy never changes when the original does:
 
 ```
-struct Team { names: arr<str> }
+struct Team { mut names: arr<str> }
 
 fn main() {
-  @a := Team { names: ["Ana"] }
-  $b := @a
-  @a.names.push!("Bo")
-  print(@a.names)   //> ["Ana", "Bo"]
+  $a := Team { names: ["Ana"] }
+  $b := $a
+  $a.names.push!("Bo")
+  print($a.names)   //> ["Ana", "Bo"]
   print($b.names)   //> ["Ana"]
 }
 ```
@@ -387,31 +385,29 @@ The interpreter shares the memory of copies until one of them changes, so copyin
 
 | Parameter | Takes | The function can |
 | --- | --- | --- |
-| `$x: T` | a value | read its copy |
-| `@x: T` | a value | change its copy |
-| `&$x: T` | `&$v`, `&@v` or `&CONSTANT` | read the caller's value |
-| `&@x: T` | `&@v` | change the caller's value |
+| `$x: T` | a value | read or change its own copy |
+| `&$x: T` | `&$v` | read and change the caller's value |
 
 ```
-fn double!(&@n: i64) { @n *= 2 }
+fn double!(&$n: i64) { $n *= 2 }
 
 fn main() {
-  @xs := [1, 2]
-  double!(&@xs[1])
-  print(@xs)   //> [1, 4]
+  $xs := [1, 2]
+  double!(&$xs[1])
+  print($xs)   //> [1, 4]
 }
 ```
 
-A reference points to a variable, or to a field, part, item or map value of one. It cannot point to a temporary value.
+A reference points to a variable, or to a mutable field, part, item or map value of one. It cannot point to a temporary value or a constant.
 
 References last for one call or one loop. They cannot be stored in a variable, a field or an `arr`, and cannot be returned, so there are no lifetimes to write.
 
 Two rules keep them apart:
 
-- A call cannot take two references to the same or overlapping places if it can change one of them. `swap(&@p.x, &@p.y)` is fine and `swap(&@a, &@a)` is not. Where this depends on an index, it is checked when the call runs.
-- While a `for &@x in &@xs` loop runs, its body cannot use `@xs` other than through `@x`.
+- A call cannot take two references to the same or overlapping places. `swap(&$p.x, &$p.y)` is fine and `swap(&$a, &$a)` is not. Where this depends on an index, it is checked when the call runs.
+- While a `for &$x in &$xs` loop runs, its body cannot use `$xs` other than through `$x`.
 
-For the receiver of a method, the `&` is not written: `@xs.push!(3)` passes `@xs` by reference if the method asks for it.
+For the receiver of a method, the `&` is not written: `$xs.push!(3)` passes `$xs` by reference if the method asks for it, and every method taking `&$self` must end in `!`.
 
 ## 6. Expressions
 
@@ -436,7 +432,7 @@ From loosest to tightest:
 | `*` `/` `%` | |
 | `**` | Groups to the right: `2 ** 3 ** 2` is `512` |
 | `-x` | Cannot stand directly on the left of `**`; write `-($a ** $b)` or `(-$a) ** $b` |
-| `as` | |
+| `as` `with` | |
 | `try` `try?` `try!` | |
 | `f(..)` `.name` `[..]` | |
 
@@ -470,9 +466,9 @@ Decimal math follows IEEE 754, and gives `inf` and `NaN` rather than an error.
 ```
 fn total($prices: arr<u32>): option<u32> {
   checked {
-    @sum := 0u32
-    for $p in $prices { @sum += $p }
-    @sum
+    $sum := 0u32
+    for $p in $prices { $sum += $p }
+    $sum
   }
 }
 
@@ -497,9 +493,9 @@ What the code changed before the overflow stays changed. A `checked` without any
 $max := 255u8
 print(unchecked($max + 1))      //> 0
 print(unchecked(300 as u8))     //> 44
-@hash := 5381u32
-unchecked { for $c in "cardinal" { @hash = @hash * 33 + $c as u32 } }
-print(@hash)                    //> 355647715
+$hash := 5381u32
+unchecked { for $c in "cardinal" { $hash = $hash * 33 + $c as u32 } }
+print($hash)                    //> 355647715
 ```
 
 It covers `+`, `-`, `*`, `/`, `**`, negation, `pow`, `abs` and `as` between integers. Unlike `checked`, it also covers closures written inside it. It does not cover functions that are called. A division by zero, a negative integer exponent, and a decimal number or `char` that does not fit in an `as`, still stop the program.
@@ -599,15 +595,15 @@ for $i in 0..<2 { print($i) }
 //> 1
 ```
 
-This goes through the value as it was when the loop started. With `&` on both sides, the loop goes through the items by reference. Then `&@` can change them, and `&$` only reads them. For a `map`, only the value can be a reference:
+This goes through the value as it was when the loop started. With `&` on both sides, the loop goes through the items by reference so the body can change them. For a `map`, only the value can be a reference:
 
 ```
-@xs := [1, 2]
-for &@x in &@xs { @x *= 10 }
-print(@xs)   //> [10, 20]
-@ages := ["ana": 30]
-for ($name, &@age) in &@ages { @age += 1 }
-print(@ages)   //> ["ana": 31]
+$xs := [1, 2]
+for &$x in &$xs { $x *= 10 }
+print($xs)   //> [10, 20]
+$ages := ["ana": 30]
+for ($name, &$age) in &$ages { $age += 1 }
+print($ages)   //> ["ana": 31]
 ```
 
 `break` ends the innermost loop and `continue` goes on with its next round. A label names a loop around them:
@@ -627,10 +623,10 @@ print(@ages)   //> ["ana": 31]
 `break value` gives a `loop` its value. `while` and `for` give `nothing`, as they can end without a `break`.
 
 ```
-@n := 1
+$n := 1
 $power := loop {
-  @n *= 2
-  if @n > 100 { break @n }
+  $n *= 2
+  if $n > 100 { break $n }
 }
 print($power)   //> 128
 ```
@@ -644,7 +640,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | Pattern | Fits |
 | --- | --- |
 | `_` | Everything |
-| `$x`, `@x` | Everything, and declares the variable with a copy |
+| `$x` | Everything, and declares the variable with a copy |
 | `5`, `-5u8`, `'a'`, `"text"`, `true` | That value |
 | `/\d+/`, `/hi/i` | A `str` that matches that [`regex`](#regex) (or a `regex` equal to it) |
 | `LIMIT`, `Status.NOT_FOUND` | What equals that [constant](#16-constants) (a `regex` constant also matches a `str`) |
@@ -730,7 +726,7 @@ The value of the body is the result, and `return` leaves early. The type of the 
 
 The type of a parameter is always written, and a parameter can be [a value or a reference](#5-values-and-references). There are no overloads.
 
-A function is a value too, of a type such as `fn(i64, i64): i64`. Built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&@Player)`, `fn(&$arr<i64>): u64`.
+A function is a value too, of a type such as `fn(i64, i64): i64`. Built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&$Player)`, `fn(&$arr<i64>): u64`.
 
 Calls that are nested too deeply stop the program with a stack overflow error. So does showing, comparing or looking up a value that is nested millions of levels deep, but a linked list whose next node comes last can be compared at any length.
 
@@ -760,7 +756,7 @@ fn main() {
 - The parameters with a default come last. One that takes a reference cannot have a default.
 - `return`, `try` and `yield` cannot leave the function from a default.
 
-An argument is named after its parameter, without the `$` or `@`. Any parameter can be named, with a default or without, and a reference is given as in `target: &@list`.
+An argument is named after its parameter, without the `$`. Any parameter can be named, with a default or without, and a reference is given as in `target: &$list`.
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
@@ -774,10 +770,10 @@ The defaults of a trait's method are written in the trait, and [every type gets 
 
 | Name | Meaning | Checked |
 | --- | --- | --- |
-| `sort!` | Changes something it is given | It must have a `&@` parameter |
+| `sort!` | Changes something it is given | It must have a `&$ ` parameter, and every method taking `&$self` must end in `!` |
 | `empty?` | Answers a question | It must return `bool` |
 
-The mark is part of the name and is written in calls as well. It is optional: a function that changes its argument may leave out the `!`.
+The mark is part of the name and is written in calls as well. For free functions, `!` is optional: a function that takes a `&$ ` parameter may leave out the `!`. For methods taking `&$self`, `!` is required.
 
 ## 10. Closures
 
@@ -808,12 +804,12 @@ What a closure can do with the variables around it depends on where it goes.
 fn each($xs: arr<i64>, $f: fn(i64)) { for $x in $xs { $f($x) } }
 
 fn main() {
-  @sum := 0
-  each([1, 2, 3], |$x| @sum += $x)
-  print(@sum)         //> 6
+  $sum := 0
+  each([1, 2, 3], |$x| $sum += $x)
+  print($sum)         //> 6
 
-  $show := || @sum    // a copy
-  @sum = 100
+  $show := || $sum    // a copy
+  $sum = 100
   print($show())      //> 6
 }
 ```
@@ -832,15 +828,15 @@ Only parameters can be marked. Functions in variables, fields, `arr`s and result
 
 In one call, an immediate closure and a reference cannot use the same variable if one of them changes it. This also goes for two such closures, and for a receiver that the method takes by reference. An argument or a receiver that is passed by value is copied before the closure runs, so it can be the same variable.
 
-An argument that comes after the closure cannot change a variable that the closure uses either. What comes before it can, such as the receiver in `@xs.pop!().map(|$x| $x + @xs.len())`:
+An argument that comes after the closure cannot change a variable that the closure uses either. What comes before it can, such as the receiver in `$xs.pop!().map(|$x| $x + $xs.len())`:
 
 ```
 fn beside($f: fn(): i64, $n: i64): (i64, i64) { ($f(), $n) }
-fn next!(&@i: i64): i64 { @i += 1; @i }
+fn next!(&$i: i64): i64 { $i += 1; $i }
 
 fn main() {
-  @i := 1
-  print(beside(|| @i, next!(&@i)))   //! a closure in this call uses the same variable as another argument
+  $i := 1
+  print(beside(|| $i, next!(&$i)))   //! a closure in this call uses the same variable as another argument
 }
 ```
 
@@ -849,25 +845,41 @@ fn main() {
 ```
 struct Player {
   name: str
-  hp: i64
+  mut hp: i64
 
   const MAX_HP: i64 = 100
 
   fn new($name: str): self { self { name: $name, hp: self.MAX_HP } }
-  fn hurt!(&@self, $by: i64) { @self.hp -= $by }
+  fn hurt!(&$self, $by: i64) { $self.hp -= $by }
   fn dead?($self): bool { $self.hp <= 0 }
 }
 
 enum Event { quit, moved(i64, i64), said(str) }
 
 fn main() {
-  @ana := Player.new("Ana")
-  @ana.hurt!(30)
-  print(@ana)                  //> Player { name: "Ana", hp: 70 }
-  print(@ana.dead?())          //> false
+  $ana := Player.new("Ana")
+  $ana.hurt!(30)
+  print($ana)                  //> Player { name: "Ana", hp: 70 }
+  print($ana.dead?())          //> false
   print(Event.moved(1, 2))     //> moved(1, 2)
 }
 ```
+
+Struct fields are read-only by default. Mark a field `mut` (or `pub mut`) to allow changing it in place. Read-only fields are deeply immutable: if a field is not `mut`, none of its nested fields or collection items can be changed through it either.
+
+To make a copy of a struct with some fields changed, use `with`:
+
+```
+struct Config { host: str, port: u16 }
+
+fn main() {
+  $base := Config { host: "localhost", port: 8080 }
+  $prod := $base with { port: 443 }
+  print(($base.port, $prod.port))   //> (8080, 443)
+}
+```
+
+`with` works on any field (read-only or `mut`), wherever all fields of the struct are visible.
 
 A struct value names all fields, in any order. In the condition of an `if` or `while`, the value of a `match` and what a `for` goes through, it needs parentheses around it, as the `{` would start the block.
 
@@ -893,9 +905,9 @@ A `,` at the end of the line is allowed too. The parts of a value, as in `Point 
 The methods and [constants](#16-constants) of a type stand inside of it, after all of its fields or variants, and have no `,` after them. In a type, a `trait` or an `extend`:
 
 - `self` is the type, as in `fn copy($self): self`, `self { .. }`, `self.MAX_HP` and the field `replies: arr<self>`
-- `$self`, `@self`, `&$self` or `&@self` is the value, as the first parameter of a method
+- `$self` or `&$self` is the value, as the first parameter of a method
 
-A function without a `self` parameter is called on the type, `Player.new("Ana")`, and one with it on a value, `@ana.dead?()`.
+A function without a `self` parameter is called on the type, `Player.new("Ana")`, and one with it on a value, `$ana.dead?()`.
 
 This is the only place for them. The first line of a type can name [traits](#12-traits-and-generics), and only through a trait can a type [get methods from outside](#extend).
 
@@ -956,7 +968,7 @@ Where a value of an enum is expected, `.name` stands for its variant:
 ```
 enum Status { open, sent(str), closed }
 
-struct Order { id: i64, status: Status }
+struct Order { id: i64, mut status: Status }
 
 fn next($s: Status): Status {
   match $s {
@@ -966,10 +978,10 @@ fn next($s: Status): Status {
 }
 
 fn main() {
-  @order := Order { id: 1, status: .open }
-  print(next(@order.status))         //> sent("Oslo")
-  @order.status = .closed
-  print(@order.status == .open)      //> false
+  $order := Order { id: 1, status: .open }
+  print(next($order.status))         //> sent("Oslo")
+  $order.status = .closed
+  print($order.status == .open)      //> false
 
   $steps: arr<Status> = [.open, .sent("Rome")]
   print($steps)                      //> [open, sent("Rome")]
@@ -1239,7 +1251,7 @@ fn main() {
 }
 ```
 
-This form works for every method of a trait. A method that takes `&@self` needs the `&` here, as in `Grows.grow!(&@plant)`.
+This form works for every method of a trait. A method that takes `&$self` needs the `&` here, as in `Grows.grow!(&$plant)`.
 
 A method of the type itself that is for none of its traits goes first: `$card.show()` calls it, whatever an `extend` adds.
 
@@ -1249,22 +1261,22 @@ Functions, structs, enums and `extend`s can have type parameters, with bounds af
 
 ```
 struct Stack<T> {
-  items: arr<T>
+  mut items: arr<T>
 
   fn new(): self { self { items: [] } }
-  fn push!(&@self, $x: T) { @self.items.push!($x) }
+  fn push!(&$self, $x: T) { $self.items.push!($x) }
 }
 
 fn index<K: Hash, V>($pairs: arr<(K, V)>): map<K, V> {
-  @out: map<K, V> = [:]
-  for ($k, $v) in $pairs { @out[$k] = $v }
-  @out
+  $out: map<K, V> = [:]
+  for ($k, $v) in $pairs { $out[$k] = $v }
+  $out
 }
 
 fn main() {
-  @s := Stack.new()
-  @s.push!("a")
-  print(@s)                             //> Stack { items: ["a"] }
+  $s := Stack.new()
+  $s.push!("a")
+  print($s)                             //> Stack { items: ["a"] }
   print(index([(1, "a"), (2, "b")]))    //> [1: "a", 2: "b"]
 }
 ```
@@ -1361,9 +1373,9 @@ fn main() {
 }
 ```
 
-Values of any type implementing `Trait` convert to `any Trait` automatically where `any Trait` is expected, or explicitly with `as any Trait`. `any Trait` also satisfies the `Trait` bound in generic functions, and `&$x` converts when passing an immutable reference. A mutable reference `&@x` does not convert: the variable must already have type `any Trait`, because the callee could replace it with another type.
+Values of any type implementing `Trait` convert to `any Trait` automatically where `any Trait` is expected, or explicitly with `as any Trait`. `any Trait` also satisfies the `Trait` bound in generic functions. A reference `&$x` does not convert: the variable must already have type `any Trait`, because the callee could replace it with another type.
 
-A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&@self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Int`, `Float`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
+A trait can be used with `any` if none of its methods use `self` outside the receiver (`$self` or `&$self`), none of its implementations require static specialization (such as `Json.decode<T>` on a type parameter), and it is not a built-in constraint trait (`Ord`, `Codec`, `Eq`, `Hash`, `Iter`, `Int`, `Float`, `Num`, or an operator trait). `any Trait` cannot hold a `task`, and does not implement `Eq`, `Hash`, `Ord` or `Codec`.
 
 ### `Ord`
 
@@ -1378,10 +1390,10 @@ struct Player impl Ord<(i64, str)> {
 }
 
 fn main() {
-  @players := [Player { name: "Bo", score: 1 }, Player { name: "Ana", score: 9 }]
-  @players.sort!()
-  print(@players[0].name)             //> Ana
-  print(@players[0] < @players[1])    //> true
+  $players := [Player { name: "Bo", score: 1 }, Player { name: "Ana", score: 9 }]
+  $players.sort!()
+  print($players[0].name)             //> Ana
+  print($players[0] < $players[1])    //> true
 }
 ```
 
@@ -1481,10 +1493,10 @@ struct Vec2 impl Add, Mul<f64> {
 }
 
 fn main() {
-  @pos := Vec2 { x: 1.0, y: 2.0 }
+  $pos := Vec2 { x: 1.0, y: 2.0 }
   $speed := Vec2 { x: 4.0, y: 0.0 }
-  @pos += $speed * 0.5
-  print(@pos)    //> Vec2 { x: 3.0, y: 2.0 }
+  $pos += $speed * 0.5
+  print($pos)    //> Vec2 { x: 3.0, y: 2.0 }
 }
 ```
 
@@ -1494,9 +1506,9 @@ As a bound, such a trait is written without a type and allows its operator with 
 
 ```
 fn sum<T: Add>($start: T, $items: arr<T>): T {
-  @out := $start
-  for $x in $items { @out += $x }
-  @out
+  $out := $start
+  for $x in $items { $out += $x }
+  $out
 }
 
 fn main() {
@@ -1531,9 +1543,9 @@ A type or trait of a program can be called `Add`, `Sub`, `Mul`, `Div`, `Rem`, `P
 
 ```
 fn sum<T: Int>($xs: arr<T>): T {
-  @sum: T = 0
-  for $x in $xs { @sum += $x }
-  @sum
+  $sum: T = 0
+  for $x in $xs { $sum += $x }
+  $sum
 }
 
 fn main() {
@@ -1560,9 +1572,9 @@ A `T: Float` has all operators and methods of decimal numbers, also negation and
 
 ```
 fn mean<T: Float>($xs: arr<T>): T {
-  @sum: T = 0.0
-  for $x in $xs { @sum += $x }
-  @sum / $xs.len() as T
+  $sum: T = 0.0
+  for $x in $xs { $sum += $x }
+  $sum / $xs.len() as T
 }
 
 fn main() {
@@ -1575,9 +1587,9 @@ A `T: Num` has what both have: `+`, `-`, `*`, `/`, `%`, `min`, `max`, `as`, `par
 
 ```
 fn sum<T: Num>($xs: arr<T>): T {
-  @sum: T = 0
-  for $x in $xs { @sum += $x }
-  @sum
+  $sum: T = 0
+  for $x in $xs { $sum += $x }
+  $sum
 }
 
 fn half($x: Num): str { $"{$x / 2}" }
@@ -1724,10 +1736,10 @@ A `seq<T>` gives its items one at a time, and only makes those that are asked fo
 
 ```
 fn naturals(): seq<i64> {
-  @n := 0
+  $n := 0
   loop {
-    yield @n
-    @n += 1
+    yield $n
+    $n += 1
   }
 }
 
@@ -1805,7 +1817,7 @@ print($xs[2...4])    //! the slice 2...4 is out of range for length 4
 
 A position without an item stops the program, as with a single index. An empty range gives an empty `arr`.
 
-The slice is an `arr` of its own. So changing it leaves the first one as it is, and `@xs[0...1] = ..` is an error. A `str` has no index, and so no slices like this. Its method `slice($start, $end)` counts the `char`s from the start.
+The slice is an `arr` of its own. So changing it leaves the first one as it is, and `$xs[0...1] = ..` is an error. A `str` has no index, and so no slices like this. Its method `slice($start, $end)` counts the `char`s from the start.
 
 ## 15. Tasks
 
@@ -1881,21 +1893,21 @@ An operator after the call is not part of the task, so `spawn load(1) + 1` tries
 
 ### What a task can use
 
-A task gets its own copy of the variables that it uses, made when it starts, so what one task does never changes the variables of another. It cannot change the variables around it, and it cannot use a parameter that is a reference (`&$x` or `&@x`). Copy what it needs into a variable first.
+A task gets its own copy of the variables that it uses, made when it starts, so what one task does never changes the variables of another. It cannot change the variables around it, and it cannot use a parameter that is a reference (`&$x` or `&$x`). Copy what it needs into a variable first.
 
 ```
 fn main() {
-  @count := 1
-  $task := spawn { @count * 10 }
-  @count = 5
+  $count := 1
+  $task := spawn { $count * 10 }
+  $count = 5
   print($task.wait())          //> 10
 }
 ```
 
 ```
 fn main() {
-  @count := 1
-  spawn { @count += 1 }        //! cannot change `@count` here, because a task has its own copy of it
+  $count := 1
+  spawn { $count += 1 }        //! cannot change `$count` here, because a task has its own copy of it
 }
 ```
 
@@ -2004,7 +2016,7 @@ The value can be of any type, and can use operators, `if`, `match` and other con
 
 A constant inside a struct or enum belongs to the type and always has it, or `self`, in front. In a generic type it cannot depend on the type parameters.
 
-Constants cannot change. They can be passed to a `&$` parameter as `&PORTS`, and a copy in an `@` variable can change.
+Constants cannot change. A copy in a variable can change.
 
 ## 17. Modules
 
@@ -2016,10 +2028,10 @@ mod shop.cart
 
 pub struct Cart {
   pub name: str
-  cents: i64
+  mut cents: i64
 
   pub fn new($name: str): self { self { name: $name, cents: 0 } }
-  pub fn add!(&@self, $cents: i64) { @self.cents += $cents }
+  pub fn add!(&$self, $cents: i64) { $self.cents += $cents }
   pub fn total($self): i64 { $self.cents }
 }
 
@@ -2028,9 +2040,9 @@ use shop.cart
 use shop.cart.Cart
 
 fn main() {
-  @cart := Cart.new("mine")
-  @cart.add!(5)
-  print(@cart.total())               //> 5
+  $cart := Cart.new("mine")
+  $cart.add!(5)
+  print($cart.total())               //> 5
   print(cart.Cart.new("x").name)     //> x
 }
 ```
@@ -2075,13 +2087,13 @@ struct User {
 }
 
 fn describe<T>($value: T): arr<str> {
-  @out: arr<str> = []
+  $out: arr<str> = []
   for $field in Type.of($value).fields {
     if $field.attribute<Secret>() is some(_) { continue }
     $label := $field.attribute<Label>().map(|$l| $l.text).unwrap_or($field.name)
-    @out.push!($"{$label}: {$field.get<str>($value).unwrap_or("?")}")
+    $out.push!($"{$label}: {$field.get<str>($value).unwrap_or("?")}")
   }
-  @out
+  $out
 }
 
 fn main() {
@@ -2392,7 +2404,7 @@ fn main() {
 | `to_hex(): str`, `to_base64(): str` | Lowercase hex or standard base64 |
 | All methods of [`Iter`](#iter) | The items are `u8` |
 | `push!($byte: u8)`, `append!($other: bin)`, `clear!()` | |
-| `@b[$i] = $byte` | Replaces one byte |
+| `$b[$i] = $byte` | Replaces one byte |
 
 ### `uuid`
 
@@ -2663,10 +2675,10 @@ A length of time, which can be negative. A day in it is always 24 hours. It can 
 
 ```
 fn main() {
-  @pause := 100ms
+  $pause := 100ms
   for $try in 1...3 {
-    print($"try {$try}, then wait {@pause}")
-    @pause *= 2
+    print($"try {$try}, then wait {$pause}")
+    $pause *= 2
   }
   //> try 1, then wait 100ms
   //> try 2, then wait 200ms
@@ -2691,7 +2703,7 @@ A point in time, the same everywhere, in nanoseconds since 1970 UTC. It can be [
 | `instant.MIN`, `instant.MAX` | `-292277022657-01-27T08:29:52Z` and `+292277026596-12-04T15:30:07.999999999Z` |
 | `instant.FAR_PAST`, `instant.FAR_FUTURE` | `1000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` |
 | `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. Milliseconds and microseconds that do not fit in an `i64` stop the program, and nanoseconds are an `i128` |
-| `$t + $duration: instant`, `$a - $b: dur` | The same as `$t.add($duration)` and `$a.since($b)`. `@t += $duration` works too |
+| `$t + $duration: instant`, `$a - $b: dur` | The same as `$t.add($duration)` and `$a.since($b)`. `$t += $duration` works too |
 | `add($duration)`, `sub($duration): instant` | |
 | `checked_add($duration)`, `checked_sub($duration): option<instant>` | |
 | `saturating_add($duration)`, `saturating_sub($duration): instant` | `instant.MIN` or `instant.MAX` if it would go beyond |
@@ -2914,11 +2926,11 @@ use time.{Clock, FixedClock, TimeZone, VirtualClock}
 fn expired?($clock: Clock, $until: instant): bool { $clock.now() >= $until }
 
 fn main() {
-  @clock := VirtualClock.new(#2026-12-27T12:00:00Z#)
+  $clock := VirtualClock.new(#2026-12-27T12:00:00Z#)
   $deadline := #2026-12-27T13:00:00Z#
-  print(expired?(@clock, $deadline))             //> false
-  @clock.advance!(1h)
-  print(expired?(@clock, $deadline))             //> true
+  print(expired?($clock, $deadline))             //> false
+  $clock.advance!(1h)
+  print(expired?($clock, $deadline))             //> true
   $tokyo := try! TimeZone.new("Asia/Tokyo")
   print(FixedClock.new(#2026-12-27T20:00:00Z#, $tokyo).now_local().date())   //> 2026-12-28
 }
@@ -2965,7 +2977,7 @@ use http.{Error, Request, Response, Route, Status}
 struct User impl Codec { id: i64, name: str }
 struct NewUser impl Codec { name: str }
 
-struct App { users: map<i64, User> }
+struct App { mut users: map<i64, User> }
 
 #[Route.get("/users")]
 fn list_users(&$app: App, $search: str = "", $limit: u64 = 20): arr<User> {
@@ -2976,23 +2988,23 @@ fn list_users(&$app: App, $search: str = "", $limit: u64 = 20): arr<User> {
 fn show_user(&$app: App, $id: i64): option<User> { $app.users.get($id) }
 
 #[Route.post("/users")]
-fn add_user(&@app: App, $request: Request, $new: NewUser): result<Response, Error> {
+fn add_user(&$app: App, $request: Request, $new: NewUser): result<Response, Error> {
   if $new.name.empty?() { return err(Error.unprocessable("a user needs a name")) }
-  $user := User { id: @app.users.len() as i64 + 1, name: $new.name }
-  @app.users[$user.id] = $user
+  $user := User { id: $app.users.len() as i64 + 1, name: $new.name }
+  $app.users[$user.id] = $user
   ok(Response.new($request).with_status(Status.CREATED).with_json($user))
 }
 
 fn main() {
-  @app := App { users: [:] }
-  // `http.serve_with(&@app, port: 8080)` would answer clients. `handle_with` answers one request
+  $app := App { users: [:] }
+  // `http.serve_with(&$app, port: 8080)` would answer clients. `handle_with` answers one request
   // without a network, which is of use in tests.
-  $made := http.handle_with(&@app, Request.new(.post, "/users").with_body(NewUser { name: "Ana" }))
+  $made := http.handle_with(&$app, Request.new(.post, "/users").with_body(NewUser { name: "Ana" }))
   print(($made.status, $made.body))        //> (201, "{\"id\":1,\"name\":\"Ana\"}")
-  print(http.handle_with(&@app, Request.new(.get, "/users?search=n&limit=5")).body)
+  print(http.handle_with(&$app, Request.new(.get, "/users?search=n&limit=5")).body)
   //> [{"id":1,"name":"Ana"}]
-  print(http.handle_with(&@app, Request.new(.get, "/users/2")).status)      //> 404
-  print(http.handle_with(&@app, Request.new(.get, "/users/x")).body)
+  print(http.handle_with(&$app, Request.new(.get, "/users/2")).status)      //> 404
+  print(http.handle_with(&$app, Request.new(.get, "/users/x")).body)
   //> {"error":"id: expected a number that fits in `i64`, found \"x\""}
 }
 ```
@@ -3005,7 +3017,7 @@ What a parameter gets depends on its type and its name. All of this is checked b
 
 | Parameter | Gets |
 | --- | --- |
-| `&$app: App` or `&@app: App` | The state given to `serve_with`. All routes that take one share the same type |
+| `&$app: App` | The state given to `serve_with`. All routes that take one share the same type |
 | `$request: Request` | The whole request |
 | A name from the path | That part of the path |
 | Another name, of a type that is text | What follows the `?`, as in `?limit=5`. An `option` can be missing, an `arr` takes all values of a name that is given several times, and any other needs a default or is required |
@@ -3105,9 +3117,9 @@ Those that set the body also set its `Content-Type`.
 | Function | Does |
 | --- | --- |
 | `serve($port: u16 = 8080, $host: str = "127.0.0.1", $max_body: u64 = 2_097_152, $keep_alive_timeout: dur = 75s, $gzip: bool = false)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes. `$keep_alive_timeout` is how long the connection of a client stays open between two requests. The default is longer than the 60 seconds that many load balancers use, as the server should not be the first to close it. With `0s`, each request gets a connection of its own. `$gzip` [packs the answers](#packed-answers) |
-| `serve_with(&@state, ..)` | The same, for routes that take a state |
+| `serve_with(&$state, ..)` | The same, for routes that take a state |
 | `handle($request: Request): Response` | Answers one request |
-| `handle_with(&@state, $request: Request): Response` | The same, with a state |
+| `handle_with(&$state, $request: Request): Response` | The same, with a state |
 
 | Type | Fields | Made with | Methods |
 | --- | --- | --- | --- |
@@ -3220,20 +3232,20 @@ fn main() {
 
 Each request is answered in a [task](#15-tasks) of its own, so while one function waits, others run. The state is shared like this:
 
-- A function that takes `&@app` has the state to itself until it returns. Nothing else reads or changes it in between, also while the function waits.
-- Functions that take `&$app` can run beside each other. The state stays as it is until they have all returned.
+- A function that changes `$app` has the state to itself until it returns. Nothing else reads or changes it in between, also while the function waits.
+- Functions that only read `$app` can run beside each other. The state stays as it is until they have all returned.
 - A function that takes no state never waits for it.
 
 Requests get the state in the order in which they came.
 
-**A function that takes `&@app` and waits for something slow holds up all others that need the state.** Take `&$app` where reading is enough, and do what is slow in a function that takes no state or only reads it:
+**A function that changes `$app` and waits for something slow holds up all others that need the state.** Do what is slow in a function that takes no state or only reads it:
 
 ```
 use http
 use http.{Request, Route}
 use time
 
-struct App { visits: i64 }
+struct App { mut visits: i64 }
 
 // Stands for a slow service.
 fn ask($city: str): str {
@@ -3250,16 +3262,16 @@ fn weather($city: arr<str>): arr<str> {
 
 // Only one of these runs at a time, so it should be quick.
 #[Route.post("/visits")]
-fn visit(&@app: App): i64 {
-  @app.visits += 1
-  @app.visits
+fn visit(&$app: App): i64 {
+  $app.visits += 1
+  $app.visits
 }
 
 fn main() {
-  @app := App { visits: 0 }
-  print(http.handle_with(&@app, Request.new(.get, "/weather?city=Oslo&city=Rome")).body)
+  $app := App { visits: 0 }
+  print(http.handle_with(&$app, Request.new(.get, "/weather?city=Oslo&city=Rome")).body)
   //> ["sunny in Oslo","sunny in Rome"]
-  print(http.handle_with(&@app, Request.new(.post, "/visits").with_body(nothing)).body)   //> 1
+  print(http.handle_with(&$app, Request.new(.post, "/visits").with_body(nothing)).body)   //> 1
 }
 ```
 
@@ -3637,11 +3649,11 @@ Ctrl+C in a terminal, or the signal `SIGTERM` that systems such as Docker send, 
 use proc
 
 fn main() {
-  @jobs := ["a", "b", "c"]
-  while not @jobs.empty?() and not proc.stop_requested?(wait: 10ms) {
-    print($"job {@jobs.pop!().unwrap()}")
+  $jobs := ["a", "b", "c"]
+  while not $jobs.empty?() and not proc.stop_requested?(wait: 10ms) {
+    print($"job {$jobs.pop!().unwrap()}")
   }
-  print($"{@jobs.len()} left")   // here is time to save them
+  print($"{$jobs.len()} left")   // here is time to save them
   //> job c
   //> job b
   //> job a
@@ -3677,11 +3689,11 @@ Other programs can send signals that do not ask to stop, as `kill -USR1 <pid>` d
 use proc
 
 fn main() {
-  @done := 0
+  $done := 0
   for $file in ["a.png", "b.png"] {
     print($"converting {$file}")
-    @done += 1
-    if proc.next_signal([.usr1]) is some(_) { eprint($"{@done} files done") }
+    $done += 1
+    if proc.next_signal([.usr1]) is some(_) { eprint($"{$done} files done") }
   }
   //> converting a.png
   //> converting b.png
@@ -3718,7 +3730,7 @@ fn main() {
 }
 ```
 
-Such a task cannot change the state that the routes share as `&@app`, since a [task](#15-tasks) only has copies of the variables around it. So it can do work of its own, but cannot give the routes new settings, for example.
+Such a task cannot change the state that the routes share as `&$app`, since a [task](#15-tasks) only has copies of the variables around it. So it can do work of its own, but cannot give the routes new settings, for example.
 
 ### `math`
 
@@ -3763,11 +3775,11 @@ fn main() {
   print($die.between?(1...6))            //> true
   print(rand.pick(0.0..<1.0) < 1.0)      //> true
   print(rand.sample(["Ann"]))            //> some("Ann")
-  @cards := [1, 2, 3]
-  print(rand.shuffle(@cards).len())      //> 3
-  rand.shuffle!(&@cards)
-  $card := rand.sample!(&@cards)
-  print(($card.some?(), @cards.len()))   //> (true, 2)
+  $cards := [1, 2, 3]
+  print(rand.shuffle($cards).len())      //> 3
+  rand.shuffle!(&$cards)
+  $card := rand.sample!(&$cards)
+  print(($card.some?(), $cards.len()))   //> (true, 2)
   print(rand.token(32).len())            //> 64
 }
 ```
@@ -3776,9 +3788,9 @@ fn main() {
 | --- | --- |
 | `rand.pick($range: range<T>): T` | Any number or `char` in a [range](#ranges) |
 | `rand.sample($items: arr<T>): option<T>` | Any item, or `none` if the list is empty |
-| `rand.sample!(&@items: arr<T>): option<T>` | The same, and takes the item out of the list. The others keep their order |
+| `rand.sample!(&$items: arr<T>): option<T>` | The same, and takes the item out of the list. The others keep their order |
 | `rand.shuffle($items: arr<T>): arr<T>` | The same items in a random order, as a new list |
-| `rand.shuffle!(&@items: arr<T>)` | Mixes the list itself |
+| `rand.shuffle!(&$items: arr<T>)` | Mixes the list itself |
 | `rand.token($bytes: u64): str` | This many random bytes as hex text, for keys and sessions. 16 or more cannot be guessed by trying. From 1 to 65,536 |
 
 These use the random numbers of the operating system, which nobody can guess, so they are safe for passwords and keys.
@@ -3810,25 +3822,25 @@ A generator is a value that makes random numbers. Two come with the module:
 ```
 use rand.{Generator, Secure, Xoshiro}
 
-fn roll(&@rng: Generator): i64 { @rng.pick(1...6) + @rng.pick(1...6) }
+fn roll(&$rng: Generator): i64 { $rng.pick!(1...6) + $rng.pick!(1...6) }
 
 fn main() {
-  @rng := Xoshiro.new(seed: 42)
-  print(roll(&@rng))                        //> 4
-  print(@rng.shuffle(["a", "b", "c"]))      //> ["b", "c", "a"]
-  @secure := Secure.new()
-  print(roll(&@secure).between?(2...12))    //> true
+  $rng := Xoshiro.new(seed: 42)
+  print(roll(&$rng))                         //> 4
+  print($rng.shuffled!(["a", "b", "c"]))     //> ["b", "c", "a"]
+  $secure := Secure.new()
+  print(roll(&$secure).between?(2...12))     //> true
 }
 ```
 
 | Method of `Generator` | |
 | --- | --- |
-| `next(): u64` | Any `u64`. The only one that a type has to write itself |
-| `pick`, `sample`, `sample!`, `shuffle`, `shuffle!` | The same as the functions above. A type can replace them with [`over`](#over) |
+| `next!(): u64` | Any `u64`. The only one that a type has to write itself |
+| `pick!`, `sample!`, `draw!`, `shuffled!`, `shuffle!` | Pick from a range, sample without removing, draw (remove) an item, return a shuffled copy, or shuffle in place. A type can replace them with [`over`](#over) |
 
-They change the generator, so it has to be in an `@` variable. A copy of a `Xoshiro` gives the same numbers from there on as the original.
+They change the generator. A copy of a `Xoshiro` gives the same numbers from there on as the original.
 
-`Xoshiro` is xoshiro256\*\*, with a state that SplitMix64 fills from the seed. What it gives for a seed, also through `pick` and the others, stays the same in all versions of Cardinal and on all systems. It is not for passwords or keys, as anyone who knows the seed or sees enough of its numbers can work out the rest. So it has no `token`.
+`Xoshiro` is xoshiro256\*\*, with a state that SplitMix64 fills from the seed. What it gives for a seed, also through `pick!` and the others, stays the same in all versions of Cardinal and on all systems. It is not for passwords or keys, as anyone who knows the seed or sees enough of its numbers can work out the rest. So it has no `token`.
 
 A program can write its own generator, such as one with fixed numbers for a test:
 
@@ -3837,21 +3849,21 @@ use rand.Generator
 
 struct Fixed impl Generator {
   number: u64
-  pub fn next(&@self): u64 { @self.number }
+  pub fn next!(&$self): u64 { $self.number }
 }
 
 fn main() {
-  @rng := Fixed { number: 2 }
-  print(@rng.pick(1...6))               //> 3
-  print(@rng.sample(["a", "b", "c"]))   //> some("c")
+  $rng := Fixed { number: 2 }
+  print($rng.pick!(1...6))               //> 3
+  print($rng.sample!(["a", "b", "c"]))   //> some("c")
 }
 ```
 
-`pick` counts from the start of the range with the lowest bits of what `next` gives, as many as the last place in the range needs, and asks for another number if that is past the end. After 256 numbers in a row that do not fit, it stops the program with an error. A range with more than 2^64 numbers takes two at a time.
+`pick!` counts from the start of the range with the lowest bits of what `next!` gives, as many as the last place in the range needs, and asks for another number if that is past the end. After 256 numbers in a row that do not fit, it stops the program with an error. A range with more than 2^64 numbers takes two at a time.
 
 ## 22. Grammar
 
-`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name` or `@name`, `NL` a newline or `;`, `LABEL` a name after a `'`, and `DURATION` a number with a unit of time. Newlines are otherwise left out here, and follow [the rules above](#newlines).
+`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name`, `NL` a newline or `;`, `LABEL` a name after a `'`, and `DURATION` a number with a unit of time. Newlines are otherwise left out here, and follow [the rules above](#newlines).
 
 ```ebnf
 file        = [ "mod" path NL ] { use NL } { item } ;
@@ -3864,7 +3876,7 @@ item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
             | extend | test ;
 attributes  = { "#[" expr % "," "]" } ;
 struct      = "struct" NAME [ generics ] [ traits ] "{" { field ( "," | NL ) } { member } "}" ;
-field       = attributes [ "pub" ] NAME ":" type ;
+field       = attributes [ "pub" ] [ "mut" ] NAME ":" type ;
 enum        = "enum" NAME [ generics ] [ ":" type ] [ traits ] "{" { variant ( "," | NL ) } { member } "}" ;
 variant     = attributes NAME [ "(" ( type % "," | ( NAME ":" type [ "=" expr ] ) % "," ) ")" | "=" expr ] ;
 member      = [ "pub" ] ( method | const ) ;
@@ -3878,7 +3890,7 @@ test        = "test" "(" STRING ")" block ;
 function    = signature block ;
 signature   = "fn" NAME [ "!" | "?" ] [ generics ] "(" param % "," ")" [ ":" type ] ;
 generics    = "<" ( NAME [ ":" trait_name { "+" trait_name } ] ) % "," ">" ;
-param       = [ "&" ] ( "$self" | "@self" )
+param       = [ "&" ] "$self"
             | ( [ "&" ] VAR | pattern ) ":" param_type [ "=" expr ] ;
 param_type  = [ "deferred" ] type ;
 
@@ -3886,7 +3898,7 @@ type        = path [ "<" type % "," ">" ]
             | "any" path
             | "(" type "," type % "," ")"
             | "fn" "(" fn_param % "," ")" [ ":" type ] ;
-fn_param    = param_type | "&" ( "$" | "@" ) type ;
+fn_param    = param_type | "&" "$" type ;
 
 block       = "{" { statement NL } "}" ;
 statement   = pattern ":=" expr
@@ -3907,7 +3919,7 @@ shift       = sum { ( "<<" | ">>" ) sum } ;
 sum         = product { ( "+" | "-" ) product } ;
 product     = power { ( "*" | "/" | "%" ) power } ;
 power       = unary [ "**" power ] ;
-unary       = "-" unary | tried { "as" ( NAME | "any" path ) } ;
+unary       = "-" unary | tried { "as" ( NAME | "any" path ) | "with" "{" ( NAME ":" expr ) % "," "}" } ;
 tried       = ( "try" | "try?" | "try!" ) tried | postfix ;
 postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
                       | "." DIGITS | "[" expr "]" | arguments } ;

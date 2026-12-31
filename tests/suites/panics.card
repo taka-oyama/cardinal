@@ -1,23 +1,23 @@
 struct Stack {
-  items: arr<i64>,
+  mut items: arr<i64>,
   most: i64,
 
-  fn push!(&@self, $x: i64) {
-    @self.items.push!($x)
-    if @self.items.len() as i64 > @self.most { panic($"more than {@self.most} items") }
+  fn push!(&$self, $x: i64) {
+    $self.items.push!($x)
+    if $self.items.len() as i64 > $self.most { panic($"more than {$self.most} items") }
   }
 }
 
 fn count_down($n: i64): seq<i64> {
-  @n := $n
+  $n := $n
   loop {
-    yield 10 / @n
-    @n -= 1
+    yield 10 / $n
+    $n -= 1
   }
 }
 
-fn each_part(&@parts: arr<i64>, $f: fn(i64): i64) {
-  for &@p in &@parts { @p = $f(@p) }
+fn each_part(&$parts: arr<i64>, $f: fn(i64): i64) {
+  for &$p in &$parts { $p = $f($p) }
 }
 
 fn forever($n: i64): i64 { 1 + forever($n + 1) }
@@ -38,24 +38,24 @@ test("built-in errors") {
 }
 
 test("variables are as they were") {
-  @stack := Stack { items: [], most: 2 }
-  @stack.push!(1)
-  @stack.push!(2)
-  assert(panics?(@stack.push!(3), "more than 2 items"))
-  assert(@stack.items == [1, 2])
-  @stack.items = []
-  @stack.push!(7)
-  assert(@stack.items == [7])
+  $stack := Stack { items: [], most: 2 }
+  $stack.push!(1)
+  $stack.push!(2)
+  assert(panics?($stack.push!(3), "more than 2 items"))
+  assert($stack.items == [1, 2])
+  $stack.items = []
+  $stack.push!(7)
+  assert($stack.items == [7])
 
   // The error comes from inside a loop, a closure and a call that all have a part of the array.
-  @parts := [4, 2, 0, 1]
-  @seen := 0
-  assert(panics?(each_part(&@parts, |$x| { @seen += 1
+  $parts := [4, 2, 0, 1]
+  $seen := 0
+  assert(panics?(each_part(&$parts, |$x| { $seen += 1
     8 / $x })))
-  assert(@parts == [4, 2, 0, 1] and @seen == 0)
-  each_part(&@parts, |$x| { @seen += 1
+  assert($parts == [4, 2, 0, 1] and $seen == 0)
+  each_part(&$parts, |$x| { $seen += 1
     $x + 1 })
-  assert(@parts == [5, 3, 1, 2] and @seen == 4)
+  assert($parts == [5, 3, 1, 2] and $seen == 4)
 }
 
 struct Seat { row: i64 }
@@ -64,9 +64,9 @@ extend Seat impl Ord<i64> {
 }
 
 test("a sort that stops leaves the `arr` as it was") {
-  @seats := [Seat { row: 3 }, Seat { row: 1 }, Seat { row: 13 }, Seat { row: 2 }]
-  assert(panics?(@seats.sort!(), "there is no row 13"))
-  assert(@seats.map(|$s| $s.row) == [3, 1, 13, 2])
+  $seats := [Seat { row: 3 }, Seat { row: 1 }, Seat { row: 13 }, Seat { row: 2 }]
+  assert(panics?($seats.sort!(), "there is no row 13"))
+  assert($seats.map(|$s| $s.row) == [3, 1, 13, 2])
 }
 
 struct Half { n: i64 }
@@ -79,14 +79,14 @@ extend Half impl Codec<i64> {
 fn count($n: i64): i64 { if $n == 0 { 0 } else { 1 + count($n - 1) } }
 
 test("code of a type stops while it is written or read") {
-  @halves := [Half { n: 2 }, Half { n: 5000 }]
-  $text := Json.encode(@halves)
-  assert($text == "[1,2500]" and @halves.len() == 2)
-  assert(Json.decode<arr<Half>>($text) == ok(@halves))
+  $halves := [Half { n: 2 }, Half { n: 5000 }]
+  $text := Json.encode($halves)
+  assert($text == "[1,2500]" and $halves.len() == 2)
+  assert(Json.decode<arr<Half>>($text) == ok($halves))
   assert(panics?(Json.decode<arr<Half>>("[1, -1]"), "below zero"))
-  @halves.push!(Half { n: 5001 })
-  assert(panics?(Json.encode(@halves), "too much"))
-  assert($text.len() == 8 and @halves.len() == 3)
+  $halves.push!(Half { n: 5001 })
+  assert(panics?(Json.encode($halves), "too much"))
+  assert($text.len() == 8 and $halves.len() == 3)
 }
 
 test("is a `bool` like any other") {
@@ -97,17 +97,17 @@ test("is a `bool` like any other") {
 }
 
 test("in the middle of loops") {
-  @sums: arr<i64> = []
+  $sums: arr<i64> = []
   for $n in 1...3 {
-    @sum := 0
-    assert(panics?({ for $x in count_down($n) { @sum += $x } }, "division by zero"))
+    $sum := 0
+    assert(panics?({ for $x in count_down($n) { $sum += $x } }, "division by zero"))
     for $x in count_down($n) {
-      @sum += $x
+      $sum += $x
       if $x == 10 { break }
     }
-    @sums.push!(@sum)
+    $sums.push!($sum)
   }
-  assert(@sums == [10, 15, 18])
+  assert($sums == [10, 15, 18])
   [0, 0].map(|$x| { assert(panics?(1 / $x))
     $x })
   for $x in 1...2 {

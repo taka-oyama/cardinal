@@ -1,9 +1,9 @@
 use rand.Generator
 struct Seven impl Generator {
-  pub fn next(&@self): u64 { 7 }
+  pub fn next!(&$self): u64 { 7 }
 }
 fn main() {
-  @rng := Seven {}
-  print(@rng.pick(1...8)) //> 8
-  print(@rng.pick(1...6)) //! cannot pick from 1...6, as `next` gave 256 numbers in a row that do not fit
+  $rng := Seven {}
+  print($rng.pick!(1...8)) //> 8
+  print($rng.pick!(1...6)) //! cannot pick from 1...6, as `next!` gave 256 numbers in a row that do not fit
 }

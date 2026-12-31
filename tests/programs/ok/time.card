@@ -60,9 +60,9 @@ fn main() {
   print($t - $later)                             //> -(1h 30m)
   print($later.since($t))                        //> 1h 30m
   print($t.since($later))                        //> -(1h 30m)
-  @moved := $t
-  @moved += 90m
-  print(@moved == $later)                        //> true
+  $moved := $t
+  $moved += 90m
+  print($moved == $later)                        //> true
   print($later.sub($h) > $t)                     //> true
   print(age($t, $later))                         //> 1h 30m
   print(dur.from_days(2).add(dur.from_millis(1_500)))   //> 2d 1.5s
@@ -79,9 +79,9 @@ fn main() {
   print(wait($h))                                //> wait 1h
 
   // They can be sorted and be keys.
-  @all := [$later, instant.EPOCH, $t]
-  @all.sort!()
-  print(@all)                                    //> [1970-01-01T00:00:00Z, 2026-12-27T12:00:00Z, 2026-12-27T13:30:00Z]
+  $all := [$later, instant.EPOCH, $t]
+  $all.sort!()
+  print($all)                                    //> [1970-01-01T00:00:00Z, 2026-12-27T12:00:00Z, 2026-12-27T13:30:00Z]
   $names: map<instant, str> = [$t: "noon"]
   print($names[$t])                              //> noon
   print([$h, dur.ZERO].to_seq().any?(|$x| $x > dur.ZERO))   //> true
@@ -110,32 +110,32 @@ fn main() {
   print($r4.status)                              //> 400
 
   // A stopwatch.
-  @w := time.Stopwatch.start()
-  print(@w.running?())                           //> true
-  $a := @w.elapsed()
-  $b := @w.elapsed()
+  $w := time.Stopwatch.start()
+  print($w.running?())                           //> true
+  $a := $w.elapsed()
+  $b := $w.elapsed()
   print($a >= dur.ZERO and $b >= $a)             //> true
-  $c := @w.stop!()
-  print($c >= $b and @w.elapsed() == $c and @w.stop!() == $c)   //> true
-  print(@w.running?())                           //> false
-  @w.resume!()
-  @w.resume!()
-  print(@w.running?() and @w.elapsed() >= $c)     //> true
-  $e := @w.elapsed()
-  print(@w.restart!() >= $e)                      //> true
-  print(@w.running?() and @w.elapsed() < dur.from_secs(60))   //> true
-  @w.stop!()
-  _ = @w.restart!()
-  print(@w.running?())                           //> true
-  @w.stop!()
-  @w.stop!()
-  print(@w.elapsed() == @w.elapsed())            //> true
+  $c := $w.stop!()
+  print($c >= $b and $w.elapsed() == $c and $w.stop!() == $c)   //> true
+  print($w.running?())                           //> false
+  $w.resume!()
+  $w.resume!()
+  print($w.running?() and $w.elapsed() >= $c)     //> true
+  $e := $w.elapsed()
+  print($w.restart!() >= $e)                      //> true
+  print($w.running?() and $w.elapsed() < dur.from_secs(60))   //> true
+  $w.stop!()
+  _ = $w.restart!()
+  print($w.running?())                           //> true
+  $w.stop!()
+  $w.stop!()
+  print($w.elapsed() == $w.elapsed())            //> true
 
   // It counts in less than microseconds.
-  @fine := false
+  $fine := false
   for _ in 0..<100 {
-    @w = time.Stopwatch.start()
-    if @w.elapsed().to_nanos() % 1_000 != 0 { @fine = true }
+    $w = time.Stopwatch.start()
+    if $w.elapsed().to_nanos() % 1_000 != 0 { $fine = true }
   }
-  print(@fine)                                   //> true
+  print($fine)                                   //> true
 }

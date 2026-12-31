@@ -199,7 +199,7 @@ impl<'a> Checker<'a> {
                 _ => false,
             };
             if !simple {
-                let slot = self.declare_local("", false, Ty::Unit, span)?;
+                let slot = self.declare_local("", Ty::Unit, span)?;
                 let index = E::Load(ir::Place { slot, steps: vec![] });
                 before.push(E::Let(slot, Box::new(std::mem::replace(e, index))));
             }

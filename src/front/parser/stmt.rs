@@ -58,7 +58,7 @@ impl Parser {
 
     /// How many tokens the variable or the `(..)` at the cursor takes. Any other token counts as none.
     pub(super) fn target_len(&self) -> usize {
-        if matches!(self.peek(), Tok::Var { .. }) {
+        if matches!(self.peek(), Tok::Var(_)) {
             return 1;
         }
         if !self.is("(") {

@@ -34,7 +34,7 @@ fn sum<T: Num>($xs: arr<T>, $zero: T): T {
   $a.wait() + $b.wait()
 }
 
-struct Page { title: str, parts: arr<str> }
+struct Page { title: str, mut parts: arr<str> }
 
 fn main() {
   // A task starts when the code that made it waits.
@@ -66,16 +66,16 @@ fn main() {
   assert($watch.elapsed() < dur.from_millis(1000))
 
   // Each one has its own copies.
-  @n := 1
-  $copy := spawn { after(5); @m := @n; @m += 1; @m }
-  @n = 10
+  $n := 1
+  $copy := spawn { after(5); $m := $n; $m += 1; $m }
+  $n = 10
   print($copy.wait(), newline: false)
-  print($" {@n}")     //> 2 10
-  @page := Page { title: "a", parts: ["x"] }
-  $longer := spawn { @p := @page; @p.parts.push!("y"); @p }
-  @page.parts.push!("z")
+  print($" {$n}")     //> 2 10
+  $page := Page { title: "a", parts: ["x"] }
+  $longer := spawn { $p := $page; $p.parts.push!("y"); $p }
+  $page.parts.push!("z")
   print($longer.wait())     //> Page { title: "a", parts: ["x", "y"] }
-  print(@page.parts)     //> ["x", "z"]
+  print($page.parts)     //> ["x", "z"]
 
   print(sum([1, 2, 3, 4, 5], 0))     //> 15
   print(sum([0.5, 0.25], 0.0))     //> 0.75
@@ -120,9 +120,9 @@ fn main() {
   $twice := [1, 2].map(|$n| spawn { $slow.wait() * $n })
   print($twice.map(|$t| $t.wait()))     //> [7, 14]
 
-  @some: option<task<i64>> = none
-  @some = some(spawn { 3 })
-  print(@some.map(|$t| $t.wait()))     //> some(3)
+  $some: option<task<i64>> = none
+  $some = some(spawn { 3 })
+  print($some.map(|$t| $t.wait()))     //> some(3)
 
   spawn { after(1); print("last") }     //> last
 }

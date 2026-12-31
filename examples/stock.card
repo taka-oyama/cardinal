@@ -1,11 +1,11 @@
 // A map keeps the order in which its keys were added.
 
 fn main() {
-  @stock := ["pear": 4, "fig": 2]
-  @stock["apple"] = 7
-  @stock["pear"] = 1        // keeps its first position
+  $stock := ["pear": 4, "fig": 2]
+  $stock["apple"] = 7
+  $stock["pear"] = 1        // keeps its first position
 
-  for ($name, $count) in @stock {
+  for ($name, $count) in $stock {
     print($"{$name}: {$count}")
   }
   //> pear: 1

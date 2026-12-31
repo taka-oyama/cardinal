@@ -1,4 +1,4 @@
 fn main() {
-  @xs := [1, 2, 3]
-  @xs[0...1][0] = 4  //! cannot change a slice, which is a copy
+  $xs := [1, 2, 3]
+  $xs[0...1][0] = 4  //! cannot change a slice, which is a copy
 }

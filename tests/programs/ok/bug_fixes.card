@@ -48,11 +48,10 @@ fn main() {
   $f := with_nothing_default
   print($f(nothing))                            //> 7
 
-  // Open range with mutated inclusive = false
-  @r := 254u8...
-  @r.inclusive = false
-  print(@r.take(2).to_arr())                    //> [254, 255]
-  print(@r.to_seq())                            //> 254...
+  // Open range near u8.MAX
+  $r := 254u8...
+  print($r.take(2).to_arr())                    //> [254, 255]
+  print($r.to_seq())                            //> 254...
 
   // instant.MIN / MAX checked_add / checked_sub off-by-one clamp
   $huge := dur.from_days(250_000_000_000_000)
@@ -60,9 +59,9 @@ fn main() {
   print(instant.MAX.checked_sub($huge))         //> none
 
   // Marked function imports and first-class marked function values
-  @xs := [1]
-  shuffle!(&@xs)
-  print(@xs)                                    //> [1]
+  $xs := [1]
+  shuffle!(&$xs)
+  print($xs)                                    //> [1]
   print(stop_requested?())                      //> false
   print([1, 2, 3, 4].filter(even?))             //> [2, 4]
 

@@ -23,6 +23,7 @@ impl<'a> Checker<'a> {
             ExprKind::Closure(c) => self.closure(c, want, e.span)?,
             ExprKind::Spawn(c) => self.spawn(c, want, e.span)?,
             ExprKind::Struct(name, fields) => self.struct_lit(name, fields, want, e.span)?,
+            ExprKind::With(base, fields) => self.struct_with(base, fields, want, e.span)?,
             ExprKind::Loop(label, body) => self.loop_expr(label.as_ref(), body, want)?,
             ExprKind::Arr(items) => self.arr_lit(items, want, e.span)?,
             ExprKind::Tuple(parts) => self.tuple_lit(parts, want)?,
@@ -128,7 +129,6 @@ impl<'a> Checker<'a> {
         if owner.tasks.is_none() {
             let slot = owner.locals.len() as u32;
             owner.locals.push(Local {
-                mutable: false,
                 captured: false,
                 in_task: false,
                 lent: false,
@@ -184,12 +184,8 @@ impl<'a> Checker<'a> {
                 if p.ty.is_none() {
                     mode.immediate = m.immediate;
                 }
-                if (m.by_ref, m.mutable) != (mode.by_ref, mode.mutable) {
-                    let how = match (m.by_ref, m.mutable) {
-                        (false, _) => "by value",
-                        (true, false) => "by reference, as `&$`",
-                        (true, true) => "by reference, as `&@`",
-                    };
+                if m.by_ref != mode.by_ref {
+                    let how = if m.by_ref { "by reference, as `&$`" } else { "by value" };
                     return err(p.name.span, format!("this parameter is passed {how}"));
                 }
                 match &ty {
@@ -223,7 +219,7 @@ impl<'a> Checker<'a> {
         let outer = std::mem::replace(&mut self.cx.f, frame);
         self.cx.outer.push(outer);
         for (p, (mode, ty)) in c.params.iter().zip(&params) {
-            let slot = self.declare_local(&p.name.name, p.mode.mutable, ty.clone(), p.name.span)?;
+            let slot = self.declare_local(&p.name.name, ty.clone(), p.name.span)?;
             let local = &mut self.cx.f.locals[slot as usize];
             (local.immediate, local.lent) = (mode.immediate, mode.by_ref);
         }
@@ -484,7 +480,7 @@ impl<'a> Checker<'a> {
             }
             TryKind::Force => Ok((self.call_own(id, "unwrap", e, span), value)),
             TryKind::Maybe => {
-                let slot = self.declare_local("", false, value.clone(), span)?;
+                let slot = self.declare_local("", value.clone(), span)?;
                 chain.exits.push((e, if id == OPTION { SOME } else { OK }, slot));
                 Ok((E::Load(ir::Place { slot, steps: vec![] }), value))
             }
@@ -587,11 +583,11 @@ impl<'a> Checker<'a> {
     pub(super) fn pattern(&mut self, p: &'a Pat, ty: &Ty, in_or: bool) -> R<(ir::Pat, Cover)> {
         Ok(match &p.kind {
             PatKind::Wild => (ir::Pat::Wild, Cover::Any),
-            PatKind::Var { name, mutable } => {
+            PatKind::Var(name) => {
                 if in_or {
                     return err(p.span, "a pattern joined with `|` cannot declare variables");
                 }
-                let slot = self.declare_local(name, *mutable, ty.clone(), p.span)?;
+                let slot = self.declare_local(name, ty.clone(), p.span)?;
                 (ir::Pat::Bind(slot), Cover::Any)
             }
             PatKind::Int { value, neg, ty: own } => {
@@ -664,9 +660,9 @@ impl<'a> Checker<'a> {
                     (ir::Pat::Regex(lit), Cover::Literal)
                 }
             }
-            PatKind::Ref { .. } => {
+            PatKind::Ref(_) => {
                 return Err(Diag::new(p.span, "a pattern copies values, so it cannot have a `&`")
-                    .help("use the whole value and its parts, as in `@pair.0`"));
+                    .help("use the whole value and its parts, as in `$pair.0`"));
             }
             PatKind::Tuple(pats) => {
                 let mut t = self.shallow(ty);
@@ -723,7 +719,7 @@ impl<'a> Checker<'a> {
                         d.help(if is_builtin_type(&name.name) {
                             "a pattern is about the value, as its type is always known".into()
                         } else {
-                            format!("a variable is written `${0}` or `@{0}`", name.name)
+                            format!("a variable is written `${0}`", name.name)
                         })
                     });
                 };
@@ -953,7 +949,7 @@ impl<'a> Checker<'a> {
                 (E::Interp(out), Ty::Str)
             }
             ExprKind::Bin(bytes) => (self.pooled(Value::bin(bytes.clone())), Ty::Bin),
-            ExprKind::Var { .. } => {
+            ExprKind::Var(_) => {
                 let o = self.operand(e)?;
                 self.by_value(o, span)?
             }
@@ -966,7 +962,7 @@ impl<'a> Checker<'a> {
                     return self.by_value(o, span);
                 }
                 let (b_ir, t) = self.expr(b, &Want::Any)?;
-                let (i, t) = self.field(&t, f, b.span)?;
+                let (i, t, _) = self.field(&t, f, b.span)?;
                 (E::Field(Box::new(b_ir), i), t)
             }
             ExprKind::Index(b, i) => {
@@ -1107,6 +1103,7 @@ impl<'a> Checker<'a> {
             | ExprKind::Closure(_)
             | ExprKind::Spawn(_)
             | ExprKind::Struct(..)
+            | ExprKind::With(..)
             | ExprKind::Loop(..)
             | ExprKind::Arr(_)
             | ExprKind::Map(_)
@@ -1291,7 +1288,7 @@ impl<'a> Checker<'a> {
         } else if let Some(type_) = self.type_with_const(n) {
             d.help(format!("write `{type_}.{n}`"))
         } else {
-            d.help(format!("variables are written `${n}` or `@{n}`"))
+            d.help(format!("variables are written `${n}`"))
         })
     }
 
@@ -1453,12 +1450,12 @@ impl<'a> Checker<'a> {
                 let (idx_ir, item) = self.index(&p.ty, idx, base.span)?;
                 if item.is_none() {
                     return Err(Diag::new(target.span, "cannot change a slice, which is a copy")
-                        .help("change the items by their index, or store the slice in a mutable variable"));
+                        .help("change the items by their index, or store the slice in a variable"));
                 }
                 if op.is_some() {
                     return Err(
                         Diag::new(span, "compound assignment is not supported on a byte of a `bin`")
-                            .help("assign the byte directly, as in `@b[i] = @b[i] + 1`"),
+                            .help("assign the byte directly, as in `$b[i] = $b[i] + 1`"),
                     );
                 }
                 let p = self.mutable(base_op, "change", base.span)?;
@@ -1483,7 +1480,7 @@ impl<'a> Checker<'a> {
             }
             if self.shallow(&p.ty) == Ty::Instant && op == BinOp::Sub {
                 return Err(Diag::new(span, "`instant` cannot be used in arithmetic")
-                    .help("subtracting two `instant`s gives a `dur`; use `@x = @x.sub($duration)` to move it back"));
+                    .help("subtracting two `instant`s gives a `dur`; use `$x = $x.sub($duration)` to move it back"));
             }
             if self.shallow(&p.ty) == Ty::Dur && matches!(op, BinOp::Mul | BinOp::Div) {
                 let (v, _) = self.expr(value, &Want::Ty(Ty::Int(IntTy::I64)))?;
@@ -1630,23 +1627,9 @@ impl<'a> Checker<'a> {
                 let (ir, t) = self.expr(e, &Want::Any)?;
                 (Ok(ir), t, e.span)
             }
-            Iter::Ref(e) if changes(pat) => {
+            Iter::Ref(e) => {
                 let p = self.mutable_place(e, "change")?;
                 (Err((p.ir, p.path)), p.ty, e.span)
-            }
-            Iter::Ref(e) if self.constant_in(e).is_some() => {
-                let (ir, t) = self.expr(e, &Want::Any)?;
-                (Ok(ir), t, e.span)
-            }
-            Iter::Ref(e) => {
-                if !Self::is_place(e) {
-                    return err(e.span, "`&` needs a variable");
-                }
-                let Operand::Place(p) = self.place(e)? else {
-                    return err(e.span, "`&` needs a variable");
-                };
-                self.check_free(&p, e.span)?;
-                (Ok(E::Load(p.ir)), p.ty, e.span)
             }
         };
         let mut over = self.known(&over, over_span)?;
@@ -1662,7 +1645,7 @@ impl<'a> Checker<'a> {
         }
         let (key, var) = match (&over, &pat.kind) {
             (Ty::Map(k, v), PatKind::Tuple(pats)) if pats.len() == 2 => {
-                if let PatKind::Ref { .. } = pats[0].kind {
+                if let PatKind::Ref(_) = pats[0].kind {
                     return err(pats[0].span, "a map key cannot be taken by reference");
                 }
                 (Some((&pats[0], (**k).clone())), (&pats[1], (**v).clone()))
@@ -1767,13 +1750,13 @@ impl<'a> Checker<'a> {
     /// The slot a loop puts a value in. `parts` gets what takes the value apart.
     pub(super) fn loop_var(&mut self, p: &'a Pat, ty: Ty, parts: &mut Vec<E>) -> R<u32> {
         match &p.kind {
-            PatKind::Var { name, mutable } | PatKind::Ref { name, mutable } => {
-                let slot = self.declare_local(name, *mutable, ty, p.span)?;
-                self.cx.f.locals[slot as usize].lent = matches!(p.kind, PatKind::Ref { .. });
+            PatKind::Var(name) | PatKind::Ref(name) => {
+                let slot = self.declare_local(name, ty, p.span)?;
+                self.cx.f.locals[slot as usize].lent = matches!(p.kind, PatKind::Ref(_));
                 Ok(slot)
             }
             _ => {
-                let slot = self.declare_local("", false, ty.clone(), p.span)?;
+                let slot = self.declare_local("", ty.clone(), p.span)?;
                 parts.push(self.unpack_slot(p, slot, &ty)?);
                 Ok(slot)
             }

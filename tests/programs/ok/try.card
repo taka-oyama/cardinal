@@ -13,9 +13,9 @@ extend i64 impl ToText { fn to_seq_text($self): str { $"n-{$self}" } }
 
 // Leaving loops over a `seq`.
 fn total(): result<i64, str> {
-  @seen := 0
-  for $n in numbers() { print($"at {$n}"); @seen += try half($n - 1) }
-  ok(@seen)
+  $seen := 0
+  for $n in numbers() { print($"at {$n}"); $seen += try half($n - 1) }
+  ok($seen)
 }
 
 fn steps($n: i64): result<nothing, str> {

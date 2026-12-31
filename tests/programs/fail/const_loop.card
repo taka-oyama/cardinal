@@ -1,5 +1,5 @@
 const SIZES: arr<i64> = [1, 2, 3]
 const PORTS: map<str, u16> = ["http": 80]
 fn main() {
-  for &@s in &SIZES { @s += 1 } //! cannot change the constant `SIZES`
+  for &$s in &SIZES { $s += 1 } //! cannot change the constant `SIZES`
 }

@@ -1,91 +1,91 @@
-struct Inner { items: arr<i64>, name: str }
+struct Inner { mut items: arr<i64>, mut name: str }
 struct Outer {
-  a: Inner,
-  b: Inner,
+  mut a: Inner,
+  mut b: Inner,
 
-  fn fill(&@self, $n: i64) {
-    @self.a.items.push!($n)
-    add_all(&@self.b.items, $n)
+  fn fill!(&$self, $n: i64) {
+    $self.a.items.push!($n)
+    add_all(&$self.b.items, $n)
   }
-  fn early(&@self): i64 {
-    @self.a.name = "early"
-    for &@x in &@self.a.items {
-      @x += 1
-      if @x > 2 { return @x }
+  fn early!(&$self): i64 {
+    $self.a.name = "early"
+    for &$x in &$self.a.items {
+      $x += 1
+      if $x > 2 { return $x }
     }
     0
   }
 }
 
-fn add_all(&@xs: arr<i64>, $n: i64) {
-  for &@x in &@xs { @x += $n }
+fn add_all(&$xs: arr<i64>, $n: i64) {
+  for &$x in &$xs { $x += $n }
 }
 
-fn swap<T>(&@a: T, &@b: T) {
-  $old := @a
-  @a = @b
-  @b = $old
+fn swap<T>(&$a: T, &$b: T) {
+  $old := $a
+  $a = $b
+  $b = $old
 }
 
 fn len_of(&$xs: arr<i64>): u64 { $xs.len() }
 
-fn set_and_count(&@total: i64, $n: i64): i64 {
-  @total += $n
-  @total
+fn set_and_count(&$total: i64, $n: i64): i64 {
+  $total += $n
+  $total
 }
 
 fn main() {
-  @o := Outer { a: Inner { items: [1], name: "a" }, b: Inner { items: [10, 20], name: "b" } }
-  $before := @o
-  @o.fill(5)
-  print(@o.a.items)                       //> [1, 5]
-  print(@o.b.items)                       //> [15, 25]
+  $o := Outer { a: Inner { items: [1], name: "a" }, b: Inner { items: [10, 20], name: "b" } }
+  $before := $o
+  $o.fill!(5)
+  print($o.a.items)                       //> [1, 5]
+  print($o.b.items)                       //> [15, 25]
   print($before.a.items)                  //> [1]
   print($before.b.items)                  //> [10, 20]
 
   // Different fields may be changed together.
-  swap(&@o.a, &@o.b)
-  print(@o.a.name)                        //> b
-  print(@o.early())                       //> 16
-  print(@o.a)                             //> Inner { items: [16, 25], name: "early" }
+  swap(&$o.a, &$o.b)
+  print($o.a.name)                        //> b
+  print($o.early!())                      //> 16
+  print($o.a)                             //> Inner { items: [16, 25], name: "early" }
 
-  @xs := [1, 2, 3]
+  $xs := [1, 2, 3]
   $i := 0
-  swap(&@xs[$i], &@xs[2])
-  print(@xs)                              //> [3, 2, 1]
-  print(len_of(&@xs))                     //> 3
+  swap(&$xs[$i], &$xs[2])
+  print($xs)                              //> [3, 2, 1]
+  print(len_of(&$xs))                     //> 3
 
   // The value argument is read before the call changes anything.
-  @total := 1
-  print(set_and_count(&@total, @total))   //> 2
-  print(@total)                           //> 2
+  $total := 1
+  print(set_and_count(&$total, $total))   //> 2
+  print($total)                           //> 2
 
-  @grid := [[1, 2], [3, 4]]
-  for &@row in &@grid {
-    for &@cell in &@row { @cell *= 10 }
-    @row.push!(0)
+  $grid := [[1, 2], [3, 4]]
+  for &$row in &$grid {
+    for &$cell in &$row { $cell *= 10 }
+    $row.push!(0)
   }
-  print(@grid)                            //> [[10, 20, 0], [30, 40, 0]]
-  @grid[1][0] = 7
-  @grid[0].clear!()
-  print(@grid)                            //> [[], [7, 40, 0]]
+  print($grid)                            //> [[10, 20, 0], [30, 40, 0]]
+  $grid[1][0] = 7
+  $grid[0].clear!()
+  print($grid)                            //> [[], [7, 40, 0]]
 
-  @ages := ["ana": 30, "bo": 40]
-  for ($name, &@age) in &@ages {
+  $ages := ["ana": 30, "bo": 40]
+  for ($name, &$age) in &$ages {
     if $name == "bo" { continue }
-    @age += 1
+    $age += 1
   }
-  print(@ages)                            //> ["ana": 31, "bo": 40]
-  @ages["bo"] += 5
-  print(@ages["bo"])                      //> 45
+  print($ages)                            //> ["ana": 31, "bo": 40]
+  $ages["bo"] += 5
+  print($ages["bo"])                      //> 45
 
-  @groups: map<str, arr<i64>> = ["x": []]
-  @groups["x"].push!(1)
-  add_all(&@groups["x"], 4)
-  print(@groups)                          //> ["x": [5]]
+  $groups: map<str, arr<i64>> = ["x": []]
+  $groups["x"].push!(1)
+  add_all(&$groups["x"], 4)
+  print($groups)                          //> ["x": [5]]
 
   // A loop by value works on a copy.
-  @ys := [1, 2]
-  for $y in @ys { @ys.push!($y) }
-  print(@ys)                              //> [1, 2, 1, 2]
+  $ys := [1, 2]
+  for $y in $ys { $ys.push!($y) }
+  print($ys)                              //> [1, 2, 1, 2]
 }

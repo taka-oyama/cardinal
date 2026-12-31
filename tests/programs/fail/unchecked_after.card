@@ -1,5 +1,5 @@
 fn main() {
-  @n := 250u8
-  unchecked { @n += 10 }
-  @n -= 5 //! the result does not fit in `u8`
+  $n := 250u8
+  unchecked { $n += 10 }
+  $n -= 5 //! the result does not fit in `u8`
 }

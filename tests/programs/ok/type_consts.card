@@ -1,7 +1,7 @@
 // Constants that belong to a struct or an enum.
 struct Player {
   name: str,
-  hp: i32,
+  mut hp: i32,
 
   const MAX_HP: i32 = 100
   const NAMES: arr<str> = ["Ana", "Bo"]
@@ -9,9 +9,9 @@ struct Player {
   const HALF: i32 = Player.MAX_HP / STEP
 
   fn new($name: str): Player { Player { name: $name, hp: self.MAX_HP } }
-  fn heal!(&@self, $by: i32) {
-    @self.hp += $by
-    if @self.hp > self.MAX_HP { @self.hp = Player.MAX_HP }
+  fn heal!(&$self, $by: i32) {
+    $self.hp += $by
+    if $self.hp > self.MAX_HP { $self.hp = Player.MAX_HP }
   }
   fn full?($self): bool { $self.hp == self.MAX_HP }
 
@@ -41,7 +41,7 @@ struct Stack<T> {
 
 struct Ops { const TWICE: fn(i64): i64 = |$x| $x * 2 }
 
-fn sum(&$names: arr<str>): u64 { $names.map(|$n| $n.len()).fold(0, |$a, $b| $a + $b) }
+fn sum($names: arr<str>): u64 { $names.map(|$n| $n.len()).fold(0, |$a, $b| $a + $b) }
 
 fn main() {
   print(Player.MAX_HP)                     //> 100
@@ -50,17 +50,17 @@ fn main() {
   print(Player.HALF)                       //> 50
   print((Player.DOUBLE, TOTAL))            //> (200, 150)
   print(Player.TAG)                        //> player
-  @p := Player.new("Cy")
-  print(@p.full?())                        //> true
-  @p.hp = 95
-  @p.heal!(20)
-  print(@p.hp)                             //> 100
+  $p := Player.new("Cy")
+  print($p.full?())                        //> true
+  $p.hp = 95
+  $p.heal!(20)
+  print($p.hp)                             //> 100
 
-  print(sum(&Player.NAMES))                //> 5
-  for &$n in &Player.NAMES { print($n) }
+  print(sum(Player.NAMES))                 //> 5
+  for $n in Player.NAMES { print($n) }
   //> Ana
   //> Bo
-  if @p.hp == Player.MAX_HP { print("max") }   //> max
+  if $p.hp == Player.MAX_HP { print("max") }   //> max
 
   print(Level.TOP)                         //> high(9)
   print(Level.ALL)                         //> [low, high(9)]

@@ -15,9 +15,9 @@ fn main() {
   print(counts("a\r\nb"))              //> (4, 4, 3)
 
   // `len` is what a loop gives, and what `slice` counts in.
-  @n: u64 = 0
-  for $_c in "Zoë🎉" { @n += 1 }
-  print(@n == "Zoë🎉".len())           //> true
+  $n: u64 = 0
+  for $_c in "Zoë🎉" { $n += 1 }
+  print($n == "Zoë🎉".len())           //> true
   print("Zoë🎉!".slice(2, 4))          //> ë🎉
   print("Zoë🎉!".slice(3, 5))          //> 🎉!
   print("é".slice(0, 1))               //> é

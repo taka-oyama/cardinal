@@ -1,5 +1,5 @@
 fn main() {
-  @n := 1
-  $t := spawn { [1, 2].map(|$x| { @n += $x; $x }) }     //! because a task has its own copy of it
+  $n := 1
+  $t := spawn { [1, 2].map(|$x| { $n += $x; $x }) }     //! because a task has its own copy of it
   print($t.wait())
 }

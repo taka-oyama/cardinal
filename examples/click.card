@@ -2,20 +2,20 @@
 
 struct Button<S> {
   label: str
-  on_click: fn(&@S)
+  on_click: fn(&$S)
 }
 
-struct App { count: i64 }
+struct App { mut count: i64 }
 
 fn main() {
   $buttons: arr<Button<App>> = [
-    Button { label: "+", on_click: |&@app| @app.count += 1 },
-    Button { label: "reset", on_click: |&@app| @app.count = 0 },
+    Button { label: "+", on_click: |&$app| $app.count += 1 },
+    Button { label: "reset", on_click: |&$app| $app.count = 0 },
   ]
-  @app := App { count: 0 }
+  $app := App { count: 0 }
   for $clicked in [0, 0, 1, 0] {
-    ($buttons[$clicked].on_click)(&@app)
-    print($"{$buttons[$clicked].label}: {@app.count}")
+    ($buttons[$clicked].on_click)(&$app)
+    print($"{$buttons[$clicked].label}: {$app.count}")
   }
 }
 //> +: 1

@@ -84,9 +84,9 @@ fn main() {
   print(WORD)                                            //> same
 
   // In a loop
-  @n := 0
-  for $i in 0u16..<1000 { match $i { TEAPOT | LIMIT => { @n += 1 }, _ => {} } }
-  print(@n)                                              //> 2
+  $n := 0
+  for $i in 0u16..<1000 { match $i { TEAPOT | LIMIT => { $n += 1 }, _ => {} } }
+  print($n)                                              //> 2
 }
 
 const WORD: str = match LATER { LATER => "same", _ => "other" }

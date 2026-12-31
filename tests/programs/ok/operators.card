@@ -46,16 +46,16 @@ struct Board impl Add<(i64, str)> {
   cells: map<i64, str>
 
   pub fn add($self, $cell: (i64, str)): self {
-    @cells := $self.cells
-    @cells[$cell.0] = $cell.1
-    self { cells: @cells }
+    $cells := $self.cells
+    $cells[$cell.0] = $cell.1
+    self { cells: $cells }
   }
 }
 
 fn sum<T: Add>($start: T, $items: arr<T>): T {
-  @out := $start
-  for $x in $items { @out += $x }
-  @out
+  $out := $start
+  for $x in $items { $out += $x }
+  $out
 }
 fn twice($x: Add) { print($x + $x) }
 fn math<T: Sub + Mul + Div + Rem>($a: T, $b: T): (T, T, T, T) { ($a - $b, $a * $b, $a / $b, $a % $b) }
@@ -71,18 +71,18 @@ fn main() {
   print($v + $w)                //> Vec2 { x: 1.5, y: 1.0 }
   print($v - $w * 2.0 / 4.0)    //> Vec2 { x: 0.75, y: 2.5 }
   print(-$v + -(-$w))           //> Vec2 { x: -0.5, y: -3.0 }
-  @pos := $v
-  @pos += $w * 2.0
-  @pos -= Vec2 { x: 1.0, y: 0.0 }
-  @pos *= 3.0
-  @pos /= 2.0
-  print((@pos, $v))             //> (Vec2 { x: 1.5, y: 0.0 }, Vec2 { x: 1.0, y: 2.0 })
+  $pos := $v
+  $pos += $w * 2.0
+  $pos -= Vec2 { x: 1.0, y: 0.0 }
+  $pos *= 3.0
+  $pos /= 2.0
+  print(($pos, $v))             //> (Vec2 { x: 1.5, y: 0.0 }, Vec2 { x: 1.0, y: 2.0 })
 
   print(cents(250) + cents(50) * 3 - cents(1) % 2)                     //> Money { cents: 399 }
   print((cents(1) + cents(1) < cents(3), cents(1) + cents(1) == cents(2)))    //> (true, true)
-  @m := cents(107)
-  @m %= 10
-  print(@m)                     //> Money { cents: 7 }
+  $m := cents(107)
+  $m %= 10
+  print($m)                     //> Money { cents: 7 }
 
   print((Turn.left + .right, Turn.none_ + .left))   //> (none_, left)
   print(Pair { a: 1, b: 2 } + Pair { a: 10, b: 20 })          //> Pair { a: 11, b: 22 }
@@ -91,20 +91,20 @@ fn main() {
   print((Board { cells: [:] } + (2, "x") + (1, "o")).cells)   //> [2: "x", 1: "o"]
 
   // In places, whose indices are worked out once and after the value.
-  @all := [$v, $w]
-  @all[say("index", 1)] += said("value", $v)
+  $all := [$v, $w]
+  $all[say("index", 1)] += said("value", $v)
   //> value
   //> index
-  @all[0] *= 2.0
-  print(@all)                   //> [Vec2 { x: 2.0, y: 4.0 }, Vec2 { x: 1.5, y: 1.0 }]
-  @deep := ["a": [(1, cents(5))]]
-  @deep["a"][say("deep", 0)].1 += cents(1)     //> deep
-  print(@deep)                  //> ["a": [(1, Money { cents: 6 })]]
-  for &@x in &@all { @x -= $v }
-  print(@all[0])                //> Vec2 { x: 1.0, y: 2.0 }
-  @seen := cents(0)
-  [1, 2, 3].map(|$n| { @seen += cents($n); $n }).len()
-  print(@seen)                  //> Money { cents: 6 }
+  $all[0] *= 2.0
+  print($all)                   //> [Vec2 { x: 2.0, y: 4.0 }, Vec2 { x: 1.5, y: 1.0 }]
+  $deep := ["a": [(1, cents(5))]]
+  $deep["a"][say("deep", 0)].1 += cents(1)     //> deep
+  print($deep)                  //> ["a": [(1, Money { cents: 6 })]]
+  for &$x in &$all { $x -= $v }
+  print($all[0])                //> Vec2 { x: 1.0, y: 2.0 }
+  $seen := cents(0)
+  [1, 2, 3].map(|$n| { $seen += cents($n); $n }).len()
+  print($seen)                  //> Money { cents: 6 }
 
   // Generic code works for numbers and text too.
   print((sum(0, [1, 2, 3]), sum(0.5, [1.0]), sum("", ["a", "b"]), sum(1u8, [2])))   //> (6, 1.5, "ab", 3)

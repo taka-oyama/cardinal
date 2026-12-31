@@ -2,9 +2,9 @@
 enum List { end, node(List, i64) }
 
 fn list($n: i64): List {
-  @l := List.end
-  for $i in 0..<$n { @l = List.node(@l, $i) }
-  @l
+  $l := List.end
+  for $i in 0..<$n { $l = List.node($l, $i) }
+  $l
 }
 
 const ERROR: str = "stack overflow: this value is nested too deeply"
@@ -33,19 +33,19 @@ test("showing, comparing and looking up") {
 
 test("a map stays as it was") {
   $deep := list(4000000)
-  @small: map<List, i64> = [:]
-  for $i in 0..<8 { @small[list($i)] = $i }
+  $small: map<List, i64> = [:]
+  for $i in 0..<8 { $small[list($i)] = $i }
   // One more key makes it keep an index, which needs the hash of each.
-  assert(panics?({ @small[$deep] = 8 }, ERROR))
-  assert(@small.len() == 8 and @small[list(7)] == 7)
-  @small[list(8)] = 8
-  assert(@small.len() == 9 and @small[list(0)] == 0)
+  assert(panics?({ $small[$deep] = 8 }, ERROR))
+  assert($small.len() == 8 and $small[list(7)] == 7)
+  $small[list(8)] = 8
+  assert($small.len() == 9 and $small[list(0)] == 0)
 
-  assert(panics?({ @small[$deep] = 9 }, ERROR))
-  assert(panics?({ @small[$deep] += 1 }, ERROR))
-  assert(panics?(@small[$deep], ERROR))
-  assert(panics?(@small.get($deep), ERROR))
-  assert(panics?(@small.contains_key?($deep), ERROR))
-  assert(panics?(@small.remove!($deep), ERROR))
-  assert(@small.len() == 9 and @small[list(8)] == 8 and not @small.contains_key?(list(9)))
+  assert(panics?({ $small[$deep] = 9 }, ERROR))
+  assert(panics?({ $small[$deep] += 1 }, ERROR))
+  assert(panics?($small[$deep], ERROR))
+  assert(panics?($small.get($deep), ERROR))
+  assert(panics?($small.contains_key?($deep), ERROR))
+  assert(panics?($small.remove!($deep), ERROR))
+  assert($small.len() == 9 and $small[list(8)] == 8 and not $small.contains_key?(list(9)))
 }

@@ -16,11 +16,11 @@ fn main() {
     Item { name: "pear", cents: 40 },
     Item { name: "fig", cents: 25 },
   ]
-  @cart := Cart.new($items)
-  @cart.add!(Item { name: "plum", cents: 10 })
-  print(cart.total(@cart))                     //> 75
+  $cart := Cart.new($items)
+  $cart.add!(Item { name: "plum", cents: 10 })
+  print(cart.total($cart))                     //> 75
   print(total())                                //> the total of main
-  print(@cart.count())                          //> 3
+  print($cart.count())                          //> 3
   print(TAX + cart.RATE)                       //> 20
 
   // Types, functions, constants and variants through the module.
@@ -47,7 +47,7 @@ fn main() {
 }
 
 extend Note impl shop.Area {
-  pub fn area(&$self): i64 { $self.text.len() as i64 }
+  pub fn area($self): i64 { $self.text.len() as i64 }
 }
 
 fn describe<T: Area>($x: T): str { $"area {$x.area()}" }

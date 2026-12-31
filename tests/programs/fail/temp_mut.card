@@ -1,4 +1,4 @@
-struct S { n: i64, fn inc(&@self) { @self.n += 1 } }
+struct S { mut n: i64, fn inc!(&$self) { $self.n += 1 } }
 fn main() {
-  S { n: 1 }.inc()   //! a temporary value
+  S { n: 1 }.inc!()   //! a temporary value
 }

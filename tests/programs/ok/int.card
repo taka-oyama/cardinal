@@ -8,16 +8,16 @@ fn gcd<T: Int>($a: T, $b: T): T {
 }
 
 fn sum<T: Int>($xs: arr<T>): T {
-  @sum: T = 0
-  for $x in $xs { @sum += $x }
-  @sum
+  $sum: T = 0
+  for $x in $xs { $sum += $x }
+  $sum
 }
 
 // `none` instead of an overflow.
 fn factorial<T: Int>($n: T): option<T> {
-  @out: T = 1
-  for $i in 2...$n { @out = try @out.checked_mul($i) }
-  some(@out)
+  $out: T = 1
+  for $i in 2...$n { $out = try $out.checked_mul($i) }
+  some($out)
 }
 
 // Each `Int` can be another type.
@@ -25,11 +25,11 @@ fn bigger?($a: Int, $b: Int): bool { $a as i128 > $b as i128 }
 fn hex($x: Int, $prefix: str = "0x"): str { $prefix + $x.to_hex() }
 fn count($n: Int = 3): str { $"{$n} {$n + 1}" }
 fn all($xs: arr<Int>, $m: map<Int, str>): i64 {
-  @n := 0
-  for $x in $xs { if $m.contains_key?(1) and $x > 0 { @n += $x as i64 } }
-  @n
+  $n := 0
+  for $x in $xs { if $m.contains_key?(1) and $x > 0 { $n += $x as i64 } }
+  $n
 }
-fn raise!(&@x: Int) { @x += 1 }
+fn raise!(&$x: Int) { $x += 1 }
 fn named<T: Int>($x: Int, $y: T): T { $y + ($x as T) }
 
 fn kind<T: Int>($x: T): str {
@@ -51,18 +51,18 @@ fn bits<T: Int>($x: T): T { ($x << 1 | 1) & 15 ^ 2 }
 fn wrap<T: Int>($x: T): T { unchecked($x + 100) }
 fn check<T: Int>($x: T): option<T> { checked($x * 100 - 1) }
 fn evens<T: Int>($to: T): seq<T> {
-  @i: T = 0
-  while @i <= $to { yield @i; @i += 2 }
+  $i: T = 0
+  while $i <= $to { yield $i; $i += 2 }
 }
 fn adder<T: Int>($n: T): fn(T): T { |$x| $x + $n + 1 }
 fn through<T: Int>($x: T): T { [$x, 5].map(next).fold(0, |$a, $b| $a + $b) }
 fn decimal($x: Int): f64 { $x as f64 / 2.0 }
 fn letter($x: Int): char { ($x + 1) as char }
-fn sorted<T: Int>($xs: arr<T>): arr<T> { @xs := $xs; @xs.sort!(); @xs }
+fn sorted<T: Int>($xs: arr<T>): arr<T> { $xs := $xs; $xs.sort!(); $xs }
 fn counts<T: Int>($xs: arr<T>): str {
-  @m: map<T, T> = [:]
-  for $x in $xs { @m[$x] = @m.get($x).unwrap_or(0) + 1 }
-  Json.encode(@m)
+  $m: map<T, T> = [:]
+  for $x in $xs { $m[$x] = $m.get($x).unwrap_or(0) + 1 }
+  Json.encode($m)
 }
 
 struct Point<T: Int> {
@@ -97,9 +97,9 @@ fn main() {
   print((hex(255u8), hex(-1i8, "")))                 //> ("0xff", "ff")
   print((count(), count(9u128)))                     //> ("3 4", "9 10")
   print(all([1u8, 2], [1i16: "a"]))                  //> 3
-  @n := 41u32
-  raise!(&@n)
-  print(@n)                                          //> 42
+  $n := 41u32
+  raise!(&$n)
+  print($n)                                          //> 42
   print((named(3u8, 4i64), named<i8>(300 - 200, 4)))    //> (7, 104)
   print([0, 2, 9, 10].map(kind))                     //> ["zero", "few", "some", "many"]
   print((kind(-5i8), kind(3u128), kind(200u8)))      //> ("negative", "some", "many")

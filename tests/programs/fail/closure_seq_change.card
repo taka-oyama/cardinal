@@ -1,4 +1,4 @@
 fn main() {
-  @n := 0
-  $s := [1, 2].to_seq().map(|$x| { @n += 1; $x })     //! a closure that may run later has its own copy
+  $n := 0
+  $s := [1, 2].to_seq().map(|$x| { $n += 1; $x })     //! a closure that may run later has its own copy
 }

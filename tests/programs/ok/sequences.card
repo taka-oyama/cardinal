@@ -25,38 +25,38 @@ fn noisy($n: i64): seq<i64> {
 }
 
 fn find($xs: seq<i64>, $want: i64): option<i64> {
-  @at := 0
+  $at := 0
   for $x in $xs {
-    if $x == $want { return some(@at) }
-    @at += 1
+    if $x == $want { return some($at) }
+    $at += 1
   }
   none
 }
 
 // The loops here belong to different functions, and each stops only itself.
 fn chunks($xs: seq<i64>, $size: u64): seq<arr<i64>> {
-  @chunk: arr<i64> = []
+  $chunk: arr<i64> = []
   for $x in $xs {
-    @chunk.push!($x)
-    if @chunk.len() < $size { continue }
-    yield @chunk
-    @chunk.clear!()
+    $chunk.push!($x)
+    if $chunk.len() < $size { continue }
+    yield $chunk
+    $chunk.clear!()
   }
-  if @chunk.empty?() { return }
-  yield @chunk
+  if $chunk.empty?() { return }
+  yield $chunk
 }
 
 fn doubled($xs: arr<i64>): seq<i64> {
-  @own := $xs
-  for &@x in &@own {
-    @x *= 2
-    yield @x
+  $own := $xs
+  for &$x in &$own {
+    $x *= 2
+    yield $x
   }
-  yield 0 - (@own.len() as i64)
+  yield 0 - ($own.len() as i64)
 }
 
-fn add_all(&@total: i64, $xs: seq<i64>) {
-  for $x in $xs { @total += $x }
+fn add_all(&$total: i64, $xs: seq<i64>) {
+  for $x in $xs { $total += $x }
 }
 
 fn pick($first: bool): seq<i64> { if $first { noisy(1) } else { [7, 8].to_seq() } }
@@ -114,9 +114,9 @@ fn main() {
   print(doubled($xs).to_arr())        //> [2, 4, 6, -3]
   print(doubled($xs).take(2).to_arr())   //> [2, 4]
   print($xs)                          //> [1, 2, 3]
-  @total := 10
-  add_all(&@total, doubled($xs))
-  print(@total)                       //> 19
+  $total := 10
+  add_all(&$total, doubled($xs))
+  print($total)                       //> 19
   print(pick(false).count())          //> 2
   print("añ".to_seq().to_arr())       //> ['a', 'ñ']
   print([1, 2, 3].to_seq().skip(5).first())   //> none
@@ -127,9 +127,9 @@ fn main() {
   print($s)                           //> seq(..)
 
   // A seq keeps the values it was made with.
-  @n := 2
-  $kept := @n.steps()
-  @n = 100
+  $n := 2
+  $kept := $n.steps()
+  $n = 100
   print($kept.count())                //> 2
   $jobs := ["x": $kept, "y": 1.steps()]
   for ($k, $v) in $jobs { print($"{$k} {$v.count()}") }

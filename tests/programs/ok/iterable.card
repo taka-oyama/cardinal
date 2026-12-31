@@ -48,9 +48,9 @@ fn total($xs: Iter<i64>): i64 { $xs.fold(0, |$a, $b| $a + $b) }
 fn sum<T: Num>($xs: Iter<T>): T { $xs.fold(0, |$a, $b| $a + $b) }
 fn has?<I: Iter<T>, T: Eq>($xs: I, $x: T): bool { $xs.any?(|$y| $x == $y) }
 fn all_of<T>($xs: Iter<T>): arr<T> {
-  @out: arr<T> = []
-  for $x in $xs { @out.push!($x) }
-  @out
+  $out: arr<T> = []
+  for $x in $xs { $out.push!($x) }
+  $out
 }
 fn both<T>($a: Iter<T>, $b: Iter<T>): arr<T> { [..all_of($a), ..all_of($b)] }
 fn keys<K, V>($m: Iter<(K, V)>): arr<K> { $m.map(|($k, _)| $k) }
@@ -58,9 +58,9 @@ fn lazy<T: Num>($n: T, $xs: Iter<T>): seq<T> { for $x in $xs { yield $x * $n + 1
 fn nested($xs: arr<Iter<i64>>): i64 { $xs.map(|$x| total($x)).fold(0, |$a, $b| $a + $b) }
 fn colors($xs: Iter<Color>): u64 { $xs.count() }
 fn lowest<T: Ord>($xs: Iter<T>): option<T> {
-  @low := $xs.first()
-  for $x in $xs { if @low is some($l) and $x < $l { @low = some($x) } }
-  @low
+  $low := $xs.first()
+  for $x in $xs { if $low is some($l) and $x < $l { $low = some($x) } }
+  $low
 }
 
 fn main() {
@@ -70,9 +70,9 @@ fn main() {
   print($list.map(|$s| $s.title))                           //> ["A", "B"]
   print($list.filter(|$s| $s.secs > 100).len())             //> 1
   print(($list.count(), $list.first().unwrap().title))      //> (2, "A")
-  @secs := 0
-  print($list.map(|$s| { @secs += $s.secs; @secs }))        //> [10, 210]
-  print(@secs)                                              //> 210
+  $secs := 0
+  print($list.map(|$s| { $secs += $s.secs; $secs }))        //> [10, 210]
+  print($secs)                                              //> 210
 
   // Pairs of a `map`.
   $ages := ["Ana": 31, "Bo": 25, "Cy": 40]
@@ -87,10 +87,10 @@ fn main() {
   print(($ages.any?(|($_k, $v)| $v == 25), $ages.all?(|($_k, $v)| $v == 25)))   //> (true, false)
   print($ages.take_while(|($_k, $v)| $v > 30))              //> [("Ana", 31)]
   print($ages.flat_map(|($k, $v)| [$k, $"{$v}"]))           //> ["Ana", "31", "Bo", "25", "Cy", "40"]
-  @m := ["a": 1]
-  $before := @m.to_seq()
-  @m["b"] = 2
-  print(($before.to_arr(), @m.to_seq().skip(1).first()))    //> ([("a", 1)], some(("b", 2)))
+  $m := ["a": 1]
+  $before := $m.to_seq()
+  $m["b"] = 2
+  print(($before.to_arr(), $m.to_seq().skip(1).first()))    //> ([("a", 1)], some(("b", 2)))
 
   $xs := [3, 1, 2]
   print(($xs.take(2), $xs.take(9), $xs.skip(1), $xs.skip(9)))   //> ([3, 1], [3, 1, 2], [1, 2], [])

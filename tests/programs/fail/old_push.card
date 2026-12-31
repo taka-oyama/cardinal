@@ -1,4 +1,4 @@
 fn main() {
-  @xs := [1]
-  @xs.push(2)          //! the method is called `push!`
+  $xs := [1]
+  $xs.push(2)          //! the method is called `push!`
 }

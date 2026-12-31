@@ -1,12 +1,12 @@
 // `checked` gives `none` if math in it overflows, instead of stopping the program.
-struct Item { price: u32, count: u32 }
+struct Item { mut price: u32, count: u32 }
 
 fn double($n: i64): i64 { $n * 2 }
 fn total($items: arr<Item>): option<u32> {
   checked {
-    @sum := 0u32
-    for $item in $items { @sum += $item.price * $item.count }
-    @sum
+    $sum := 0u32
+    for $item in $items { $sum += $item.price * $item.count }
+    $sum
   }
 }
 
@@ -42,12 +42,12 @@ fn main() {
   print(checked($max - 1 + checked($max + 1).unwrap_or(1)))    //> some(9223372036854775807)
   print(checked($max - 1 + checked($max + 1).unwrap_or(2)))    //> none
   // What changed before the overflow stays.
-  @xs := [100u8, 200, 50]
-  $all := checked { for &@x in &@xs { @x += 60 }; 1 }
-  print($"{$all} {@xs}")    //> none [160, 200, 50]
-  @item := Item { price: 4_000_000_000, count: 1 }
-  print(checked { @item.price *= 2; @item.price })    //> none
-  print(@item)    //> Item { price: 4000000000, count: 1 }
+  $xs := [100u8, 200, 50]
+  $all := checked { for &$x in &$xs { $x += 60 }; 1 }
+  print($"{$all} {$xs}")    //> none [160, 200, 50]
+  $item := Item { price: 4_000_000_000, count: 1 }
+  print(checked { $item.price *= 2; $item.price })    //> none
+  print($item)    //> Item { price: 4000000000, count: 1 }
   // In a closure it works like anywhere else.
   $twice := |$x: i64| checked($x * 2)
   print($"{$twice(4)} {$twice($max)} {[1, 2].map(|$x| checked($x + $max - 1))}")    //> some(8) none [none, none]

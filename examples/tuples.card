@@ -1,21 +1,21 @@
 // A tuple groups a few values without naming a struct for them.
 
 fn min_max($xs: arr<i64>): (i64, i64) {
-  @low := $xs[0]
-  @high := $xs[0]
+  $low := $xs[0]
+  $high := $xs[0]
   for $x in $xs {
-    (@low, @high) = (@low.min($x), @high.max($x))
+    ($low, $high) = ($low.min($x), $high.max($x))
   }
-  (@low, @high)
+  ($low, $high)
 }
 
 fn main() {
   ($low, $high) := min_max([3, 9, 4])
   print($"{$low} to {$high}")             //> 3 to 9
 
-  @point := (2, 5)
-  @point.0 += 1                           // parts are counted from 0
-  print(@point)                           //> (3, 5)
+  $point := (2, 5)
+  $point.0 += 1                           // parts are counted from 0
+  print($point)                           //> (3, 5)
 
   $scores := [("Ana", 7), ("Bo", 9), ("Cy", 7)]
   for ($name, $score) in $scores {
@@ -26,9 +26,9 @@ fn main() {
   //> Cy: 7
 
   // Tuples compare part by part, so this sorts by score, then by name.
-  @ranked := $scores
-  @ranked.sort_by!(|($name, $score)| (-$score, $name))
-  print(@ranked.map(|($name, _)| $name))  //> ["Bo", "Ana", "Cy"]
+  $ranked := $scores
+  $ranked.sort_by!(|($name, $score)| (-$score, $name))
+  print($ranked.map(|($name, _)| $name))  //> ["Bo", "Ana", "Cy"]
 
   $what := match (3 % 2 == 0, 3 > 0) {
     (true, _) => "even",

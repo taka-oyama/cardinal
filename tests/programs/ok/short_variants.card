@@ -29,7 +29,7 @@ enum Tree<T> {
   }
 }
 
-struct Order { status: Status, size: option<Size> }
+struct Order { mut status: Status, mut size: option<Size> }
 
 const FIRST: Status = .open
 const STEPS: arr<Status> = [.open, .sent("x"), .closed]
@@ -95,31 +95,31 @@ fn all(): seq<Status> {
 fn main() {
   // Variables and assignments.
   $a: Status = .open
-  @b: Status = .sent("Rome")
+  $b: Status = .sent("Rome")
   print($a)                                 //> open
-  print(@b)                                 //> sent("Rome")
-  @b = .closed
-  print(@b)                                 //> closed
+  print($b)                                 //> sent("Rome")
+  $b = .closed
+  print($b)                                 //> closed
   ($c, $d): (Status, Size) = (.closed, .big(1, 2))
   print(($c, $d))                           //> (closed, big(1, 2))
-  @t := (Status.open, 1)
-  @t.0 = .closed
-  print(@t)                                 //> (closed, 1)
+  $t := (Status.open, 1)
+  $t.0 = .closed
+  print($t)                                 //> (closed, 1)
 
   // Fields, items and values in them.
-  @o := Order { status: .open, size: some(.small) }
-  print(@o)                                 //> Order { status: open, size: some(small) }
-  @o.size = .some(.big(3, 4))
-  @o.status = .sent("Lima")
-  print(@o)                                 //> Order { status: sent("Lima"), size: some(big(3, 4)) }
-  @o.size = .none
-  print(@o.size)                            //> none
-  @xs: arr<Status> = [.open, .closed]
-  @xs.push!(.sent("Bonn"))
-  @xs[0] = .closed
-  print(@xs)                                //> [closed, closed, sent("Bonn")]
-  print(@xs.contains?(.open))               //> false
-  $more := [Status.open, .closed, ..@xs]
+  $o := Order { status: .open, size: some(.small) }
+  print($o)                                 //> Order { status: open, size: some(small) }
+  $o.size = .some(.big(3, 4))
+  $o.status = .sent("Lima")
+  print($o)                                 //> Order { status: sent("Lima"), size: some(big(3, 4)) }
+  $o.size = .none
+  print($o.size)                            //> none
+  $xs: arr<Status> = [.open, .closed]
+  $xs.push!(.sent("Bonn"))
+  $xs[0] = .closed
+  print($xs)                                //> [closed, closed, sent("Bonn")]
+  print($xs.contains?(.open))               //> false
+  $more := [Status.open, .closed, ..$xs]
   print($more.len())                        //> 5
   $m: map<str, Status> = ["a": .open, "b": .sent("c")]
   print($m)                                 //> ["a": open, "b": sent("c")]
@@ -141,19 +141,19 @@ fn main() {
   print($f(2))                              //> open
   $pick := |$n: i64|: Status { .sent($"{$n}") }
   print($pick(4))                           //> sent("4")
-  print(@xs.map(|$x| match $x { .closed => 1, _ => 2 }))   //> [1, 1, 2]
+  print($xs.map(|$x| match $x { .closed => 1, _ => 2 }))   //> [1, 1, 2]
 
   // The first branch or the left side tells the enum.
-  $g := if @xs.len() > 3 { Status.open } else { .closed }
+  $g := if $xs.len() > 3 { Status.open } else { .closed }
   print($g)                                 //> closed
   $h := match 3 { 1 => Status.open, _ => .sent("h") }
   print($h)                                 //> sent("h")
   print($a == .open)                        //> true
   print(.open == $a)                        //> true
-  print(@xs[2] != .sent("Bonn"))            //> false
+  print($xs[2] != .sent("Bonn"))            //> false
   print($a is .open or $a is .sent("x"))    //> true
   print($a is .open | .closed)              //> true
-  if @xs[2] is .sent($to) and $to != "x" { print($to) }   //> Bonn
+  if $xs[2] is .sent($to) and $to != "x" { print($to) }   //> Bonn
   print($a.open?())                         //> true
 
   // Constants.

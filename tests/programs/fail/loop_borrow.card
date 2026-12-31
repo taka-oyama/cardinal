@@ -1,6 +1,6 @@
 fn main() {
-  @xs := [1, 2]
-  for &@x in &@xs {
-    @xs.push!(@x)     //! this is being changed by the loop around it
+  $xs := [1, 2]
+  for &$x in &$xs {
+    $xs.push!($x)     //! this is being changed by the loop around it
   }
 }

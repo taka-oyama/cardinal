@@ -1,4 +1,5 @@
+struct S { t: (i64, i64) }
 fn main() {
-  $t := (1, 2)
-  $t.0 = 3  //! cannot change `$t` because it is immutable
+  $s := S { t: (1, 2) }
+  $s.t.0 = 3  //! cannot change field `t` of `S` because it is not mutable
 }

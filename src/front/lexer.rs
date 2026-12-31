@@ -22,11 +22,8 @@ pub enum Tok {
     /// A byte literal, as in `b"\x89PNG"`.
     Bin(Vec<u8>),
     Ident(String),
-    /// `$name` or `@name`.
-    Var {
-        name: String,
-        mutable: bool,
-    },
+    /// `$name`.
+    Var(String),
     /// A loop's label, with its `'`.
     Label(String),
     Kw(&'static str),
@@ -307,21 +304,18 @@ impl Lexer<'_> {
                 }
             } else if let Some(text) = self.text()? {
                 Tok::Str(text)
-            } else if c == '$' || c == '@' {
+            } else if c == '$' {
                 self.pos += 1;
                 let name = self.ident();
                 if !name.is_empty() {
-                    Tok::Var {
-                        name,
-                        mutable: c == '@',
-                    }
+                    Tok::Var(name)
                 } else if self.peek() == Some('(') {
-                    // `fn(&@(i64, str))` takes a tuple by reference.
-                    Tok::Punct(if c == '@' { "@" } else { "$" })
+                    // `fn(&$(i64, str))` takes a tuple by reference.
+                    Tok::Punct("$")
                 } else {
                     return Err(Diag::new(
                         self.span(start),
-                        format!("expected a variable name after `{c}`"),
+                        "expected a variable name after `$`",
                     ));
                 }
             } else if c == '\'' {

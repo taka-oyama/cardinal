@@ -1,43 +1,43 @@
 // The interpreter keeps texts of up to 14 bytes in another way than longer ones, and looks for
 // keys in a map with few entries in another way than in a large one. Neither may show.
 fn main() {
-  @s := "abcdefghijkl"
-  @seen: map<str, i64> = [:]
+  $s := "abcdefghijkl"
+  $seen: map<str, i64> = [:]
   for $c in "mnopq" {
-    @seen[@s] = @s.byte_len() as i64
-    @s.push!($c)
+    $seen[$s] = $s.byte_len() as i64
+    $s.push!($c)
   }
-  print(@s)                                //> abcdefghijklmnopq
-  print(@seen.values())                    //> [12, 13, 14, 15, 16]
-  print(@seen["abcdefghijklmn"])           //> 14
-  print(@seen["abcdefghijkl" + "mno"])     //> 15
+  print($s)                                //> abcdefghijklmnopq
+  print($seen.values())                    //> [12, 13, 14, 15, 16]
+  print($seen["abcdefghijklmn"])           //> 14
+  print($seen["abcdefghijkl" + "mno"])     //> 15
   print("abcdefghijklmno".slice(0, 14) == "abcdefghijklmn")   //> true
   print("abcdefghijklmn" < "abcdefghijklmno")                 //> true
   print("b" > "abcdefghijklmnopq")         //> true
   print("a" == "a\0")                      //> false
 
   // Letters of several bytes, up to and past 14 bytes.
-  @k := "ééééé"
-  for $_ in 0..<4 { @k += "é"; print($"{@k} {@k.len()} {@k.byte_len()}") }
+  $k := "ééééé"
+  for $_ in 0..<4 { $k += "é"; print($"{$k} {$k.len()} {$k.byte_len()}") }
   //> éééééé 6 12
   //> ééééééé 7 14
   //> éééééééé 8 16
   //> ééééééééé 9 18
 
   // A map that grows past 8 entries, and shrinks again.
-  @m: map<str, i64> = [:]
+  $m: map<str, i64> = [:]
   for $i in 0..<20 {
-    @m[$"key{$i}"] = $i
-    for $j in 0..<$i { assert(@m[$"key{$j}"] == $j) }
-    assert(not @m.contains_key?($"key{$i + 1}"))
+    $m[$"key{$i}"] = $i
+    for $j in 0..<$i { assert($m[$"key{$j}"] == $j) }
+    assert(not $m.contains_key?($"key{$i + 1}"))
   }
-  $copy := @m
+  $copy := $m
   for $i in 0..<18 {
-    assert(@m.remove!($"key{$i}") == some($i))
-    assert(@m.remove!($"key{$i}") == none)
-    for $j in ($i + 1)..<20 { assert(@m[$"key{$j}"] == $j) }
+    assert($m.remove!($"key{$i}") == some($i))
+    assert($m.remove!($"key{$i}") == none)
+    for $j in ($i + 1)..<20 { assert($m[$"key{$j}"] == $j) }
   }
-  @m["key3"] = 33
-  print(@m)                                //> ["key18": 18, "key19": 19, "key3": 33]
+  $m["key3"] = 33
+  print($m)                                //> ["key18": 18, "key19": 19, "key3": 33]
   print(($copy.len(), $copy["key7"]))      //> (20, 7)
 }

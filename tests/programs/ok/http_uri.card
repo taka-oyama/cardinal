@@ -63,16 +63,6 @@ fn main() {
   print(show($short) + show("/a b"))                  //> </users?page=2></a b>
   print([$short: 1])                                  //> [/users?page=2: 1]
 
-  // Fields can be set to anything, but still cannot reach into the next part.
-  @odd := $u
-  @odd.host = some("a.com/x?")
-  @odd.path = ".evil.com//b?c"
-  @odd.fragment = some("a\nb")
-  print(@odd)     //> http://a.com%2Fx%3F:8080/.evil.com//b%3Fc?page=2&tag=x+y&tag=%26&none#a%0Ab
-  @odd.host = none
-  @odd.path = "//evil.com"
-  print(@odd)     //> /.//evil.com?page=2&tag=x+y&tag=%26&none#a%0Ab
-
   for $wrong in ["example.com", "//example.com", "https://", "https://a:b", "https://me:secret@a.com", "https://bücher.example"] {
     match Uri.parse($wrong) { ok($uri) => print($uri), err($why) => print($why) }
   }

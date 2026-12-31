@@ -725,10 +725,10 @@ fn connections_close_with_the_last_client() {
           print(once($at))
           print(spawn { Client.new().get($at).unwrap().body }.wait())
           for $i in 1...2 { print(Client.new().get($at).unwrap().body) }
-          @app := some(kept($at))
-          print(@app.unwrap().api.get($at).unwrap().body)
+          $app := some(kept($at))
+          print($app.unwrap().api.get($at).unwrap().body)
           print(read_line())
-          @app = none
+          $app = none
           print(read_line())
         }"#,
     );
@@ -754,11 +754,11 @@ fn connections_close_at_the_end_of_a_scope() {
         r#"print({ $c := Client.new(); $c.get($at).unwrap().body })"#,
         r#"for $x in 1...9 { $c := Client.new(); if $x == 1 { continue }; say($c, $at); break }"#,
         r#"for $c in [Client.new()] { say($c, $at) }"#,
-        r#"@all := [Client.new()]
-          for &@c in &@all { say(@c, $at) }
-          @all.clear!()"#,
-        r#"@n := 0
-          while some(Client.new()) is some($c) and @n < 1 { @n += 1; say($c, $at) }"#,
+        r#"$all := [Client.new()]
+          for &$c in &$all { say($c, $at) }
+          $all.clear!()"#,
+        r#"$n := 0
+          while some(Client.new()) is some($c) and $n < 1 { $n += 1; say($c, $at) }"#,
         r#"print(loop { $c := Client.new(); break $c.get($at).unwrap().body })"#,
         r#"print(some(Client.new()).map(|$c| $c.get($at).unwrap().body).unwrap())"#,
         r#"spawn { $c := Client.new(); { $d := $c; say($d, $at) } }.wait()"#,
@@ -1010,11 +1010,11 @@ fn a_client_with_a_limit() {
         r#"
         $api := Client.new(base_url: $at, session: Session.new(max_connections: 3))
         $all := (1...60).to_arr().map(|$i| spawn $api.get($"/{$i}").unwrap())
-        @used: map<str, i64> = [:]
-        for $t in $all { @used[$t.wait().body] = 1 }
-        @keys := @used.keys()
-        @keys.sort!()
-        print(@keys)
+        $used: map<str, i64> = [:]
+        for $t in $all { $used[$t.wait().body] = 1 }
+        $keys := $used.keys()
+        $keys.sort!()
+        print($keys)
         "#,
         "[\"0\", \"1\", \"2\"]\n",
     );

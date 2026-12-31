@@ -32,13 +32,13 @@ fn main() {
   print(($d.years_since($born), $d.months_since($born), $d.days_since($born)))   //> (35, 431, 13148)
   print(($born.years_since($d), $born.months_since($d), $born.days_since($d)))   //> (-35, -431, -13148)
   print($born < $d and $d == try! Date.parse("2026-12-27"))   //> true
-  @days := [$d, $born, $jan]
-  @days.sort!()
-  print(@days)                                   //> [1990-12-28, 2026-01-31, 2026-12-27]
+  $days := [$d, $born, $jan]
+  $days.sort!()
+  print($days)                                   //> [1990-12-28, 2026-01-31, 2026-12-27]
   print([$d: "today"][$d.add_days(1).add_days(-1)])   //> today
-  @week: arr<Weekday> = []
-  for $i in 0..<7 { @week.push!($d.add_days($i).weekday()) }
-  print(@week)                                   //> [sunday, monday, tuesday, wednesday, thursday, friday, saturday]
+  $week: arr<Weekday> = []
+  for $i in 0..<7 { $week.push!($d.add_days($i).weekday()) }
+  print($week)                                   //> [sunday, monday, tuesday, wednesday, thursday, friday, saturday]
   print((try! Date.new(0, 1, 1)).weekday())      //> saturday
 
   // Time zones.

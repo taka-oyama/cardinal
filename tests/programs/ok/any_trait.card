@@ -48,19 +48,19 @@ struct Circle impl Shape {
 
 trait Counter {
   fn value($self): i64
-  fn inc!(&@self, $by: i64 = 1)
+  fn inc!(&$self, $by: i64 = 1)
 }
 
 struct Step impl Counter {
-  n: i64
+  mut n: i64
   fn value($self): i64 { $self.n }
-  fn inc!(&@self, $by: i64) { @self.n += $by }
+  fn inc!(&$self, $by: i64) { $self.n += $by }
 }
 
 struct Double impl Counter {
-  n: i64
+  mut n: i64
   fn value($self): i64 { $self.n }
-  fn inc!(&@self, $by: i64) { @self.n += $by * 2 }
+  fn inc!(&$self, $by: i64) { $self.n += $by * 2 }
 }
 
 trait Prints {
@@ -101,24 +101,24 @@ fn read_clock($c: any Clock = RealClock { base: 42 }): i64 { $c.now() }
 // Passing `any Trait` by immutable reference (`&$`) and mutable reference (`&@`).
 fn peek_clock(&$c: any Clock): i64 { $c.now() }
 
-fn advance_and_read!(&@c: any Counter, $by: i64): i64 {
-  @c.inc!($by)
-  @c.value()
+fn advance_and_read!(&$c: any Counter, $by: i64): i64 {
+  $c.inc!($by)
+  $c.value()
 }
 
-fn replace_counter!(&@c: any Counter) {
-  @c = Double { n: 10 }
+fn replace_counter!(&$c: any Counter) {
+  $c = Double { n: 10 }
 }
 
 // Interop with existing generic functions (`Clock` / `Counter` as generic parameter).
 fn generic_tag($c: Clock): str { $c.tag() }
-fn generic_inc!(&@c: Counter) { @c.inc!(3) }
+fn generic_inc!(&$c: Counter) { $c.inc!(3) }
 fn total_area($shapes: arr<any Shape>): f64 { $shapes.fold(0.0, |$sum, $s| $sum + $s.area()) }
 
 // Function types with `any Trait` (by value, `&$`, `&@`).
 fn apply_shape($f: fn(any Shape): f64, $s: any Shape): f64 { $f($s) }
 fn apply_ref($f: fn(&$any Shape): f64, &$s: any Shape): f64 { $f(&$s) }
-fn apply_mut!($f: fn(&@any Counter), &@c: any Counter) { $f(&@c) }
+fn apply_mut!($f: fn(&$any Counter), &$c: any Counter) { $f(&$c) }
 
 // Contextual `any` does not break functions named `any` or variables named `$any`.
 fn any($n: i64): i64 { $n + 1 }
@@ -166,36 +166,36 @@ fn main() {
   print($prints.map(|$p| $p.show()).join(","))                 //> int:1,.,int:42
 
   // Mutable `&@` methods, reassignment, and swapping concrete types inside `any Counter`.
-  @ctr: any Counter = Step { n: 1 }
-  @ctr.inc!()
-  print(@ctr.value())                                          //> 2
-  print(advance_and_read!(&@ctr, 5))                           //> 7
-  Counter.inc!(&@ctr, 2)
-  print(@ctr.value())                                          //> 9
-  replace_counter!(&@ctr)
-  print(advance_and_read!(&@ctr, 4))                           //> 18
+  $ctr: any Counter = Step { n: 1 }
+  $ctr.inc!()
+  print($ctr.value())                                          //> 2
+  print(advance_and_read!(&$ctr, 5))                           //> 7
+  Counter.inc!(&$ctr, 2)
+  print($ctr.value())                                          //> 9
+  replace_counter!(&$ctr)
+  print(advance_and_read!(&$ctr, 4))                           //> 18
 
-  // Immutable `&$`: concrete `&$fixed` upcasts safely to `&$any Clock`.
-  $fixed := FixedClock { at: 77 }
+  // `any Clock` passed by value and by reference.
+  $fixed: any Clock = FixedClock { at: 77 }
   print((peek_clock(&$fixed), peek_clock(&$c2)))               //> (77, 999)
 
-  // Interop with generic functions (`$c: Clock`, `&@c: Counter`).
+  // Interop with generic functions (`$c: Clock`, `&$c: Counter`).
   print((generic_tag($c1), generic_tag($c2)))                  //> ("t=100", "fixed:t=999")
-  generic_inc!(&@ctr)
-  print(@ctr.value())                                          //> 24
+  generic_inc!(&$ctr)
+  print($ctr.value())                                          //> 24
 
   // Function types containing `any Trait`.
   print(apply_shape(|$s| $s.area() * 2.0, Square { side: 3.0 }))     //> 18.0
   $sq: any Shape = Square { side: 3.0 }
   print(apply_ref(|&$s| $s.area(), &$sq))                            //> 9.0
-  apply_mut!(|&@c| @c.inc!(1), &@ctr)
-  print(@ctr.value())                                                //> 26
+  apply_mut!(|&$c| $c.inc!(1), &$ctr)
+  print($ctr.value())                                                //> 26
 
-  // Generic method on a trait (`rand.Generator.pick<T>`) works through `any Generator`.
-  @rng: any Generator = Xoshiro.new(42)
-  $a := @rng.pick(1...100)
-  @rng2 := Xoshiro.new(42)
-  assert($a == @rng2.pick(1...100))
+  // Generic method on a trait (`rand.Generator.pick!<T>`) works through `any Generator`.
+  $rng: any Generator = Xoshiro.new(42)
+  $a := $rng.pick!(1...100)
+  $rng2 := Xoshiro.new(42)
+  assert($a == $rng2.pick!(1...100))
 
   // Qualified stdlib trait `any http.Body` works with `Request.with_body`.
   $bodies: arr<any http.Body> = [
@@ -205,11 +205,11 @@ fn main() {
   print($bodies.map(|$b| Request.new(.post, "/").with_body($b).body)) //> ["hi", "k=v"]
 
   // Web API with `App { clock: any Clock }` and super-user header override.
-  @prod := App { clock: RealClock { base: 500 }, label: "api" }
-  print(http.handle_with(&@prod, Request.new(.get, "/now")).body)                                 //> "api:t=500"
-  print(http.handle_with(&@prod, Request.new(.get, "/now").with_header("X-As-Of", "2099")).body)  //> "api:fixed:t=2099"
-  @test_app := App { clock: FixedClock { at: 1 }, label: "test" }
-  print(http.handle_with(&@test_app, Request.new(.get, "/now")).body)                             //> "test:fixed:t=1"
+  $prod := App { clock: RealClock { base: 500 }, label: "api" }
+  print(http.handle_with(&$prod, Request.new(.get, "/now")).body)                                 //> "api:t=500"
+  print(http.handle_with(&$prod, Request.new(.get, "/now").with_header("X-As-Of", "2099")).body)  //> "api:fixed:t=2099"
+  $test_app := App { clock: FixedClock { at: 1 }, label: "test" }
+  print(http.handle_with(&$test_app, Request.new(.get, "/now")).body)                             //> "test:fixed:t=1"
 
   // Reflection: `Type.of($val)` gives concrete runtime type; `Type.of<any Trait>()` gives `.trait`.
   print((Type.of($c1).name, Type.of($c2).name))                //> ("RealClock", "FixedClock")
@@ -217,7 +217,7 @@ fn main() {
   print(($any_t.name, $any_t.kind() is .trait))                //> ("any Clock", true)
   $field := Type.of<App>().fields[0]
   print(($field.type_name, $field.type().name, $field.type().kind() is .trait)) //> ("any Clock", "any Clock", true)
-  $got := $field.get<any Clock>(@test_app)
+  $got := $field.get<any Clock>($test_app)
   print($got.unwrap().now())                                   //> 1
 
   // `print` / formatting on `any Trait`.
