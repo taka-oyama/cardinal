@@ -191,7 +191,7 @@ impl Glob {
             return Err("it is too long".into());
         }
         let mut parts = vec![];
-        for p in pattern.split('/').filter(|p| !p.is_empty()) {
+        for p in pattern.split('/').filter(|p| !p.is_empty() && *p != ".") {
             match p {
                 "**" if matches!(parts.last(), Some(Part::Folders)) => {}
                 "**" => parts.push(Part::Folders),
@@ -211,10 +211,10 @@ impl Glob {
 
     /// The paths that fit, sorted. What cannot be read is an error, with the path that it is about.
     pub fn find(&self) -> Result<Vec<PathBuf>, (PathBuf, io::Error)> {
-        let start = PathBuf::from(if self.absolute { "/" } else { "" });
         if self.parts.is_empty() {
-            return Ok(vec![start]);
+            return Ok(vec![if self.absolute { "/" } else { "." }.into()]);
         }
+        let start = PathBuf::from(if self.absolute { "/" } else { "" });
         let mut found = vec![];
         // Folders, and the parts that can fit what is in them.
         let mut left = vec![(start, BTreeSet::from([0]))];

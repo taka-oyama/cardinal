@@ -303,6 +303,14 @@ impl Checker<'_> {
             && self.adts[*id as usize].look == Look::TimeZone
         {
             d = d.help("make one with `TimeZone.new(..)`, which gives a `result`");
+        } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
+            && self.adts[*id as usize].look == Look::Path
+        {
+            d = d.help("make one with `Path.of(..)`, with `use fs.Path` at the top of the file");
+        } else if let (Ty::Str, Ty::Adt(id, _)) = (&want, &got)
+            && self.adts[*id as usize].look == Look::Path
+        {
+            d = d.help("`.to_str()` gives the text of a `Path`");
         } else if (&want, &got) == (&Ty::Char, &Ty::Str) {
             d = d.help("a `char` is written in single quotes, as in `'a'`");
         } else if let (Ty::Adt(SEQ, _), Ty::Adt(RANGE, _)) | (Ty::Adt(RANGE, _), Ty::Adt(SEQ, _)) = (&want, &got) {

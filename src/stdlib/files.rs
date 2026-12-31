@@ -11,7 +11,6 @@ use crate::ir::FileOp as Op;
 use crate::types::IntTy;
 use crate::value::{Value, Waiter};
 use std::borrow::Cow;
-use std::ffi::OsStr;
 use std::fs::{self, File, Metadata, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -39,6 +38,9 @@ enum Kind {
     NotText,
     NoSpace,
     BadPattern,
+    /// Only `Path.child` makes it, in `fs.card`.
+    #[allow(dead_code, reason = "it keeps the place of the ones after it")]
+    BadName,
     Other,
 }
 
@@ -501,11 +503,6 @@ fn remove(path: &Path) -> R<()> {
 }
 
 fn remove_dir(path: &Path, all: bool) -> R<()> {
-    // With a `/` at the end, a link would count as the folder that it leads to.
-    let bytes = path.as_os_str().as_encoded_bytes();
-    let end = bytes.iter().rposition(|b| *b != b'/').map_or(bytes.len(), |i| i + 1);
-    // SAFETY: it ends where a `/` was, or where it did before.
-    let path = Path::new(unsafe { OsStr::from_encoded_bytes_unchecked(&bytes[..end]) });
     let there = fs::symlink_metadata(path).at(path)?;
     if there.is_symlink() {
         return Err(Wrong::new(
@@ -586,7 +583,14 @@ fn find(pattern: &str) -> Result<Vec<Info>, Failure> {
 fn list(folder: &Path) -> R<Vec<Info>> {
     let mut all = vec![];
     for entry in fs::read_dir(folder).at(folder)? {
-        all.extend(info_in(&entry.at(folder)?.path()));
+        let name = entry.at(folder)?.file_name();
+        // As `/` of an `fs.Path` does it.
+        let around = if folder == Path::new(".") {
+            Path::new("")
+        } else {
+            folder
+        };
+        all.extend(info_in(&around.join(name)));
     }
     all.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(all)

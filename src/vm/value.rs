@@ -683,7 +683,7 @@ impl Value {
                     }
                     // Nobody but the interpreter can look into it.
                     (_, [Value::Session(_)]) => return write!(out, "{}(..)", info.name).unwrap(),
-                    (Look::TimeZone, [name]) => return out.push_str(name.text().unwrap_or("")),
+                    (Look::TimeZone | Look::Path, [text]) => return out.push_str(text.text().unwrap_or("")),
                     _ => {}
                 }
                 write!(out, "{} {{", info.name).unwrap();

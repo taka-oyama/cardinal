@@ -88,6 +88,7 @@ pub enum Look {
     DateTime,
     /// As the text in the one field.
     TimeZone,
+    Path,
     /// As in the program, `1...5`.
     Range,
     /// As an address. The fields are those of `uri::Uri`.

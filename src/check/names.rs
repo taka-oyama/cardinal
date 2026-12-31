@@ -255,6 +255,9 @@ impl Checker<'_> {
             ("http", "query" | "post" | "put" | "patch") if self.is_built_in("http.") => d.help(format!(
                 "write `Client.new().{item}($url, $value)`, with `use http.Client` at the top of the file"
             )),
+            ("fs", "join") if self.is_built_in("fs.") => {
+                d.help("write `$folder / $name`, where `$folder` is a `Path`, made with `Path.of(..)`")
+            }
             ("http", "send") if self.is_built_in("http.") => {
                 d.help("write `Client.new().send($request)`, with `use http.Client` at the top of the file")
             }

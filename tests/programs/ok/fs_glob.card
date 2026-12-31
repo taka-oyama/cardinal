@@ -1,21 +1,22 @@
 use fs
+use fs.Path
 
 fn paths($pattern: str): arr<str> {
-  match fs.glob($pattern) { ok($all) => $all.map(|$i| $i.path), err($e) => [$"{$e.kind} {$e.path}: {$e.message}"] }
+  match fs.glob($pattern) { ok($all) => $all.map(|$i| $"{$i.path}"), err($e) => [$"{$e.kind} {$e.path}: {$e.message}"] }
 }
 
 fn main(): result<nothing, fs.Error> {
-  for $dir in ["a/b/c", "a/.git/x", "d"] { try fs.make_dir($dir) }
+  for $dir in ["a/b/c", "a/.git/x", "d"] { try fs.make_dir(Path.of($dir)) }
   for $file in [
     "1.txt", "2.txt", "10.md", ".env", "[x]*.txt", "a/1.txt", "a/b/2.txt", "a/b/c/3.md", "a/.git/1.txt",
     "a/.git/x/1.txt", "a/b/.hidden.txt", "d/1.txt",
-  ] { try fs.write($file, "abc") }
+  ] { try fs.write(Path.of($file), "abc") }
 
   print(paths("*.txt"))        //> ["1.txt", "2.txt", "[x]*.txt"]
   print(paths("?.txt"))        //> ["1.txt", "2.txt"]
   print(paths("[!2].txt"))     //> ["1.txt"]
   print(paths("{1.txt,*.md}")) //> ["1.txt", "10.md"]
-  print(paths("./*.md"))       //> ["./10.md"]
+  print(paths("./*.md"))       //> ["10.md"]
   print(paths("*"))            //> ["1.txt", "10.md", "2.txt", "[x]*.txt", "a", "d"]
   print(paths("*/"))           //> ["a", "d"]
   print(paths(".*"))           //> [".env"]
@@ -41,7 +42,7 @@ fn main(): result<nothing, fs.Error> {
   $all := try fs.glob("a/*")
   print($all.map(|$i| ($i.name, $i.kind, $i.size))) //> [("1.txt", file, 3), ("b", dir, 0)]
   $here := (try fs.glob("/")).map(|$i| ($i.path, $i.name, $i.kind))
-  print($here) //> [("/", "/", dir)]
+  print($here) //> [(/, "/", dir)]
 
   print(paths(""))         //> ["bad_pattern : cannot look for ``: it is empty"]
   print(paths("a/**.txt")) //> ["bad_pattern a/**.txt: cannot look for `a/**.txt`: `**` must stand alone between two `/`, unlike in `**.txt`"]

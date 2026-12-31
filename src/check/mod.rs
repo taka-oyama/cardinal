@@ -627,6 +627,7 @@ impl<'a> Checker<'a> {
                             "Date" if self.in_built_in() => ir::Look::Date,
                             "DateTime" if self.in_built_in() => ir::Look::DateTime,
                             "TimeZone" if self.in_built_in() => ir::Look::TimeZone,
+                            "Path" if self.prefix() == "fs." && self.in_built_in() => ir::Look::Path,
                             "range" if self.in_built_in() => ir::Look::Range,
                             "Uri" if self.in_built_in() => ir::Look::Uri,
                             "Request" | "Response" | "Error" if self.prefix() == "http." && self.in_built_in() => {

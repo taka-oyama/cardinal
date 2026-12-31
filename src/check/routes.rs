@@ -64,6 +64,7 @@ impl<'a> Checker<'a> {
             "json" | "text" | "html" | "redirect" if is("Response") => {
                 d.help(format!("write `Response.new($request).with_{name}(..)`"))
             }
+            "new" if self.adts[id as usize].look == ir::Look::Path => d.help("write `Path.of(..)`"),
             _ => d,
         }
     }
