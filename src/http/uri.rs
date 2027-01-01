@@ -124,6 +124,13 @@ pub fn part(name: &str, s: &str) -> Result<String, String> {
     }
 }
 
+/// The `file://` URL of an absolute path. All but letters, digits and `-._~/` is escaped, as in Python.
+pub fn file(path: &str) -> String {
+    let mut out = String::from("file://");
+    escape(path, "-._~/", &mut out);
+    out
+}
+
 pub fn parse(text: &str) -> Result<Uri<String>, String> {
     let (rest, fragment) = match text.split_once('#') {
         Some((rest, f)) => (rest, Some(tidy(f, "?"))),

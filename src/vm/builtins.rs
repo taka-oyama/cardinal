@@ -850,6 +850,7 @@ impl Vm<'_> {
             (PathNew, [s]) => Value::Path(Rc::new(crate::path::canonicalize(text(s)))),
             (PathRaw, [s]) => Value::Path(Rc::new(text(s).into())),
             (PathText, [Value::Path(p)]) => Value::str(p.as_str()),
+            (PathUrl, [Value::Path(p)]) => Value::str_known(uri::file(p), true),
 
             (Pick, [r]) => picked(self.prog, rand::pick(&mut rand::System, r), r, span)?,
             (PickFrom, [r, numbers]) => {

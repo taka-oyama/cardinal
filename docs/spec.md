@@ -4155,6 +4155,7 @@ fn main() {
 | `relative_to($folder: path): option<path>` | The way there from that folder, or `none` if it is not in it |
 | `absolute?(): bool` | Whether it starts with `/`. All others start from the folder in which the program was started, not from the one of its file |
 | `to_str(): str` | The path as text, as `print` shows it |
+| `to_url(): str` | Its [`file://` URL](#paths-as-urls). The path has to start with `/` |
 | `natural(): arr<str.NaturalKey>` | The [natural key](#natural-order) of each of its names, to sort by |
 
 - Each path has one way to be written. `p"./photos//2026/"` is `photos/2026`, so the two are equal, also as keys of a `map`. A `..` stays, as the folder before it can be a link.
@@ -4233,6 +4234,22 @@ fn main(): result<nothing, fs.Error> {
 ```
 
 All methods of a `path` only look at the text, and what asks the disk is a function of `fs`.
+
+##### Paths as URLs
+
+`to_url` gives the `file://` URL of a path, for a link or a program that wants one:
+
+```
+fn main() {
+  print(p"/srv/my app/a#1.txt".to_url())    //> file:///srv/my%20app/a%231.txt
+  print(p"/srv/100%/é.png".to_url())        //> file:///srv/100%25/%C3%A9.png
+  print(p"my app/a.txt".to_url())           //! the path `my app/a.txt` does not start with `/`
+}
+```
+
+- Letters from `a` to `z`, digits and `-`, `.`, `_`, `~` and `/` stay, and each byte of all else is written as `%20` and the like. A `%` is always the character itself, so `a%20b` becomes `a%2520b`.
+- A URL has no current folder, so a path that does not start with `/` stops the program. Use `(try fs.resolve($path)).to_url()` for a file that is there.
+- A `..` stays, but browsers take it away as [`normalize`](#paths-with-) does, without a look at links.
 
 #### Replacing a file
 

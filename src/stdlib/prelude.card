@@ -99,6 +99,7 @@ native fn __regex_replace_first($regex: regex, $text: str, $with: str): str
 native fn __path_new($text: str): path
 native fn __path_raw($text: str): path
 native fn __path_text($path: path): str
+native fn __path_url($path: path): str
 
 native fn __once_new<T>(): once<T>
 
@@ -2299,6 +2300,17 @@ extend path {
   ///
   /// p"a/b".to_str().len()   //> 3
   pub fn to_str($self): str { __path_text($self) }
+
+  /// The `file://` URL of the path, with `%20` and the like for what cannot stand in one as it is. A path that is not
+  /// `absolute?` stops the program, as such a URL starts at `/`. `fs.resolve` gives an absolute one.
+  ///
+  /// p"/srv/my app/a#1.txt".to_url()   //> file:///srv/my%20app/a%231.txt
+  pub fn to_url($self): str {
+    if not $self.absolute?() {
+      panic($"the path `{$self}` does not start with `/`, which a `file://` URL needs: `fs.resolve` gives one that does")
+    }
+    __path_url($self)
+  }
 
   /// What to sort by so that the numbers in its names go by their value. It has the key of each name, so the first
   /// folder decides first, as in the normal order of paths.

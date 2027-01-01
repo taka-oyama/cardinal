@@ -92,6 +92,10 @@ fn main() {
   print(["b", "a-b", "a/b", "a", "a.b", "a/b-c", "a/b/c", "/b", "/", "a b", ".", "..", "a/-"].map(|$t| path.new($t)).sort()) //> [., .., /, /b, a, a/-, a/b, a/b/c, a/b-c, a b, a-b, a.b, b]
   print((p"a/b" < p"a-b", p"a" < p"a/b", p"a//b" <= p"a/b"))                                                                 //> (true, true, true)
   print(($cat.to_str(), $"{$cat}", $cat.to_str().len()))                                                                     //> ("a.b/é.png", "a.b/é.png", 9)
+
+  // As a URL.
+  print(["/", "/a b//c/", "/a%20b", "/a?b#c&d=e", "/é/日", "/a-b_c.d~e", "/a:b+c(d)\"\\", "/a/../b", "/a\nb"].map(|$t| path.new($t).to_url()))
+  //> ["file:///", "file:///a%20b/c", "file:///a%2520b", "file:///a%3Fb%23c%26d%3De", "file:///%C3%A9/%E6%97%A5", "file:///a-b_c.d~e", "file:///a%3Ab%2Bc%28d%29%22%5C", "file:///a/../b", "file:///a%0Ab"]
   $json := Json.encode(Photo { file: $cat, title: "Cat" })
   print($json)                                                 //> {"file":"a.b/é.png","title":"Cat"}
   print(Json.decode<Photo>($json))                             //> ok(Photo { file: a.b/é.png, title: "Cat" })

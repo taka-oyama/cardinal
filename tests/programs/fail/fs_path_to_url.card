@@ -1,0 +1,4 @@
+fn main() {
+  print(p"/a b".to_url())    //> file:///a%20b
+  print(p"a b.txt".to_url()) //! the path `a b.txt` does not start with `/`, which a `file://` URL needs: `fs.resolve` gives one that does
+}

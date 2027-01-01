@@ -96,6 +96,7 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("__path_new", Some(B::PathNew)),
     ("__path_raw", Some(B::PathRaw)),
     ("__path_text", Some(B::PathText)),
+    ("__path_url", Some(B::PathUrl)),
     ("__pid", Some(B::Pid)),
     ("__program_path", Some(B::ProgramPath)),
     ("__query", Some(B::HttpQuery)),
