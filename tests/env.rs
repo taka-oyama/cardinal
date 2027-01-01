@@ -142,6 +142,15 @@ fn cores() {
     prints(cardinal().arg(&path), &format!("{want}\n"));
 }
 
+#[cfg(unix)]
+#[test]
+fn hostname() {
+    let path = file("hostname.card", "use os\nfn main() { print(os.hostname()) }\n");
+    let (want, _, ok) = run(Command::new("uname").arg("-n"));
+    assert!(ok && !want.trim().is_empty());
+    prints(cardinal().arg(&path), &want);
+}
+
 #[test]
 fn incomplete_commands() {
     let path = file("args_check.card", ARGS);

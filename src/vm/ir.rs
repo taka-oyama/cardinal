@@ -395,6 +395,8 @@ pub enum Builtin {
     StartTime,
     /// How many cores the program can use.
     Cores,
+    /// The name of the computer.
+    Hostname,
     /// The time since 1970, in nanoseconds.
     Now,
     /// Waits for at least that many nanoseconds.

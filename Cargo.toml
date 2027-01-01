@@ -56,8 +56,8 @@ twox-hash = { version = "2.1.5", default-features = false, features = ["std", "x
 unicode-segmentation = "1.14.0"
 zstd = { version = "0.14", default-features = false }
 
-# The tests run programs in a terminal.
-[target.'cfg(unix)'.dev-dependencies]
+# The name of the computer. The tests also run programs in a terminal with it. Others here use it as well.
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dev-dependencies]

@@ -3980,17 +3980,28 @@ This module comes with the interpreter and is about the computer that the progra
 use os
 
 fn main() {
-  print(os.cores() >= 1)   //> true
+  print(os.cores() >= 1)             //> true
+  print(not os.hostname().empty?())  //> true
 }
 ```
 
 | Function | |
 | --- | --- |
 | `os.cores(): int` | How many cores the program can use, at least 1 |
+| `os.hostname(): str` | The name of the computer, as the command `hostname` shows it |
 
-- These are the virtual ones. With 4 real cores that run two threads each, it gives 8.
+About `os.cores()`:
+
+- It counts virtual cores. With 4 real cores that run two threads each, it gives 8.
 - Limits count. If a container or `taskset` lets the program use only 2 of them, it gives 2 on Linux. A limit such as 2.5 is rounded down.
 - All [tasks](#when-tasks-take-turns) of a program share one core. So the number helps to decide how many copies of a server to start, but not how many tasks.
+
+About `os.hostname()`:
+
+- In a container it is the name of the container. Docker uses the start of the container's id, and Kubernetes the name of the pod, unless told otherwise. So it can tell several copies of a server apart in logs.
+- It may have a domain behind it, such as `atlas.local` on a Mac.
+- The system is asked at each call, so a new name shows up while the program runs.
+- It is a panic if the name is not valid UTF-8.
 
 ### `fs`
 

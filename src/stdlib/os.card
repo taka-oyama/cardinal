@@ -2,8 +2,13 @@
 mod os
 
 native fn __cores(): int
+native fn __hostname(): str
 
 /// How many cores the program can use, at least 1. A core that runs two threads at once counts as two, and
 /// limits count too, such as that of a container. All tasks of a program share one core, so this helps to
 /// decide how many programs to start, not how many tasks.
 pub fn cores(): int { __cores() }
+
+/// The name of the computer in its network, as the command `hostname` shows it. In a container it is the name
+/// of the container, which is often its id.
+pub fn hostname(): str { __hostname() }

@@ -351,6 +351,31 @@ fn arguments(args: &[OsString]) -> Result<Value, String> {
     Ok(Value::arr(args.iter().map(text).collect::<Result<_, _>>()?))
 }
 
+/// The standard library has this too, but not yet in stable Rust.
+#[cfg(unix)]
+fn hostname() -> Result<Value, String> {
+    // No system allows more than 255 bytes. The last one stays 0, as a name that is cut off may not end in one.
+    let mut name = [0u8; 256];
+    // SAFETY: it writes at most the given number of bytes, all of them inside `name`.
+    if unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1) } != 0 {
+        let e = std::io::Error::last_os_error();
+        return Err(format!("cannot read the name of the computer: {e}"));
+    }
+    let name = name.split(|&b| b == 0).next().unwrap_or_default();
+    match str::from_utf8(name) {
+        Ok(name) => Ok(Value::str(name)),
+        Err(_) => Err(format!(
+            "the name of the computer, \"{}\", is not valid UTF-8",
+            name.escape_ascii()
+        )),
+    }
+}
+
+#[cfg(not(unix))]
+fn hostname() -> Result<Value, String> {
+    Err("cannot read the name of the computer on this system".into())
+}
+
 pub fn text(v: &Value) -> &str {
     v.text().expect("checked: this is a str")
 }
@@ -598,6 +623,7 @@ impl Vm<'_> {
             (StartTime, _) => wide(self.launch.start.time),
             // It always runs on one, also if the system does not tell.
             (Cores, _) => int(std::thread::available_parallelism().map_or(1, |n| n.get() as i64)),
+            (Hostname, _) => hostname().or_else(|m| panic(span, m))?,
 
             (Now, _) => wide(time::now()),
             (NewTasks, _) => self.new_tasks(),

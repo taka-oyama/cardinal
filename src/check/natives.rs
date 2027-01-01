@@ -77,6 +77,7 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("__fs_write", Some(B::Files(FileOp::Write))),
     ("__fs_write_bin", Some(B::Files(FileOp::Write))),
     ("__hmac_sha256", Some(B::HmacSha256)),
+    ("__hostname", Some(B::Hostname)),
     ("__instant_from_nanos", Some(B::InstantFromNanos)),
     ("__instant_nanos", Some(B::InstantNanos)),
     ("__joined", Some(B::HttpJoined)),
