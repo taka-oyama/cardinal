@@ -3276,7 +3276,7 @@ These requests never reach a function:
 | The method is not in `Method` | 501 |
 | The body is larger than `max_body` | 413 |
 | The body is not UTF-8 | 400 |
-| The body takes longer than 30 seconds to arrive | 408 |
+| The body takes longer than `body_timeout` to arrive, 30 seconds by default | 408 |
 
 An error is sent as `{"error": "message"}`. A `HEAD` request is answered as a `get` without the body.
 
@@ -3330,7 +3330,7 @@ Those that set the body also set its `Content-Type`.
 
 | Function | Does |
 | --- | --- |
-| `serve($port: int = 8080, $host: str = "127.0.0.1", $max_body: int = 2_097_152, $keep_alive_timeout: dur = 75s, $gzip: bool = false)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes. `$keep_alive_timeout` is how long the connection of a client stays open between two requests. The default is longer than the 60 seconds that many load balancers use, as the server should not be the first to close it. With `0s`, each request gets a connection of its own. `$gzip` [packs the answers](#packed-answers) |
+| `serve($port: int = 8080, $host: str = "127.0.0.1", $max_body: int = 2_097_152, $keep_alive_timeout: dur = 75s, $body_timeout: dur = 30s, $stop_timeout: dur = 10s, $gzip: bool = false)` | Answers requests until the program is told to stop. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from others. With port 0, the system picks one. The address is written to standard error. `$max_body` is in bytes. `$keep_alive_timeout` is how long the connection of a client stays open between two requests. The default is longer than the 60 seconds that many load balancers use, as the server should not be the first to close it. With `0s`, each request gets a connection of its own. `$body_timeout` is how long a client can take to send a body, which matters for large ones on slow connections. `$stop_timeout` is how long the last answers can take once the program is [told to stop](#many-requests-at-once). With `0s`, it waits for none. `$gzip` [packs the answers](#packed-answers) |
 | `serve_with(&$state, ..)` | The same, for routes that take a state |
 | `handle($request: Request): Response` | Answers one request |
 | `handle_with(&$state, $request: Request): Response` | The same, with a state |
@@ -3493,7 +3493,7 @@ A function that calculates for long without a wait still holds up all others, as
 
 An error that stops a function, such as a bad index, does not stop the server. The same goes for an error in a task that the function started. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed.
 
-`serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or after 10 seconds. A function that sleeps then is not woken, and counts as one that is still busy. A second signal ends the program at once, also if `serve` has returned and the program does something else.
+`serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or `stop_timeout` is over, 10 seconds by default. What sends the signal should wait longer than that before it ends the program by force. A function that sleeps then is not woken, and counts as one that is still busy. A second signal ends the program at once, also if `serve` has returned and the program does something else.
 
 If a function is still busy when `serve` should return, the program ends about a second later, with exit code 1. One that calls [`proc.stop_requested?`](#stopping-cleanly) has all the time it needs instead, until a second signal. In such a program, `serve` returns at once if the first signal has come before it is called.
 

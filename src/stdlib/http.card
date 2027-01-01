@@ -649,9 +649,9 @@ fn at_least($least: int, $n: int, $name: str): int {
   $n
 }
 
-fn not_negative($keep_alive_timeout: dur): __i128 {
-  if $keep_alive_timeout < 0s { panic("`keep_alive_timeout` cannot be negative") }
-  __dur_nanos($keep_alive_timeout)
+fn not_negative($time: dur, $name: str): __i128 {
+  if $time < 0s { panic($"`{$name}` cannot be negative") }
+  __dur_nanos($time)
 }
 
 // Both return once the program is told to stop, by Ctrl+C or `SIGTERM`, and the last answers are sent.
@@ -659,16 +659,22 @@ fn not_negative($keep_alive_timeout: dur): __i128 {
 /// Answers requests with the routes of the program until it is told to stop, by Ctrl+C or `SIGTERM`, and the last
 /// answers are sent. The default `$host` only takes requests from the same computer, and `"0.0.0.0"` takes those from
 /// others. With port 0, the system picks one. `$max_body` is in bytes. `$keep_alive_timeout` is how long a connection
-/// stays open between two requests. `$gzip` packs the answers for clients that can unpack them.
+/// stays open between two requests, `$body_timeout` how long a client can take to send a body, and `$stop_timeout` how
+/// long the last answers can take. `$gzip` packs the answers for clients that can unpack them.
 pub fn serve(
   $port: int = 8080,
   $host: str = "127.0.0.1",
   $max_body: int = 2_097_152,
   $keep_alive_timeout: dur = 75s,
+  $body_timeout: dur = 30s,
+  $stop_timeout: dur = 10s,
   $gzip: bool = false,
 ) {
   $max_body := at_least(0, $max_body, "max_body")
-  $listening := __listen($host, checked_port($port), $max_body, not_negative($keep_alive_timeout), $gzip)
+  $keep_alive := not_negative($keep_alive_timeout, "keep_alive_timeout")
+  $body := not_negative($body_timeout, "body_timeout")
+  $stop := not_negative($stop_timeout, "stop_timeout")
+  $listening := __listen($host, checked_port($port), $max_body, $keep_alive, $body, $stop, $gzip)
   if $listening is err($why) { panic($why) }
   answer_all()
   __done()
@@ -682,10 +688,15 @@ pub fn serve_with<S>(
   $host: str = "127.0.0.1",
   $max_body: int = 2_097_152,
   $keep_alive_timeout: dur = 75s,
+  $body_timeout: dur = 30s,
+  $stop_timeout: dur = 10s,
   $gzip: bool = false,
 ) {
   $max_body := at_least(0, $max_body, "max_body")
-  $listening := __listen($host, checked_port($port), $max_body, not_negative($keep_alive_timeout), $gzip)
+  $keep_alive := not_negative($keep_alive_timeout, "keep_alive_timeout")
+  $body := not_negative($body_timeout, "body_timeout")
+  $stop := not_negative($stop_timeout, "stop_timeout")
+  $listening := __listen($host, checked_port($port), $max_body, $keep_alive, $body, $stop, $gzip)
   if $listening is err($why) { panic($why) }
   __share($state)
   answer_all_shared()
@@ -724,7 +735,7 @@ pub struct Session {
   pub fn new($max_connections: int = NO_LIMIT, $keep_alive_timeout: dur = 30s, $cache_size: int = 0): self {
     $max_connections := at_least(1, $max_connections, "max_connections")
     $cache_size := at_least(0, $cache_size, "cache_size")
-    self { kept: __session($max_connections, not_negative($keep_alive_timeout), true, $cache_size) }
+    self { kept: __session($max_connections, not_negative($keep_alive_timeout, "keep_alive_timeout"), true, $cache_size) }
   }
   // For a client that gets none. It only has connections.
   fn of_client(): self { self { kept: __session(NO_LIMIT, __dur_nanos(30s), false, 0) } }
@@ -897,7 +908,15 @@ pub struct Client {
 }
 
 // The server. It gets its limits, and hands out one request after the other until it has to stop.
-native fn __listen($host: str, $port: int, $max_body: int, $keep_alive_nanos: __i128, $gzip: bool): result<nothing, str>
+native fn __listen(
+  $host: str,
+  $port: int,
+  $max_body: int,
+  $keep_alive_nanos: __i128,
+  $body_nanos: __i128,
+  $stop_nanos: __i128,
+  $gzip: bool,
+): result<nothing, str>
 native fn __next_request(): option<Request>
 native fn __respond($response: Response)
 native fn __done()

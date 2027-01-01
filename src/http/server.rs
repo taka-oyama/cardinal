@@ -34,10 +34,6 @@ use tokio::time::{Sleep, sleep, sleep_until, timeout};
 const QUEUE: usize = 1024;
 /// How long a client can take to send all that comes before the body.
 const HEAD_TIME: Duration = Duration::from_secs(30);
-/// How long a client can take to send a body.
-const BODY_TIME: Duration = Duration::from_secs(30);
-/// How long the last responses can take when the program is told to stop.
-const STOP_TIME: Duration = Duration::from_secs(10);
 
 /// Packing a shorter answer saves nothing, as it fits into one packet anyway.
 const SMALL_BODY: u64 = 1 << 10;
@@ -53,6 +49,10 @@ pub struct Options {
     pub max_body: usize,
     /// How long to keep a connection that nobody uses.
     pub keep_alive: Duration,
+    /// How long a client can take to send a body.
+    pub body_time: Duration,
+    /// How long the last responses can take when the program is told to stop.
+    pub stop_time: Duration,
     /// Whether to pack answers.
     pub gzip: bool,
 }
@@ -197,7 +197,7 @@ async fn accept(
     let _ = stop.send(true);
     let all = async { while clients.join_next().await.is_some() {} };
     tokio::select! {
-        _ = timeout(STOP_TIME, all) => {}
+        _ = timeout(options.stop_time, all) => {}
         // Asked twice, so somebody is in a hurry.
         _ = signals.changed() => std::process::exit(1),
     }
@@ -381,7 +381,7 @@ async fn answer(
     options: Options,
 ) -> Result<Response, Infallible> {
     let unpacks = options.gzip && takes_gzip(request.headers());
-    Ok(match pass_on(request, queue, options.max_body).await {
+    Ok(match pass_on(request, queue, options).await {
         Ok(a) if options.gzip => packed(response(a), unpacks).await,
         Ok(a) => response(a),
         Err((status, why)) => refusal(status, why),
@@ -392,17 +392,17 @@ async fn answer(
 async fn pass_on(
     request: Request<Incoming>,
     queue: &mpsc::Sender<Received>,
-    max_body: usize,
+    options: Options,
 ) -> Result<Answer, (StatusCode, &'static str)> {
     let (head, body) = request.into_parts();
     let known = METHODS.iter().position(|m| *m == head.method.as_str());
     let method = known.ok_or((StatusCode::NOT_IMPLEMENTED, "the method is not known"))?;
     let too_large = (StatusCode::PAYLOAD_TOO_LARGE, "the body is too large");
     // Most clients say how much they will send.
-    if body.size_hint().lower() > max_body as u64 {
+    if body.size_hint().lower() > options.max_body as u64 {
         return Err(too_large);
     }
-    let body = match timeout(BODY_TIME, Limited::new(body, max_body).collect()).await {
+    let body = match timeout(options.body_time, Limited::new(body, options.max_body).collect()).await {
         Ok(Ok(body)) => body.to_bytes(),
         Ok(Err(e)) if e.is::<LengthLimitError>() => return Err(too_large),
         Ok(Err(_)) => return Err((StatusCode::BAD_REQUEST, "the body cannot be read")),

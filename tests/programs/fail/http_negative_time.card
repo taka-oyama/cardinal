@@ -1,0 +1,9 @@
+use http
+use http.Route
+
+#[Route.get("/")]
+fn root(): str { "here" }
+
+fn main() {
+  http.serve(port: 0, stop_timeout: 1s - 2s) //! `stop_timeout` cannot be negative
+}

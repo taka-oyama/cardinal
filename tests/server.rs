@@ -443,6 +443,74 @@ fn connections_for_one_request() {
     }
 }
 
+/// A server that waits this long for bodies, and for the last answers.
+fn with_limits(name: &str, body: &str, stop: &str) -> Server {
+    let program = r#"
+use http
+use http.{Request, Route}
+use time
+
+struct App { mut size: int }
+
+#[Route.post("/size")]
+fn size(&$app: App, $request: Request): int {
+  $app.size = $request.body.len()
+  $app.size
+}
+
+#[Route.get("/sleep")]
+fn sleep(): str {
+  time.sleep(24h)
+  "slept"
+}
+
+fn main() {
+  $app := App { size: 0 }
+  http.serve_with(&$app, port: 0, body_timeout: BODY, stop_timeout: STOP)
+}
+"#;
+    Server::run(name, &program.replace("BODY", body).replace("STOP", stop))
+}
+
+#[test]
+fn slow_bodies() {
+    let s = with_limits("slow_bodies", "600ms", "24h");
+    let head = "POST /size HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\nContent-Length: 5\r\n\r\n";
+    let mut c = s.connect();
+    c.write_all(format!("{head}[\"a").as_bytes()).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    c.write_all(b"\"]").unwrap();
+    read_to(&mut c, "\r\n\r\n5");
+    let start = Instant::now();
+    c.write_all(format!("{head}[\"a").as_bytes()).unwrap();
+    let answer = read_to(&mut c, "}");
+    has(&answer, "408", r#"{"error":"the body took too long"}"#);
+    let time = start.elapsed();
+    assert!(
+        time > Duration::from_millis(500) && time < Duration::from_secs(5),
+        "{time:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn slow_last_answers() {
+    let mut s = with_limits("slow_last_answers", "24h", "600ms");
+    let mut c = s.connect();
+    c.write_all(b"GET /sleep HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let start = Instant::now();
+    s.terminate();
+    // The connection is closed without an answer.
+    assert_eq!(c.read(&mut [0; 1]).unwrap_or(0), 0);
+    let time = start.elapsed();
+    assert!(
+        time > Duration::from_millis(500) && time < Duration::from_secs(5),
+        "{time:?}"
+    );
+    assert_eq!(s.process.wait().unwrap().code(), Some(1));
+}
+
 #[test]
 fn packed_answers() {
     let program = r#"

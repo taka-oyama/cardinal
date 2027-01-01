@@ -127,8 +127,8 @@ fn method_name(v: &Value) -> &'static str {
     }
 }
 
-/// How long to keep an unused connection. One that never ends would be too long for the clock.
-fn keep_alive_time(nanos: &Value) -> Duration {
+/// How long something can take, such as an unused connection. One that never ends would be too long for the clock.
+fn time_limit(nanos: &Value) -> Duration {
     const YEAR: Duration = Duration::from_hours(24 * 365);
     time::to_wait(number(nanos)).map_or(Duration::ZERO, |d| d.min(YEAR))
 }
@@ -139,7 +139,7 @@ pub fn session(max_connections: &Value, keep_alive: &Value, cookies: bool, cache
     Value::Session(Rc::new(Session::new(client::Options {
         // Nobody has more than this, and the largest number means that there is no limit.
         max_connections: u32::try_from(max).ok(),
-        keep_alive: keep_alive_time(keep_alive),
+        keep_alive: time_limit(keep_alive),
         cookies,
         cache: usize::try_from(number(cache)).unwrap_or(usize::MAX),
     })))
@@ -761,8 +761,8 @@ impl Vm<'_> {
     // ---- the server ----
 
     pub fn http_listen(&mut self, host: &str, options: &[Value], span: Span) -> Result<Value, Fail> {
-        let [port, max_body, keep_alive, gzip] = options else {
-            unreachable!("checked: it has four more arguments")
+        let [port, max_body, keep_alive, body_time, stop_time, gzip] = options else {
+            unreachable!("checked: it has six more arguments")
         };
         if self.server.as_ref().is_some_and(|s| !s.stopped()) {
             return panic(span, "this program is a server already");
@@ -771,7 +771,9 @@ impl Vm<'_> {
         self.server = None;
         let options = Options {
             max_body: usize::try_from(number(max_body)).unwrap_or(usize::MAX),
-            keep_alive: keep_alive_time(keep_alive),
+            keep_alive: time_limit(keep_alive),
+            body_time: time_limit(body_time),
+            stop_time: time_limit(stop_time),
             gzip: matches!(gzip, Value::Bool(true)),
         };
         Ok(result(match Server::start(host, number(port) as u16, options) {
