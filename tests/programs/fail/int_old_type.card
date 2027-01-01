@@ -1,3 +1,0 @@
-fn next($x: i64): i64 { $x + 1 } //! unknown type `i64`
-//! write `int`
-fn main() { print(next(1)) }

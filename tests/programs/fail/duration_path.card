@@ -1,3 +1,0 @@
-use time
-fn wait($for: time.Duration) {} //! the module `time` has no type `Duration`
-fn main() {}                    //! write `dur`, which needs no `use`

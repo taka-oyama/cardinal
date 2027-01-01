@@ -463,7 +463,7 @@ impl<'a> Checker<'a> {
                 return Ok(o);
             };
             if let Some(m) = method {
-                // For a slip such as `is_ok`, it is better to hear about `ok?`.
+                // For a slip such as `some`, it is better to hear about `some?`.
                 let slip = self.marked_method(&ty, m).is_some() && !self.can_call(&args[0], m);
                 if slip || self.has_method(Head::Adt(*id), m) {
                     return Ok(o);
@@ -735,16 +735,14 @@ impl<'a> Checker<'a> {
                     let named = self.look(&self.adt_names, names::ItemKind::Type, &n.name);
                     let is_self = n.name == "self" && self.cx.types.get("self").and_then(Ty::head) == t.head();
                     if named != Some(*id) && !is_self {
-                        let d = Diag::new(n.span, format!("expected a variant of `{shown}`, found `{}`", n.name));
-                        return Err(builtins::rust_name(d, &n.name));
+                        return err(n.span, format!("expected a variant of `{shown}`, found `{}`", n.name));
                     }
                 }
                 let AdtKind::Enum(variants) = &adt.kind else {
                     return err(p.span, format!("`{shown}` is a struct, so it has no variants"));
                 };
                 let Some(i) = variants.iter().position(|(n, _)| *n == name.name) else {
-                    let d = Diag::new(name.span, format!("`{shown}` has no variant `{}`", name.name));
-                    return Err(builtins::rust_name(d, &name.name));
+                    return err(name.span, format!("`{shown}` has no variant `{}`", name.name));
                 };
                 if enum_.is_none() && !dot && *id > RESULT {
                     let call = if args.is_some() { "(..)" } else { "" };
@@ -1558,20 +1556,6 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn break_expr(&mut self, label: Option<&ast::Ident>, value: Option<&'a Expr>, span: Span) -> R<E> {
-        if let Some(Expr {
-            kind: ExprKind::Name(n),
-            span,
-        }) = value
-            && self
-                .cx
-                .f
-                .loops
-                .iter()
-                .any(|l| l.label.as_ref().is_some_and(|l| l[1..] == *n))
-            && self.find_const(n).is_none()
-        {
-            return Err(Diag::new(*span, "a label starts with `'`").help(format!("write `break '{n}`")));
-        }
         let (i, inside) = self.find_loop(label, span)?;
         self.cx.f.loops[i].breaks = true;
         let known = self.cx.f.loops[i].ty.clone();

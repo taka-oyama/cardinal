@@ -225,14 +225,6 @@ impl fmt::Display for TypeExpr {
     }
 }
 
-impl fmt::Display for Generic {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let bounds: Vec<String> = self.bounds.iter().map(TraitName::to_string).collect();
-        let colon = if bounds.is_empty() { "" } else { ": " };
-        write!(f, "{}{colon}{}", self.name.name, bounds.join(" + "))
-    }
-}
-
 impl fmt::Display for TraitName {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match &self.form {
@@ -240,15 +232,6 @@ impl fmt::Display for TraitName {
             None => write!(f, "{}", self.name.name),
         }
     }
-}
-
-/// `<T: Codec, U>`, or nothing without type parameters.
-pub fn show_generics(generics: &[Generic]) -> String {
-    if generics.is_empty() {
-        return String::new();
-    }
-    let all: Vec<String> = generics.iter().map(Generic::to_string).collect();
-    format!("<{}>", all.join(", "))
 }
 
 #[derive(Clone, Debug)]

@@ -1,3 +1,0 @@
-fn adder($n: int) -> fn(int) -> int { |$x| $x + $n }     //! write `:` and the type, as in `fn load($id: int): str`
-
-fn main() { print(adder(1)(2)) }

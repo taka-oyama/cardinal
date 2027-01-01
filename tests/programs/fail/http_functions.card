@@ -1,6 +1,0 @@
-use http
-
-fn main() {
-  // They are on `http.Client`.
-  _ = http.get("https://example.com") //! the module `http` has no function `get`
-}

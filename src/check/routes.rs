@@ -53,22 +53,6 @@ impl<'a> Checker<'a> {
         self.is_built_in(&self.adts[id as usize].module).then_some(id)
     }
 
-    /// Adds how to make a `Request` or a `Response`, if one would look for a function that does only that.
-    pub(super) fn made_with_new(&self, d: Diag, id: u32, name: &str) -> Diag {
-        let is = |n: &str| self.http_type(n) == Some(id);
-        match name {
-            "get" | "head" | "delete" if is("Request") => d.help(format!("write `Request.new(.{name}, $url)`")),
-            "post" | "put" | "patch" if is("Request") => {
-                d.help(format!("write `Request.new(.{name}, $url).with_body($value)`"))
-            }
-            "json" | "text" | "html" | "redirect" if is("Response") => {
-                d.help(format!("write `Response.new($request).with_{name}(..)`"))
-            }
-            "of" if self.adts[id as usize].look == ir::Look::Path => d.help("write `Path.new(..)`"),
-            _ => d,
-        }
-    }
-
     /// The trait `http.Body`.
     pub(super) fn body_trait(&self) -> Option<u32> {
         let id = *self.trait_names.get("http.Body")?;

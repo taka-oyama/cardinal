@@ -1,7 +1,0 @@
-use fs
-
-fn main() {
-  print(fs.join("a", "b"))
-  //! `join`
-  //! write `$folder / $name`, where `$folder` is a `Path`
-}

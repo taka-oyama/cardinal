@@ -51,16 +51,6 @@ impl IntTy {
     }
 }
 
-/// What to write instead of a number type that other languages have.
-pub fn other_number_type(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
-        | "integer" | "Int" | "Integer" => "int",
-        "f32" | "f64" | "double" => "float",
-        _ => return None,
-    })
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Ty {
     Int(IntTy),

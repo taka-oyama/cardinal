@@ -104,9 +104,6 @@ impl Parser {
                 span,
             };
         }
-        if !self.toks[self.pos].nl || self.in_parens {
-            self.not_foreign()?;
-        }
         self.depth -= 1;
         Ok(lhs)
     }
@@ -132,15 +129,6 @@ impl Parser {
             span: value.span.to(pat.span),
             kind: ExprKind::Is(Box::new(value), pat),
         })
-    }
-
-    pub(super) fn not_foreign(&self) -> R<()> {
-        match FOREIGN.iter().find(|(symbol, _)| self.is(symbol)) {
-            Some((symbol, own)) => {
-                Err(Diag::new(self.span(), format!("`{symbol}` is not an operator")).help(format!("write `{own}`")))
-            }
-            None => Ok(()),
-        }
     }
 
     /// The rest of `lo...hi` or `lo..<hi` after `lo`.
@@ -174,9 +162,6 @@ impl Parser {
         if self.is("...") || self.is("..<") {
             return Err(Diag::new(start, "a range without a first number only works in `match`")
                 .help("write where it starts, as in `0..<5`"));
-        }
-        if self.is("!") {
-            return Err(Diag::new(start, "`!` is not an operator").help("write `not`"));
         }
         if self.is("-") {
             self.depth += 1;
@@ -324,20 +309,9 @@ impl Parser {
                 let index = self.context(true, false, Self::expr)?;
                 self.expect("]")?;
                 ExprKind::Index(Box::new(e), Box::new(index))
-            } else if self.continues("?") {
-                let next = &self.toks[self.pos + 1];
-                let chooses = match &next.tok {
-                    Tok::Eof => false,
-                    Tok::Punct(p) => matches!(*p, "(" | "[" | "-" | "!"),
-                    _ => true,
-                };
-                return Err(if chooses && !next.nl {
-                    Diag::new(self.span(), "`?` does not choose between two values")
-                        .help("write `if .. { .. } else { .. }`, which gives a value")
-                } else {
-                    Diag::new(self.span(), "`?` does not pass errors on")
-                        .help("write `try` in front of the call, as in `try load()`")
-                });
+            } else if self.continues("?") && self.chooses() {
+                return Err(Diag::new(self.span(), "`?` does not choose between two values")
+                    .help("write `if .. { .. } else { .. }`, which gives a value"));
             } else if self.continues("(") {
                 self.bump();
                 ExprKind::CallValue(Box::new(e), self.args()?)
@@ -411,6 +385,17 @@ impl Parser {
         (self.pos, self.depth) = (pos, depth);
         self.marks.truncate(marks);
         vec![]
+    }
+
+    /// Whether the `?` that is next has a value after it, as the `? :` of other languages.
+    fn chooses(&self) -> bool {
+        let next = &self.toks[self.pos + 1];
+        let value = match &next.tok {
+            Tok::Eof => false,
+            Tok::Punct(p) => matches!(*p, "(" | "[" | "-"),
+            _ => true,
+        };
+        value && !next.nl
     }
 
     pub(super) fn args(&mut self) -> R<Vec<Arg>> {
@@ -544,9 +529,6 @@ impl Parser {
                     }
                     _ => return Err(self.unexpected("`loop`, `while` or `for` after the label")),
                 }
-            }
-            Tok::Ident(name) if self.is(":") && matches!(self.peek_at(1), Tok::Kw("loop" | "while" | "for")) => {
-                return Err(Diag::new(start, "a label starts with `'`").help(format!("write `'{name}:`")));
             }
             Tok::Ident(name) => {
                 let mut name = Ident { name, span: start };

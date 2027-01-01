@@ -1,3 +1,0 @@
-use shop::Item //! there is no `::`
-//! write `.`
-fn main() {}

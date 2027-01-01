@@ -1,2 +1,0 @@
-use time.Instant //! the module `time` has no `Instant`
-fn main() {}     //! write `instant`, which needs no `use`

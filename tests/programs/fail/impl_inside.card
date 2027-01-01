@@ -1,7 +1,0 @@
-trait Shape { fn area($self): float }
-struct Square<T: Hash> impl Codec {
-  side: T,
-
-  pub impl Shape { fn area($self): float { 1.0 } } //! the traits of a type stand on its first line
-}
-fn main() {} //! write `struct Square<T: Hash> impl Codec, Shape { .. }`, and put the methods next to the others

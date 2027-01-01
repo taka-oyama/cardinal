@@ -1,3 +1,0 @@
-trait Greets { fn hello($self): str { "hello" } }
-pub impl Greets for str
-fn main() {} //! write `extend str impl Greets`

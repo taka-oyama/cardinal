@@ -861,7 +861,7 @@ impl<'a> Checker<'a> {
                 .look(&self.trait_names, names::ItemKind::Trait, n)
                 .is_some_and(|tid| !hides(&tid))
             || is_builtin_type(n)
-            || ["Hash", "Self"].contains(&n.as_str());
+            || n == "Hash";
         if n.contains('.') && self.file != PRELUDE {
             Err(Diag::new(name.span, "the name of a new type has no `.`")
                 .help("the module goes on the first line of the file, as in `mod shop`"))

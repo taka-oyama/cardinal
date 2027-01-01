@@ -1,2 +1,0 @@
-struct P { x: int, fn new(): P { Self { x: 1 } } } //! write `self`
-fn main() {}

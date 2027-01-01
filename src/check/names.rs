@@ -233,39 +233,7 @@ impl Checker<'_> {
             return Ok(Used::Item(path.clone()));
         }
         let (space, item) = path.rsplit_once('.').expect("checked: a module of one part exists");
-        let d = Diag::new(u.path.span, format!("the module `{space}` has no `{item}`"));
-        Err(self.moved(d, space, item))
-    }
-
-    /// Adds where an item of a built-in module is, if one would look for it in this one.
-    fn moved(&self, d: Diag, module: &str, item: &str) -> Diag {
-        match (module, item) {
-            ("env", "args") if self.is_built_in("env.") => {
-                d.help("write `proc.args`, with `use proc` at the top of the file")
-            }
-            ("time", "Duration" | "duration") if self.is_built_in("time.") => {
-                d.help("write `dur`, which needs no `use`")
-            }
-            ("time", "Instant" | "instant") if self.is_built_in("time.") => {
-                d.help("write `instant`, which needs no `use`")
-            }
-            ("http", "get" | "delete") if self.is_built_in("http.") => d.help(format!(
-                "write `Client.new().{item}($url)`, with `use http.Client` at the top of the file"
-            )),
-            ("http", "query" | "post" | "put" | "patch") if self.is_built_in("http.") => d.help(format!(
-                "write `Client.new().{item}($url, $value)`, with `use http.Client` at the top of the file"
-            )),
-            ("fs", "join") if self.is_built_in("fs.") => {
-                d.help("write `$folder / $name`, where `$folder` is a `Path`, made with `Path.new(..)`")
-            }
-            ("http", "send") if self.is_built_in("http.") => {
-                d.help("write `Client.new().send($request)`, with `use http.Client` at the top of the file")
-            }
-            ("http", "close_connections") if self.is_built_in("http.") => {
-                d.help("write `$session.close_connections()`, with the `http.Session` that the clients have")
-            }
-            _ => d,
-        }
+        Err(Diag::new(u.path.span, format!("the module `{space}` has no `{item}`")))
     }
 
     /// Whether the current file can call the methods that a type has from a trait. If the type does
@@ -394,10 +362,8 @@ impl Checker<'_> {
         };
         if let Some((space, item)) = name.rsplit_once('.') {
             return match used.get(space) {
-                Some(Used::Module(full)) => hidden_for(&format!("{full}.{item}")).unwrap_or_else(|| {
-                    let d = Diag::new(span, format!("the module `{full}` has no {what} `{item}`"));
-                    self.moved(d, full, item)
-                }),
+                Some(Used::Module(full)) => hidden_for(&format!("{full}.{item}"))
+                    .unwrap_or_else(|| Diag::new(span, format!("the module `{full}` has no {what} `{item}`"))),
                 _ if matches!(space, "Type" | "Json" | "regex" | "str") => {
                     Diag::new(span, format!("unknown {what} `{name}`"))
                 }
@@ -419,7 +385,7 @@ impl Checker<'_> {
         others.sort();
         match others.first() {
             Some(full) => d.help(format!("write `use {full}` at the top of the file")),
-            None => builtins::rust_name(d, name),
+            None => builtins::foreign_name(d, name),
         }
     }
 

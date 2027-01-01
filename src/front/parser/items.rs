@@ -164,8 +164,7 @@ impl Parser {
                 self.bump();
                 let name = self.path("a struct name")?;
                 let generics = self.generics()?;
-                let head = format!("struct {}{}", name.name, show_generics(&generics));
-                let (fields, members) = self.type_body("fields", head, |p, attributes| {
+                let (fields, members) = self.type_body("fields", |p, attributes| {
                     // A field can have the name `pub` or `mut` too.
                     let public = p.peek_at(1) != &Tok::Punct(":") && p.public()?;
                     let mutable = p.peek_at(1) != &Tok::Punct(":") && p.is_word("mut");
@@ -199,12 +198,8 @@ impl Parser {
                 self.bump();
                 let name = self.path("an enum name")?;
                 let generics = self.generics()?;
-                let mut head = format!("enum {}{}", name.name, show_generics(&generics));
                 let backing = self.backing()?;
-                if let Some(ty) = &backing {
-                    head += &format!(": {ty}");
-                }
-                let (variants, mut members) = self.type_body("variants", head, |p, attributes| {
+                let (variants, mut members) = self.type_body("variants", |p, attributes| {
                     if p.is_word("pub") && matches!(p.peek_at(1), Tok::Ident(_)) {
                         return Err(Diag::new(p.span(), "a variant can be used wherever its enum can")
                             .help(format!("remove this, and write `pub enum {}`", name.name)));
@@ -252,7 +247,6 @@ impl Parser {
                     fns: self.members(&Owner::Trait)?.fns,
                 })
             }
-            "impl" => Err(self.old_impl()?),
             "const" => Ok(Item::Const(self.constant(public)?)),
             _ => Err(self.unexpected(ITEMS)),
         }
@@ -304,36 +298,6 @@ impl Parser {
         }
     }
 
-    /// The error for `impl Slug for str { .. }` and `impl Player { .. }`, which shows what to write.
-    pub(super) fn old_impl(&mut self) -> R<Diag> {
-        let start = self.bump().span;
-        let generics = show_generics(&self.generics()?);
-        let first = self.ty()?;
-        if !self.eat("for") {
-            let msg = "methods and constants go inside the type, not in an `impl`";
-            return Ok(Diag::new(start.to(first.span), msg).help(format!(
-                "write them in the `{{ .. }}` of `{0}`, or add a trait with `extend{generics} {0} impl Trait {{ .. }}`",
-                first
-            )));
-        }
-        let target = self.ty()?;
-        let body = if self.is("{") { " { .. }" } else { "" };
-        let msg = "a type gets a trait from outside with `extend`, not with `impl .. for ..`";
-        Ok(Diag::new(start.to(target.span), msg).help(format!("write `extend{generics} {target} impl {first}{body}`")))
-    }
-
-    /// The error for an `impl` inside of a type whose first line is `head`.
-    pub(super) fn impl_inside(&mut self, head: &str, has_traits: bool) -> R<Diag> {
-        let start = self.bump().span;
-        self.generics()?;
-        let first = self.ty()?;
-        let msg = "the traits of a type stand on its first line";
-        let joined = if has_traits { "," } else { " impl" };
-        Ok(Diag::new(start.to(first.span), msg).help(format!(
-            "write `{head}{joined} {first} {{ .. }}`, and put the methods next to the others"
-        )))
-    }
-
     /// The values in `#[..]`, if there are any. There can be several of these.
     pub(super) fn attributes(&mut self) -> R<Vec<Expr>> {
         let mut out = Vec::new();
@@ -365,8 +329,7 @@ impl Parser {
     /// Checks that `pub` stands in front of something that has a name.
     pub(super) fn after_pub(&self) -> R<()> {
         let (msg, help) = match self.peek() {
-            // The error for the `impl` itself says more.
-            Tok::Kw("fn" | "struct" | "enum" | "trait" | "const" | "impl") => return Ok(()),
+            Tok::Kw("fn" | "struct" | "enum" | "trait" | "const") => return Ok(()),
             Tok::Ident(n) if n == "extend" => (
                 "an `extend` has no `pub`",
                 "remove it, as a trait holds in every module",
@@ -559,17 +522,13 @@ impl Parser {
 
     /// What follows the name of a struct or enum: its traits, and in the `{ .. }` its fields or variants
     /// and then its other members. A `,` or a newline ends a field or variant. `what` names them, and
-    /// `part` parses one of them after its attributes. `head` is the text up to here.
+    /// `part` parses one of them after its attributes.
     pub(super) fn type_body<T>(
         &mut self,
         what: &str,
-        mut head: String,
         mut part: impl FnMut(&mut Self, Vec<Expr>) -> R<T>,
     ) -> R<(Vec<T>, Members)> {
         let traits = self.traits()?;
-        for (i, t) in traits.iter().enumerate() {
-            head += &format!("{} {t}", if i == 0 { " impl" } else { "," });
-        }
         self.note(mark::BLOCK);
         self.expect("{")?;
         let mut parts = Vec::new();
@@ -587,15 +546,11 @@ impl Parser {
         if self.is("}") {
             self.note(mark::PARTS_END);
         }
-        let members = self.rest_of_members(&Owner::Type {
-            parts: what,
-            head: &head,
-            has_traits: !traits.is_empty(),
-        })?;
+        let members = self.rest_of_members(&Owner::Type { parts: what })?;
         Ok((parts, Members { traits, ..members }))
     }
 
-    /// Whether a method or a constant is next, or an `impl`, which has an error of its own.
+    /// Whether a method or a constant is next.
     pub(super) fn at_member(&self) -> bool {
         let mut n = 0;
         while let Tok::Ident(word) = self.peek_at(n) {
@@ -612,9 +567,6 @@ impl Parser {
                 n > 0 || next_same_line && matches!(self.peek_at(n + 1), Tok::Ident(_) | Tok::Kw("and" | "or" | "not"))
             }
             Tok::Kw("const") => n > 0 || next_same_line && matches!(self.peek_at(n + 1), Tok::Ident(_)),
-            Tok::Kw("impl") => {
-                n > 0 || next_same_line && matches!(self.peek_at(n + 1), Tok::Ident(_) | Tok::Punct("<"))
-            }
             _ => false,
         }
     }
@@ -686,7 +638,7 @@ impl Parser {
             let attributes = self.attributes()?;
             if !self.at_member() && matches!(self.peek(), Tok::Ident(_)) {
                 match of {
-                    Owner::Type { parts, .. } => {
+                    Owner::Type { parts } => {
                         return Err(Diag::new(self.span(), format!("the {parts} of a type come first"))
                             .help("move this up, in front of all methods and constants"));
                     }
@@ -703,13 +655,6 @@ impl Parser {
             let public = self.public()?;
             let over = self.over(of)?;
             let native = self.native();
-            if self.is("impl") {
-                return Err(match of {
-                    Owner::Type { head, has_traits, .. } => self.impl_inside(head, *has_traits)?,
-                    Owner::Trait => self.unexpected("`fn` or `}`"),
-                    Owner::Extend => self.unexpected("`fn`, `const` or `}`"),
-                });
-            }
             if public && self.is("const") && matches!(of, Owner::Extend) {
                 return Err(
                     Diag::new(self.prev_span(), "a constant in an `extend` is only for its own module")
@@ -943,14 +888,6 @@ impl Parser {
 
     /// The type of what a function gives, after its parameters.
     pub(super) fn result(&mut self) -> R<Option<TypeExpr>> {
-        if self.eat("->") {
-            let at = self.prev_span();
-            let form = match self.ty() {
-                Ok(ty) => format!("write `: {ty}`"),
-                Err(_) => "write `:` and the type, as in `fn load($id: int): str`".into(),
-            };
-            return Err(Diag::new(at, "the type of a result stands after a `:`, not a `->`").help(form));
-        }
         Ok(if self.eat(":") { Some(self.ty()?) } else { None })
     }
 

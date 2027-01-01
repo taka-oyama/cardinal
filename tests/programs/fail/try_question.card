@@ -1,2 +1,0 @@
-fn f(): result<int, str> { ok("1".parse<int>()?) }     //! `?` does not pass errors on
-fn main() {}

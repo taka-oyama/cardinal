@@ -1,3 +1,0 @@
-fn main() {
-  'outer: loop { break outer } //! a label starts with `'`
-}

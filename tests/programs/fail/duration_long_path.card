@@ -1,3 +1,0 @@
-use time
-fn main() { print(time.duration.from_secs(1)) } //! the module `time` has no struct or enum `duration`
-//! write `dur`, which needs no `use`

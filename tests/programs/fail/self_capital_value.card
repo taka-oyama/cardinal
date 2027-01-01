@@ -1,7 +1,0 @@
-struct P {
-  x: int,
-
-  const X: int = 1
-  fn a($self): int { Self.X } //! write `self`
-}
-fn main() {}

@@ -1,5 +1,0 @@
-enum Move { step(x: int, y: int), stay }
-fn main() {
-  $m := Move.stay
-  print($m is .step { x: 1 }) //! write `.step(..)`
-}

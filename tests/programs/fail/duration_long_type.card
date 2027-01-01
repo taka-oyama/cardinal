@@ -1,2 +1,0 @@
-struct Job { duration: duration } //! unknown type `duration`
-fn main() {}                      //! write `dur`

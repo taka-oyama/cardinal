@@ -1,3 +1,0 @@
-struct Page<T> { items: arr<T> }
-impl<T: Codec> Codec for Page<T> {} //! a type gets a trait from outside with `extend`, not with `impl .. for ..`
-fn main() {} //! write `extend<T: Codec> Page<T> impl Codec { .. }`

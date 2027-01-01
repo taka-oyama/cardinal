@@ -1,5 +1,0 @@
-enum E {
-  impl Ord<(int, fn(&$str, int): bool)> //! the traits of a type stand on its first line
-  a, b
-}
-fn main() {} //! write `enum E impl Ord<(int, fn(&$str, int): bool)> { .. }`

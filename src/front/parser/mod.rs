@@ -21,9 +21,6 @@ const COMPARE: u8 = 3;
 /// The precedence of `...` and `..<`.
 const RANGE: u8 = 4;
 
-/// Operators of other languages, and what to write here.
-const FOREIGN: [(&str, &str); 4] = [("&&", "and"), ("||", "or"), ("..", "..<"), ("..=", "...")];
-
 pub fn parse(text: &str, base: u32) -> R<File> {
     let mut p = Parser::new(lex(text, base)?);
     let mut file = p.file()?;
@@ -100,9 +97,6 @@ enum Owner<'a> {
     Type {
         /// What stands before them.
         parts: &'a str,
-        /// The first line, up to its `{`.
-        head: &'a str,
-        has_traits: bool,
     },
     Trait,
     Extend,
@@ -359,7 +353,7 @@ impl Parser {
         let parts = self.list(")", item)?;
         let span = start.to(self.prev_span());
         if parts.is_empty() {
-            return Err(Diag::new(span, format!("`()` is not {what}")).help("write `nothing`"));
+            return Err(Diag::new(span, format!("`()` is not {what}")));
         }
         if parts.len() == 1 && matches!(self.toks[self.pos - 2].tok, Tok::Punct(",")) {
             return Err(Diag::new(span, "a tuple has at least two parts").help("remove the comma"));

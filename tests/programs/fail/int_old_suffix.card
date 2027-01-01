@@ -1,2 +1,0 @@
-fn main() { print(5u8) } //! `u8` is not a number type
-//! remove it, as a whole number is an `int`

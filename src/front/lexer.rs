@@ -1,7 +1,7 @@
 //! Turns source text into tokens.
 
 use crate::source::{Diag, Span};
-use crate::types::{IntTy, Ty, other_number_type};
+use crate::types::{IntTy, Ty};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::rc::Rc;
@@ -51,13 +51,13 @@ const KEYWORDS: &[&str] = &[
     "match", "not", "or", "return", "struct", "trait", "true", "try", "while", "yield",
 ];
 
-// Longest first. `..`, `..=`, `->`, `&&` and `||` are only here to say what to write instead.
+// Longest first. `&&` is no operator, and is only here so that an error shows all of it.
 // `>>` is left out so that `arr<arr<int>>` closes both lists;
 // the parser joins two adjacent `>` into a shift.
 const PUNCTS: &[&str] = &[
-    "...", "..<", "..=", "**=", "#[", ":=", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "<<", "**", "+=", "-=",
-    "*=", "/=", "%=", "&=", "|=", "^=", "..", "+", "-", "*", "/", "%", "&", "|", "^", "!", "=", "<", ">", "(", ")",
-    "[", "]", "{", "}", ",", ":", ".", "?", ";",
+    "...", "..<", "**=", "#[", ":=", "=>", "==", "!=", "<=", ">=", "&&", "||", "<<", "**", "+=", "-=", "*=", "/=",
+    "%=", "&=", "|=", "^=", "..", "+", "-", "*", "/", "%", "&", "|", "^", "!", "=", "<", ">", "(", ")", "[", "]", "{",
+    "}", ",", ":", ".", "?", ";",
 ];
 
 fn keyword(name: &str) -> Option<&'static str> {
@@ -368,10 +368,6 @@ impl Lexer<'_> {
                 self.pos += 2;
                 return Err(Diag::new(self.span(start), "this `*/` closes no comment")
                     .help("a comment ends at the `*/` that matches its `/*`"));
-            } else if self.rest().starts_with("::") {
-                self.pos += 2;
-                return Err(Diag::new(self.span(start), "there is no `::`")
-                    .help("write `.`, as in `Shape.circle(2.0)` and `use shop.cart`"));
             } else if let Some(p) = punct(self.rest()) {
                 if nested && p == "}" && depth == 0 {
                     out.push(Token {
@@ -636,14 +632,6 @@ impl Lexer<'_> {
             _ => {
                 let d = match unit_help(&name) {
                     Some(help) => Diag::new(self.span(start), format!("`{name}` is not a unit of time")).help(help),
-                    None if other_number_type(&name) == Some("int") => {
-                        Diag::new(self.span(start), format!("`{name}` is not a number type"))
-                            .help("remove it, as a whole number is an `int`")
-                    }
-                    None if other_number_type(&name) == Some("float") => {
-                        Diag::new(self.span(start), format!("`{name}` is not a number type"))
-                            .help("write `float`, or nothing after a number with a point")
-                    }
                     None => Diag::new(self.span(start), format!("`{name}` is not a number type"))
                         .help("a number can end in its type, as in `5float`, or in a unit of time, as in `250ms`"),
                 };

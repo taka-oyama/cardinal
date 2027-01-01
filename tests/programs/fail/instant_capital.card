@@ -1,2 +1,0 @@
-fn f($t: Instant) {} //! write `instant`
-fn main() {}

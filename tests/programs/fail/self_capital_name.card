@@ -1,2 +1,0 @@
-struct Self { x: int } //! type `Self` already exists
-fn main() {}

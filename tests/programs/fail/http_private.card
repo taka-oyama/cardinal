@@ -1,0 +1,7 @@
+use http.{Request, Response}
+
+fn status(): Response { Response.new(204) } //! expected `Request`, found
+fn made($r: Request): Response {
+  Response { status: 200, headers: [], body: "", request: $r } //! private
+}
+fn main() {}

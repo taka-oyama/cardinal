@@ -420,7 +420,7 @@ impl<'a> Checker<'a> {
         };
         match wraps.iter().zip(targs.iter()).find(|(_, t)| self.has_variant(t, name_)) {
             Some((wrap, _)) => d.help(format!("write `{wrap}(.{name_}{rest})`")),
-            None => builtins::rust_name(d, name_),
+            None => d,
         }
     }
 
@@ -621,8 +621,7 @@ impl<'a> Checker<'a> {
             let key = (Head::Adt(id), name.name.clone());
             let added = self.added_methods.get(&key).map(|(_, fid)| fid);
             let Some(&fid) = self.methods.get(&key).or(added) else {
-                let d = Diag::new(name.span, format!("`{}` has no function `{}`", t.name, name.name));
-                return Err(self.made_with_new(d, id, &name.name));
+                return err(name.span, format!("`{}` has no function `{}`", t.name, name.name));
             };
             self.reach_fn(fid, name.span)?;
             if self.fns[fid as usize].has_self {
@@ -1500,13 +1499,6 @@ impl<'a> Checker<'a> {
                         name.name
                     )));
                 }
-                if self.is_path(&ty) {
-                    match name.name.as_str() {
-                        "extension" => return Err(d.help("write `suffix()`, which gives the `.` too")),
-                        "with_extension" => return Err(d.help("write `with_suffix(\".jpg\")`, with the `.`")),
-                        _ => {}
-                    }
-                }
                 return Err(match self.marked_method(&ty, &name.name) {
                     Some(m) => d.help(format!("the method is called `{m}`")),
                     None => match self.inside(&ty) {
@@ -1761,20 +1753,17 @@ impl<'a> Checker<'a> {
         Ok((E::Call(fid, Box::new(call)), subst(&sig.ret, &s)))
     }
 
-    /// The name of a method that differs only by its `!` or `?`, or by an `is_` in place of the `?`.
+    /// The name of a method that differs only by its `!` or `?`.
     pub(super) fn marked_method(&self, ty: &Ty, name: &str) -> Option<String> {
         let other = match (ty, name) {
             (Ty::Str | Ty::Bin | Ty::Arr(_) | Ty::Map(..), "length" | "size") | (Ty::Str, "count") => "len",
             (Ty::Str, "chars") => "to_seq",
-            (Ty::Str, "bytes") => "to_bin",
-            (Ty::Uuid, "to_bytes") => "to_bin",
             _ => "",
         };
         if !other.is_empty() {
             return Some(other.into());
         }
-        let plain = name.strip_prefix("is_").unwrap_or(name);
-        for m in [format!("{name}!"), format!("{plain}?")] {
+        for m in [format!("{name}!"), format!("{name}?")] {
             let own = ty.head().and_then(|h| self.methods.get(&(h, m.clone())));
             if own.is_some_and(|f| self.reach_fn(*f, Span::default()).is_ok()) || self.has_native_method(ty, &m) {
                 return Some(m);

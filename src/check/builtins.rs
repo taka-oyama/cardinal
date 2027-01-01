@@ -12,27 +12,19 @@ pub(super) fn is_reserved(name: &str) -> bool {
     is_function(name) || matches!(name, "some" | "none" | "ok" | "err" | "nothing" | "self")
 }
 
-/// Points out the lowercase form of a built-in name written as in Rust.
-pub(super) fn rust_name(d: Diag, name: &str) -> Diag {
+/// Points out the built-in name for one that other languages have.
+pub(super) fn foreign_name(d: Diag, name: &str) -> Diag {
     match name {
-        "Some" | "None" | "Ok" | "Err" | "Option" | "Result" | "Self" => {
-            d.help(format!("write `{}`", name.to_lowercase()))
-        }
         "JSON" | "json" => d.help("write `Json`"),
         "JsonValue" => d.help("write `Json.Value`"),
-        "Duration" | "duration" => d.help("write `dur`"),
-        "Instant" => d.help("write `instant`"),
         "Regex" | "RegExp" => d.help("write `regex`"),
-        "Float" | "Floating" => d.help("write `float`, which is the only type with decimals"),
-        "Number" => d.help("write `Num`"),
-        "Sortable" | "PartialOrd" | "Comparable" => d.help("write `Ord`"),
-        "Codable" | "Serialize" | "Deserialize" => d.help("write `Codec`"),
-        "Iterable" | "Iterator" | "IntoIterator" => d.help("write `Iter`"),
+        "isize" | "usize" | "integer" => d.help("write `int`"),
+        "double" => d.help("write `float`"),
+        "PartialOrd" | "Comparable" => d.help("write `Ord`"),
+        "Serialize" | "Deserialize" => d.help("write `Codec`"),
+        "Iterator" | "IntoIterator" => d.help("write `Iter`"),
         "spawn" => d.help("write `spawn load($id)` or `spawn { .. }`"),
-        _ => match other_number_type(name) {
-            Some(now) => d.help(format!("write `{now}`")),
-            None => d,
-        },
+        _ => d,
     }
 }
 

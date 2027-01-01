@@ -1,1 +1,0 @@
-fn main() { print(Some(1)) } //! write `some`

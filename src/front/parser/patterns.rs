@@ -134,44 +134,16 @@ impl Parser {
                 );
             }
             Some(args)
-        } else if !self.in_head && self.continues("{") {
-            return Err(self.no_braces(&name));
         } else {
             None
         };
         Ok(PatKind::Variant { enum_, dot, name, args })
     }
 
-    /// The error for `.move { $x, $y }`, with the cursor at the `{`.
-    pub(super) fn no_braces(&self, variant: &Ident) -> Diag {
-        let inside = self.toks[self.pos + 1..].iter().map(|t| &t.tok);
-        let inside: Vec<&Tok> = inside
-            .take_while(|t| !matches!(t, Tok::Punct("}") | Tok::Eof))
-            .collect();
-        let mut parts = Vec::new();
-        for t in inside.iter().filter(|t| ***t != Tok::Punct(",")) {
-            parts.push(match t {
-                Tok::Var(name) => format!("${name}"),
-                _ => {
-                    parts = vec!["..".into()];
-                    break;
-                }
-            });
-        }
-        Diag::new(self.span(), "the pattern of a variant has no braces").help(format!(
-            "write `.{}({})`",
-            variant.name,
-            parts.join(", ")
-        ))
-    }
-
     /// A number or a `char`, or a range of them with one or both ends.
     pub(super) fn range_pattern(&mut self) -> R<PatKind> {
         let first = !self.is("...") && !self.is("..<");
         let lo = if first { Some(self.pattern_end()?) } else { None };
-        if !self.toks[self.pos].nl || self.in_parens {
-            self.not_foreign()?;
-        }
         let inclusive = self.is("...");
         if inclusive || self.is("..<") {
             let op = self.bump().span;

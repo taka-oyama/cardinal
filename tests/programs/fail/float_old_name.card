@@ -1,3 +1,0 @@
-fn half<T: Floating>($x: T): T { $x / 2.0 } //! unknown trait `Floating`
-//! write `float`, which is the only type with decimals
-fn main() { print(half(1.0)) }
