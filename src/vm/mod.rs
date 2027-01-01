@@ -64,9 +64,34 @@ pub struct Panic {
     pub msg: String,
     /// More about what happened, a line each.
     pub notes: Vec<String>,
+    /// Whether this is no error, but ends a task that was cancelled.
+    cancels: bool,
 }
 
 impl Panic {
+    fn new(span: Span, msg: impl Into<String>) -> Self {
+        Panic {
+            span,
+            msg: msg.into(),
+            notes: vec![],
+            cancels: false,
+        }
+    }
+
+    /// What goes on if another one came while code ran because of this one. `what` tells which code that was.
+    fn and(mut self: Fail, mut later: Fail, what: &str, sources: &Sources) -> Fail {
+        if self.cancels {
+            return later;
+        }
+        if !later.cancels {
+            let place = sources.line(later.span);
+            self.notes
+                .push(format!("{what} stopped too, at {place}: {}", later.msg));
+            self.notes.append(&mut later.notes);
+        }
+        self
+    }
+
     pub fn diag(self) -> Diag {
         let mut d = Diag::new(self.span, self.msg);
         d.notes = self.notes;
@@ -79,8 +104,7 @@ type R<T> = Result<T, Fail>;
 
 #[cold]
 pub fn panic<T>(span: Span, msg: impl Into<String>) -> R<T> {
-    let (msg, notes) = (msg.into(), vec![]);
-    Err(Box::new(Panic { span, msg, notes }))
+    Err(Box::new(Panic::new(span, msg)))
 }
 
 /// The exit codes that a program can end with on its own, as in `src/std/proc.card`.
@@ -126,8 +150,7 @@ pub fn run(module: &Module, launch: Launch, sources: &Sources, out: &mut dyn Wri
     let v = match &v {
         Value::Enum(RESULT, variant, Some(e)) if *variant as u32 == ERR => {
             let msg = format!("main returned err({})", shown(module.prog, &e[0]));
-            let (span, notes) = (*span, vec![]);
-            return (EXIT_FAILURE, Some(Panic { span, msg, notes }));
+            return (EXIT_FAILURE, Some(Panic::new(*span, msg)));
         }
         Value::Enum(RESULT, _, Some(held)) => &held[0],
         v => v,
@@ -137,8 +160,7 @@ pub fn run(module: &Module, launch: Launch, sources: &Sources, out: &mut dyn Wri
             Ok(code) => (code, None),
             Err(_) => {
                 let msg = format!("{code} is not an exit code, which is from 0 to 255");
-                let (span, notes) = (*span, vec![]);
-                (EXIT_PANIC, Some(Panic { span, msg, notes }))
+                (EXIT_PANIC, Some(Panic::new(*span, msg)))
             }
         },
         _ => (EXIT_OK, None),
@@ -216,22 +238,49 @@ enum Link {
     Seq(Shared<RefCell<Iter>>),
 }
 
-/// Where to go on after an error, in a test.
+/// What an error in some code meets.
 struct Handler {
+    handles: Handles,
     /// How many functions were running.
     frames: usize,
-    /// Their registers. Code that stops half way leaves gaps where it had taken values out. There is
-    /// none if those are filled instead, which keeps what the code had changed.
-    stack: Option<Vec<Value>>,
     /// How many loops had taken what they change.
     lent: usize,
     /// How many groups of tasks there were.
     tasks: usize,
     /// How many `Once` cells this task was initializing.
     initializing: usize,
-    dst: Reg,
+    /// Where to go on.
     to: usize,
-    text: Value,
+}
+
+enum Handles {
+    /// The error ends here, in a test or a server.
+    Catch {
+        /// The registers of all functions. Code that stops half way leaves gaps where it had taken values out.
+        /// There is none if those are filled instead, which keeps what the code had changed.
+        stack: Option<Vec<Value>>,
+        dst: Reg,
+        text: Value,
+    },
+    /// The code of a `defer` still has to run, with the registers from `top` on.
+    Defer { top: Reg },
+    /// It runs, and then this error goes on, if there is one.
+    Deferred(Option<Fail>),
+}
+
+/// How far an error has got.
+enum Unwound {
+    Handled,
+    /// The task must wait until others have ended that it has started. Then the error goes on.
+    Waits(Fail),
+    /// Nothing handles it.
+    Left(Fail),
+}
+
+impl Handler {
+    fn runs_deferred(&self) -> bool {
+        matches!(self.handles, Handles::Deferred(_))
+    }
 }
 
 /// A loop that has taken what it changes from a place, in the function number `frame`.
@@ -362,11 +411,11 @@ impl<'m> Vm<'m> {
         let result = loop {
             match self.exec() {
                 Ok(v) => break Ok(v.expect("nothing waits in here")),
-                Err(p) => {
-                    if let Err(p) = self.unwind(p, outer) {
-                        break Err(p);
-                    }
-                }
+                Err(p) => match self.unwind(p, outer) {
+                    Unwound::Handled => {}
+                    Unwound::Waits(_) => unreachable!("the tasks that start in here never run"),
+                    Unwound::Left(p) => break Err(p),
+                },
             }
         };
         self.inside -= 1;
@@ -403,43 +452,75 @@ impl<'m> Vm<'m> {
         grown
     }
 
-    /// Leaves functions until one can handle the error, or only `outer` ones are left.
+    /// Leaves functions until one can handle the error, or only `outer` ones are left. If this has to wait for other
+    /// tasks, it goes on with the same error once they have ended.
     #[cold]
-    fn unwind(&mut self, mut p: Fail, outer: usize) -> R<()> {
+    fn unwind(&mut self, mut p: Fail, outer: usize) -> Unwound {
+        let cancelled = self.tasks.cancelled();
         // Whether what the code had changed must get back to where it was taken from.
-        let keeps = self.handlers.last().is_some_and(|h| h.stack.is_none());
+        let keeps = match self.handlers.last() {
+            Some(h) => cancelled || !matches!(h.handles, Handles::Catch { stack: Some(_), .. }),
+            None => false,
+        };
         loop {
+            if self.frames.len() == outer {
+                if outer == 0 && !self.stop_tasks(0) {
+                    return Unwound::Waits(p);
+                }
+                return Unwound::Left(p);
+            }
             if let Some(h) = self.handlers.pop_if(|h| h.frames == self.frames.len()) {
+                if !self.stop_tasks(h.tasks) {
+                    self.handlers.push(h);
+                    return Unwound::Waits(p);
+                }
                 if keeps {
                     self.end_loops(h.lent);
                 }
-                if let Some(stack) = h.stack {
-                    let size = self.stack.len();
-                    self.stack = stack;
-                    self.stack.resize_with(size, Value::default);
-                    self.lent.truncate(h.lent);
-                } else {
-                    // What is left of the code would otherwise share values with the program.
-                    let f = self.frames.last().expect("the function with the handler runs");
-                    let temps = f.base + h.dst as usize + 2..f.base + f.code.regs;
-                    self.stack[temps].fill_with(Value::default);
-                }
-                self.drop_tasks(h.tasks);
                 self.abort_onces(h.initializing);
+                let skips = cancelled && !self.runs_deferred();
                 let f = self.frames.last_mut().expect("the function with the handler runs");
-                f.pc = h.to;
-                let at = f.base + h.dst as usize;
-                let notes = match &h.text {
-                    t if t.text().is_some_and(|t| t != p.msg) => vec![
-                        format!("expected message: {}", self.show(&h.text)),
-                        format!("found message:    {}", self.show(&Value::str(p.msg.as_str()))),
-                    ],
-                    _ => vec![],
-                };
-                self.stack[at] = Value::Bool(notes.is_empty());
-                self.stack[at + 1] = Value::arr(notes.into_iter().map(Value::str).collect());
-                self.last_error = Some(p);
-                return Ok(());
+                match h.handles {
+                    Handles::Deferred(None) => continue,
+                    Handles::Deferred(Some(first)) => {
+                        p = first.and(p, "the code of a `defer`", self.sources);
+                        continue;
+                    }
+                    Handles::Defer { top } => {
+                        f.pc = h.to;
+                        // What is left of the code would otherwise share values with the program.
+                        let temps = f.base + top as usize..f.base + f.code.regs;
+                        self.stack[temps].fill_with(Value::default);
+                        let handles = Handles::Deferred(Some(p));
+                        self.handlers.push(Handler { handles, ..h });
+                        return Unwound::Handled;
+                    }
+                    // Nothing keeps a cancelled task from ending, except the code of a `defer`.
+                    Handles::Catch { .. } if skips => continue,
+                    Handles::Catch { stack, dst, text } => {
+                        f.pc = h.to;
+                        let at = f.base + dst as usize;
+                        if let Some(stack) = stack {
+                            let size = self.stack.len();
+                            self.stack = stack;
+                            self.stack.resize_with(size, Value::default);
+                            self.lent.truncate(h.lent);
+                        } else {
+                            self.stack[at + 2..f.base + f.code.regs].fill_with(Value::default);
+                        }
+                        let notes = match &text {
+                            t if t.text().is_some_and(|t| t != p.msg) => vec![
+                                format!("expected message: {}", self.show(&text)),
+                                format!("found message:    {}", self.show(&Value::str(p.msg.as_str()))),
+                            ],
+                            _ => vec![],
+                        };
+                        self.stack[at] = Value::Bool(notes.is_empty());
+                        self.stack[at + 1] = Value::arr(notes.into_iter().map(Value::str).collect());
+                        self.last_error = Some(p);
+                        return Unwound::Handled;
+                    }
+                }
             }
             if keeps {
                 self.end_loops(0);
@@ -456,18 +537,53 @@ impl<'m> Vm<'m> {
                 }
                 self.stack[left.base..left.base + left.code.regs].fill_with(Value::default);
             }
-            if self.frames.len() == outer {
-                if outer == 0 {
-                    self.drop_tasks(0);
-                }
-                return Err(p);
-            }
-            let caller = self.frames.last().expect("there are more than the outer ones");
             // Blame the caller, not the prelude's own source.
-            if p.span.start < self.prog.user_start {
+            if self.frames.len() > outer && p.span.start < self.prog.user_start {
+                let caller = self.frames.last().expect("there are more than the outer ones");
                 p.span = caller.code.spans[caller.pc - 1];
             }
         }
+    }
+
+    /// Notes where an error in the code that follows goes on.
+    fn handle(&mut self, handles: Handles, to: u32) {
+        self.handlers.push(Handler {
+            handles,
+            frames: self.frames.len(),
+            lent: self.lent.len(),
+            tasks: self.tasks.groups(),
+            initializing: self.tasks.initializing(),
+            to: to as usize,
+        });
+    }
+
+    #[inline(never)]
+    fn handle_step(&mut self, step: HandleStep, top: Reg, to: u32) -> R<()> {
+        match step {
+            HandleStep::Defer => self.handle(Handles::Defer { top }, to),
+            HandleStep::RunDeferred => {
+                let h = self.handlers.last_mut().expect("noted at the `defer`");
+                h.handles = Handles::Deferred(None);
+            }
+            HandleStep::Uncatch => {
+                self.handlers.pop();
+            }
+            HandleStep::EndDeferred => {
+                let h = self.handlers.pop().expect("noted when its code began");
+                if let Handles::Deferred(Some(p)) = h.handles {
+                    return Err(p);
+                }
+                if self.tasks.cancelled() && !self.runs_deferred() {
+                    return Err(tasks::cancels());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the current task runs the code of a `defer`.
+    fn runs_deferred(&self) -> bool {
+        self.handlers.iter().any(Handler::runs_deferred)
     }
 
     /// Puts back what a call has taken, when the function stopped with an error. `pc` is the
@@ -1470,8 +1586,9 @@ impl<'m> Vm<'m> {
                         NO_REG => "assertion failed".into(),
                         r => format!("assertion failed: {}", builtins::text(get!(r))),
                     };
-                    let span = span!();
-                    return Err(Box::new(Panic { span, msg, notes }));
+                    let mut p = Panic::new(span!(), msg);
+                    p.notes = notes;
+                    return Err(Box::new(p));
                 }
                 Op::Reach { path } => {
                     self.place(base, &code.paths[path as usize])?;
@@ -1480,16 +1597,8 @@ impl<'m> Vm<'m> {
                 Op::Unlend => self.unlend(),
                 Op::Catch { dst, keeps, to } => {
                     let text = take!(dst + 1);
-                    self.handlers.push(Handler {
-                        frames: self.frames.len(),
-                        stack: (!keeps).then(|| self.stack[..base + code.regs].to_vec()),
-                        lent: self.lent.len(),
-                        tasks: self.tasks.groups(),
-                        initializing: self.tasks.initializing(),
-                        dst,
-                        to: to as usize,
-                        text,
-                    });
+                    let stack = (!keeps).then(|| self.stack[..base + code.regs].to_vec());
+                    self.handle(Handles::Catch { stack, dst, text }, to);
                 }
                 Op::EndCatch { dst, src } => {
                     self.handlers.pop();
@@ -1500,9 +1609,7 @@ impl<'m> Vm<'m> {
                     set!(dst, Value::Bool(false));
                     set!(dst + 1, Value::arr(vec![Value::str(note)]));
                 }
-                Op::Uncatch => {
-                    self.handlers.pop();
-                }
+                Op::Handle { step, top, to } => self.handle_step(step, top, to)?,
                 // The math before it has a result.
                 Op::OnOverflow { .. } => {}
             }

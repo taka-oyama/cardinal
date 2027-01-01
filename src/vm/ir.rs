@@ -337,6 +337,9 @@ pub enum Expr {
     Block(Vec<Expr>),
     /// The same for one expression, and empties these variables in the end, whichever way the code is left.
     Scoped(Vec<u32>, Box<Expr>),
+    /// Runs the first expression after the second one, whichever way that is left, and gives the value of
+    /// the second one.
+    Defer(Box<Expr>, Box<Expr>),
     /// Runs the expression and drops its value.
     Drop(Box<Expr>),
     Let(u32, Box<Expr>),

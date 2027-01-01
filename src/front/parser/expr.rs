@@ -568,6 +568,10 @@ impl Parser {
                 if name.name == "spawn" && self.begins_task() {
                     return self.spawn(start);
                 }
+                if name.name == "defer" && self.begins_defer(self.pos) {
+                    return Err(Diag::new(start, "`defer` is a statement, and no value")
+                        .help("put it on a line of its own in the block at whose end it runs"));
+                }
                 if self.names_struct() {
                     let name = self.rest_of_path(name)?;
                     self.bump();

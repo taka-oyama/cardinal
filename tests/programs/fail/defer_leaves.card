@@ -1,0 +1,54 @@
+fn save(): result<int, str> { ok(1) }
+
+fn returns() {
+  defer { return } //! `return` cannot leave the code of a `defer`
+  print(1)
+}
+
+fn tries(): result<int, str> {
+  defer try save() //! `try` cannot leave the code of a `defer`
+  ok(1)
+}
+
+fn breaks() {
+  for $i in 1...2 {
+    defer { break } //! `break` cannot leave the code of a `defer`
+    print($i)
+  }
+}
+
+fn continues() {
+  'rows: for $i in 1...2 {
+    defer {
+      for $j in 1...2 { continue 'rows } //! `continue` cannot leave the code of a `defer`
+    }
+    print($i)
+  }
+}
+
+fn outside() {
+  defer { break } //! this is not inside a loop
+  print(1)
+}
+
+fn ignores() {
+  defer { save() } //! this `result` is ignored, and it may hold an error
+  print(1)
+}
+
+fn later() {
+  defer print($x) //! unknown variable `$x`
+  $x := 1
+  print($x)
+}
+
+fn ends(): int {
+  defer print(1)
+} //! this block must end with a value of type `int`
+
+const N: int = {
+  defer print(1) //! a constant cannot call functions
+  2
+}
+
+fn main() { print(N) }

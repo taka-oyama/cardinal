@@ -101,6 +101,12 @@ fn statements() {
 \t$g:=|  |{1}
 \t$v := try?  parse<int>( $x )
 \t$q := try! (load)()
+\tdefer   save( $x )
+\tdefer{ @n=1 }
+\tdefer  @n-=1
+\tdefer{
+\tsave( $x )
+\t}
 \t$p := Player{name:\"x\",hp:1}with{ hp:2 }
 \tmatch $x{
 \t1=>2,
@@ -138,6 +144,12 @@ fn main() {
   $g := | | { 1 }
   $v := try? parse<int>($x)
   $q := try! (load)()
+  defer save($x)
+  defer { @n = 1 }
+  defer @n -= 1
+  defer {
+    save($x)
+  }
   $p := Player { name: \"x\", hp: 1 } with { hp: 2 }
   match $x {
     1 => 2,

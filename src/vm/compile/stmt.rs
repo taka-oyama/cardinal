@@ -12,6 +12,7 @@ impl<'p> Compiler<'p> {
             Expr::Drop(e) => match &**e {
                 e @ (Expr::Block(_)
                 | Expr::Scoped(..)
+                | Expr::Defer(..)
                 | Expr::If(..)
                 | Expr::Match(..)
                 | Expr::Unchecked(_)
@@ -41,6 +42,7 @@ impl<'p> Compiler<'p> {
                 self.overflow = around;
             }
             Expr::Scoped(slots, e) => self.scoped(slots, |c| c.effect(e)),
+            Expr::Defer(code, rest) => self.deferring(code, |c| c.effect(rest)),
             Expr::Let(slot, e) => self.into(e, *slot as Reg),
             Expr::Inline(i) if !i.returns => {
                 let around = self.start_inline(i);

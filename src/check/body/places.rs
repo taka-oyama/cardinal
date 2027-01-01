@@ -551,12 +551,88 @@ impl<'a> Checker<'a> {
         self.scoped(|c| c.stmts(b, want))
     }
 
+    /// Checks code that only ends when the tasks that it starts have.
+    pub(super) fn own_tasks(&mut self, f: impl FnOnce(&mut Self) -> R<(E, Ty)>) -> R<(E, Ty)> {
+        let frame = &mut self.cx.f;
+        let around = (frame.tasks.take(), frame.tasks_scope);
+        let scope = frame.scopes.len() - 1;
+        frame.tasks_scope = scope;
+        let of_scope = frame.scopes[scope].remove(TASKS);
+        let (code, ty) = f(self)?;
+        let frame = &mut self.cx.f;
+        let code = with_tasks(frame.tasks, code);
+        frame.scopes[scope].remove(TASKS);
+        frame.scopes[scope].extend(of_scope.map(|slot| (TASKS.into(), slot)));
+        (frame.tasks, frame.tasks_scope) = around;
+        Ok((code, ty))
+    }
+
+    /// Checks code whose errors of math are not those of a `checked` around it.
+    pub(super) fn own_math<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        if self.cx.f.wraps {
+            return f(self);
+        }
+        let around = self.cx.f.math.take();
+        let result = f(self);
+        self.cx.f.math = around;
+        result
+    }
+
+    /// Checks the code of a `defer`, whose value nothing uses.
+    fn deferred(&mut self, code: &'a Expr, span: Span) -> R<E> {
+        self.not_in_const(span)?;
+        if self.cx.f.yields.is_some() {
+            return Err(Diag::new(span, "a function that uses `yield` cannot use `defer`")
+                .help("a loop can leave it before it ends, and then nothing would run this"));
+        }
+        let loops = self.cx.f.loops.len();
+        let around = self.cx.f.in_defer.replace(loops);
+        let (e, _) = self.own_math(|c| {
+            c.scoped(|c| {
+                c.own_tasks(|c| match &code.kind {
+                    // What a call gives can only be ignored here, so it needs no `_ =` in front.
+                    ExprKind::Call { .. } | ExprKind::CallValue(..) | ExprKind::Method { .. } => {
+                        let (e, t) = c.expr(code, &Want::Any)?;
+                        match c.shallow(&t) {
+                            Ty::Adt(RESULT, _) => Ok((E::Drop(Box::new(e)), Ty::Unit)),
+                            _ => c.unused(code, e, t),
+                        }
+                    }
+                    _ => c.expr(code, &Want::Nothing),
+                })
+            })
+        })?;
+        self.cx.f.in_defer = around;
+        Ok(e)
+    }
+
     pub(super) fn stmts(&mut self, b: &'a Block, want: &Want) -> R<(E, Ty)> {
+        self.stmts_from(b, 0, false, want)
+    }
+
+    /// Checks the statements from number `first` on. `never` tells whether those before them leave the block.
+    fn stmts_from(&mut self, b: &'a Block, first: usize, mut never: bool, want: &Want) -> R<(E, Ty)> {
         let mut out = Vec::new();
-        let mut never = false;
         let mut last = None;
-        for (i, s) in b.stmts.iter().enumerate() {
+        for (i, s) in b.stmts.iter().enumerate().skip(first) {
             match s {
+                Stmt::Defer { code, span } => {
+                    if i + 1 == b.stmts.len() && span.start >= self.user_start {
+                        let d = Diag::new(
+                            *span,
+                            "nothing follows this `defer` in its block, so its code runs at once",
+                        );
+                        self.warnings.push(
+                            d.help("leave out the word `defer`, or move this to the block at whose end it should run"),
+                        );
+                    }
+                    let code = self.deferred(code, *span)?;
+                    // The tasks that start from here on end first, as they may need what the code cleans up.
+                    let (rest, t) = self.own_tasks(|c| c.stmts_from(b, i + 1, never, want))?;
+                    out.push(E::Defer(Box::new(code), Box::new(rest)));
+                    let e = if out.len() == 1 { out.remove(0) } else { E::Block(out) };
+                    return Ok((e, t));
+                }
                 Stmt::Let { pat, ty, value } => {
                     if let ExprKind::If(_, _, None) = value.kind {
                         return Err(no_else(value.span));

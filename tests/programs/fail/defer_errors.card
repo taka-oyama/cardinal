@@ -1,0 +1,29 @@
+// An error runs the code too, in all functions that it leaves. One in that code does not hide the first.
+use time
+
+fn inner(&@xs: arr<int>) {
+  defer print([1][4]) //! the code of a `defer` stopped too
+  defer {
+    time.sleep(1ms)
+    @xs.push!(3)
+  }
+  panic("first") //! runtime error: first
+}
+
+fn main() {
+  spawn {
+    defer print("the task is cancelled")
+    time.sleep(1h)
+  }
+  @xs := [1]
+  defer print(@xs)
+  spawn {
+    defer print("this one before that")
+    time.sleep(1h)
+  }
+  time.sleep(1ms)
+  inner(&@xs)
+  //> this one before that
+  //> [1, 3]
+  //> the task is cancelled
+}

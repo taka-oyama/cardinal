@@ -47,30 +47,35 @@ impl<'a> Checker<'a> {
                 let never = self.shallow(&ty) == Ty::Never;
                 Ok((ir, if never { Ty::Never } else { t.clone() }))
             }
-            Want::Nothing => match self.shallow(&ty) {
-                t @ (Ty::Never | Ty::Unit) => Ok((ir, t)),
-                Ty::Adt(RESULT, _) => Err(Diag::new(e.span, "this `result` is ignored, and it may hold an error")
-                    .help("handle it with `try` or `match`, or write `_ = ..` to ignore it")),
-                Ty::Adt(TASK, t) if matches!(self.shallow(&t[0]), Ty::Adt(RESULT, _)) => {
-                    let msg = "the `result` of this task is ignored, and it may hold an error";
-                    Err(Diag::new(e.span, msg).help("keep the task and use `wait()`, or write `_ = ..` to ignore it"))
+            Want::Nothing => self.unused(e, ir, ty),
+        }
+    }
+
+    /// What is left of an expression whose value nothing uses.
+    pub(super) fn unused(&mut self, e: &'a Expr, ir: E, ty: Ty) -> R<(E, Ty)> {
+        match self.shallow(&ty) {
+            t @ (Ty::Never | Ty::Unit) => Ok((ir, t)),
+            Ty::Adt(RESULT, _) => Err(Diag::new(e.span, "this `result` is ignored, and it may hold an error")
+                .help("handle it with `try` or `match`, or write `_ = ..` to ignore it")),
+            Ty::Adt(TASK, t) if matches!(self.shallow(&t[0]), Ty::Adt(RESULT, _)) => {
+                let msg = "the `result` of this task is ignored, and it may hold an error";
+                Err(Diag::new(e.span, msg).help("keep the task and use `wait()`, or write `_ = ..` to ignore it"))
+            }
+            Ty::Adt(SEQ, _) => Err(Diag::new(e.span, "this `seq` is not used, so none of it runs")
+                .help("loop over it with `for`, or write `_ = ..` to ignore it")),
+            _ if matches!(ir, E::Struct(RANGE, _)) => {
+                Err(Diag::new(e.span, "this range is not used").help("loop over it with `for`"))
+            }
+            _ if matches!(ir, E::Panics(..)) => {
+                Err(Diag::new(e.span, "nothing checks the answer of `panics?`").help("write `assert(panics?(..))`"))
+            }
+            _ => {
+                // In a `panics?`, it matters that the code stops.
+                if !self.cx.f.in_panics {
+                    self.dropped(e, &ir, &ty)?;
                 }
-                Ty::Adt(SEQ, _) => Err(Diag::new(e.span, "this `seq` is not used, so none of it runs")
-                    .help("loop over it with `for`, or write `_ = ..` to ignore it")),
-                _ if matches!(ir, E::Struct(RANGE, _)) => {
-                    Err(Diag::new(e.span, "this range is not used").help("loop over it with `for`"))
-                }
-                _ if matches!(ir, E::Panics(..)) => {
-                    Err(Diag::new(e.span, "nothing checks the answer of `panics?`").help("write `assert(panics?(..))`"))
-                }
-                _ => {
-                    // In a `panics?`, it matters that the code stops.
-                    if !self.cx.f.in_panics {
-                        self.dropped(e, &ir, &ty)?;
-                    }
-                    Ok((E::Drop(Box::new(ir)), Ty::Unit))
-                }
-            },
+                Ok((E::Drop(Box::new(ir)), Ty::Unit))
+            }
         }
     }
 
@@ -487,7 +492,7 @@ impl<'a> Checker<'a> {
         let value = args[0].clone();
         match chain.kind {
             TryKind::Plain => {
-                self.not_in_default("try", span)?;
+                self.can_leave("try", span)?;
                 self.try_plain(e, id, args, span)
             }
             TryKind::Force => Ok((self.call_own(id, "unwrap", e, span), value)),
@@ -1100,7 +1105,7 @@ impl<'a> Checker<'a> {
             ExprKind::For { label, pat, iter, body } => (self.for_loop(label.as_ref(), pat, iter, body)?, Ty::Unit),
             ExprKind::Return(value) => {
                 self.not_in_const(span)?;
-                self.not_in_default("return", span)?;
+                self.can_leave("return", span)?;
                 let ret = self.cx.f.ret.clone();
                 let v = match value {
                     Some(v) if self.cx.f.yields.is_some() => {
@@ -1116,14 +1121,17 @@ impl<'a> Checker<'a> {
                 (E::Return(Box::new(v)), Ty::Never)
             }
             ExprKind::Yield(value) => {
-                self.not_in_default("yield", span)?;
+                self.can_leave("yield", span)?;
                 let Some(t) = self.cx.f.yields.clone() else {
                     return err(span, "`yield` only works inside a function");
                 };
                 (E::Yield(Box::new(self.expr(value, &Want::Ty(t))?.0)), Ty::Unit)
             }
             ExprKind::Break(label, value) => (self.break_expr(label.as_ref(), value.as_deref(), span)?, Ty::Never),
-            ExprKind::Continue(label) => (E::Continue(self.find_loop(label.as_ref(), span)?.1), Ty::Never),
+            ExprKind::Continue(label) => (
+                E::Continue(self.find_loop("continue", label.as_ref(), span)?.1),
+                Ty::Never,
+            ),
             ExprKind::Assign { target, op, value } => self.assign(target, *op, value, span)?,
             ExprKind::Ignore(value) => (E::Drop(Box::new(self.expr(value, &Want::Any)?.0)), Ty::Unit),
             ExprKind::Block(_)
@@ -1580,7 +1588,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The place of a loop among the enclosing ones, and how many are inside it.
-    pub(super) fn find_loop(&self, label: Option<&ast::Ident>, span: Span) -> R<(usize, u32)> {
+    pub(super) fn find_loop(&self, word: &str, label: Option<&ast::Ident>, span: Span) -> R<(usize, u32)> {
         let loops = &self.cx.f.loops;
         let i = match label {
             Some(l) => match loops.iter().position(|x| x.label.as_ref() == Some(&l.name)) {
@@ -1590,6 +1598,10 @@ impl<'a> Checker<'a> {
             None if loops.is_empty() => return err(span, "this is not inside a loop"),
             None => loops.len() - 1,
         };
+        if self.cx.f.in_defer.is_some_and(|outside| i < outside) {
+            return Err(cannot_leave_defer(word, span)
+                .help("the loop is around the `defer`, whose block is already ending when this runs"));
+        }
         Ok((i, (loops.len() - 1 - i) as u32))
     }
 
@@ -1607,7 +1619,7 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn break_expr(&mut self, label: Option<&ast::Ident>, value: Option<&'a Expr>, span: Span) -> R<E> {
-        let (i, inside) = self.find_loop(label, span)?;
+        let (i, inside) = self.find_loop("break", label, span)?;
         self.cx.f.loops[i].breaks = true;
         let known = self.cx.f.loops[i].ty.clone();
         let Some(value) = value else {

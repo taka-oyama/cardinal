@@ -5,6 +5,15 @@ tests/suites/deep_values.card
   ✓ showing, comparing and looking up
   ✓ a map stays as it was
 
+tests/suites/defer.card
+  ✓ what the code changes is undone as well
+  ✓ an error goes on after it
+  ✓ an error in it is the first one if there was no other
+  ✓ it sees what loops and calls had changed by then
+  ✓ functions that the interpreter calls
+  ✓ the tasks of code that stops
+  ✓ a cancelled task does not go on after a `panics?`
+
 tests/suites/more/only.card
   ✓ runs without `main`
 
@@ -103,4 +112,4 @@ tests/suites/uris.card
   ✓ with_* methods stay valid
   ✓ what an address cannot hold stops the program
 
-23 passed, 8 failed
+30 passed, 8 failed

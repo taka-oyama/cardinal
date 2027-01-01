@@ -517,7 +517,9 @@ impl Facts {
             self.called[p.slot as usize] += 1;
         }
         match e {
-            Expr::Yield(_) | Expr::Panics(..) | Expr::Caught(_) | Expr::Tasks(..) => self.fixed = true,
+            Expr::Yield(_) | Expr::Panics(..) | Expr::Caught(_) | Expr::Tasks(..) | Expr::Defer(..) => {
+                self.fixed = true
+            }
             Expr::Loop(_) | Expr::While(..) | Expr::For(..) | Expr::ForRef(..) | Expr::ForRange { .. } => {
                 self.loops = true;
             }
@@ -640,6 +642,7 @@ pub fn children(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
         | Expr::Compare(_, a, b, ..)
         | Expr::And(a, b)
         | Expr::Or(a, b)
+        | Expr::Defer(a, b)
         | Expr::While(a, b) => {
             f(a);
             f(b);

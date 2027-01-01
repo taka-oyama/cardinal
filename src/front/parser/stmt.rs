@@ -59,6 +59,20 @@ impl Parser {
                     .help("move it to the top level of the file"),
             );
         }
+        if matches!(self.peek(), Tok::Ident(n) if n == "defer") && self.begins_defer(self.pos + 1) {
+            let span = self.bump().span;
+            let code = if self.is("{") {
+                let block = self.block()?;
+                Expr {
+                    span: block.span,
+                    kind: ExprKind::Block(block),
+                }
+            } else {
+                self.stmt_start = self.pos;
+                self.stmt_expr()?
+            };
+            return Ok(Stmt::Defer { code, span });
+        }
         if !matches!(self.peek_at(self.target_len()), Tok::Punct(":" | ":=")) {
             self.stmt_start = self.pos;
             return Ok(Stmt::Expr(self.stmt_expr()?));
@@ -76,6 +90,19 @@ impl Parser {
             ty,
             value: self.expr()?,
         })
+    }
+
+    /// Whether the name `defer` in front of the token at `next` defers code. In front of a `(` it is a
+    /// function.
+    pub(super) fn begins_defer(&self, next: usize) -> bool {
+        let next = &self.toks[next];
+        let fits = match next.tok {
+            Tok::Punct(p) => p == "{" && !self.in_head,
+            Tok::Kw(k) => !matches!(k, "and" | "or" | "is" | "in" | "as" | "else"),
+            Tok::Eof => false,
+            _ => true,
+        };
+        fits && (self.in_parens || !next.nl)
     }
 
     /// How many tokens the variable or the `(..)` at the cursor takes. Any other token counts as none.

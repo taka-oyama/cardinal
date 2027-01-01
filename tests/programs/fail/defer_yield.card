@@ -1,0 +1,6 @@
+fn numbers(): seq<int> {
+  defer print("done") //! a function that uses `yield` cannot use `defer`
+  yield 1
+}
+
+fn main() { for $n in numbers() { print($n) } }

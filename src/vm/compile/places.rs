@@ -317,10 +317,18 @@ impl<'p> Compiler<'p> {
     pub(super) fn leave(&mut self, from: usize) {
         for i in (from..self.scopes.len()).rev() {
             match &self.scopes[i] {
-                Scope::Catch => self.op(Op::Uncatch),
+                Scope::Catch => self.handle(HandleStep::Uncatch),
                 Scope::Tasks(tasks) => {
                     let tasks = *tasks;
                     self.wait_all(tasks);
+                }
+                Scope::Defer(code) => {
+                    let code = *code;
+                    // It is not inside of what has been left already.
+                    let left = self.scopes.split_off(i);
+                    self.handle(HandleStep::RunDeferred);
+                    self.deferred(code);
+                    self.scopes.extend(left);
                 }
                 Scope::Variables(slots) => {
                     let slots = *slots;
@@ -352,6 +360,40 @@ impl<'p> Compiler<'p> {
         code(self);
         self.scopes.pop();
         self.empty(slots);
+    }
+
+    /// Compiles what follows a `defer` with `rest`, and then its code. An error in `rest` goes on at that code too.
+    pub(super) fn deferring<T>(&mut self, code: &'p Expr, rest: impl FnOnce(&mut Self) -> T) -> T {
+        let start = self.label();
+        self.op(Op::Handle {
+            step: HandleStep::Defer,
+            top: self.top as Reg,
+            to: start.0 as u32,
+        });
+        self.scopes.push(Scope::Defer(code));
+        let v = rest(self);
+        self.scopes.pop();
+        self.handle(HandleStep::RunDeferred);
+        self.place(start);
+        self.deferred(code);
+        v
+    }
+
+    fn handle(&mut self, step: HandleStep) {
+        self.op(Op::Handle { step, top: 0, to: 0 });
+    }
+
+    /// Compiles the code of a `defer`.
+    fn deferred(&mut self, code: &'p Expr) {
+        let inside = match self.overflow {
+            Overflow::Wraps => Overflow::Wraps,
+            // This code handles its own errors.
+            _ => Overflow::Stops,
+        };
+        let around = replace(&mut self.overflow, inside);
+        self.effect(code);
+        self.overflow = around;
+        self.handle(HandleStep::EndDeferred);
     }
 
     /// Compiles code with tasks. `code` compiles what is in it.
@@ -393,7 +435,11 @@ impl<'p> Compiler<'p> {
         self.scopes[from..].iter().any(|s| {
             matches!(
                 s,
-                Scope::Catch | Scope::Tasks(_) | Scope::Variables(_) | Scope::Loop { moved: Some(_), .. }
+                Scope::Catch
+                    | Scope::Tasks(_)
+                    | Scope::Defer(_)
+                    | Scope::Variables(_)
+                    | Scope::Loop { moved: Some(_), .. }
             )
         })
     }

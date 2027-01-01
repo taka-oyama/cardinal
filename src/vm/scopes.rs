@@ -35,6 +35,14 @@ fn scope(e: &mut Expr, held: &[bool], around: &mut Vec<u32>) {
         wrap(body, of_body);
         return wrap(e, of_cond);
     }
+    if let Expr::Defer(code, rest) = e {
+        for part in [code, rest] {
+            let mut own = Vec::new();
+            scope(part, held, &mut own);
+            wrap(part, own);
+        }
+        return;
+    }
     if let Expr::For(over, f) = e {
         let mut own = Vec::new();
         scope(over, held, &mut own);

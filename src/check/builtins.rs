@@ -25,6 +25,7 @@ pub(super) fn foreign_name(d: Diag, name: &str) -> Diag {
         "Serialize" | "Deserialize" => d.help("write `Codec`"),
         "Iterator" | "IntoIterator" => d.help("write `Iter`"),
         "spawn" => d.help("write `spawn load($id)` or `spawn { .. }`"),
+        "defer" => d.help("write `defer close($x)` or `defer { .. }`"),
         _ => d,
     }
 }

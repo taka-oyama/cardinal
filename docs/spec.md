@@ -94,6 +94,7 @@ There is a warning for:
 - a value that is dropped, if working it out does nothing else. That covers literals, operators, and built-in functions and methods such as `map` and `len`. A closure in the call must do nothing else either, so `$xs.map(|$x| save($x))` is fine. So are methods that end in `!`, those that may stop the program, such as `unwrap`, and calls of your own functions. Your own method only counts if the type has another one with the same name and a `!`.
 - a variable or a parameter that is never read, also if it is changed. The parameters of a method from a trait and of a function with a [route](#routes) are left out, as they have to be there.
 - a variable or a parameter with a `@` that never changes, as a `$` would do. This also goes for a reference, except where a trait asks for it, and in a closure.
+- a [`defer`](#defer) that nothing follows in its block, as its code runs at once.
 - a name from a `use` that the file does not need. A module that has a route or an `extend`, or uses one that does, is left out if this `use` is the only one for it in the file, as reading it has an effect.
 
 `_ = value` drops a value without a warning. A name that starts with `_`, such as `$_x`, turns off those for a variable or an import, and `_` can stand in the place of a parameter or in a pattern.
@@ -293,7 +294,7 @@ and as break const continue else enum false fn for if impl in is loop
 match not or return struct trait true try while yield
 ```
 
-`mod`, `use`, `pub`, `ro`, `over`, `test`, `extend`, `deferred`, `any`, `spawn`, `with` and `native` only mean something in certain places and can be names elsewhere. `native` marks a function whose code is in the interpreter, so programs cannot use it. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
+`mod`, `use`, `pub`, `ro`, `over`, `test`, `extend`, `defer`, `deferred`, `any`, `spawn`, `with` and `native` only mean something in certain places and can be names elsewhere. `native` marks a function whose code is in the interpreter, so programs cannot use it. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
 
 Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
 
@@ -832,6 +833,79 @@ print($power)   //> 128
 ```
 
 `return`, `break` and `continue` are expressions that never finish, so they fit wherever a value of any type is expected.
+
+### `defer`
+
+`defer` in front of a call or a block runs it at the end of the block that it stands in, however that ends: normally, with `return`, `break` or `continue`, or with a `try` that fails. So what cleans up stands next to what it cleans up after:
+
+```
+use fs
+
+fn build($text: str): result<str, fs.Error> {
+  $folder := p"/tmp/cardinal-build"
+  try fs.make_dir($folder)
+  defer fs.remove_dir($folder, all: true)
+
+  try fs.write($folder / "a.txt", $text)      // if this fails, the folder is removed too
+  fs.read($folder / "a.txt")
+}
+
+fn main() {
+  print(build("hi"))                          //> ok("hi")
+  print(fs.exists?(p"/tmp/cardinal-build"))   //> false
+}
+```
+
+It also runs if an [error stops the program](#errors-that-stop-the-program), such as a `panic`, or if its task is [cancelled](#cancelling-a-task). Only ending the program from outside skips it, as Ctrl+C does in a program that does not [ask for it](#stopping-cleanly).
+
+Several of them run in reverse order, the last one first. One that the block has not reached does not run:
+
+```
+fn steps($stop: bool): str {
+  defer print("first")
+  if $stop { return "stopped" }
+  defer {
+    print("second, line 1")
+    print("second, line 2")
+  }
+  "done"
+}
+
+fn main() {
+  print(steps(false))
+  //> second, line 1
+  //> second, line 2
+  //> first
+  //> done
+  print(steps(true))
+  //> first
+  //> stopped
+}
+```
+
+- All of it is worked out when it runs, also the arguments of the call. So it sees what the variables hold by then, and it can change them. The value of the block, or that of the `return`, is worked out before that.
+- It belongs to the innermost block. In an `if`, it runs at the end of the `if`, and in a loop at the end of each round.
+- `defer f($x)` drops what `f` gives, also a `result`. In a block, a `result` needs `_ = ..` or a `match`, as [everywhere](#blocks). An assignment, such as `defer @open -= 1`, needs no block either.
+- `return`, `try`, `yield`, and a `break` or `continue` for a loop around it cannot stand in it, as its block is already ending. A function that uses `yield` cannot use `defer`, as the loop over its `seq` can end before it does.
+- If an error stops its code, those that are left still run. The program stops with the first error, and shows the others below it.
+- The tasks that the function starts after a `defer` in the same block [end before it runs](#who-waits-for-a-task).
+
+```
+fn count(): int {
+  @n := 1
+  defer print($"n is {@n}")
+  defer @n = 10
+  @n + 1
+}
+
+fn main() {
+  print(count())
+  //> n is 10
+  //> 2
+}
+```
+
+`defer(..)` calls a function with the name `defer`.
 
 ## 8. Patterns
 
@@ -1935,7 +2009,7 @@ fn main() { print(load().len()) }   //! put `try` in front to go on with the `st
 
 ### Errors that stop the program
 
-A mistake in the program stops it, with all its tasks, a message, the line that caused it and the exit code 101. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. A program cannot catch these. Only a [test](#20-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on.
+A mistake in the program stops it, with all its tasks, a message, the line that caused it and the exit code 101. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. Before that, the code of each [`defer`](#defer) runs whose block it leaves. A program cannot catch these. Only a [test](#20-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on.
 
 ## 14. Sequences
 
@@ -2133,6 +2207,24 @@ fn main() {
 }
 ```
 
+What a [`defer`](#defer) cleans up may be needed by a task. So the tasks that start after it in the same block end first, and then its code runs. Those from before it may still be running by then. If an error stops the function, those that it has started are cancelled in the same order.
+
+```
+use time
+
+fn main() {
+  defer print("cleaned up")
+  spawn {
+    time.sleep(5ms)
+    print("the task is done")
+  }
+  print("the end of main")
+  //> the end of main
+  //> the task is done
+  //> cleaned up
+}
+```
+
 ### When tasks take turns
 
 All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting) and the `wait` of a [`Timer`](#time), in [`proc.stop_requested?`](#stopping-cleanly) and [`proc.next_signal`](#other-signals) with a `wait`, in `wait()` and [those that can cancel](#cancelling-a-task), in `read_line`, in a [request to another server](#requests-to-other-servers), while the disk works for [`fs`](#fs), while another task works out the value of a [`once`](#oncet), at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
@@ -2171,6 +2263,27 @@ fn main() {
 ```
 
 A task that is cancelled ends at the point where it waits, together with all tasks that it has started. A request that it waits for is given up and its connection closed, and an HTTP server that it runs stops at once, without the last answers. The task needs no code for this.
+
+If a [`defer`](#defer) in it has code to run, that runs before the task ends, and `wait_for` and `wait_or_stop` give their `none` after that. This code can wait too, and nothing cancels it half way:
+
+```
+use time
+
+fn work() {
+  defer {
+    time.sleep(5ms)
+    print("cleaned up")
+  }
+  time.sleep(1h)
+}
+
+fn main() {
+  $task := spawn work()
+  print($task.wait_for(20ms))
+  //> cleaned up
+  //> none
+}
+```
 
 - It never ends in the middle of a calculation, since tasks only take turns where they wait. For the same reason, one that calculates for long is only cancelled after that.
 - What it has already done stays, such as a request that it has sent or a line that it has printed.
@@ -3554,7 +3667,7 @@ fn main() {
 
 A function that calculates for long without a wait still holds up all others, as [tasks](#15-tasks) take turns. The server reads requests and sends responses for many clients at once beside this, and slow clients hold up nobody. A client that takes more than 30 seconds to send the head of a request, or takes nothing of its answer for as long, is cut off.
 
-An error that stops a function, such as a bad index, does not stop the server. The same goes for an error in a task that the function started. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed.
+An error that stops a function, such as a bad index, does not stop the server. The same goes for an error in a task that the function started. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed, and its [`defer`](#defer)s run, which can put the state in order.
 
 `serve` returns after Ctrl+C or a `SIGTERM`, once the requests it has are answered or `stop_timeout` is over, 10 seconds by default. What sends the signal should wait longer than that before it ends the program by force. A function that sleeps then is not woken, and counts as one that is still busy. A second signal ends the program at once, also if `serve` has returned and the program does something else.
 
@@ -4797,6 +4910,7 @@ fn_param    = param_type | "&" "@" type ;
 block       = "{" { statement NL } "}" ;
 statement   = pattern ":=" expr
             | pattern ":" type "=" expr
+            | "defer" ( block | assignment )
             | assignment ;
 assignment  = expr [ ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "&=" | "|=" | "^=" ) expr ]
             | "_" "=" expr ;
@@ -4849,4 +4963,4 @@ end         = number ;
 number      = [ "-" ] NUMBER | CHAR ;
 ```
 
-The grammar leaves out some rules that the text gives, such as which patterns can stand where, that a [reserved word](#names) can be the name of a variant, and `and`, `or` and `not` that of a method, that the `postfix` after `spawn` begins with a name, a variable or a literal and ends in `arguments`, that a `;` ends no field, variant or arm of a `match`, that the last of them needs nothing after it, and that a struct value needs parentheses in the head of an `if`.
+The grammar leaves out some rules that the text gives, such as which patterns can stand where, that a [reserved word](#names) can be the name of a variant, and `and`, `or` and `not` that of a method, that what follows `defer` begins on the same line and with no operator or bracket, that the `postfix` after `spawn` begins with a name, a variable or a literal and ends in `arguments`, that a `;` ends no field, variant or arm of a `match`, that the last of them needs nothing after it, and that a struct value needs parentheses in the head of an `if`.

@@ -91,6 +91,19 @@ impl Sources {
             .unwrap_or_default()
     }
 
+    /// Where a span starts, as a file and a line.
+    pub fn line(&self, span: Span) -> String {
+        let (name, at) = self.place(span.start);
+        let file = self
+            .files
+            .iter()
+            .rev()
+            .find(|f| f.start <= span.start)
+            .expect("a span in a file");
+        let before = &file.text.as_bytes()[..(at as usize).min(file.text.len())];
+        format!("{name}:{}", before.iter().filter(|b| **b == b'\n').count() + 1)
+    }
+
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.files.iter().map(|f| f.name.as_str())
     }

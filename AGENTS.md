@@ -74,7 +74,7 @@ test("raise") { // next to the code
 }
 ```
 
-A panic cannot be caught, so give a `result` for what can go wrong. There are no macros: `print`, `panic` and `assert` are functions.
+A panic cannot be caught, so give a `result` for what can go wrong. There is no `Drop`: `defer f($x)` or `defer { .. }` runs at the end of its block, also after a `return`, a `try` or a panic. There are no macros: `print`, `panic` and `assert` are functions.
 
 ## Work on the interpreter itself
 

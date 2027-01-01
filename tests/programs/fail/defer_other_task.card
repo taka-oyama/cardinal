@@ -1,0 +1,18 @@
+// An error in a task that started before the `defer` does not cut its code short.
+use time
+
+fn main() {
+  spawn {
+    time.sleep(3ms)
+    panic("an older task") //! runtime error: an older task
+  }
+  defer {
+    print("begins")
+    time.sleep(20ms)
+    print("ends")
+  }
+  print("body")
+  //> body
+  //> begins
+  //> ends
+}

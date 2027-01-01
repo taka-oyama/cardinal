@@ -1,0 +1,13 @@
+// A `defer` that nothing follows runs its code at once.
+fn steps($n: int) {
+  defer print("end")
+  if $n > 1 {
+    defer print("at once") //? nothing follows this `defer` in its block, so its code runs at once
+  }
+  defer $n + 1 //? this value is not used
+  @last := 0   //? `@last` is changed, but never read
+  defer @last = 1
+  print($n)
+}
+
+fn main() { steps(2) }

@@ -84,6 +84,8 @@ enum Scope<'p> {
     Catch,
     /// Code that waits for its tasks in the end. The register tells which ones these are.
     Tasks(Reg),
+    /// Code after a `defer`, and what that runs in the end.
+    Defer(&'p Expr),
     /// Code with variables that are emptied in the end.
     Variables(&'p [u32]),
     /// The code of a function that was put in its place. Its value goes to `dst`.
@@ -501,7 +503,7 @@ pub fn gives_plain(e: &Expr) -> bool {
             Builtin::Len | Builtin::IsEmpty | Builtin::ByteLen | Builtin::Between | Builtin::InRange
         ),
         Expr::Inline(i) => !i.returns && gives_plain(&i.body),
-        Expr::Scoped(_, e) => gives_plain(e),
+        Expr::Scoped(_, e) | Expr::Defer(_, e) => gives_plain(e),
         _ => false,
     }
 }
@@ -521,7 +523,7 @@ fn pat_slots(p: &Pat, out: &mut Vec<u32>) {
 
 /// Whether this is a statement, which has the value `nothing`.
 fn gives_nothing(e: &Expr) -> bool {
-    if let Expr::Scoped(_, e) = e {
+    if let Expr::Scoped(_, e) | Expr::Defer(_, e) = e {
         return gives_nothing(e);
     }
     matches!(
@@ -661,6 +663,7 @@ impl Changed<'_> {
             | Expr::And(a, b)
             | Expr::Or(a, b)
             | Expr::Index(a, b, _)
+            | Expr::Defer(a, b)
             | Expr::While(a, b) => {
                 self.expr(a);
                 self.expr(b);

@@ -1,0 +1,102 @@
+// `defer` in tasks that end by themselves, or are cancelled.
+use time
+
+fn rest($name: str, $time: dur) {
+  defer {
+    time.sleep(1ms)
+    print($"{$name} cleaned")
+  }
+  time.sleep($time)
+}
+
+fn two(): int {
+  defer print("two: before")
+  spawn rest("a", 1h)
+  defer {
+    time.sleep(5ms)
+    print("two: after")
+  }
+  spawn rest("b", 1h)
+  time.sleep(1h)
+  2
+}
+
+fn only_starts(): int {
+  spawn rest("c", 1h)
+  time.sleep(1h)
+  1
+}
+
+fn slow_end(): int {
+  defer {
+    time.sleep(40ms)
+    print("all of it")
+  }
+  5
+}
+
+fn deep($n: int) {
+  defer print($"deep {$n}")
+  if $n == 0 { time.sleep(1h) }
+  deep($n - 1)
+}
+
+fn first_the_task() {
+  defer print("after the task")
+  spawn {
+    time.sleep(2ms)
+    print("the task")
+  }
+  print("body")
+}
+
+fn stops_its_own() {
+  $t := spawn rest("d", 1h)
+  defer print($t.wait_for(0s))
+  time.sleep(1ms)
+}
+
+fn main() {
+  // Those that it has started end first, if they started after the `defer`.
+  $two := spawn two()
+  print($two.wait_for(10ms))
+  //> b cleaned
+  //> two: after
+  //> a cleaned
+  //> two: before
+  //> none
+  print((spawn only_starts()).wait_for(10ms))
+  //> c cleaned
+  //> none
+
+  // Code that runs already is not cut short, and then there is no result.
+  print((spawn slow_end()).wait_for(5ms))
+  //> all of it
+  //> none
+  print((spawn slow_end()).wait_for(10s))
+  //> all of it
+  //> some(5)
+  _ = (spawn deep(2)).wait_for(5ms)
+  //> deep 0
+  //> deep 1
+  //> deep 2
+
+  // It has not even started.
+  print((spawn two()).wait_for(0s))
+  //> none
+  first_the_task()
+  //> body
+  //> the task
+  //> after the task
+  stops_its_own()
+  //> d cleaned
+  //> none
+
+  // Asked again, there is no result.
+  $t := spawn rest("e", 1h)
+  time.sleep(1ms)
+  print($t.wait_for(0s))
+  //> e cleaned
+  //> none
+  $t.wait() //! this task was cancelled, so it has no result
+}

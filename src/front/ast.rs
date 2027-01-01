@@ -302,6 +302,12 @@ pub enum Stmt {
         ty: Option<TypeExpr>,
         value: Expr,
     },
+    /// `defer { .. }` or `defer f(..)`, which runs at the end of the block.
+    Defer {
+        code: Expr,
+        /// That of the word.
+        span: Span,
+    },
     Expr(Expr),
 }
 

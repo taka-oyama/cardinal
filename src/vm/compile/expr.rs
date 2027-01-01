@@ -136,6 +136,10 @@ impl<'p> Compiler<'p> {
                 None => self.op(Op::Unit { dst }),
             },
             Expr::Scoped(slots, e) => self.scoped(slots, |c| c.into(e, dst)),
+            Expr::Defer(code, rest) => {
+                let v = self.deferring(code, |c| c.fresh(rest));
+                self.put(dst, v);
+            }
             Expr::Loop(body) => self.loop_(body, Some(dst)),
             Expr::Interp(pieces) => {
                 let mut format = Vec::new();

@@ -83,6 +83,8 @@ struct Frame {
     yields: Option<Ty>,
     /// Whether this is in the default of a parameter, which cannot leave the function.
     in_default: bool,
+    /// Set in the code of a `defer`, which cannot leave it: how many loops are around that.
+    in_defer: Option<usize>,
     /// Whether this is the code of a task.
     is_task: bool,
     /// The slot that tells the run which tasks belong to it, once it has some, and the scope for that.
@@ -370,6 +372,10 @@ fn no_else(span: Span) -> Diag {
     Diag::new(span, "this `if` needs an `else`, because its value is used")
 }
 
+fn cannot_leave_defer(word: &str, span: Span) -> Diag {
+    Diag::new(span, format!("`{word}` cannot leave the code of a `defer`"))
+}
+
 fn not_deferred(name: &str, span: Span) -> Diag {
     Diag::new(
         span,
@@ -595,8 +601,15 @@ impl<'a> Checker<'a> {
         ))
     }
 
-    /// Refuses to leave the function from the default of a parameter.
-    fn not_in_default(&self, word: &str, span: Span) -> R<()> {
+    /// Refuses to leave the function from the default of a parameter or from a `defer`.
+    fn can_leave(&self, word: &str, span: Span) -> R<()> {
+        if self.cx.f.in_defer.is_some() {
+            let d = cannot_leave_defer(word, span);
+            return Err(match word {
+                "try" => d.help("use `match` for the error, `_ = ..` to ignore it, or `try!` to stop the program"),
+                _ => d.help("its block is already ending when this runs"),
+            });
+        }
         if self.cx.f.in_default {
             return err(
                 span,

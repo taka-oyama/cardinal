@@ -1,0 +1,4 @@
+fn main() {
+  $f := || defer print(1) //! `defer` is a statement, and no value
+  $f()
+}

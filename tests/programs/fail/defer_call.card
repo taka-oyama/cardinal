@@ -1,0 +1,3 @@
+fn main() {
+  defer(print(1)) //! write `defer close($x)` or `defer { .. }`
+}

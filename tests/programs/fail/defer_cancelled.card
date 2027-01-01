@@ -1,0 +1,13 @@
+// An error in the code of a cancelled task is one like any other.
+use time
+
+fn main() {
+  $t := spawn {
+    defer print("the other one")
+    defer panic("no") //! runtime error: no
+    time.sleep(1h)
+  }
+  time.sleep(1ms)
+  print($t.wait_for(0s))
+  //> the other one
+}

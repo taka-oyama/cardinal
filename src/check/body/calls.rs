@@ -704,21 +704,10 @@ impl<'a> Checker<'a> {
             if let Some(a) = args.iter().find(|a| a.by_ref) {
                 return err(a.expr.span, format!("`{}` takes its argument by value", name.name));
             }
-            // Errors in it are its own to handle.
-            let math = if self.cx.f.wraps { None } else { self.cx.f.math.take() };
-            // And it only ends when its tasks have.
-            let f = &mut self.cx.f;
-            f.scopes.push(HashMap::new());
-            let around = (f.tasks.take(), f.tasks_scope, f.in_panics);
-            (f.tasks_scope, f.in_panics) = (f.scopes.len() - 1, true);
-            let code = self.expr(&first.expr, &Want::Any)?.0;
-            let f = &mut self.cx.f;
-            f.scopes.pop();
-            let code = Box::new(with_tasks(f.tasks, code));
-            (f.tasks, f.tasks_scope, f.in_panics) = around;
-            if !self.cx.f.wraps {
-                self.cx.f.math = math;
-            }
+            let in_panics = std::mem::replace(&mut self.cx.f.in_panics, true);
+            let (code, _) = self.own_math(|c| c.scoped(|c| c.own_tasks(|c| c.expr(&first.expr, &Want::Any))))?;
+            self.cx.f.in_panics = in_panics;
+            let code = Box::new(code);
             let text = match text_arg {
                 Some(t) => Some(Box::new(self.expr(&t.expr, &Want::Ty(Ty::Str))?.0)),
                 None => None,

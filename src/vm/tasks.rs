@@ -10,6 +10,9 @@
 //! of code that an error has stopped are dropped, and so is one that is cancelled, with those that it has
 //! started. Whatever they wait for, such as a request, ends when it is dropped.
 //!
+//! A task in which a `defer` has code to run is not dropped. It goes on with a `Panic` that only ends it, and
+//! which leaves its functions as an error does. What has cancelled it waits for that.
+//!
 //! What happens on other threads rings a bell, see `bell.rs`.
 
 use super::*;
@@ -57,6 +60,12 @@ struct Own {
     started: bool,
     /// Whether what it waited for has happened. The operation that waits asks this when it runs again.
     woken: bool,
+    /// What it goes on with instead of the operation at which it waits.
+    error: Option<Fail>,
+    /// Whether it was cancelled, but still has the code of a `defer` to run.
+    cancelled: bool,
+    /// Whether it waits for the end of a task that it has cancelled.
+    cancels: bool,
     /// The turn in which a signal to stop wakes it too, or one of these others.
     until_signal: Option<(u64, Vec<usize>)>,
     /// The one of the others that has woken it, which nothing else gets.
@@ -128,6 +137,25 @@ pub(super) struct Tasks<'m> {
     state: State,
 }
 
+/// What ends a task that is cancelled.
+#[cold]
+pub(super) fn cancels() -> Fail {
+    let mut p = Panic::new(Span::default(), "this task was cancelled");
+    p.cancels = true;
+    Box::new(p)
+}
+
+impl Stopped<'_> {
+    /// Whether a `defer` in it has code to run, or an error is on its way through it.
+    fn must_go_on(&self) -> bool {
+        self.own.error.is_some()
+            || self
+                .handlers
+                .iter()
+                .any(|h| !matches!(h.handles, Handles::Catch { .. }))
+    }
+}
+
 /// When a wait that starts now ends. One that never ends takes a century.
 fn end_of(length: Duration) -> Instant {
     let now = Instant::now();
@@ -158,6 +186,11 @@ impl Tasks<'_> {
     /// How many groups the current task has, which are those of the code that runs.
     pub fn groups(&self) -> usize {
         self.groups.len()
+    }
+
+    /// Whether the current task was cancelled, and only goes on for the code of a `defer`.
+    pub fn cancelled(&self) -> bool {
+        self.own.cancelled
     }
 
     /// How many `Once` cells the current task is currently initializing.
@@ -232,7 +265,14 @@ impl<'m> Vm<'m> {
         self.reserve(code.regs, Span::default())?;
         self.frames.push(Frame::first(code, 0));
         loop {
-            match self.exec() {
+            let outcome = match self.tasks.own.error.take() {
+                Some(p) => {
+                    self.stop_waiting();
+                    Err(p)
+                }
+                None => self.exec(),
+            };
+            match outcome {
                 Ok(Some(v)) if self.tasks.current == MAIN => return Ok(v),
                 Ok(Some(v)) => {
                     self.end_task(v);
@@ -477,13 +517,42 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// The current task no longer waits for what it did.
+    fn stop_waiting(&mut self) {
+        let t = &mut self.tasks;
+        t.groups.iter_mut().for_each(|g| g.waiting = None);
+        let own = &mut t.own;
+        (own.request, own.file, own.woken, own.cancels) = (None, None, false, false);
+        if t.listening.is_some_and(|w| w.task == t.current) {
+            t.listening = None;
+        }
+        let signal = t.own.signal.take();
+        self.put_back_signal(signal);
+    }
+
+    /// Gives a signal that a task has got, but not asked for since, to the next one that waits for it.
+    fn put_back_signal(&mut self, signal: Option<usize>) {
+        if let Some(signal) = signal
+            && let Some(signals) = self.signals
+        {
+            signals.put_back(signal);
+            self.wake_for_signals();
+        }
+    }
+
     /// An error has stopped the current task. It goes on where the error is handled, there or in the
     /// tasks that it belongs to. Otherwise the program stops.
     fn stop_task(&mut self, mut p: Fail) -> R<()> {
         loop {
             match self.unwind(p, 0) {
-                Ok(()) => return Ok(()),
-                Err(e) => p = e,
+                Unwound::Handled => return Ok(()),
+                Unwound::Waits(p) => {
+                    self.tasks.own.error = Some(p);
+                    self.set_aside();
+                    self.next_task();
+                    return Ok(());
+                }
+                Unwound::Left(e) => p = e,
             }
             let own = take(&mut self.tasks.own);
             self.abort_cells(self.tasks.current, own.initializing);
@@ -508,52 +577,123 @@ impl<'m> Vm<'m> {
             self.stack.clear();
             self.lent.clear();
             self.tasks.free.push(self.tasks.current);
-            self.go_on(owner);
-            // It no longer waits for what it did.
-            self.tasks.groups.iter_mut().for_each(|g| g.waiting = None);
-            (self.tasks.own.request, self.tasks.own.file) = (None, None);
-            if self.tasks.listening.is_some_and(|w| w.task == owner) {
-                self.tasks.listening = None;
+            let t = self.tasks.others[owner].as_mut().expect("it waits");
+            // If the owner runs the code of a `defer` from after the start of this task, that ends first.
+            let first = t.handlers.iter_mut().find(|h| h.runs_deferred() && h.tasks > group);
+            if let Some(Handler {
+                handles: Handles::Deferred(before),
+                ..
+            }) = first
+            {
+                if !p.cancels {
+                    *before = Some(match before.take() {
+                        Some(before) => before.and(p, "a task", self.sources),
+                        None => p,
+                    });
+                }
+                p = cancels();
             }
+            if p.cancels {
+                self.leave(owner, group);
+                self.next_task();
+                return Ok(());
+            }
+            self.go_on(owner);
+            self.stop_waiting();
             self.tasks.groups[group].running -= 1;
+            if let Some(before) = self.tasks.own.error.take() {
+                p = before.and(p, "a task", self.sources);
+            }
         }
     }
 
-    /// Drops the groups of the current task from number `from` on, whose code an error has stopped, and
-    /// the tasks in them.
-    pub(super) fn drop_tasks(&mut self, from: usize) {
-        let left = self.tasks.groups.drain(from..).any(|g| g.running > 0);
-        if !left {
-            return;
+    /// Ends the groups of the current task from number `from` on, whose code an error has stopped, and the tasks in
+    /// them. Gives `false` if it must wait for some of those first, whose end then wakes it.
+    pub(super) fn stop_tasks(&mut self, from: usize) -> bool {
+        let busy = |t: &Tasks| t.groups[from..].iter().position(|g| g.running > 0);
+        if busy(&self.tasks).is_some() {
+            let current = self.tasks.current;
+            self.end_tasks(|_, (task, group)| task == current && group >= from);
+            if let Some(i) = busy(&self.tasks) {
+                let w = self.tasks.wait();
+                self.tasks.groups[from + i].waiting = Some(w);
+                return false;
+            }
         }
-        let current = self.tasks.current;
-        self.drop_owned(|task, group| task == current && group >= from);
+        self.tasks.groups.truncate(from);
+        true
     }
 
-    /// Drops the tasks that belong to one of these, given by its number and its group, and those that they
-    /// have started.
-    fn drop_owned(&mut self, by: impl Fn(usize, usize) -> bool) {
-        let mut dropped = vec![false; self.tasks.others.len()];
+    /// Ends the tasks that `picks` tells, given by their number and by the task and the group that they belong to,
+    /// with all those that they have started. Most are dropped. Those with code of a `defer` go on until that has run.
+    fn end_tasks(&mut self, picks: impl Fn(usize, (usize, usize)) -> bool) {
+        let count = self.tasks.others.len();
+        // Those with such code, and those that must wait for one of them.
+        let mut goes_on = vec![false; count];
+        for i in 0..count {
+            if self.tasks.others[i].as_ref().is_some_and(|t| t.must_go_on()) {
+                let mut task = Some(i);
+                while let Some(i) = task
+                    && !replace(&mut goes_on[i], true)
+                {
+                    let owner = self.tasks.others[i].as_ref().and_then(|t| t.own.owner);
+                    task = owner.map(|(task, _)| task);
+                }
+            }
+        }
+        let mut dropped = vec![false; count];
         loop {
             let mut more = false;
-            for i in 0..dropped.len() {
-                let owner = self.tasks.others[i].as_ref().and_then(|t| t.own.owner);
-                if owner.is_some_and(|(task, group)| by(task, group) || dropped[task]) {
+            for i in 0..count {
+                let Some(owner) = self.tasks.others[i].as_ref().and_then(|t| t.own.owner) else {
+                    continue;
+                };
+                let with_owner = dropped[owner.0];
+                if with_owner || picks(i, owner) && !goes_on[i] {
                     self.drop_task(i);
+                    if !with_owner {
+                        self.leave(owner.0, owner.1);
+                    }
                     (dropped[i], more) = (true, true);
                 }
             }
             if !more {
-                return;
+                break;
+            }
+        }
+        for i in (0..count).filter(|i| goes_on[*i]) {
+            let owner = self.tasks.others[i].as_ref().and_then(|t| t.own.owner);
+            if owner.is_some_and(|owner| picks(i, owner)) {
+                self.interrupt(i);
             }
         }
     }
 
+    /// Has a task that does not run leave its functions, unless it does so already. The code of a `defer` that it
+    /// runs ends first.
+    fn interrupt(&mut self, task: usize) {
+        let turns = &mut self.tasks;
+        let t = turns.others[task].as_mut().expect("it has not ended");
+        t.own.cancelled = true;
+        t.own
+            .shared
+            .as_ref()
+            .expect("only the main task has none")
+            .borrow_mut()
+            .cancelled = true;
+        if t.own.error.is_some() || t.handlers.iter().any(Handler::runs_deferred) {
+            return;
+        }
+        t.own.error = Some(cancels());
+        turns.turn += 1;
+        t.own.turn = turns.turn;
+        turns.ready.push_back(Waiter { task, turn: t.own.turn });
+    }
+
     /// Drops a task that does not run, and with it what it waits for.
-    fn drop_task(&mut self, task: usize) -> Box<Stopped<'m>> {
-        let t = self.tasks.others[task].take().expect("it has not ended");
+    fn drop_task(&mut self, task: usize) {
+        let mut t = self.tasks.others[task].take().expect("it has not ended");
         self.tasks.free.push(task);
-        let mut t = t;
         let initializing = take(&mut t.own.initializing);
         self.abort_cells(task, initializing);
         let shared = t.own.shared.as_ref().expect("only the main task has none");
@@ -563,12 +703,7 @@ impl<'m> Vm<'m> {
             take(&mut s.waiting)
         };
         self.tasks.wake(waiting);
-        if let Some(sig) = t.own.signal
-            && let Some(signals) = self.signals
-        {
-            signals.put_back(sig);
-            self.wake_for_signals();
-        }
+        self.put_back_signal(t.own.signal);
         if self.tasks.serving == Some(task) {
             // Its requests are tasks of this one, so they are dropped too.
             self.server = None;
@@ -576,17 +711,25 @@ impl<'m> Vm<'m> {
             (t.serving, t.listening, t.received) = (None, None, None);
             t.state = State::default();
         }
-        t
     }
 
-    /// Ends a task where it waits, together with those that it has started.
-    fn cancel(&mut self, task: usize) {
-        let t = self.drop_task(task);
-        let (owner, group) = t.own.owner.expect("only the main task has none");
-        self.leave(owner, group);
-        if t.groups.iter().any(|g| g.running > 0) {
-            self.drop_owned(|owner, _| owner == task);
+    /// Ends a task where it waits, together with those that it has started. Gives `false` if the code of a `defer`
+    /// has to run first.
+    fn cancel(&mut self, task: usize) -> bool {
+        let t = self.tasks.others[task].as_ref().expect("it waits");
+        // The usual case, which need not look at all tasks.
+        if t.groups.iter().all(|g| g.running == 0) {
+            if t.must_go_on() {
+                self.interrupt(task);
+                return false;
+            }
+            let (owner, group) = t.own.owner.expect("only the main task has none");
+            self.drop_task(task);
+            self.leave(owner, group);
+            return true;
         }
+        self.end_tasks(|i, _| i == task);
+        self.tasks.others[task].is_none()
     }
 
     // ---- what waits ----
@@ -704,6 +847,9 @@ impl<'m> Vm<'m> {
                     unreachable!("checked: this is a task")
                 };
                 let t = Rc::clone(t);
+                if take(&mut self.tasks.own.cancels) {
+                    return Ok(Some(builtins::option(None)));
+                }
                 if let Some(v) = &t.borrow().result {
                     return Ok(Some(match b {
                         Builtin::Wait => v.clone(),
@@ -715,30 +861,40 @@ impl<'m> Vm<'m> {
                 }
                 self.can_wait(span)?;
                 let place = t.borrow().place;
+                let mut cancels = false;
                 let w = match b {
                     Builtin::Wait => self.tasks.wait(),
                     Builtin::WaitFor => {
                         let Value::Dur(nanos) = &self.stack[args + 1] else {
                             unreachable!("checked: this is a duration");
                         };
-                        let Some(length) = time::to_wait(**nanos).filter(|_| !woken) else {
-                            self.cancel(place);
-                            return Ok(Some(builtins::option(None)));
-                        };
-                        self.write_before_wait(span)?;
-                        self.tasks.sleep(end_of(length))
+                        match time::to_wait(**nanos).filter(|_| !woken) {
+                            Some(length) => {
+                                self.write_before_wait(span)?;
+                                self.tasks.sleep(end_of(length))
+                            }
+                            None => {
+                                cancels = true;
+                                self.tasks.wait()
+                            }
+                        }
                     }
                     _ => {
-                        if self.stop_requested(span)? {
-                            self.cancel(place);
-                            return Ok(Some(builtins::option(None)));
-                        }
-                        self.write_before_wait(span)?;
+                        cancels = self.stop_requested(span)?;
                         let w = self.tasks.wait();
-                        self.tasks.own.until_signal = Some((w.turn, vec![]));
+                        if !cancels {
+                            self.write_before_wait(span)?;
+                            self.tasks.own.until_signal = Some((w.turn, vec![]));
+                        }
                         w
                     }
                 };
+                if cancels {
+                    if self.cancel(place) {
+                        return Ok(Some(builtins::option(None)));
+                    }
+                    self.tasks.own.cancels = true;
+                }
                 t.borrow_mut().waiting.push(w);
             }
             Builtin::WaitAll => {

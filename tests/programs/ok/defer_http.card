@@ -1,0 +1,71 @@
+// An error in a function with a route runs the code too, which can put the state in order.
+//= exit code 0
+use http
+use http.{Client, Request, Route}
+use time
+
+struct App {
+  open: int
+  log: arr<str>
+}
+
+#[Route.get("/fails")]
+fn fails(&@app: App): str {
+  @app.open += 1
+  defer {
+    @app.open -= 1
+    time.sleep(1ms)
+    @app.log.push!("closed")
+  }
+  spawn {
+    defer print("its task")
+    time.sleep(1h)
+  }
+  time.sleep(1ms)
+  panic("no") //! = while answering GET /fails
+}
+
+#[Route.get("/works")]
+fn works(&@app: App): str {
+  @app.open += 1
+  defer @app.open -= 1
+  $"{@app.open} {@app.log}"
+}
+
+#[Route.get("/slow")]
+fn slow() {
+  defer {
+    time.sleep(2ms)
+    print("slow cleaned")
+  }
+  time.sleep(1h)
+}
+
+fn main() {
+  @app := App { open: 0, log: [] }
+  print(http.handle_with(&@app, Request.new(.get, "/fails")).status)
+  //> its task
+  //> 500
+  print(http.handle_with(&@app, Request.new(.get, "/works")).body)
+  //> "1 [\"closed\"]"
+  print(@app)
+  //> App { open: 0, log: ["closed"] }
+
+  // A server that is cancelled ends the requests that it has.
+  $server := spawn {
+    @state := App { open: 0, log: [] }
+    http.serve_with(&@state, port: 28391)
+  }
+  time.sleep(0s)
+  $api := Client.new(base_url: "http://localhost:28391")
+  print($api.get("/fails").err?())
+  //> its task
+  //> true
+  print(try! $api.get("/works").body)
+  //> "1 [\"closed\"]"
+  print($api.send(Request.new(.get, "/slow").with_timeout(50ms)).err?())
+  //> true
+  print($server.wait_for(0s))
+  //> slow cleaned
+  //> none
+}

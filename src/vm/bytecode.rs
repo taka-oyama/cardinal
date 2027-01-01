@@ -616,7 +616,25 @@ pub enum Op {
         dst: Reg,
         src: Reg,
     },
+    Handle {
+        step: HandleStep,
+        top: Reg,
+        to: u32,
+    },
+}
+
+/// What changes about where an error goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandleStep {
+    /// The code of a `Catch` is left without an error.
     Uncatch,
+    /// From now on, an error goes on at `to`, where the code of a `defer` begins. It can use the registers from
+    /// `top` on.
+    Defer,
+    /// That code begins without an error.
+    RunDeferred,
+    /// It has ended. An error that it ran for goes on.
+    EndDeferred,
 }
 
 /// What did not hold in an `assert`.
@@ -660,7 +678,12 @@ impl Op {
             | RangeNext { to, .. }
             | Next { to, .. }
             | RefNext { to, .. }
-            | Catch { to, .. } => Some(to),
+            | Catch { to, .. }
+            | Handle {
+                step: HandleStep::Defer,
+                to,
+                ..
+            } => Some(to),
             _ => None,
         }
     }

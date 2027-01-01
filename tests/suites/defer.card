@@ -1,0 +1,86 @@
+// Code of a `defer` that an error runs, in tests.
+use time
+
+struct Odd impl Eq {
+  n: int
+
+  pub fn eq($self, $other: self): bool {
+    defer assert($other.n < 9)
+    if $self.n == 7 { panic("seven") }
+    $self.n == $other.n
+  }
+}
+
+fn raise!(&@xs: arr<int>, $by: int) {
+  for &@x in &@xs {
+    defer @x += 1
+    @x += $by
+    if @x > 10 { panic("too large") }
+  }
+}
+
+test("what the code changes is undone as well") {
+  @xs := [1, 2]
+  assert(panics?({
+    defer {
+      time.sleep(1ms)
+      @xs.push!(3)
+      assert(@xs == [1, 2, 3])
+    }
+    @xs[9]
+  }, "index 9 is out of range for length 2"))
+  assert(@xs == [1, 2])
+}
+
+test("an error goes on after it") {
+  assert(panics?({
+    defer { assert(panics?(panic("inner"))) }
+    panic("outer")
+  }, "outer"))
+}
+
+test("an error in it is the first one if there was no other") {
+  assert(panics?({
+    defer panic("late")
+    1
+  }, "late"))
+}
+
+test("it sees what loops and calls had changed by then") {
+  @xs := [1, 9]
+  assert(panics?({
+    defer assert(@xs == [6, 15], $"{@xs}")
+    raise!(&@xs, 4)
+    raise!(&@xs, -1)
+    raise!(&@xs, 1)
+    @xs = []
+  }, "too large"))
+}
+
+test("functions that the interpreter calls") {
+  assert(Odd { n: 1 } == Odd { n: 1 })
+  assert(panics?(Odd { n: 7 } == Odd { n: 1 }, "seven"))
+  assert(panics?(Odd { n: 1 } == Odd { n: 9 }))
+}
+
+test("the tasks of code that stops") {
+  assert(panics?({
+    spawn {
+      defer time.sleep(1ms)
+      time.sleep(1h)
+    }
+    time.sleep(1ms)
+    panic("stop")
+  }, "stop"))
+}
+
+test("a cancelled task does not go on after a `panics?`") {
+  $t := spawn {
+    print(panics?({
+      defer time.sleep(1ms)
+      time.sleep(1h)
+    }))
+    1
+  }
+  assert($t.wait_for(1ms).none?())
+}
