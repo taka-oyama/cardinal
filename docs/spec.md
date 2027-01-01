@@ -3073,7 +3073,7 @@ A `DateTime` is ordered by its point in time, but `==` compares the zone too. Co
 | `at($instant): DateTime` | That `instant` in this time zone |
 | `offset($instant): dur` | How far its clocks are ahead of UTC then |
 
-The rules come from the time zone data of the system. If it has none, they come from a copy in the interpreter.
+The rules come from the time zone data of the system. If it has none, they come from a copy in the interpreter. A program reads the rules of each zone once, when it first needs them, and keeps them until it ends. Data that is updated while it runs counts from its next start.
 
 `TimeZone.local()` takes the first of these that there is:
 

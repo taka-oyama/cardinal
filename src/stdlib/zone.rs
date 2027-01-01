@@ -8,8 +8,9 @@ use crate::time::{SECOND, in_range, offset_secs, show_date_time, written_date_ti
 use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
 use jiff::{Timestamp, ToSpan};
+use std::collections::HashMap;
 use std::fmt::Write;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock, RwLock};
 
 /// The name of the local time zone, if it has no better one.
 const LOCAL: &str = "local";
@@ -19,36 +20,58 @@ const UTC: &str = "UTC";
 /// name of the zone.
 pub type Zoned = (i128, i64, String);
 
+/// The rules of each time zone that a program has used, by its usual name. They stay the same until
+/// the program ends, also if the system gets newer ones, which `jiff` would read after some minutes.
+static KEPT: LazyLock<RwLock<HashMap<String, TimeZone>>> = LazyLock::new(RwLock::default);
+
+fn kept(name: &str) -> Option<TimeZone> {
+    KEPT.read().unwrap().get(name).cloned()
+}
+
+/// Keeps the rules of this time zone, unless there are some already.
+fn keep(name: &str, zone: TimeZone) -> TimeZone {
+    KEPT.write().unwrap().entry(name.into()).or_insert(zone).clone()
+}
+
 /// The usual name of the time zone that `text` names, such as `Asia/Tokyo` or `+09:00`.
 pub fn find(text: &str) -> Result<String, String> {
     if let Some(secs) = fixed(text) {
         return Ok(offset_text(secs));
     }
+    // Text cannot name a local time zone that has no name.
+    if text != LOCAL && kept(text).is_some() {
+        return Ok(text.into());
+    }
     match TimeZone::get(text) {
-        Ok(zone) if !zone.is_unknown() => Ok(usual(zone.iana_name().unwrap_or(text))),
+        Ok(zone) if !zone.is_unknown() => {
+            let name = usual(zone.iana_name().unwrap_or(text));
+            keep(&name, zone);
+            Ok(name)
+        }
         _ => Err(format!("there is no time zone {text:?}")),
     }
 }
 
-/// The local time zone with its name, once a program has asked for it. It stays the same until the
-/// program ends, also if the system gets another one.
-static KEPT: OnceLock<Result<(String, TimeZone), String>> = OnceLock::new();
-
 /// The name of the local time zone: that of the variable `TZ`, or else that of the system. It is UTC
-/// if neither says, but a `TZ` that names no time zone is an error.
+/// if neither says, but a `TZ` that names no time zone is an error. It stays the same until the
+/// program ends, also if the system gets another one.
 pub fn local() -> Result<String, String> {
-    let kept = KEPT.get_or_init(find_local).as_ref();
-    kept.map(|(name, _)| name.clone()).map_err(Clone::clone)
+    static NAME: OnceLock<Result<String, String>> = OnceLock::new();
+    NAME.get_or_init(find_local).clone()
 }
 
-fn find_local() -> Result<(String, TimeZone), String> {
+fn find_local() -> Result<String, String> {
     // `jiff` looks at `TZ` first, and at the system only if it is not set.
     match (TimeZone::try_system(), std::env::var_os("TZ")) {
-        (Ok(zone), _) if !zone.is_unknown() => Ok((zone.iana_name().map_or(LOCAL.into(), usual), zone)),
+        (Ok(zone), _) if !zone.is_unknown() => {
+            let name = zone.iana_name().map_or(LOCAL.into(), usual);
+            keep(&name, zone);
+            Ok(name)
+        }
         (_, Some(text)) if !text.is_empty() => Err(format!(
             "the environment variable `TZ` is {text:?}, which is not a time zone"
         )),
-        _ => Ok((UTC.into(), TimeZone::UTC)),
+        _ => Ok(UTC.into()),
     }
 }
 
@@ -71,9 +94,12 @@ fn zone(name: &str) -> Result<TimeZone, String> {
             Offset::from_seconds(secs as i32).expect("less than a day"),
         ));
     }
-    match KEPT.get() {
-        Some(Ok((local, zone))) if local == name => Ok(zone.clone()),
-        _ => TimeZone::get(name).map_err(|_| format!("the time zone {name:?} is gone")),
+    match kept(name) {
+        Some(zone) => Ok(zone),
+        // Only UTC, which needs no `find`.
+        None => TimeZone::get(name)
+            .map(|zone| keep(name, zone))
+            .map_err(|_| format!("there is no time zone {name:?}")),
     }
 }
 
