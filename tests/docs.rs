@@ -57,7 +57,7 @@ fn commands() {
 #[test]
 fn hidden_built_ins() {
     for name in [
-        "env", "fs", "hash", "http", "math", "proc", "rand", "time", "str", "int", "float", "arr", "map", "path",
+        "env", "fs", "hash", "http", "math", "os", "proc", "rand", "time", "str", "int", "float", "arr", "map", "path",
     ] {
         let out = run("shop", &format!("doc {name}"));
         let text = String::from_utf8(out.stdout).unwrap();

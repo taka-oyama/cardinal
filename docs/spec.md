@@ -953,7 +953,7 @@ An argument is named after its parameter, without the `$`. Any parameter can be 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `fs`, `hash`, `math`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and of `dur`, `instant`, `regex`, `once`, `lazy` and `Json.Value`. So do variants whose [fields have names](#fields-with-names), and [`join`](#arrt). `print` and `eprint` have only the name `newline` for their second one, and [`pad_start` and `pad_end`](#str-1) only `fill`. Other built-in functions and functions in a variable have none.
+- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `fs`, `hash`, `math`, `os`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and of `dur`, `instant`, `regex`, `once`, `lazy` and `Json.Value`. So do variants whose [fields have names](#fields-with-names), and [`join`](#arrt). `print` and `eprint` have only the name `newline` for their second one, and [`pad_start` and `pad_end`](#str-1) only `fill`. Other built-in functions and functions in a variable have none.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -2203,7 +2203,7 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
-The modules [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc), [`fs`](#fs), [`math`](#math), [`rand`](#rand) and [`hash`](#hash) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
+The modules [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc), [`os`](#os), [`fs`](#fs), [`math`](#math), [`rand`](#rand) and [`hash`](#hash) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
 
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
@@ -3815,7 +3815,7 @@ A variable that is not valid UTF-8 stops the program once it asks for that varia
 
 ### `proc`
 
-This module comes with the interpreter. It has what a program is started with, its arguments, and what it ends with, its exit code. It also tells whether somebody has [asked the program to stop](#stopping-cleanly), and which [other signals](#other-signals) it got.
+This module comes with the interpreter. It has what a program is started with, its arguments, what it ends with, its exit code, and its id. It also tells whether somebody has [asked the program to stop](#stopping-cleanly), and which [other signals](#other-signals) it got.
 
 ```
 use proc
@@ -3833,6 +3833,7 @@ fn main(): int {
 | Function | |
 | --- | --- |
 | `proc.args(): arr<str>` | The arguments for the program, without the name of its file |
+| `proc.pid(): int` | The id of the process, as `ps` shows it and `kill` takes it |
 | `proc.stop_requested?($wait: dur = 0s): bool` | Whether Ctrl+C or a `SIGTERM` has asked the program to [stop](#stopping-cleanly) |
 | `proc.next_signal($signals: arr<Signal>, $wait: dur = 0s): option<Signal>` | One of these [other signals](#other-signals), if it has arrived |
 
@@ -3889,7 +3890,7 @@ A `time.sleep(1m)` in place of the `wait` would hold up the end of the program f
 
 #### Other signals
 
-Other programs can send signals that do not ask to stop, as `kill -USR1 <pid>` does in a shell. What they mean is up to the program that gets them. `proc.next_signal` asks for them at a point that suits the program:
+Other programs can send signals that do not ask to stop, as `kill -USR1 <pid>` does in a shell, with the number that `proc.pid()` gives. What they mean is up to the program that gets them. `proc.next_signal` asks for them at a point that suits the program:
 
 ```
 use proc
@@ -3937,6 +3938,26 @@ fn main() {
 ```
 
 Such a task cannot change the state that the routes share as `&$app`, since a [task](#15-tasks) only has copies of the variables around it. So it can do work of its own, but cannot give the routes new settings, for example.
+
+### `os`
+
+This module comes with the interpreter and is about the computer that the program runs on.
+
+```
+use os
+
+fn main() {
+  print(os.cores() >= 1)   //> true
+}
+```
+
+| Function | |
+| --- | --- |
+| `os.cores(): int` | How many cores the program can use, at least 1 |
+
+- These are the virtual ones. With 4 real cores that run two threads each, it gives 8.
+- Limits count. If a container or `taskset` lets the program use only 2 of them, it gives 2 on Linux. A limit such as 2.5 is rounded down.
+- All [tasks](#when-tasks-take-turns) of a program share one core. So the number helps to decide how many copies of a server to start, but not how many tasks.
 
 ### `fs`
 

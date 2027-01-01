@@ -590,6 +590,9 @@ impl Vm<'_> {
             (Panic, [m]) => return panic(span, text(m)),
             (EnvVar, [name]) => env_var(text(name)).or_else(|m| panic(span, m))?,
             (Args, _) => arguments(self.args).or_else(|m| panic(span, m))?,
+            (Pid, _) => int(i64::from(std::process::id())),
+            // It always runs on one, also if the system does not tell.
+            (Cores, _) => int(std::thread::available_parallelism().map_or(1, |n| n.get() as i64)),
 
             (Now, _) => wide(time::now()),
             (NewTasks, _) => self.new_tasks(),

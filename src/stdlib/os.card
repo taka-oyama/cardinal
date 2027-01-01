@@ -1,0 +1,9 @@
+/// The computer that the program runs on.
+mod os
+
+native fn __cores(): int
+
+/// How many cores the program can use, at least 1. A core that runs two threads at once counts as two, and
+/// limits count too, such as that of a container. All tasks of a program share one core, so this helps to
+/// decide how many programs to start, not how many tasks.
+pub fn cores(): int { __cores() }

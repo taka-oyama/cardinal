@@ -1,7 +1,8 @@
-/// The arguments of the program, its exit codes, and the signals that it gets.
+/// The arguments of the program, its id, its exit codes, and the signals that it gets.
 mod proc
 
 native fn __args(): arr<str>
+native fn __pid(): int
 // This waits at most for that many nanoseconds, as `__stop_requested` in the prelude does.
 native fn __next_signal($signals: arr<Signal>, $wait: __i128): option<Signal>
 
@@ -17,6 +18,9 @@ pub const EXIT_PANIC: int = 101
 
 /// What follows the file on the command line.
 pub fn args(): arr<str> { __args() }
+
+/// The number that the system gave to this process, as `ps` shows it and `kill` takes it.
+pub fn pid(): int { __pid() }
 
 // The interpreter has them in the same order in `src/signals.rs`.
 /// What `next_signal` can give.

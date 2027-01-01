@@ -387,6 +387,10 @@ pub enum Builtin {
     EnvVar,
     /// The arguments for the program.
     Args,
+    /// The id of this process.
+    Pid,
+    /// How many cores the program can use.
+    Cores,
     /// The time since 1970, in nanoseconds.
     Now,
     /// Waits for at least that many nanoseconds.

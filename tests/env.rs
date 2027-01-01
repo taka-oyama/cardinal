@@ -1,8 +1,8 @@
-//! Runs programs that use the modules `env` and `proc`, with arguments, environment variables and exit codes.
+//! Runs programs that use the modules `env`, `proc` and `os`, with arguments, environment variables and exit codes.
 
 use std::ffi::OsStr;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 fn file(name: &str, text: &str) -> PathBuf {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
@@ -44,6 +44,23 @@ fn arguments() {
     let want = "[\"one\", \"two words\", \"\", \"--version\", \"--\", \"-h\", \"é\"]\n";
     prints(cardinal().arg(&path).args(args), want);
     prints(cardinal().arg("run").arg(&path).args(args), want);
+}
+
+#[test]
+fn process_id() {
+    let path = file("pid.card", "use proc\nfn main() { print(proc.pid()) }\n");
+    let process = cardinal().arg(&path).stdout(Stdio::piped()).spawn().unwrap();
+    let id = process.id();
+    let out = process.wait_with_output().unwrap();
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{id}\n"));
+}
+
+#[test]
+fn cores() {
+    let path = file("cores.card", "use os\nfn main() { print(os.cores()) }\n");
+    // The program has the same limits as this test.
+    let want = std::thread::available_parallelism().unwrap();
+    prints(cardinal().arg(&path), &format!("{want}\n"));
 }
 
 #[test]
