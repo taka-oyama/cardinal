@@ -61,12 +61,13 @@ The module [`proc`](#proc) has names for these numbers.
 | --- | --- |
 | `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#proc) |
 | `cardinal check [path ..]` | Only checks files and folders, by default the current folder, and shows [warnings](#warnings) |
+| `cardinal check --deny-warnings` | The same, and the exit code is 1 if there are warnings |
 | `cardinal test [path ..]` | Runs the [tests](#20-tests) in files and folders, by default in the current folder |
 | `cardinal test --only "text"` | Runs only the tests with that text in their name |
 | `cardinal test --quiet` | Shows only the tests that fail, and the totals |
 | `cardinal fmt [path ..]` | [Formats](#formatting) files and folders, by default the current folder |
 | `cardinal fmt --check` | Changes nothing, and lists the files that would change |
-| `cardinal --version` | Shows the version |
+| `cardinal --version`, `cardinal --help` | Shows the version, or these commands |
 
 `cardinal check` goes through folders as [`cardinal test`](#20-tests) does. It checks each file with the modules it uses, and shows what is wrong with a file once, even if several others use it. Its exit code is 1 if there is an error. In a folder, or among several paths, a file needs no `main`. A file that is checked alone needs one, unless it has a `mod` line or tests.
 
@@ -130,8 +131,9 @@ Source text is UTF-8.
 
 A newline ends a statement, and so does `;`. It also ends a [field or a variant](#11-structs-and-enums) of a type. A newline does not end a statement:
 
-- inside `(..)` or `[..]`, or between the braces of a struct value
+- inside `(..)` or `[..]`, or between the braces of a struct value or a [`with`](#11-structs-and-enums)
 - before a line that starts with `.`, `and`, `or` or `is`
+- before a line that starts with `|` in the pattern of a `match` arm
 - after an operator that still needs its right side
 
 ```
@@ -183,7 +185,7 @@ and as break const continue else enum false fn for if impl in is loop
 match not or return struct trait true try while yield
 ```
 
-`mod`, `use`, `pub`, `mut`, `over`, `test`, `extend`, `deferred`, `spawn`, `with` and `native` only mean something in certain places and can be names elsewhere. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
+`mod`, `use`, `pub`, `mut`, `over`, `test`, `extend`, `deferred`, `any`, `spawn`, `with` and `native` only mean something in certain places and can be names elsewhere. `native` marks a function whose code is in the interpreter, so programs cannot use it. `and`, `or` and `not` can be names of methods, as in `$a.or($b)`.
 
 Functions cannot take the names of built-in functions, nor `some`, `none`, `ok`, `err`, `nothing` or `self`.
 
@@ -318,6 +320,8 @@ Both are checked before the program runs and work in constants and patterns.
 | `seq<T>` | A lazy [sequence](#14-sequences) |
 | `range<T>` | A [range](#ranges) of numbers or `char`s, as in `1...5` |
 | `task<T>` | A [task](#15-tasks) that works out a `T` |
+| `once<T>`, `lazy<T>` | A value that is worked out at most once. See [`once`](#oncet) and [`lazy`](#lazyt) |
+| `any Shape` | A value of any type with the trait `Shape`. See [trait objects](#trait-objects-any-trait) |
 
 Programs add their own with [`struct` and `enum`](#11-structs-and-enums). A type can contain itself, as in `enum Tree { leaf, node(Tree, Tree) }`.
 
@@ -334,12 +338,13 @@ There are no implicit conversions between types, also not between numbers. [`as`
 | `int`, `bool`, `char`, `str`, `bin`, `uuid`, `dur`, `instant` | yes | yes | yes |
 | `float` | yes | yes | no |
 | `nothing`, `secret` | yes | no | no |
+| `regex` | yes | no | yes |
 | `arr`, tuples | if the items have it | if the items have it | if the items have it |
 | `map` | if the values have it | no | no |
 | Structs, enums | if all they hold have it, or with [`Eq`](#operators) | with [`Ord`](#ord) | if all they hold have it, but not with `Eq` |
 | `option`, `result` | if what they hold has it | no | if what they hold has it |
 | `range` | yes | no | if its numbers can be one |
-| Functions, `seq`, `task`, `once`, `lazy` | no | no | no |
+| Functions, `seq`, `task`, `once`, `lazy`, `any Trait` | no | no | no |
 
 `arr`s and tuples are ordered part by part, and a shorter `arr` comes before a longer one that starts with it. `char` and `str` go by the numbers of their characters. `false` comes before `true`. Two `map`s are equal if they have the same keys and values, in any order.
 
@@ -446,6 +451,8 @@ fn main() {
 ```
 
 The interpreter shares the memory of copies until one of them changes, so copying a large value is cheap.
+
+Only three types are different, as their copies stay connected on purpose: [`once`](#oncet), [`lazy`](#lazyt) and [`http.Session`](#sessions).
 
 `&` passes a reference instead. It stands both in the parameter and in the argument:
 
@@ -642,7 +649,7 @@ The arms must cover every value, which is checked before the program runs. Arms 
 | `while condition { .. }` | As long as the condition holds |
 | `for pattern in value { .. }` | Once for each item |
 
-`for` takes an `arr`, a `map`, a `str` (which gives `char`s), a [range](#ranges), a `seq` or a type with [`Iter`](#iter):
+`for` takes an `arr`, a `map`, a `str` (which gives `char`s), a `bin` (which gives `int`s), a [range](#ranges), a `seq` or a type with [`Iter`](#iter):
 
 ```
 for $x in ["a", "b"] { print($x) }
@@ -657,7 +664,7 @@ for $i in 0..<2 { print($i) }
 //> 1
 ```
 
-This goes through the value as it was when the loop started. With `&` on both sides, the loop goes through the items by reference so the body can change them. For a `map`, only the value can be a reference:
+This goes through the value as it was when the loop started. With `&` on both sides, the loop goes through the items of an `arr` or a `map` by reference, so the body can change them. For a `map`, only the value can be a reference:
 
 ```
 $xs := [1, 2]
@@ -704,9 +711,10 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `_` | Everything |
 | `$x` | Everything, and declares the variable with a copy |
 | `5`, `-5`, `'a'`, `"text"`, `true` | That value |
+| `b"GIF"`, `h"4749"`, `#2026-12-27 12:00Z#` | That [`bin`](#bytes) or [`instant`](#instants) |
 | `/\d+/`, `/hi/i` | A `str` that matches that [`regex`](#regex) (or a `regex` equal to it) |
 | `LIMIT`, `Status.NOT_FOUND` | What equals that [constant](#16-constants) (a `regex` constant also matches a `str`) |
-| `1...5`, `1..<5` | A range of integers, `char`s or decimal numbers |
+| `1...5`, `1..<5` | A range of `int`s, `char`s or `float`s |
 | `5...`, `...5`, `..<5` | A range that is open at one end |
 | `(p, q)` | A tuple whose parts fit |
 | `.name`, `.name(p, q)` | A variant whose values fit (keywords work after `.`, as in `.struct` or `.fn(..)`) |
@@ -788,7 +796,7 @@ The value of the body is the result, and `return` leaves early. The type of the 
 
 The type of a parameter is always written, and a parameter can be [a value or a reference](#5-values-and-references). There are no overloads.
 
-A function is a value too, of a type such as `fn(int, int): int`. Built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&$Player)`, `fn(&$arr<int>): int`.
+A function is a value too, of a type such as `fn(int, int): int`. Those of the standard modules are too, such as `math.sin`. Other built-in functions, methods, and functions of a type are not, so wrap them in a closure: `|$x| print($x)`. The type of a function that takes references names them without a variable: `fn(&$Player)`, `fn(&$arr<int>): int`.
 
 Calls that are nested too deeply stop the program with a stack overflow error. So does showing, comparing or looking up a value that is nested millions of levels deep, but a linked list whose next node comes last can be compared at any length.
 
@@ -822,7 +830,7 @@ An argument is named after its parameter, without the `$`. Any parameter can be 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `fs`, `hash`, `math`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and `dur`. So do variants whose [fields have names](#fields-with-names). `print` and `eprint` have the name `newline` for their second one, and [`join`](#arrt) has names for all of its own. Other built-in functions and functions in a variable do not.
+- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `fs`, `hash`, `math`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and of `dur`, `instant`, `regex`, `once`, `lazy` and `Json.Value`. So do variants whose [fields have names](#fields-with-names), and [`join`](#arrt). `print` and `eprint` have only the name `newline` for their second one, and [`pad_start` and `pad_end`](#str-1) only `fill`. Other built-in functions and functions in a variable have none.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -1161,7 +1169,7 @@ fn main() {
 }
 ```
 
-Every method of a trait takes `self`. A trait is not a type, so there are no values of "any `Shape`", but it can stand for one [in a parameter](#traits-as-the-type-of-a-parameter). A type can implement a trait once.
+Every method of a trait takes `self`. A trait has no type parameters, but its methods can have some. By itself it is not a type, but it can stand for one [in a parameter](#traits-as-the-type-of-a-parameter), and [`any Shape`](#trait-objects-any-trait) is a type for values of all types that have it. A type can implement a trait once.
 
 ### `over`
 
@@ -1354,7 +1362,7 @@ Generic code is checked once, and can only do what its bounds allow. The bounds 
 | `Ord` | `<` and the like, `sort`, `sort!`, and `==` |
 | `Codec` | `Json.encode` and `Json.decode` |
 | `Iter<T>` | `for`, and the methods of [`Iter`](#iter) for items of type `T` |
-| `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | The [operator](#operators) of this name |
+| `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Pow`, `Neg` | The [operator](#operators) of this name |
 | `Num` | Everything that `int` and `float` can both do, see [below](#num) |
 
 [The table above](#equality-order-and-keys) says which types have `Eq` and `Hash`. `Hash` is not implemented by hand, and `Eq` only to [replace](#operators) the `==` that a type has.
@@ -1401,7 +1409,7 @@ fn main() {
 
 So each of them can be another type, as `$a` and `$b` are here. Where two values must have the same type, write `<T: Shape>` and use `T` for both. In one call, an `arr<Shape>` holds items of one type.
 
-This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter), [`Num`](#num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
+This works for every trait, also `Ord`, `Codec`, [`Iter<T>`](#iter) and [`Num`](#num), but not for `Eq` and `Hash`. Several bounds need a type parameter with a name, `<T: Shape + Codec>`. On its own, a trait cannot be the type of a result, a field or a variable, or stand in a function type such as `fn(Shape)` — for that, use `any Shape` below. A function that answers [requests](#http) needs types such as `int`.
 
 ### Trait objects (`any Trait`)
 
@@ -1463,7 +1471,7 @@ A type has one order. For another one, use `sort_by` or `sort_by!`. As a bound, 
 
 ### `Iter`
 
-An `arr`, a `map`, a `seq`, a range of integers or `char`s, and each type with `impl Iter<T>` can be gone through item by item. Such a type only says how, with a `to_seq` that gives a [`seq<T>`](#14-sequences). Then `for` takes it, and it has all methods below:
+An `arr`, a `map`, a `bin`, a `seq`, a range of `int`s or `char`s, and each type with `impl Iter<T>` can be gone through item by item. Such a type only says how, with a `to_seq` that gives a [`seq<T>`](#14-sequences). Then `for` takes it, and it has all methods below:
 
 ```
 struct Song { title: str, secs: int }
@@ -1562,7 +1570,7 @@ fn main() {
 
 The type on the left decides, so `0.5 * $speed` is an error. A type has one version of each operator, and all but `==` give the type itself. What gives something else, such as a dot product, is a method. `+=` and the like come with the operator. `<` and its kind come from [`Ord`](#ord). Other operators cannot be had this way.
 
-As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. `int` and `float` have those from `Add` to `Neg`, and `str` has `Add`:
+As a bound, such a trait is written without a type and allows its operator with a `T` on both sides. `int` and `float` have those from `Add` to `Neg`, `str` and `bin` have `Add`, and `dur` has `Add` and `Sub`:
 
 ```
 fn sum<T: Add>($start: T, $items: arr<T>): T {
@@ -1776,7 +1784,7 @@ As a `seq` can outlive the call, a function that uses `yield` cannot have `&` pa
 | `1..<5` | 1 to 4 |
 | `1...` | 1 and on, without an end |
 
-A `range<T>` is a value like any other, so it can be stored, passed on and returned. `T` is a number type or `char`. If the end is below the start, nothing is in it.
+A `range<T>` is a value like any other, so it can be stored, passed on and returned. `T` is `int`, `float` or `char`. If the end is below the start, nothing is in it.
 
 ```
 const ADULT: range<int> = 18...64
@@ -1800,7 +1808,7 @@ fn main() {
 
 Two ranges are equal if they are written the same, so `1...4 == 1..<5` is `false`.
 
-A range of integers or `char`s can be looped over. It becomes a `seq` wherever one is expected, and has all [methods of one](#seqt). Decimals have no next number, so a range of them can only check. A range without an end stops the program with an error when it has to go past the largest number of its type.
+A range of `int`s or `char`s can be looped over. It becomes a `seq` wherever one is expected, and has all [methods of one](#seqt). Decimals have no next number, so a range of them can only check. A range without an end stops the program with an error when it has to go past `int.MAX` or the last `char`.
 
 ```
 fn squares($of: seq<int>): arr<int> { $of.map(|$x| $x * $x).to_arr() }
@@ -1818,7 +1826,7 @@ fn main() {
 
 ### Slices
 
-A range of integers as an index gives a part of an `arr`, with the items at all positions in the range:
+A range of `int`s as an index gives a part of an `arr`, with the items at all positions in the range:
 
 ```
 $xs := [10, 20, 30, 40]
@@ -1832,7 +1840,7 @@ print($xs[2...4])    //! the slice 2...4 is out of range for length 4
 
 A position without an item stops the program, as with a single index. An empty range gives an empty `arr`.
 
-The slice is an `arr` of its own. So changing it leaves the first one as it is, and `$xs[0...1] = ..` is an error. A `str` has no index, and so no slices like this. Its method `slice($start, $end)` counts the `char`s from the start.
+The slice is an `arr` of its own. So changing it leaves the first one as it is, and `$xs[0...1] = ..` is an error. A [`bin`](#bin) has slices too, which are `bin`s. A `str` has no index, and so no slices like this. Its method `slice($start, $end)` counts the `char`s from the start.
 
 ## 15. Tasks
 
@@ -1943,7 +1951,7 @@ fn main() {
 
 ### When tasks take turns
 
-All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting), in [`proc.stop_requested?`](#stopping-cleanly) and [`proc.next_signal`](#other-signals) with a `wait`, in `wait()` and [those that can cancel](#cancelling-a-task), in `read_line`, in a [request to another server](#requests-to-other-servers), while the disk works for [`fs`](#fs), at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
+All tasks share one core of the computer, and one runs until it has to wait. This happens in [`time.sleep`](#waiting) and the `wait` of a [`Timer`](#time), in [`proc.stop_requested?`](#stopping-cleanly) and [`proc.next_signal`](#other-signals) with a `wait`, in `wait()` and [those that can cancel](#cancelling-a-task), in `read_line`, in a [request to another server](#requests-to-other-servers), while the disk works for [`fs`](#fs), while another task works out the value of a [`once`](#oncet), at the end of a function that has tasks, and where an [HTTP server](#many-requests-at-once) waits for requests. Between two of these, nothing else runs. A new task starts when the one that made it waits, and those that are ready go on in the order in which they became ready.
 
 So tasks help where a program waits, but do not make a calculation faster. One that takes long holds up all other tasks. `time.sleep(0s)` in a long loop lets the others have a turn.
 
@@ -2027,7 +2035,7 @@ fn main() {
 
 The type is always written. Names are in capitals with `_` between words, and any other spelling is an error.
 
-The value can be of any type, and can use operators, `if`, `match` and other constants, also ones further down. It cannot call functions or methods, nor the [operators](#operators) of structs and enums, except for those of a [`dur`](#dur). An error in the value, such as an overflow, stops the program when it starts.
+The value can be of any type, and can use operators, `if`, `match` and other constants, also ones further down. It cannot call functions or methods, nor the [operators](#operators) of structs and enums, except for those of a [`dur`](#dur) and an [`instant`](#instant). An error in the value, such as an overflow, stops the program when it starts.
 
 A constant inside a struct or enum belongs to the type and always has it, or `self`, in front. In a generic type it cannot depend on the type parameters.
 
@@ -2134,7 +2142,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 - The fields of a variant are named `"0"`, `"1"` and so on, unless they have [names](#fields-with-names).
 - Types other than structs and enums have no fields or variants, only a name (such as `"int"`, `"arr"` or `"tuple"`) and any `args()`.
 - Reading a private field of another module with `get` stops the program.
-- `Type.of<T>()` does not work if `T` is a type parameter. `Type.of($value)` does, and then shows a field's type as it is declared, such as `arr<T>`.
+- `Type.of<T>()` does not work if `T` is a type parameter. `Type.of($value)` does, and then shows a field's type as it is declared, such as `arr<T>`. For a value that is no struct or enum, it then only knows the name, so `args()` is empty and `kind()` is `.primitive`, also for an `arr`.
 
 ## 19. JSON
 
@@ -2157,6 +2165,7 @@ fn main() {
 | --- | --- |
 | Numbers, `bool`, `str` | The same |
 | `char`, `uuid`, `dur`, `instant` | A string (`dur` as ISO 8601 `"PT30S"`, `instant` as RFC 3339 `"2026-12-27T12:00:00Z"` with subseconds when present) |
+| `bin` | A string in base64 |
 | `secret` | Read from a string, but written as `"***"`, see [`secret`](#secret) |
 | `none`, `nothing` | `null` |
 | `some(x)` | `x` |
@@ -2169,10 +2178,10 @@ fn main() {
 | Variant with named fields | `{"card": {"title": "Intro", "page": 3}}` |
 
 - NaN and infinite numbers are written as `null`.
-- The keys of a `map` can be text, `char`s, integers, `bool`s, `uuid`s, `dur`s, `instant`s, or types that are written as one of these.
+- The keys of a `map` can be text, `char`s, `int`s, `bool`s, `uuid`s, `dur`s, `instant`s, or types that are written as one of these.
 - When reading, a missing field is an error unless it is an `option`, which is `none` then. A field of a variant that has a default gets that. Unknown fields are skipped. If a key comes twice, the last one counts.
 - A `range` is an object with its three [fields](#ranges): `1..<4` is `{"start":1,"end":4,"inclusive":false}`.
-- `result`, `seq` and functions cannot be written.
+- `result`, `seq`, `task`, `regex`, `once`, `lazy`, `any Trait` and functions cannot be written.
 
 `T` can be a type parameter as well, with the bound `Codec`. If the type is known from how the result is used, it can be left out:
 
@@ -2324,7 +2333,7 @@ fn main() {
 | `Json.encode($x)`, `Json.decode<T>($text)` | See [JSON](#19-json) |
 | `Type.of($x)`, `Type.of<T>()` | See [reflection](#18-attributes-and-reflection) |
 
-`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, a `task`, shown as `task(..)`, and a `seq`, shown as `seq(..)` unless it comes from a range. `eprint` does the same.
+`print` writes a `str` or `char` as it is, and with quotes if it is inside another value. Values look much as they do in source text. The exceptions are variants, which have no enum in front, functions, shown as `fn(..)`, a `task`, shown as `task(..)`, a `seq`, shown as `seq(..)` unless it comes from a range, and a `once`, shown as `once`, or as `once(5)` if it has a value. `eprint` does the same.
 
 ```
 fn main() {
@@ -2344,20 +2353,20 @@ In the tables below, methods that end in `!` change the value they are called on
 
 | Method | On | |
 | --- | --- | --- |
-| `min($x)`, `max($x)` | All | The smaller or larger of the two |
-| `clamp($lo, $hi)` | All | Keeps the number between `$lo` and `$hi`. Stops if `$lo > $hi` or either bound is NaN |
-| `between?($range)` | All | Whether it is in a [range](#ranges), as in `$x.between?(1...5)`. NaN never is |
-| `zero?()`, `positive?()`, `negative?()` | All | Whether it is equal to, greater than, or less than zero (`0` is neither positive nor negative; all three are `false` for NaN) |
-| `abs()`, `signum()` | All | The number without its sign, and its sign as 1, -1 or 0. `int.MIN.abs()` does not fit and stops the program |
-| `pow($n)` | All | `$n` has the type of the number. For an `int` it cannot be negative |
-| `sqrt()`, `cbrt()` | Decimal | Square root and cube root |
-| `floor()`, `ceil()`, `trunc()`, `fract()` | Decimal | |
-| `round()` | Decimal | Halves go away from zero |
-| `nan?()`, `inf?()`, `finite?()` | Decimal | |
-| `exp()`, `exp2()`, `ln()`, `log($base)`, `log2()`, `log10()` | Decimal | Exponentials and logarithms |
-| `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2($x)` | Decimal | Angles are in radians |
-| `sinh()`, `cosh()`, `tanh()` | Decimal | Hyperbolic functions |
-| `hypot($other)`, `to_radians()`, `to_degrees()` | Decimal | |
+| `min($x)`, `max($x)` | Both | The smaller or larger of the two |
+| `clamp($lo, $hi)` | Both | Keeps the number between `$lo` and `$hi`. Stops if `$lo > $hi` or either bound is NaN |
+| `between?($range)` | Both | Whether it is in a [range](#ranges), as in `$x.between?(1...5)`. NaN never is |
+| `zero?()`, `positive?()`, `negative?()` | Both | Whether it is equal to, greater than, or less than zero (`0` is neither positive nor negative; all three are `false` for NaN) |
+| `abs()`, `signum()` | Both | The number without its sign, and its sign as 1 or -1. For an `int`, the sign of 0 is 0. A `float` of 0.0 has a sign too, so it gives 1.0 or -1.0, and NaN stays NaN. `int.MIN.abs()` does not fit and stops the program |
+| `pow($n)` | Both | `$n` has the type of the number. For an `int` it cannot be negative |
+| `sqrt()`, `cbrt()` | `float` | Square root and cube root |
+| `floor()`, `ceil()`, `trunc()`, `fract()` | `float` | |
+| `round()` | `float` | Halves go away from zero |
+| `nan?()`, `inf?()`, `finite?()` | `float` | |
+| `exp()`, `exp2()`, `ln()`, `log($base)`, `log2()`, `log10()` | `float` | Exponentials and logarithms |
+| `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2($x)` | `float` | Angles are in radians |
+| `sinh()`, `cosh()`, `tanh()` | `float` | Hyperbolic functions |
+| `hypot($other)`, `to_radians()`, `to_degrees()` | `float` | |
 | `wrapping_add($x)`, `wrapping_sub($x)`, `wrapping_mul($x)` | `int` | Drops the bits that do not fit |
 | `checked_add($x)`, `checked_sub($x)`, `checked_mul($x)` | `int` | An `option`, `none` on overflow |
 | `to_hex()`, `to_binary()` | `int` | A `str` without a prefix. Negative numbers show their bits |
@@ -2388,7 +2397,7 @@ Positions and lengths count `char`s and are `int`s.
 | `to_upper()`, `to_lower()`, `trim()` | |
 | `split($by: str): arr<str>` | With `""`, one `str` for each `char` |
 | `replace($old, $new)` | Replaces all of them |
-| `slice($start, $end)` | Leaves out the `char` at `$end` |
+| `slice($start, $end)` | Leaves out the `char` at `$end`. A bad position stops the program |
 | `repeat($times): str` | The text this many times. A negative number stops the program |
 | `pad_start($len, $fill: char = ' '): str`, `pad_end(..)` | Fills it up in front or behind until it has `$len` `char`s. A text that is long enough stays as it is |
 | `natural(): str.NaturalKey` | [What to sort by](#natural-order) so that `img2` comes before `img10` |
@@ -2443,14 +2452,14 @@ fn main() {
 | `bin.from_base64($text: str): result<bin, str>` | Reads standard base64 |
 | `len()`, `empty?()` | |
 | `get($i): option<int>` | |
-| `slice($start, $end): bin` | Leaves out the byte at `$end` |
+| `slice($start, $end): bin` | Leaves out the byte at `$end`. A bad position stops the program |
 | `contains?($other: bin)`, `starts_with?($other: bin)`, `ends_with?($other: bin)` | |
 | `to_str(): result<str, str>` | Decodes UTF-8 |
 | `to_arr(): arr<int>` | |
 | `to_hex(): str`, `to_base64(): str` | Lowercase hex or standard base64 |
 | All methods of [`Iter`](#iter) | The items are `int` |
 | `push!($byte: int)`, `append!($other: bin)`, `clear!()` | |
-| `$b[$i] = $byte` | Replaces one byte. As with `push!`, a number that is not from 0 to 255 stops the program |
+| `$b[$i] = $byte` | Replaces one byte. As with `push!`, a number that is not from 0 to 255 stops the program. There is no `$b[$i] += 1` and no `&$b[$i]` |
 
 ### `uuid`
 
@@ -2562,7 +2571,7 @@ fn main() {
 | `len()`, `empty?()` | |
 | `get($i): option<T>` | |
 | `contains?($x)` | |
-| `slice($start, $end)` | Leaves out the item at `$end`. [`$xs[1...3]`](#slices) takes a range |
+| `slice($start, $end)` | Leaves out the item at `$end`. A bad position stops the program. [`$xs[1...3]`](#slices) takes a range |
 | `join($between: str, $prefix: str = "", $suffix: str = ""): str` | For `str` and `char`. `$prefix` and `$suffix` go once around the whole text |
 | All methods of [`Iter`](#iter) | `map`, `filter`, `take`, `first` and more |
 | `last(): option<T>` | |
@@ -2730,7 +2739,7 @@ fn main() {
 }
 ```
 
-The duration is always on the left of `*` and `/`, so `2 * 5s` and `2 / 5s` are errors.
+The duration is always on the left of `*` and `/`, so `2 * 5s` and `2 / 5s` are errors. A `-` can stand in front of one that is written out, as in `-5s`. For a variable, write `$d * -1`.
 
 It is shown as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`. In JSON, routes and queries, it is an ISO 8601 duration string such as `"PT30S"`, `"PT1H30M"` or `"-PT0.25S"` (years, months and weeks are rejected when reading, as their length varies).
 
@@ -2747,7 +2756,7 @@ A point in time, the same everywhere, in nanoseconds since 1970 UTC. It can be [
 | `instant.MIN`, `instant.MAX` | `-292277022657-01-27T08:29:52Z` and `+292277026596-12-04T15:30:07.999999999Z` |
 | `instant.FAR_PAST`, `instant.FAR_FUTURE` | `1000-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` |
 | `to_epoch_secs()`, `to_epoch_millis()`, `to_epoch_micros()`, `to_epoch_nanos()` | The other way round. They round down. What does not fit in an `int` stops the program, which for nanoseconds is a time before 1677 or after 2262 |
-| `$t + $duration: instant`, `$a - $b: dur` | The same as `$t.add($duration)` and `$a.since($b)`. `$t += $duration` works too |
+| `$t + $duration: instant`, `$a - $b: dur` | The same as `$t.add($duration)` and `$a.since($b)`. `$t += $duration` works too. For an earlier `instant`, there is only `$t.sub($duration)` |
 | `add($duration)`, `sub($duration): instant` | |
 | `checked_add($duration)`, `checked_sub($duration): option<instant>` | |
 | `saturating_add($duration)`, `saturating_sub($duration): instant` | `instant.MIN` or `instant.MAX` if it would go beyond |
@@ -3184,7 +3193,7 @@ Those that set the body also set its `Content-Type`.
 
 #### Packed answers
 
-`http.serve(gzip: true)` packs answers with gzip, if the client says in `Accept-Encoding` that it can unpack them, as browsers do. This is off by default, as it takes time, and a server in front, such as nginx, may do it already. Answers under 1 KB, those with the status 206 and those with a `Content-Encoding` of their own are sent as they are. All others get `Vary: Accept-Encoding`, for caches. `handle` and `handle_with` never pack.
+`http.serve(gzip: true)` packs answers with gzip, if the client says in `Accept-Encoding` that it can unpack them, as browsers do. This is off by default, as it takes time, and a server in front, such as nginx, may do it already. Answers under 1 KB, those with the status 206 and those with a `Content-Encoding` of their own are sent as they are. All others get `Vary: Accept-Encoding`, for caches. An `ETag` of an answer that is packed becomes a weak one, with `W/` in front. `handle` and `handle_with` never pack.
 
 #### Names for headers and status codes
 
@@ -3319,7 +3328,7 @@ fn main() {
 }
 ```
 
-A function that calculates for long without a wait still holds up all others, as [tasks](#15-tasks) take turns. The server reads requests and sends responses for many clients at once beside this, and slow clients hold up nobody.
+A function that calculates for long without a wait still holds up all others, as [tasks](#15-tasks) take turns. The server reads requests and sends responses for many clients at once beside this, and slow clients hold up nobody. A client that takes more than 30 seconds to send the head of a request, or takes nothing of its answer for as long, is cut off.
 
 An error that stops a function, such as a bad index, does not stop the server. The same goes for an error in a task that the function started. The client gets a 500 without details, and the error is written to standard error. What the function had changed in the state until then stays changed.
 
@@ -3466,7 +3475,7 @@ Options that make no sense, such as a `base_url` that is no URL, stop the progra
 
 What a request says goes before the options of the client: `with_header`, `with_added_header`, `with_secret_header`, `with_added_secret_header`, `with_bearer`, `with_timeout`, `with_max_redirects`, and `with_any_status`, which only a request has. Each of them gives a new request, so one can be the start of several others. A client also has `with_header`, `with_added_header`, `with_secret_header`, `with_added_secret_header`, `with_bearer`, and `with_proxy`, and is a value like any other that can be in the state of a server or a copy in a task.
 
-A key in the headers is only for the server it was meant for. If a redirect leads to another server, only headers that start with `Accept` or `Content-` and `User-Agent` are passed on. The same goes for the headers of a client with a `base_url`, if a request has the full URL of another server. Another scheme or port is another server too, except for the usual step from `http` to `https`.
+A key in the headers is only for the server it was meant for. If a redirect leads to another server, only these are passed on: `User-Agent`, `Accept`, `Accept-Charset`, `Accept-Encoding`, `Accept-Language`, `Content-Type`, `Content-Encoding`, `Content-Language` and `Content-Location`. The same goes for the headers of a client with a `base_url`, if a request has the full URL of another server. Another scheme or port is another server too, except for the usual step from `http` to `https`.
 
 A redirect with the status 303 is followed with a `GET`, and so is a `POST` that gets a 301 or 302. All others are sent again as they were, also a `QUERY`.
 
@@ -4300,7 +4309,7 @@ fn main() {
 
 These use the random numbers of the operating system, which nobody can guess, so they are safe for passwords and keys.
 
-All integers and `char`s in a range are equally likely, and so are all items and all orders. A decimal is one of evenly spaced steps from the start to the end: 2^53 of them.
+All `int`s and `char`s in a range are equally likely, and so are all items and all orders. A decimal is one of evenly spaced steps from the start to the end: 2^53 of them.
 
 `pick` stops the program if nothing is in the range, as in `5..<5`, if it has no end, as in `5...`, or if an end is infinite or NaN:
 
@@ -4364,7 +4373,7 @@ fn main() {
 }
 ```
 
-`pick!` counts from the start of the range with the lowest bits of what `next!` gives, as many as the last place in the range needs, and asks for another number if that is past the end. After 256 numbers in a row that do not fit, it stops the program with an error. A range with more than 2^64 numbers takes two at a time.
+`pick!` counts from the start of the range with the lowest bits of what `next!` gives, as many as the last place in the range needs, and asks for another number if that is past the end. After 256 numbers in a row that do not fit, it stops the program with an error.
 
 ### `hash`
 
@@ -4465,13 +4474,14 @@ fn main() {
 
 ## 22. Grammar
 
-`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name`, `NL` a newline or `;`, `LABEL` a name after a `'`, and `DURATION` a number with a unit of time. Newlines are otherwise left out here, and follow [the rules above](#newlines).
+`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name`, `NL` a newline or `;`, `LABEL` a name after a `'`, `DURATION` a number with a unit of time, and `BIN` [bytes](#bytes) such as `b"GIF"`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
 
 ```ebnf
 file        = [ "mod" path NL ] { use NL } { item } ;
-use         = "use" path [ "as" NAME ]
-            | "use" path "." "{" ( NAME [ "as" NAME ] ) % "," "}" ;
+use         = "use" [ path "." ] name [ "as" name ]
+            | "use" path "." "{" ( name [ "as" name ] ) % "," "}" ;
 path        = NAME { "." NAME } ;
+name        = NAME [ "!" | "?" ] ;
 
 item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
             | attributes [ "pub" ] function | [ "pub" ] trait | [ "pub" ] const
@@ -4528,7 +4538,7 @@ postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
 type_args   = "<" type % "," ">" ;
 arguments   = "(" ( [ NAME ":" ] [ "&" ] expr ) % "," ")" ;
 
-primary     = NUMBER | DURATION | INSTANT | REGEX | CHAR | STRING | "true" | "false" | VAR
+primary     = NUMBER | DURATION | INSTANT | REGEX | CHAR | STRING | BIN | "true" | "false" | VAR
             | NAME [ "!" | "?" ] [ type_args ] [ arguments ]
             | path "{" ( NAME ":" expr ) % "," "}"
             | "." NAME [ arguments ]
@@ -4549,7 +4559,7 @@ closure     = "fn" "(" param % "," ")" [ ":" type ] block
 short_param = ( [ "&" ] VAR | pattern ) [ ":" param_type ] ;
 
 pattern     = simple { "|" simple } ;
-simple      = "_" | VAR | "true" | "false" | STRING | INSTANT | REGEX | number
+simple      = "_" | VAR | "true" | "false" | STRING | BIN | INSTANT | REGEX | number
             | end ( "..." [ end ] | "..<" end ) | ( "..." | "..<" ) end
             | ( path | "." NAME ) [ "(" ( pattern % "," | ( NAME ":" pattern ) % "," ) ")" ]
             | "(" pattern "," pattern % "," ")" ;
@@ -4557,4 +4567,4 @@ end         = number ;
 number      = [ "-" ] NUMBER | CHAR ;
 ```
 
-The grammar leaves out some rules that the text gives, such as which patterns can stand where, that the `postfix` after `spawn` begins with a name, a variable or a literal and ends in `arguments`, that a `;` ends no field, variant or arm of a `match`, that the last of them needs nothing after it, and that a struct value needs parentheses in the head of an `if`.
+The grammar leaves out some rules that the text gives, such as which patterns can stand where, that a [reserved word](#names) can be the name of a variant, and `and`, `or` and `not` that of a method, that the `postfix` after `spawn` begins with a name, a variable or a literal and ends in `arguments`, that a `;` ends no field, variant or arm of a `match`, that the last of them needs nothing after it, and that a struct value needs parentheses in the head of an `if`.
