@@ -2357,7 +2357,7 @@ In the tables below, methods that end in `!` change the value they are called on
 | `clamp($lo, $hi)` | Both | Keeps the number between `$lo` and `$hi`. Stops if `$lo > $hi` or either bound is NaN |
 | `between?($range)` | Both | Whether it is in a [range](#ranges), as in `$x.between?(1...5)`. NaN never is |
 | `zero?()`, `positive?()`, `negative?()` | Both | Whether it is equal to, greater than, or less than zero (`0` is neither positive nor negative; all three are `false` for NaN) |
-| `abs()`, `signum()` | Both | The number without its sign, and its sign as 1 or -1. For an `int`, the sign of 0 is 0. A `float` of 0.0 has a sign too, so it gives 1.0 or -1.0, and NaN stays NaN. `int.MIN.abs()` does not fit and stops the program |
+| `abs()`, `signum()` | Both | The number without its sign, and its sign as 1, -1 or, for zero, 0. In a `float`, -0.0 stays -0.0 and NaN stays NaN. `int.MIN.abs()` does not fit and stops the program |
 | `pow($n)` | Both | `$n` has the type of the number. For an `int` it cannot be negative |
 | `sqrt()`, `cbrt()` | `float` | Square root and cube root |
 | `floor()`, `ceil()`, `trunc()`, `fract()` | `float` | |
@@ -2366,6 +2366,7 @@ In the tables below, methods that end in `!` change the value they are called on
 | `exp()`, `exp2()`, `ln()`, `log($base)`, `log2()`, `log10()` | `float` | Exponentials and logarithms |
 | `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2($x)` | `float` | Angles are in radians |
 | `sinh()`, `cosh()`, `tanh()` | `float` | Hyperbolic functions |
+| `copy_sign($other)` | `float` | The number with the sign of `$other`, as in `3.5.copy_sign(-2.0)`, which is -3.5. The sign of -0.0 counts, so `1.0.copy_sign($x)` tells it from 0.0 |
 | `hypot($other)`, `to_radians()`, `to_degrees()` | `float` | |
 | `wrapping_add($x)`, `wrapping_sub($x)`, `wrapping_mul($x)` | `int` | Drops the bits that do not fit |
 | `checked_add($x)`, `checked_sub($x)`, `checked_mul($x)` | `int` | An `option`, `none` on overflow |

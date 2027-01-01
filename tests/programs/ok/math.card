@@ -88,7 +88,15 @@ fn main() {
   assert(unit_clamp(1.5, 0.0, 1.0) == 1.0)
   assert(float.NAN.clamp(0.0, 1.0).nan?())
   assert((-42).signum() == -1 and 0.signum() == 0 and 42.signum() == 1)
-  assert((-3.5).signum() == -1.0 and (3.5).signum() == 1.0 and (0.0).signum() == 1.0 and float.NAN.signum().nan?())
+  assert((-3.5).signum() == -1.0 and (3.5).signum() == 1.0 and float.NAN.signum().nan?())
+  assert($"{0.0.signum()} {(-0.0).signum()}" == "0.0 -0.0")
+  assert(float.INF.signum() == 1.0 and (-float.INF).signum() == -1.0)
+
+  // copy_sign
+  assert(3.5.copy_sign(-2.0) == -3.5 and (-3.5).copy_sign(2.0) == 3.5 and (-3.5).copy_sign(-2.0) == -3.5)
+  assert(1.0.copy_sign(0.0) == 1.0 and 1.0.copy_sign(-0.0) == -1.0)
+  assert($"{0.0.copy_sign(-1.0)}" == "-0.0" and float.INF.copy_sign(-1.0) == -float.INF)
+  assert(float.NAN.copy_sign(-1.0).nan?())
 
   // zero?, positive?, negative?
   assert(classify(0) == (true, false, false))

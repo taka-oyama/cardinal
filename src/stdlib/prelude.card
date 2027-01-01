@@ -703,6 +703,13 @@ extend float {
   /// 3.0.hypot(4.0)   //> 5.0
   native fn hypot($self, $other: self): self
 
+  /// The number with the sign of another one. The sign of -0.0 counts.
+  ///
+  /// 3.5.copy_sign(-2.0)      //> -3.5
+  /// (-3.5).copy_sign(2.0)    //> 3.5
+  /// 1.0.copy_sign(-0.0)      //> -1.0
+  native fn copy_sign($self, $other: self): self
+
   /// An angle in degrees as radians.
   ///
   /// 180.0.to_radians()   //> 3.141592653589793
@@ -747,12 +754,13 @@ trait Num {
   /// int.MIN.abs()   //! the result does not fit in `int`
   native fn abs($self): self
 
-  /// 1 for a positive number, -1 for a negative one, and 0 for an `int` of zero. A `float` of zero has a sign
-  /// too, and NaN stays NaN.
+  /// 1 for a positive number, -1 for a negative one, and 0 for zero. In a `float`, -0.0 stays -0.0 and NaN stays
+  /// NaN.
   ///
   /// (-5).signum()     //> -1
   /// (-2.5).signum()   //> -1.0
-  /// 0.0.signum()      //> 1.0
+  /// 0.0.signum()      //> 0.0
+  /// (-0.0).signum()   //> -0.0
   native fn signum($self): self
 
   /// The number raised to this power, as `**` does. A negative one stops the program for an `int`.

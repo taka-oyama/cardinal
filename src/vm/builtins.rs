@@ -1109,7 +1109,8 @@ impl Vm<'_> {
             (Values, [Value::Map(m)]) => Value::arr(m.iter().map(|(_, v)| v.clone()).collect()),
 
             (Abs | WrappingAbs, [v]) => float_fn!(v, abs),
-            (Signum, [v]) => float_fn!(v, signum),
+            // A zero and NaN stay as they are. Rust gives 1.0 or -1.0 for a zero.
+            (Signum, [Value::F64(x)]) => Value::F64(if *x == 0.0 { *x } else { x.signum() }),
             (Min, [Value::F64(a), Value::F64(b)]) => Value::F64(a.min(*b)),
             (Max, [Value::F64(a), Value::F64(b)]) => Value::F64(a.max(*b)),
             (Min | Max, [a, c]) => {
@@ -1175,6 +1176,7 @@ impl Vm<'_> {
             (Cosh, [v]) => float_fn!(v, cosh),
             (Tanh, [v]) => float_fn!(v, tanh),
             (Hypot, [a, b]) => float_fn2!(a, b, hypot),
+            (CopySign, [a, b]) => float_fn2!(a, b, copysign),
             (ToRadians, [v]) => float_fn!(v, to_radians),
             (ToDegrees, [v]) => float_fn!(v, to_degrees),
             _ => unreachable!("checked: arguments fit {b:?}"),

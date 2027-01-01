@@ -182,6 +182,7 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("float.atan2", Some(B::Atan2)),
     ("float.cbrt", Some(B::Cbrt)),
     ("float.ceil", Some(B::Ceil)),
+    ("float.copy_sign", Some(B::CopySign)),
     ("float.cos", Some(B::Cos)),
     ("float.cosh", Some(B::Cosh)),
     ("float.exp", Some(B::Exp)),

@@ -674,6 +674,7 @@ pub enum Builtin {
     Cosh,
     Tanh,
     Hypot,
+    CopySign,
     ToRadians,
     ToDegrees,
 }
