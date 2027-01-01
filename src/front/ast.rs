@@ -409,7 +409,7 @@ pub enum ExprKind {
     Float(f64),
     /// `250ms`, in nanoseconds.
     Duration(i128),
-    /// `@2026-12-27T12:00:00Z`, in nanoseconds since 1970.
+    /// `@"2026-12-27T12:00:00Z"`, in nanoseconds since 1970.
     Instant(i128),
     /// `/\d+/i`, compiled when lexed.
     Regex(Rc<crate::regex::Regex>),

@@ -48,8 +48,8 @@ fn main() {
   print($york.name())                                                   //> America/New_York
   print(TimeZone.new("Mars/Base"))                                      //> err("there is no time zone \"Mars/Base\"")
   print(TimeZone.new("+25:00"))                                         //> err("there is no time zone \"+25:00\"")
-  $winter := @2026-12-27T12:00:00.123456789Z
-  $summer := @2026-07-01T12:00Z
+  $winter := @"2026-12-27T12:00:00.123456789Z"
+  $summer := @"2026-07-01T12:00Z"
   print(($tokyo.offset($winter), $york.offset($winter), $york.offset($summer))) //> (9h, -5h, -4h)
 
   // A time in a zone.

@@ -1,4 +1,0 @@
-fn main() {
-  $t := @2026-12-27 //! expected a date and a time in UTC after `@`
-T12:00Z
-}

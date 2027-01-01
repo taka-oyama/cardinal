@@ -1,0 +1,4 @@
+fn main() {
+  $t := @"2026-12-27 //! this instant is not closed on its line
+12:00Z"
+}

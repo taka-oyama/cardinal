@@ -1,4 +1,4 @@
 fn main() {
-  print(@2026-12-27T12:00Z + 5) //! expected `dur`, found `int`
+  print(@"2026-12-27T12:00Z" + 5) //! expected `dur`, found `int`
   //! say which unit it is in
 }

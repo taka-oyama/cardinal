@@ -1,2 +1,2 @@
-const OVER: instant = @+292277026596-12-04T15:30:07.999999999Z + 1ns //! the time is out of range
+const OVER: instant = @"+292277026596-12-04T15:30:07.999999999Z" + 1ns //! the time is out of range
 fn main() { print(OVER) }
