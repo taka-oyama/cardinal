@@ -13,7 +13,7 @@ pub enum Tok {
     Float(f64),
     /// A number and a unit of time, as in `250ms`, in nanoseconds.
     Duration(i128),
-    /// A point in time, as in `#2026-12-27T12:00:00Z#`, in nanoseconds since 1970.
+    /// A point in time, as in `@2026-12-27T12:00:00Z`, in nanoseconds since 1970.
     Instant(i128),
     /// A compiled-and-checked regex literal, as in `/\d+/i`.
     Regex(Rc<crate::regex::Regex>),
@@ -151,6 +151,31 @@ fn can_start_regex(prev: Option<&Token>, nl: bool, parens: i32) -> bool {
         Tok::Label(_) => true,
         _ => false,
     }
+}
+
+/// Whether a date can start here, whose year may have a sign.
+fn starts_time(text: &str) -> bool {
+    text.trim_start_matches(['+', '-'])
+        .starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// The literal for a time with any offset, as in `@2026-12-27 12:00Z` for `2026-12-27 21:00+09:00`.
+fn in_utc(text: &str) -> Option<String> {
+    let nanos = crate::time::parse_instant(text).ok()?;
+    if text.ends_with('Z') {
+        return Some(format!("@{text}"));
+    }
+    let mut utc = String::from("@");
+    crate::time::show_instant(nanos, &mut utc);
+    if text.contains(' ') {
+        utc = utc.replace('T', " ");
+    }
+    // Offsets are whole minutes, so seconds that were left out are still 0.
+    let minutes = text.find(':')? + 3;
+    if text.as_bytes().get(minutes) != Some(&b':') {
+        utc = utc.replace(":00Z", "Z");
+    }
+    Some(utc)
 }
 
 /// Lexes only a leading `mod a.b` line, ignoring the rest of the file.
@@ -347,8 +372,10 @@ impl Lexer<'_> {
                 }
             } else if c == '\'' {
                 self.char_or_label()?
-            } else if c == '#' && !self.rest().starts_with("#[") {
+            } else if c == '@' && starts_time(&self.rest()[1..]) {
                 self.instant()?
+            } else if c == '#' && starts_time(&self.rest()[1..]) {
+                return Err(self.old_instant());
             } else if c == '/' && can_start_regex(out.last(), nl, parens) {
                 self.regex()?
             } else if self.rest().starts_with("b\"") {
@@ -407,27 +434,57 @@ impl Lexer<'_> {
         }
     }
 
-    /// `#2026-12-27T12:00:00Z#` or `#2026-12-27 12:00Z#`.
+    /// `@2026-12-27T12:00:00Z` or `@2026-12-27 12:00Z`.
     fn instant(&mut self) -> Result<Tok, Diag> {
         let start = self.pos;
-        self.pos += 1;
-        let body = self.pos;
-        while let Some(c) = self.peek() {
-            if c == '#' {
-                let text = &self.text[body..self.pos];
-                self.pos += 1;
-                return match crate::time::parse_instant(text) {
-                    Ok(nanos) => Ok(Tok::Instant(nanos)),
-                    Err(msg) => Err(Diag::new(self.span(start), msg)),
-                };
-            }
-            if c == '\n' {
-                break;
-            }
-            self.pos += c.len_utf8();
+        let text = self.text;
+        let text = &text[start + 1..];
+        let mut rest = text.as_bytes();
+        if crate::time::written_date_time(&mut rest, true).is_none() {
+            self.pos += 1;
+            self.skip_word();
+            return Err(
+                Diag::new(self.span(start), "expected a date and a time in UTC after `@`")
+                    .help("write it as in `@2026-12-27 12:00Z`"),
+            );
         }
-        Err(Diag::new(self.span(start), "unclosed instant literal")
-            .help("close it with `#`, as in `#2026-12-27T12:00:00Z#`"))
+        let (local, zone) = text.split_at(text.len() - rest.len());
+        self.pos += 1 + local.len();
+        if zone.starts_with('Z') && !zone[1..].starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+            self.pos += 1;
+            return match crate::time::parse_instant(&text[..local.len() + 1]) {
+                Ok(nanos) => Ok(Tok::Instant(nanos)),
+                Err(msg) => Err(Diag::new(self.span(start), msg)),
+            };
+        }
+        self.skip_word();
+        let help = match in_utc(&self.text[start + 1..self.pos]) {
+            Some(utc) => format!("write `{utc}`"),
+            None => format!("write `@{local}Z` if it is in UTC"),
+        };
+        Err(Diag::new(self.span(start), "an instant must end with `Z`, for UTC").help(help))
+    }
+
+    /// The error for `#2026-12-27 12:00Z#`, as an instant was written before.
+    fn old_instant(&mut self) -> Diag {
+        let start = self.pos;
+        let line = self.rest()[1..].lines().next().unwrap_or("");
+        let (len, new) = match line.split_once('#') {
+            Some((text, _)) => (text.len() + 2, in_utc(text)),
+            None => (1, None),
+        };
+        self.pos += len;
+        Diag::new(self.span(start), "an instant starts with `@`, and has no `#`").help(match new {
+            Some(new) => format!("write `{new}`"),
+            None => "write it as in `@2026-12-27 12:00Z`".into(),
+        })
+    }
+
+    /// Goes past what looks like the rest of a time or of a name.
+    fn skip_word(&mut self) {
+        let rest = self.rest();
+        let end = rest.find(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '+' | '-' | ':'));
+        self.pos += end.unwrap_or(rest.len());
     }
 
     /// `/pattern/flags`, validated at compile time.

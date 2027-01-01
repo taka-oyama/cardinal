@@ -50,7 +50,7 @@ fn main() {
       .with_query("day", $day).with_query("order", Order.newest).with_query("size", Size.large).with_query("to", $u),
   )
   //> /users?page=2.5&b=true&c=%26&id=0190a5f4-0000-7000-8000-000000000000&day=2026-12-28&order=newest&size=2&to=http%3A%2F%2Fexample.com%3A8080%2Fa%2520b%3Fpage%3D2%26tag%3Dx%2By%26tag%3D%2526%26none%23top%3F
-  print($short.with_query("wait", 30s).with_query("at", #2026-12-27T12:00:00.25Z#))
+  print($short.with_query("wait", 30s).with_query("at", @2026-12-27T12:00:00.25Z))
   //> /users?page=2&wait=PT30S&at=2026-12-27T12%3A00%3A00.250Z
   print($short.with_query("quote", "\"\\\n").query("quote") == some("\"\\\n")) //> true
 

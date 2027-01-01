@@ -1,4 +1,4 @@
 fn main() {
-  print(5s + #2026-12-27T12:00Z#) //! expected `dur`, found `instant`
+  print(5s + @2026-12-27T12:00Z) //! expected `dur`, found `instant`
   //! the type on the left decides what `+` does
 }

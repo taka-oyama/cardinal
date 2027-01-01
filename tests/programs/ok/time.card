@@ -9,32 +9,33 @@ extend Order impl Codec
 #[Route.get("/events/{at}")]
 fn event_end($at: instant, $wait: dur = 30s): instant { $at + $wait }
 
-const LAUNCH: instant = #2026-12-27 12:00Z# + 1h
-const GAP: dur = #2026-12-27T13:00Z# - #2026-12-27T12:00Z#
+const LAUNCH: instant = @2026-12-27 12:00Z + 1h
+const GAP: dur = @2026-12-27T13:00Z - @2026-12-27T12:00Z
 
 fn age($t: instant, $now: instant = instant.now()): dur { $now.since($t) }
 
 fn wait($for: dur = dur.from_secs(30)): str { $"wait {$for}" }
 
 fn main() {
-  // Points in time and `#...#` literals.
-  $t := #2026-12-27T12:00:00Z#
-  print(($t == #2026-12-27T12:00Z#, $t == #2026-12-27 12:00Z#, $t == #2026-12-27 21:00+09:00#)) //> (true, true, true)
-  print((LAUNCH, GAP))                                                                          //> (2026-12-27T13:00:00Z, 1h)
-  print(match $t { #2026-12-27 12:00Z# => "noon", _ => "other" })                               //> noon
-  print(Type.of($t).name)                                                                       //> instant
-  print($t)                                                                                     //> 2026-12-27T12:00:00Z
-  print($"{$t} and {[$t]}")                                                                     //> 2026-12-27T12:00:00Z and [2026-12-27T12:00:00Z]
-  print(instant.EPOCH)                                                                          //> 1970-01-01T00:00:00Z
-  print(instant.from_epoch_secs(1))                                                             //> 1970-01-01T00:00:01Z
-  print(instant.from_epoch_millis(1_500))                                                       //> 1970-01-01T00:00:01.500Z
-  print(instant.from_epoch_millis(-1))                                                          //> 1969-12-31T23:59:59.999Z
-  print($t.to_epoch_secs())                                                                     //> 1798372800
-  print($t.to_epoch_millis())                                                                   //> 1798372800000
-  print(instant.from_epoch_millis(-1).to_epoch_secs())                                          //> -1
-  print(instant.from_epoch_millis(-1).to_epoch_millis())                                        //> -1
-  print(instant.from_epoch_millis(-2_000).to_epoch_secs())                                      //> -2
-  print(instant.from_epoch_secs(253_402_300_799))                                               //> 9999-12-31T23:59:59Z
+  // Points in time and `@...Z` literals.
+  $t := @2026-12-27T12:00:00Z
+  print(($t == @2026-12-27T12:00Z, $t == @2026-12-27 12:00Z, $t == instant.parse("2026-12-27 21:00+09:00").unwrap())) //> (true, true, true)
+  print((LAUNCH, GAP))                                                                                                //> (2026-12-27T13:00:00Z, 1h)
+  print((@2026-12-27 13:00Z - @2026-12-27 12:00Z, @2026-12-27 12:00Z + 90m, $"{@2026-12-27 12:00Z}"))                 //> (1h, 2026-12-27T13:30:00Z, "2026-12-27T12:00:00Z")
+  print(match $t { @2026-12-27 12:00Z => "noon", _ => "other" })                                                      //> noon
+  print(Type.of($t).name)                                                                                             //> instant
+  print($t)                                                                                                           //> 2026-12-27T12:00:00Z
+  print($"{$t} and {[$t]}")                                                                                           //> 2026-12-27T12:00:00Z and [2026-12-27T12:00:00Z]
+  print(instant.EPOCH)                                                                                                //> 1970-01-01T00:00:00Z
+  print(instant.from_epoch_secs(1))                                                                                   //> 1970-01-01T00:00:01Z
+  print(instant.from_epoch_millis(1_500))                                                                             //> 1970-01-01T00:00:01.500Z
+  print(instant.from_epoch_millis(-1))                                                                                //> 1969-12-31T23:59:59.999Z
+  print($t.to_epoch_secs())                                                                                           //> 1798372800
+  print($t.to_epoch_millis())                                                                                         //> 1798372800000
+  print(instant.from_epoch_millis(-1).to_epoch_secs())                                                                //> -1
+  print(instant.from_epoch_millis(-1).to_epoch_millis())                                                              //> -1
+  print(instant.from_epoch_millis(-2_000).to_epoch_secs())                                                            //> -2
+  print(instant.from_epoch_secs(253_402_300_799))                                                                     //> 9999-12-31T23:59:59Z
   $exact := instant.from_epoch_nanos(-1)
   print(($exact, $exact.to_epoch_nanos(), $exact.to_epoch_micros(), instant.from_epoch_micros(1))) //> (1969-12-31T23:59:59.999999999Z, -1, -1, 1970-01-01T00:00:00.000001Z)
   print(instant.from_epoch_secs(-62_167_219_200))                                                  //> 0000-01-01T00:00:00Z
@@ -91,15 +92,15 @@ fn main() {
   $text := Json.encode($order)
   print($text)                                        //> {"id":1,"created_at":"2026-12-27T12:00:00Z","sent_at":null}
   print(Json.decode<Order>($text).unwrap() == $order) //> true
-  print(Json.encode([#2026-12-27T12:00:00.25Z#, #2026-12-27T12:00:00.000001Z#, #2026-12-27T12:00:00.123456789Z#]))
+  print(Json.encode([@2026-12-27T12:00:00.25Z, @2026-12-27T12:00:00.000001Z, @2026-12-27T12:00:00.123456789Z]))
   //> ["2026-12-27T12:00:00.250Z","2026-12-27T12:00:00.000001Z","2026-12-27T12:00:00.123456789Z"]
   print(Json.decode<Order>(`{"id": 1, "created_at": "2026-12-27T13:00:00+01:00", "sent_at": "2026-12-28 00:00Z"}`)) //> ok(Order { id: 1, created_at: 2026-12-27T12:00:00Z, sent_at: some(2026-12-28T00:00:00Z) })
   print(Json.decode<Order>(`{"id": 1, "created_at": "today", "sent_at": null}`))                                    //> err("created_at: expected a time such as 2026-12-27T12:00:00Z (line 1, column 25)")
-  $by_time: map<instant, str> = [#2026-12-27T12:00:00.25Z#: "quarter"]
+  $by_time: map<instant, str> = [@2026-12-27T12:00:00.25Z: "quarter"]
   print(Json.encode($by_time))                                                                        //> {"2026-12-27T12:00:00.250Z":"quarter"}
   print(Json.decode<map<instant, str>>(`{"2026-12-27 12:00:00.25Z":"quarter"}`).unwrap() == $by_time) //> true
 
-  // Routes with `instant` and `dur` parameters (and `#[...]` beside `#...#`).
+  // Routes with `instant` and `dur` parameters.
   $r1 := http.handle(Request.new(.get, "/events/2026-12-27T12:00:00.25Z?wait=PT1M"))
   print(($r1.status, $r1.body)) //> (200, "\"2026-12-27T12:01:00.250Z\"")
   $r2 := http.handle(Request.new(.get, "/events/2026-12-27T12:00Z"))

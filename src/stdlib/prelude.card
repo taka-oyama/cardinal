@@ -1505,11 +1505,11 @@ fn __instant_floor_div($a: __i128, $b: __i128): int {
 }
 
 extend instant {
-  const EPOCH: self = #1970-01-01T00:00:00Z#
-  const MIN: self = #-292277022657-01-27T08:29:52Z#
-  const MAX: self = #+292277026596-12-04T15:30:07.999999999Z#
-  const FAR_PAST: self = #1000-01-01T00:00:00Z#
-  const FAR_FUTURE: self = #9999-12-31T23:59:59.999999Z#
+  const EPOCH: self = @1970-01-01T00:00:00Z
+  const MIN: self = @-292277022657-01-27T08:29:52Z
+  const MAX: self = @+292277026596-12-04T15:30:07.999999999Z
+  const FAR_PAST: self = @1000-01-01T00:00:00Z
+  const FAR_FUTURE: self = @9999-12-31T23:59:59.999999Z
 
   pub fn now(): self { __instant_from_nanos(__now()) }
   pub fn parse($text: str): result<self, str> { __parse_instant($text).map(|$n| __instant_from_nanos($n)) }

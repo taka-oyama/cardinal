@@ -6,7 +6,7 @@ fn zone($name: str): TimeZone { try! TimeZone.new($name) }
 fn main() {
   $hour := dur.from_hours(1)
   $ages := dur.from_days(9_223_372_036_854_775_807)
-  $t := #2026-12-27T12:00:00Z#
+  $t := @2026-12-27T12:00:00Z
 
   // An instant.
   print([instant.MIN, instant.MAX])                                                                               //> [-292277022657-01-27T08:29:52Z, +292277026596-12-04T15:30:07.999999999Z]
@@ -80,8 +80,8 @@ fn main() {
   print($day.checked_add_days(-9_223_372_036_854_775_807))                                                                               //> none
 
   // Clamping.
-  $start := #2026-01-01T00:00:00Z#
-  $end := #2026-12-31T23:59:59Z#
+  $start := @2026-01-01T00:00:00Z
+  $end := @2026-12-31T23:59:59Z
   $late := $t.add(dur.from_days(30))
   $early := $t.sub(dur.from_days(3_000))
   print([$t, $late, $early].map(|$x| $x.clamp($start, $end)))                               //> [2026-12-27T12:00:00Z, 2026-12-31T23:59:59Z, 2026-01-01T00:00:00Z]

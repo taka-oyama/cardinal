@@ -1,0 +1,3 @@
+fn main() {
+  $t := #2026-12-27 12:00Z# //! an instant starts with `@`, and has no `#`
+} //! write `@2026-12-27 12:00Z`

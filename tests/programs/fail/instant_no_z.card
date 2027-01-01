@@ -1,0 +1,3 @@
+fn main() {
+  $t := @2026-12-27 12:00 + 90m //! an instant must end with `Z`
+} //! write `@2026-12-27 12:00Z` if it is in UTC

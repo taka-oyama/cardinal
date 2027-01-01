@@ -90,10 +90,10 @@ fn main() {
   print($uv.decode<User>()) //> ok(User { id: 7, first_name: "Ana", note: none })
   print(Json.Value.obj(["ID": .str("bad"), "firstName": .str("Ana")]).decode<User>())
   //> err("ID: expected a number, found a string (line 1, column 7)")
-  print(Json.Value.from(secret.new("pw")))       //> str("***")
-  print(Json.Value.from(5s))                     //> str("PT5S")
-  print(Json.Value.from(#2026-12-27T12:00:00Z#)) //> str("2026-12-27T12:00:00Z")
-  print(Json.Value.from(0.0 / 0.0))              //> null
+  print(Json.Value.from(secret.new("pw")))      //> str("***")
+  print(Json.Value.from(5s))                    //> str("PT5S")
+  print(Json.Value.from(@2026-12-27T12:00:00Z)) //> str("2026-12-27T12:00:00Z")
+  print(Json.Value.from(0.0 / 0.0))             //> null
 
   // Embedded inside map<str, Json.Value> and typed structs.
   $m := Json.decode<map<str, Json.Value>>(`{"a": 1, "b": "two", "c": [true]}`).unwrap()
