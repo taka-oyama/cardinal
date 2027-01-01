@@ -164,9 +164,9 @@ enum option<T> {
 
   /// The value as `ok`, or this error for `none`.
   ///
-  /// [1].get(0).or_err("empty")   //> ok(1)
-  /// [1].get(5).or_err("empty")   //> err("empty")
-  fn or_err<E>($self, $err: E): result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
+  /// [1].get(0).ok_or("empty")   //> ok(1)
+  /// [1].get(5).ok_or("empty")   //> err("empty")
+  fn ok_or<E>($self, $err: E): result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
 }
 
 /// What can go wrong gives one: `ok(value)`, or `err(error)` that says why not.
