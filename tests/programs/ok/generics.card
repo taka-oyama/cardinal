@@ -1,34 +1,34 @@
 struct Stack<T> {
-  mut items: arr<T>,
+  items: arr<T>,
 
   fn new(): Stack<T> { Stack { items: [] } }
-  fn push!(&$self, $x: T) { $self.items.push!($x) }
-  fn pop!(&$self): option<T> { $self.items.pop!() }
+  fn push!(&@self, $x: T) { @self.items.push!($x) }
+  fn pop!(&@self): option<T> { @self.items.pop!() }
   fn swap_with<U>($self, $other: Stack<U>): Pair<Stack<U>, Stack<T>> { Pair { a: $other, b: $self } }
 }
 
 struct Pair<A, B> { a: A, b: B }
 
 struct Set<T: Hash> {
-  mut items: map<T, bool>,
+  items: map<T, bool>,
 
   fn of($items: arr<T>): self {
-    $s: self = self { items: [:] }
-    for $i in $items { $s.items[$i] = true }
-    $s
+    @s: self = self { items: [:] }
+    for $i in $items { @s.items[$i] = true }
+    @s
   }
   fn len($self): int { $self.items.len() }
 }
 
-fn largest<T: Ord>(&$items: arr<T>): option<T> {
-  $best: option<T> = none
+fn largest<T: Ord>($items: arr<T>): option<T> {
+  @best: option<T> = none
   for $item in $items {
-    match $best {
+    match @best {
       some($b) if $b >= $item => {}
-      _ => $best = some($item)
+      _ => @best = some($item)
     }
   }
-  $best
+  @best
 }
 
 trait Named { fn name($self): str }
@@ -40,9 +40,9 @@ extend int impl Named { fn name($self): str { $"int {$self}" } }
 extend str impl Named { fn name($self): str { $"str {$self}" } }
 extend<T: Named> arr<T> impl Named {
   fn name($self): str {
-    $parts: arr<str> = []
-    for $x in $self { $parts.push!($x.name()) }
-    "[" + $parts.join("; ") + "]"
+    @parts: arr<str> = []
+    for $x in $self { @parts.push!($x.name()) }
+    "[" + @parts.join("; ") + "]"
   }
 }
 
@@ -52,13 +52,13 @@ fn intro<T: Named>($x: T): str { "I am " + $x.name() }
 fn same<T: Eq>($a: T, $b: T): bool { $a == $b }
 
 trait Counter {
-  fn bump!(&$self)
-  fn twice!(&$self) { $self.bump!(); $self.bump!() }
+  fn bump!(&@self)
+  fn twice!(&@self) { @self.bump!(); @self.bump!() }
 }
 
-struct Clicks { mut n: int }
-extend Clicks impl Counter { fn bump!(&$self) { $self.n += 1 } }
-fn click<T: Counter>(&$c: T) { $c.twice!() }
+struct Clicks { n: int }
+extend Clicks impl Counter { fn bump!(&@self) { @self.n += 1 } }
+fn click<T: Counter>(&@c: T) { @c.twice!() }
 
 enum Tree<T: Ord> {
   Leaf,
@@ -75,41 +75,41 @@ enum Tree<T: Ord> {
     }
   }
   fn list($self): arr<T> {
-    $out: arr<T> = []
-    $self.collect(&$out)
-    $out
+    @out: arr<T> = []
+    $self.collect(&@out)
+    @out
   }
-  fn collect($self, &$out: arr<T>) {
+  fn collect($self, &@out: arr<T>) {
     match $self {
       .Leaf => {}
       .Node($l, $v, $r) => {
-        $l.collect(&$out)
-        $out.push!($v)
-        $r.collect(&$out)
+        $l.collect(&@out)
+        @out.push!($v)
+        $r.collect(&@out)
       }
     }
   }
 }
 
 fn main() {
-  $s := Stack.new()
-  $s.push!(1)
-  $s.push!(2)
-  print($s.pop!())                                    //> some(2)
-  print(intro($s))                                    //> I am stack of [int 1]
-  print($s.swap_with(Stack { items: ["q"] }).a.items) //> ["q"]
+  @s := Stack.new()
+  @s.push!(1)
+  @s.push!(2)
+  print(@s.pop!())                                    //> some(2)
+  print(intro(@s))                                    //> I am stack of [int 1]
+  print(@s.swap_with(Stack { items: ["q"] }).a.items) //> ["q"]
   print(Set.of([1, 2, 2, 3]).len())                   //> 3
   $nums := [3, 9, 4]
-  print(largest(&$nums)) //> some(9)
+  print(largest($nums)) //> some(9)
   $none: arr<str> = []
-  print(largest<str>(&$none))       //> none
+  print(largest<str>($none))        //> none
   print(intro([["a"], []]))         //> I am [[str a]; []]
   print(same(some([1]), some([1]))) //> true
-  $c := Clicks { n: 0 }
-  click(&$c)
-  $c.twice!()
-  print($c.n) //> 4
-  $t: Tree<int> = Tree.Leaf
-  for $x in [5, 2, 8, 1] { $t = $t.insert($x) }
-  print($t.list()) //> [1, 2, 5, 8]
+  @c := Clicks { n: 0 }
+  click(&@c)
+  @c.twice!()
+  print(@c.n) //> 4
+  @t: Tree<int> = Tree.Leaf
+  for $x in [5, 2, 8, 1] { @t = @t.insert($x) }
+  print(@t.list()) //> [1, 2, 5, 8]
 }

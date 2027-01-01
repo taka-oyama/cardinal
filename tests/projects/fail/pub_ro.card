@@ -1,0 +1,15 @@
+use bank.Account
+
+fn add!(&@n: int) { @n += 1 }
+fn set!(&@a: Account) { @a.balance = 5 }               //! cannot change the field `balance` of `Account` here, which is `pub(ro)`
+fn push!(&@a: Account) { @a.log.push!("x") }           //! cannot call a method that changes the field `log` of `Account` here, which is `pub(ro)`
+fn lend!(&@a: Account) { add!(&@a.balance) }           //! cannot take a reference to the field `balance` of `Account` here, which is `pub(ro)`
+fn with_it($a: Account) { _ = $a with { balance: 5 } } //! cannot set the field `balance` of `Account` here, which is `pub(ro)`
+fn opened!(&@a: Account) { @a.opened = "" }            //! cannot change the field `opened` of `Account`, which is `ro`
+fn make() { _ = Account { balance: 1, log: [], number: 1, opened: "", owner: "" } }
+//! `Account` has the `pub(ro)` field `balance`, so only the module `bank` can make it like this
+//! write `Account.new(..)`
+//! only the module `bank` can change it
+extend Account impl Wipe { fn wipe!(&@self) { @self.balance = 0 } }
+trait Wipe { fn wipe!(&@self) }
+fn main() {}

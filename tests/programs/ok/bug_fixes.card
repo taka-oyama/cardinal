@@ -17,12 +17,16 @@ enum HasPub {
   fn label($self): str { "ok" }
 }
 
-fn takes_ref_fn($f: fn(&$fn(): int): int): int {
-  $inner := || 42
-  $f(&$inner)
+fn takes_ref_fn($f: fn(&@fn(): int): int): int {
+  @inner := || 42
+  $f(&@inner)
 }
 
-fn call_ref_fn(&$g: fn(): int): int { $g() }
+fn call_ref_fn(&@g: fn(): int): int {
+  $was := @g()
+  @g = || 0
+  $was
+}
 
 fn with_nothing_default($x: nothing = panic("ran default")): int { 7 }
 
@@ -59,9 +63,9 @@ fn main() {
   print(instant.MAX.checked_sub($huge)) //> none
 
   // Marked function imports and first-class marked function values
-  $xs := [1]
-  shuffle!(&$xs)
-  print($xs)                        //> [1]
+  @xs := [1]
+  shuffle!(&@xs)
+  print(@xs)                        //> [1]
   print(stop_requested?())          //> false
   print([1, 2, 3, 4].filter(even?)) //> [2, 4]
 

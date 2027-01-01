@@ -1,0 +1,2 @@
+pub(ro) fn f() {} //! only a field can have `pub(ro)`
+fn main() {}

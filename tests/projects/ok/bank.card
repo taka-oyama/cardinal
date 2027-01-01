@@ -1,0 +1,22 @@
+// Fields that are `pub(ro)`: others can read them, and only their own module can change them.
+use bank
+use bank.Account
+
+fn double($n: int): int { $n * 2 }
+
+fn main() {
+  @a := Account.new(7, "Ana")
+  @a.put!(5)
+  @a.owner = "Bea"
+  print(($"{@a.balance} {@a.owner}", double(@a.balance), @a.log[0], @a.number)) //> ("5 Bea", 10, "put 5", 7)
+  for $line in @a.log { print($line) }                                          //> put 5
+  @log := @a.log                                                                // a copy, which can change
+  @log.push!("own")
+  print((@log.len(), @a.log.len())) //> (2, 1)
+  // The other fields can be set in a copy, and the whole value can be replaced.
+  $b := @a with { opened: "before", owner: "Cleo" }
+  print(($b.balance, $b.opened, $b.owner)) //> (5, "before", "Cleo")
+  @a = $b
+  bank.clear!(&@a)
+  print((@a.balance, $b.balance, bank.renumbered(@a, 8).number)) //> (0, 5, 8)
+}

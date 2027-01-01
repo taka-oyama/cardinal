@@ -1,21 +1,21 @@
 const LIMIT: int = 40
-fn numbers($from: int): seq<int> { $n := $from; loop { yield $n; $n += 1 } }
+fn numbers($from: int): seq<int> { @n := $from; loop { yield @n; @n += 1 } }
 fn small(): seq<int> { for $x in [1, 2, 3] { yield $x } }
 
 // The value of a `loop` can be a function's result.
 fn first_square($above: int): int {
-  $n := 1
+  @n := 1
   loop {
-    if $n * $n > $above { break $n * $n }
-    $n += 1
+    if @n * @n > $above { break @n * @n }
+    @n += 1
   }
 }
 
 fn parse_first($words: arr<str>): result<int, str> {
-  $i := 0
+  @i := 0
   $n := loop {
-    if $i == $words.len() { return err("none of them") }
-    match $words[$i].parse<int>() { ok($n) => break $n, err(_) => { $i += 1 } }
+    if @i == $words.len() { return err("none of them") }
+    match $words[@i].parse<int>() { ok($n) => break $n, err(_) => { @i += 1 } }
   }
   ok($n * 2)
 }
@@ -46,10 +46,10 @@ fn main() {
 
   $pair := 'search: loop {
     for $a in 1..<10 {
-      $b := 0
-      while $b < $a {
-        if $a * $b == 42 { break 'search [$a, $b] }
-        $b += 1
+      @b := 0
+      while @b < $a {
+        if $a * @b == 42 { break 'search [$a, @b] }
+        @b += 1
       }
     }
     break 'search [0, 0]
@@ -57,29 +57,29 @@ fn main() {
   print($pair) //> [7, 6]
 
   // Three deep, through a `seq`, an `arr` taken by reference and a `map`.
-  $grid := [[1, 2], [3, 4], [5, 6]]
-  $steps := 0
-  'rows: for &$row in &$grid {
-    for &$cell in &$row {
+  @grid := [[1, 2], [3, 4], [5, 6]]
+  @steps := 0
+  'rows: for &@row in &@grid {
+    for &@cell in &@row {
       for $n in numbers(0) {
-        $steps += 1
-        if $n == 2 { $cell *= 10; break }
-        if $cell == 4 { $cell = 0; continue 'rows }
-        if $cell == 6 { $cell = -6; break 'rows }
+        @steps += 1
+        if $n == 2 { @cell *= 10; break }
+        if @cell == 4 { @cell = 0; continue 'rows }
+        if @cell == 6 { @cell = -6; break 'rows }
       }
     }
   }
-  print($"{$grid} {$steps}") //> [[10, 20], [30, 0], [50, -6]] 14
+  print($"{@grid} {@steps}") //> [[10, 20], [30, 0], [50, -6]] 14
 
-  $log: arr<int> = []
+  @log: arr<int> = []
   'all: for $n in numbers(1).filter(|$n| $n % 2 == 1) {
     for $m in small().map(|$m| $m * $n) {
       if $m == 6 { continue 'all }
       if $m > 9 { break 'all }
-      $log.push!($m)
+      @log.push!($m)
     }
   }
-  print($log) //> [1, 2, 3, 3, 5]
+  print(@log) //> [1, 2, 3, 3, 5]
 
   for ($k, $v) in ["a": 1, "b": 2, "c": 3] {
     'again: while true { if $v == 2 { break 'again }; print($k); break }

@@ -1,27 +1,27 @@
 struct Point { x: int, y: int }
 
 fn main() {
-  $m := ["a": 1, "b": 2, "c": 3]
-  print($m.remove!("a")) //> some(1)
-  $m["a"] = 4
-  print($m)                                   //> ["b": 2, "c": 3, "a": 4]
-  print($m.keys())                            //> ["b", "c", "a"]
-  print($m.get("zz"))                         //> none
+  @m := ["a": 1, "b": 2, "c": 3]
+  print(@m.remove!("a")) //> some(1)
+  @m["a"] = 4
+  print(@m)                                   //> ["b": 2, "c": 3, "a": 4]
+  print(@m.keys())                            //> ["b", "c", "a"]
+  print(@m.get("zz"))                         //> none
   print(["x": 1, "y": 2] == ["y": 2, "x": 1]) //> true
   print(["x": 1] == ["x": 2])                 //> false
 
-  $seen: map<Point, str> = [:]
-  $seen[Point { x: 1, y: 2 }] = "here"
-  print($seen[Point { x: 1, y: 2 }])               //> here
-  print($seen.contains_key?(Point { x: 2, y: 1 })) //> false
+  @seen: map<Point, str> = [:]
+  @seen[Point { x: 1, y: 2 }] = "here"
+  print(@seen[Point { x: 1, y: 2 }])               //> here
+  print(@seen.contains_key?(Point { x: 2, y: 1 })) //> false
 
   // Many removals keep the order.
-  $big: map<int, int> = [:]
-  for $i in 0..<1000 { $big[$i] = $i * $i }
-  for $i in 0..<997 { _ = $big.remove!($i) }
-  $big[5] = 0
-  print($big) //> [997: 994009, 998: 996004, 999: 998001, 5: 0]
-  for ($k, &$v) in &$big { $v = $k }
-  print($big.values()) //> [997, 998, 999, 5]
-  print([:] == $big)   //> false
+  @big: map<int, int> = [:]
+  for $i in 0..<1000 { @big[$i] = $i * $i }
+  for $i in 0..<997 { _ = @big.remove!($i) }
+  @big[5] = 0
+  print(@big) //> [997: 994009, 998: 996004, 999: 998001, 5: 0]
+  for ($k, &@v) in &@big { @v = $k }
+  print(@big.values()) //> [997, 998, 999, 5]
+  print([:] == @big)   //> false
 }

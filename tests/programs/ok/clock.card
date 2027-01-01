@@ -16,7 +16,7 @@ struct Trial impl Codec {
 }
 
 struct App {
-  mut clock: any Clock
+  clock: any Clock
   expires_at: instant
   super_token: str
 }
@@ -26,7 +26,7 @@ fn expired?($clock: Clock, $until: instant): bool {
 }
 
 #[Route.get("/trial")]
-fn trial_status(&$app: App, $req: Request): Trial {
+fn trial_status($app: App, $req: Request): Trial {
   $is_super := $req.header("X-Super") == some($app.super_token)
   $zone := $req.header("X-Zone").and_then(|$z| TimeZone.new($z).ok()).unwrap_or($app.clock.zone())
   $clock := match $req.header("X-As-Of").and_then(|$s| instant.parse($s).ok()) {
@@ -50,16 +50,16 @@ fn main() {
   print(($fixed_utc.now_local().date(), $fixed_tokyo.now_local().date())) //> (2026-12-27, 2026-12-28)
 
   // `VirtualClock`: advances via `advance!` and `set!`.
-  $virt := VirtualClock.new(i"2026-12-27T12:00:00Z", $tokyo)
-  $virt.advance!(90m)
-  print(($virt.now(), $virt.now_local())) //> (2026-12-27T13:30:00Z, 2026-12-27T22:30:00+09:00[Asia/Tokyo])
-  $virt.advance!(-30m)
-  print($virt.now()) //> 2026-12-27T13:00:00Z
-  $virt.set!(i"2026-12-27T14:00:00Z")
-  print($virt.now()) //> 2026-12-27T14:00:00Z
+  @virt := VirtualClock.new(i"2026-12-27T12:00:00Z", $tokyo)
+  @virt.advance!(90m)
+  print((@virt.now(), @virt.now_local())) //> (2026-12-27T13:30:00Z, 2026-12-27T22:30:00+09:00[Asia/Tokyo])
+  @virt.advance!(-30m)
+  print(@virt.now()) //> 2026-12-27T13:00:00Z
+  @virt.set!(i"2026-12-27T14:00:00Z")
+  print(@virt.now()) //> 2026-12-27T14:00:00Z
 
   // Works generically and through `any Clock`.
-  $dyn_clock: any Clock = $virt
+  $dyn_clock: any Clock = @virt
   print(expired?($dyn_clock, i"2026-12-27T13:00:00Z")) //> true
   print(expired?($dyn_clock, i"2026-12-27T15:00:00Z")) //> false
 
@@ -87,31 +87,31 @@ fn main() {
   print(($custom.zone(), $custom.now_local())) //> (UTC, 2027-01-01T00:00:00Z)
 
   // Web API with `App { clock: any Clock }`, virtual-time tests, and super-user override.
-  $test_clock := VirtualClock.new(i"2026-12-01T00:00:00Z")
-  $app := App {
-    clock: $test_clock,
+  @test_clock := VirtualClock.new(i"2026-12-01T00:00:00Z")
+  @app := App {
+    clock: @test_clock,
     expires_at: i"2026-12-15T00:00:00Z",
     super_token: "root",
   }
-  print(http.handle_with(&$app, Request.new(.get, "/trial")).body)
+  print(http.handle_with(&@app, Request.new(.get, "/trial")).body)
   //> {"active":true,"now":"2026-12-01T00:00:00Z","local":"2026-12-01T00:00:00Z"}
 
   // Regular user cannot spoof `X-As-Of`.
-  print(http.handle_with(&$app, Request.new(.get, "/trial").with_header("X-As-Of", "2026-12-20T00:00:00Z")).body)
+  print(http.handle_with(&@app, Request.new(.get, "/trial").with_header("X-As-Of", "2026-12-20T00:00:00Z")).body)
   //> {"active":true,"now":"2026-12-01T00:00:00Z","local":"2026-12-01T00:00:00Z"}
 
-  // Super-user previews post-expiration behavior in another zone without mutating `$app.clock`.
+  // Super-user previews post-expiration behavior in another zone without mutating `@app.clock`.
   $super_req := Request.new(.get, "/trial")
     .with_header("X-Super", "root")
     .with_header("X-As-Of", "2026-12-20T20:00:00Z")
     .with_header("X-Zone", "Asia/Tokyo")
-  print(http.handle_with(&$app, $super_req).body)
+  print(http.handle_with(&@app, $super_req).body)
   //> {"active":false,"now":"2026-12-20T20:00:00Z","local":"2026-12-21T05:00:00+09:00[Asia/Tokyo]"}
-  print($app.clock.now()) //> 2026-12-01T00:00:00Z
+  print(@app.clock.now()) //> 2026-12-01T00:00:00Z
 
-  // Advance `$test_clock` and swap into `$app.clock` to test expiration immediately.
-  $test_clock.advance!(dur.from_days(14))
-  $app.clock = $test_clock
-  print(http.handle_with(&$app, Request.new(.get, "/trial")).body)
+  // Advance `@test_clock` and swap into `@app.clock` to test expiration immediately.
+  @test_clock.advance!(dur.from_days(14))
+  @app.clock = @test_clock
+  print(http.handle_with(&@app, Request.new(.get, "/trial")).body)
   //> {"active":false,"now":"2026-12-15T00:00:00Z","local":"2026-12-15T00:00:00Z"}
 }

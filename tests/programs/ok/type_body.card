@@ -2,14 +2,14 @@
 struct Post {
   title: str,
   #[Json.key("in")] parent: option<self>, // no `,` is needed on the last field
-  mut replies: arr<self>
+  replies: arr<self>
 
   const LIMIT: int = 2
   fn new($title: str): self { self { title: $title, parent: none, replies: [] } }
 
-  fn reply!(&$self, $title: str): bool {
-    if $self.full?() { return false }
-    $self.replies.push!(self { title: $title, parent: some(Post.new($self.title)), replies: [] })
+  fn reply!(&@self, $title: str): bool {
+    if @self.full?() { return false }
+    @self.replies.push!(self { title: $title, parent: some(Post.new(@self.title)), replies: [] })
     true
   }
   // `LIMIT` is above and `NONE` below.
@@ -53,12 +53,12 @@ extend int impl Add { fn plus($self, $other: int): int { $self + $other } }
 
 // The bound of the type holds in its methods too.
 struct Bag<T: Hash> {
-  mut counts: map<T, int>,
+  counts: map<T, int>,
 
   fn new($items: arr<T>): self {
-    $bag: self = self { counts: [:] }
-    for $x in $items { $bag.counts[$x] = $bag.counts.get($x).unwrap_or(0) + 1 }
-    $bag
+    @bag: self = self { counts: [:] }
+    for $x in $items { @bag.counts[$x] = @bag.counts.get($x).unwrap_or(0) + 1 }
+    @bag
   }
   fn most($self): int { $self.counts.values().fold(0, |$a, $b| $a.max($b)) }
 }
@@ -70,11 +70,11 @@ enum Way { up, down fn back($self): self { if $self is .up { .down } else { .up 
 struct Words { pub: str, test: str, pub fn pub($self): str { $self.pub } }
 
 fn main() {
-  $post := Post.new("a")
-  print([$post.reply!("b"), $post.reply!("c"), $post.reply!("d")]) //> [true, true, false]
-  print(($post.count(), $post > Post.NONE, Post.NONE.title))       //> (3, true, "(none)")
-  print(Json.encode($post.replies[0]))                             //> {"title":"b","in":{"title":"a","in":null,"replies":[]},"replies":[]}
-  print(Json.decode<Post>(Json.encode($post)) == ok($post))        //> true
+  @post := Post.new("a")
+  print([@post.reply!("b"), @post.reply!("c"), @post.reply!("d")]) //> [true, true, false]
+  print((@post.count(), @post > Post.NONE, Post.NONE.title))       //> (3, true, "(none)")
+  print(Json.encode(@post.replies[0]))                             //> {"title":"b","in":{"title":"a","in":null,"replies":[]},"replies":[]}
+  print(Json.decode<Post>(Json.encode(@post)) == ok(@post))        //> true
   print(Type.of<Post>().fields.map(|$f| $f.type_name))             //> ["str", "option<Post>", "arr<Post>"]
 
   $tree: Tree<int> = .node(Tree.of(1), 2, .node(.leaf, 3, .leaf))

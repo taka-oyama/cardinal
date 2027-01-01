@@ -58,12 +58,12 @@ fn main() {
   //> https 443
 
   // A copy can change, and the constant stays as it is.
-  $ports := PORTS
-  $ports["ftp"] = 21
-  print($ports.len()) //> 3
+  @ports := PORTS
+  @ports["ftp"] = 21
+  print(@ports.len()) //> 3
   print(PORTS.len())  //> 2
-  $sizes := SIZES
-  $sizes.push!(4)
-  print($sizes) //> [1, 2, 3, 4]
+  @sizes := SIZES
+  @sizes.push!(4)
+  print(@sizes) //> [1, 2, 3, 4]
   print(SIZES)  //> [1, 2, 3]
 }

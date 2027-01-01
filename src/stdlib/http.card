@@ -129,27 +129,27 @@ fn find_header($headers: arr<(str, str)>, $name: str): option<str> {
 
 fn set_header($headers: arr<(str, str)>, $name: str, $value: str): arr<(str, str)> {
   $lower := $name.to_lower()
-  $out: arr<(str, str)> = []
-  $put := false
+  @out: arr<(str, str)> = []
+  @put := false
   for $h in $headers {
     if $h.0.to_lower() == $lower {
-      if not $put {
-        $out.push!(($name, $value))
-        $put = true
+      if not @put {
+        @out.push!(($name, $value))
+        @put = true
       }
     } else {
-      $out.push!($h)
+      @out.push!($h)
     }
   }
-  if not $put { $out.push!(($name, $value)) }
-  $out
+  if not @put { @out.push!(($name, $value)) }
+  @out
 }
 
 fn mark_secret_header($secrets: arr<str>, $name: str, $is_secret: bool, $replace: bool): arr<str> {
   $low := $name.to_lower()
-  $out := if $replace { $secrets.filter(|$s| $s != $low) } else { $secrets }
-  if $is_secret and not $out.contains?($low) { $out.push!($low) }
-  $out
+  @out := if $replace { $secrets.filter(|$s| $s != $low) } else { $secrets }
+  if $is_secret and not @out.contains?($low) { @out.push!($low) }
+  @out
 }
 
 /// What can say how it is sent as a body. Any other `Codec` value is sent as JSON.
@@ -205,9 +205,9 @@ pub struct Multipart impl Body {
   pub fn new(): self { self { boundary: __token(16), parts: [] } }
   /// Adds a field, beside others with the same name.
   pub fn with_field<T: __Text>($self, $name: str, $value: T): self {
-    $parts := $self.parts
-    $parts.push!(($"--{$self.boundary}\r\n{disposition($name)}\r\n\r\n{plain($value)}\r\n", none))
-    $self with { parts: $parts }
+    @parts := $self.parts
+    @parts.push!(($"--{$self.boundary}\r\n{disposition($name)}\r\n\r\n{plain($value)}\r\n", none))
+    $self with { parts: @parts }
   }
   /// Adds a file with this content. `$name` is the name of the field, and `$filename` that of the file.
   pub fn with_file<T: __Bytes>(
@@ -220,11 +220,11 @@ pub struct Multipart impl Body {
     $kind := (Header.CONTENT_TYPE, $content_type)
     if __check_client("", [$kind], [], "") is some($why) { panic($why) }
     $about := $"{disposition($name)}; filename=\"{quoted($filename)}\"\r\n{$kind.0}: {$kind.1}"
-    $parts := $self.parts
-    $parts.push!(($"--{$self.boundary}\r\n{$about}\r\n\r\n", none))
-    $parts.push!(__content($content))
-    $parts.push!(("\r\n", none))
-    $self with { parts: $parts }
+    @parts := $self.parts
+    @parts.push!(($"--{$self.boundary}\r\n{$about}\r\n\r\n", none))
+    @parts.push!(__content($content))
+    @parts.push!(("\r\n", none))
+    $self with { parts: @parts }
   }
   pub fn content_type($self): str { $"multipart/form-data; boundary={$self.boundary}" }
   pub fn to_bin($self): bin { __joined([..$self.parts, ($"--{$self.boundary}--\r\n", none)]) }
@@ -248,16 +248,16 @@ extend str impl Address { pub fn address($self): str { $self } }
 /// sent, with `%20` for a space.
 pub struct Uri impl Address, Codec<str> {
   /// There are none in `/users?page=2`.
-  pub scheme: option<str>
+  pub(ro) scheme: option<str>
   /// In small letters. There is none in `/users?page=2`.
-  pub host: option<str>
+  pub(ro) host: option<str>
   /// Only if it is written out.
-  pub port: option<int>
+  pub(ro) port: option<int>
   /// As it is sent, with `%20` for a space.
-  pub path: str
+  pub(ro) path: str
   search: str
   /// What follows the `#`, as it is written there. It is never sent to a server.
-  pub fragment: option<str>
+  pub(ro) fragment: option<str>
 
   /// Reads an address, which starts with a scheme and a host, or with a `/`. One with a user and a password in it is
   /// an error.
@@ -309,12 +309,12 @@ pub struct Uri impl Address, Codec<str> {
   }
   /// Adds to the path. Each item stays one part of it, whatever it holds.
   pub fn with_segments($self, $segments: arr<str>): self {
-    $path := $self.path
+    @path := $self.path
     for $s in $segments {
-      if not $path.ends_with?("/") { $path += "/" }
-      $path += uri_part("segment", $s)
+      if not @path.ends_with?("/") { @path += "/" }
+      @path += uri_part("segment", $s)
     }
-    $self with { path: $path }
+    $self with { path: @path }
   }
   /// Sets a value after the `?`, in place of all with this name.
   pub fn with_query<T: __Text>($self, $name: str, $value: T): self {
@@ -357,14 +357,14 @@ fn plain<T: __Text>($value: T): str {
 /// What a client asks a server for. Each of its `with_..` gives a new one.
 pub struct Request {
   /// What to do with what is at the path, such as `.get` or `.post`.
-  pub method: Method
+  pub(ro) method: Method
   /// As it was sent, so letters such as `é` are written `%C3%A9`, and without what follows a `?`.
-  pub path: str
+  pub(ro) path: str
   search: str
   /// Their names and values as they were sent. `header` finds one by its name.
-  pub headers: arr<(str, str)>
+  pub(ro) headers: arr<(str, str)>
   /// As text. It is empty for a body of bytes that are not UTF-8.
-  pub body: str
+  pub(ro) body: str
   // Only counts while `body` is empty, see `Raw`.
   binary: option<bin>
   // These go before the options of the client that sends it.
@@ -405,9 +405,9 @@ pub struct Request {
   }
   /// Goes beside others with the same name.
   pub fn with_added_header($self, $name: str, $value: str): self {
-    $headers := $self.headers
-    $headers.push!(($name, $value))
-    $self with { headers: $headers }
+    @headers := $self.headers
+    @headers.push!(($name, $value))
+    $self with { headers: @headers }
   }
   /// As `with_header`, for a value that `print` and errors show as `***`.
   pub fn with_secret_header($self, $name: str, $value: secret): self {
@@ -418,10 +418,10 @@ pub struct Request {
   }
   /// As `with_added_header`, for a value that `print` and errors show as `***`.
   pub fn with_added_secret_header($self, $name: str, $value: secret): self {
-    $headers := $self.headers
-    $headers.push!(($name, $value.reveal()))
+    @headers := $self.headers
+    @headers.push!(($name, $value.reveal()))
     $self with {
-      headers: $headers,
+      headers: @headers,
       secret_headers: mark_secret_header($self.secret_headers, $name, true, replace: false),
     }
   }
@@ -465,16 +465,16 @@ pub struct Request {
 /// Each of its `with_..` gives a new one, so there is nothing to finish it with.
 pub struct Response {
   /// The status code, such as 200. `Status` has names for them.
-  pub status: int
+  pub(ro) status: int
   /// Their names and values. `header` finds one by its name.
-  pub headers: arr<(str, str)>
+  pub(ro) headers: arr<(str, str)>
   /// As text. It is empty for a body of bytes that are not UTF-8.
-  pub body: str
+  pub(ro) body: str
   // Only counts while `body` is empty, see `Raw`.
   binary: option<bin>
   // It is never sent.
   /// What it answers. For the response of another server, this is the last request after all redirects.
-  pub request: Request
+  pub(ro) request: Request
 
   /// Starts with the status 200 and an empty body.
   pub fn new($request: Request): self {
@@ -504,9 +504,9 @@ pub struct Response {
   }
   /// Goes beside others with the same name, as several `Set-Cookie` do.
   pub fn with_added_header($self, $name: str, $value: str): self {
-    $headers := $self.headers
-    $headers.push!(($name, $value))
-    $self with { headers: $headers }
+    @headers := $self.headers
+    @headers.push!(($name, $value))
+    $self with { headers: @headers }
   }
   /// The value takes the place of the body, as in `Request.with_body`, and sets the `Content-Type` for it.
   pub fn with_body<T: __Body>($self, $value: T): self {
@@ -582,8 +582,8 @@ struct ErrorBody impl Codec { error: str }
 // The checker writes these three: they find the route and call its function. `route` is for programs
 // whose functions take no state, and `route_shared` first waits until its function can have the state.
 fn route($request: Request): result<Response, Error> { panic($request.path) }
-fn route_with<S>(&$state: S, $request: Request): result<Response, Error> { panic($request.path) }
-fn route_shared<S>(&$state: S, $request: Request): result<Response, Error> { panic($request.path) }
+fn route_with<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
+fn route_shared<S>(&@state: S, $request: Request): result<Response, Error> { panic($request.path) }
 
 fn answer($request: Request, $result: result<Response, Error>): Response {
   match $result { ok($response) => $response, err($e) => $e.to_response($request) }
@@ -606,32 +606,32 @@ fn failed($request: Request): Response {
 ///   print(http.handle(http.Request.new(.get, "/hello/Ana")).body)   //> "Hello Ana"
 /// }
 pub fn handle($request: Request): Response {
-  $response: option<Response> = none
-  if __caught({ $response = some(answer($request, route($request))) }) {
+  @response: option<Response> = none
+  if __caught({ @response = some(answer($request, route($request))) }) {
     return failed($request)
   }
-  $response.unwrap()
+  @response.unwrap()
 }
 
 /// The same as `handle`, for routes that take a state.
-pub fn handle_with<S>(&$state: S, $request: Request): Response {
-  $response: option<Response> = none
-  if __caught({ $response = some(answer($request, route_with(&$state, $request))) }) {
+pub fn handle_with<S>(&@state: S, $request: Request): Response {
+  @response: option<Response> = none
+  if __caught({ @response = some(answer($request, route_with(&@state, $request))) }) {
     return failed($request)
   }
-  $response.unwrap()
+  @response.unwrap()
 }
 
-// The same for `serve_with`, whose state is shared by all requests. `route_shared` puts it in `$state`,
+// The same for `serve_with`, whose state is shared by all requests. `route_shared` puts it in `@state`,
 // whatever its type is, once the function can have it, and `__unlock` lets others have it.
 fn handle_shared($request: Request): Response {
-  $state := nothing
-  $response: option<Response> = none
-  $failed := __caught({ $response = some(answer($request, route_shared(&$state, $request))) })
-  __unlock($state)
-  $state = nothing
+  @state := nothing
+  @response: option<Response> = none
+  $failed := __caught({ @response = some(answer($request, route_shared(&@state, $request))) })
+  __unlock(@state)
+  @state = nothing
   if $failed { return failed($request) }
-  $response.unwrap()
+  @response.unwrap()
 }
 
 // Each request is a task, and these two wait for all of them in the end.
@@ -680,10 +680,10 @@ pub fn serve(
   __done()
 }
 
-/// The same as `serve`, for routes that take a state. A route with `&$state` that changes it has it for itself
+/// The same as `serve`, for routes that take a state. One that takes it as `&@state`, to change it, has it for itself
 /// meanwhile.
 pub fn serve_with<S>(
-  &$state: S,
+  &@state: S,
   $port: int = 8080,
   $host: str = "127.0.0.1",
   $max_body: int = 2_097_152,
@@ -698,9 +698,9 @@ pub fn serve_with<S>(
   $stop := not_negative($stop_timeout, "stop_timeout")
   $listening := __listen($host, checked_port($port), $max_body, $keep_alive, $body, $stop, $gzip)
   if $listening is err($why) { panic($why) }
-  __share($state)
+  __share(@state)
   answer_all_shared()
-  __unshare($state)
+  __unshare(@state)
   __done()
 }
 
@@ -837,10 +837,10 @@ pub struct Client {
 
   /// A client that sends this header with each request, beside others with the same name.
   pub fn with_added_header($self, $name: str, $value: str): self {
-    $headers := $self.headers
-    $headers.push!(($name, $value))
-    if __check_client("", $headers, $self.secret_headers, "") is some($why) { panic($why) }
-    $self with { headers: $headers }
+    @headers := $self.headers
+    @headers.push!(($name, $value))
+    if __check_client("", @headers, $self.secret_headers, "") is some($why) { panic($why) }
+    $self with { headers: @headers }
   }
 
   /// As `with_header`, for a value that `print` and errors show as `***`.
@@ -853,11 +853,11 @@ pub struct Client {
 
   /// As `with_added_header`, for a value that `print` and errors show as `***`.
   pub fn with_added_secret_header($self, $name: str, $value: secret): self {
-    $headers := $self.headers
-    $headers.push!(($name, $value.reveal()))
+    @headers := $self.headers
+    @headers.push!(($name, $value.reveal()))
     $secret_headers := mark_secret_header($self.secret_headers, $name, true, replace: false)
-    if __check_client("", $headers, $secret_headers, "") is some($why) { panic($why) }
-    $self with { headers: $headers, secret_headers: $secret_headers }
+    if __check_client("", @headers, $secret_headers, "") is some($why) { panic($why) }
+    $self with { headers: @headers, secret_headers: $secret_headers }
   }
 
   /// A client that sends the header `Authorization` with `Bearer` and this token, which `print` and errors show as

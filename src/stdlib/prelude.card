@@ -249,9 +249,9 @@ enum seq<T> {
   ///
   /// (1...3).to_arr()   //> [1, 2, 3]
   fn to_arr($self): arr<T> {
-    $out: arr<T> = []
-    for $x in $self { $out.push!($x) }
-    $out
+    @out: arr<T> = []
+    for $x in $self { @out.push!($x) }
+    @out
   }
 
   /// Only the first `$n` items, or fewer if there are not as many. A negative `$n` stops the program.
@@ -259,11 +259,11 @@ enum seq<T> {
   /// (1...).take(3).to_arr()   //> [1, 2, 3]
   fn take($self, $n: int): seq<T> {
     if __how_many($n, "take") == 0 { return }
-    $left := $n
+    @left := $n
     for $x in $self {
       yield $x
-      $left -= 1
-      if $left == 0 { return }
+      @left -= 1
+      if @left == 0 { return }
     }
   }
 
@@ -271,9 +271,9 @@ enum seq<T> {
   ///
   /// (1...5).skip(3).to_arr()   //> [4, 5]
   fn skip($self, $n: int): seq<T> {
-    $left := __how_many($n, "skip")
+    @left := __how_many($n, "skip")
     for $x in $self {
-      if $left == 0 { yield $x } else { $left -= 1 }
+      if @left == 0 { yield $x } else { @left -= 1 }
     }
   }
 
@@ -289,19 +289,19 @@ enum seq<T> {
   ///
   /// (1...10).filter(|$n| $n % 3 == 0).count()   //> 3
   fn count($self): int {
-    $n: int = 0
-    for $x in $self { $n += 1 }
-    $n
+    @n: int = 0
+    for $x in $self { @n += 1 }
+    @n
   }
 
   /// Each item with its position, counted from 0.
   ///
   /// ('a'...'b').enumerate().to_arr()   //> [(0, 'a'), (1, 'b')]
   fn enumerate($self): seq<(int, T)> {
-    $i: int = 0
+    @i: int = 0
     for $x in $self {
-      yield ($i, $x)
-      $i += 1
+      yield (@i, $x)
+      @i += 1
     }
   }
 
@@ -339,9 +339,9 @@ enum seq<T> {
   ///
   /// (1...4).fold(0, |$sum, $n| $sum + $n)   //> 10
   fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
-    $acc := $start
-    for $x in $self { $acc = $f($acc, $x) }
-    $acc
+    @acc := $start
+    for $x in $self { @acc = $f(@acc, $x) }
+    @acc
   }
 
   /// The first item for which the function gives `true`, or `none`. It makes none after that.
@@ -371,11 +371,11 @@ enum seq<T> {
 /// The numbers or `char`s from `start` to `end`, as `1...5` and `1..<5` make it.
 struct range<T> {
   /// Where it begins, as it is written. If that is above `end`, nothing is in the range.
-  pub start: T
+  pub(ro) start: T
   /// As it is written. There is none in `5...`.
-  pub end: option<T>
+  pub(ro) end: option<T>
   /// Whether it is written with `...`.
-  pub inclusive: bool
+  pub(ro) inclusive: bool
 
   /// Whether `$x` is in the range. NaN never is.
   ///
@@ -401,12 +401,12 @@ extend<T: __Count> range<T> {
 /// What `Type.of` tells about a type.
 pub struct Type {
   /// Without what is between `<` and `>`, so `arr` for an `arr<int>`. `Type.of<..>().args()` has that.
-  pub name: str
+  pub(ro) name: str
   attributes: arr<fn()>
   /// Those of a struct, in their order. Other types have none.
-  pub fields: arr<Type.Field>
+  pub(ro) fields: arr<Type.Field>
   /// Those of an enum, in their order. Other types have none.
-  pub variants: arr<Type.Variant>
+  pub(ro) variants: arr<Type.Variant>
   place: int
 
   /// The type of a value, or the one between `<` and `>`, as in `Type.of<User>()`.
@@ -456,12 +456,12 @@ pub struct Type {
 /// A field of a struct.
 pub struct Type.Field {
   /// For a field of a variant without a name, this is its position: `"0"`, `"1"` and so on.
-  pub name: str
+  pub(ro) name: str
   attributes: arr<fn()>
   /// The type as it is written, as in `arr<str>`.
-  pub type_name: str
+  pub(ro) type_name: str
   /// Whether it is `pub`.
-  pub public: bool
+  pub(ro) public: bool
   place: (int, int, int)
 
   /// The type of the field.
@@ -504,10 +504,10 @@ pub struct Type.Field {
 /// A variant of an enum.
 pub struct Type.Variant {
   /// Without the name of the enum.
-  pub name: str
+  pub(ro) name: str
   attributes: arr<fn()>
   /// What the variant holds, in its order.
-  pub fields: arr<Type.Field>
+  pub(ro) fields: arr<Type.Field>
 
   /// The first attribute of the type `T`, which a call always names.
   ///
@@ -1125,27 +1125,27 @@ trait Iter<T> {
   /// [1, 2].map(|$n| $n * 10)                     //> [10, 20]
   /// ["Ana": 31].map(|($name, $age)| $age + 1)    //> [32]
   fn map<U>($self, $f: fn(T): U): arr<U> {
-    $out: arr<U> = []
-    for $x in $self { $out.push!($f($x)) }
-    $out
+    @out: arr<U> = []
+    for $x in $self { @out.push!($f($x)) }
+    @out
   }
 
   /// Only the items for which the function gives `true`, as a list.
   ///
   /// [1, 2, 3].filter(|$n| $n > 1)   //> [2, 3]
   fn filter($self, $f: fn(T): bool): arr<T> {
-    $out: arr<T> = []
-    for $x in $self { if $f($x) { $out.push!($x) } }
-    $out
+    @out: arr<T> = []
+    for $x in $self { if $f($x) { @out.push!($x) } }
+    @out
   }
 
   /// The function makes a list of each item, and all of them are joined into one.
   ///
   /// ["a b", "c"].flat_map(|$s| $s.split(" "))   //> ["a", "b", "c"]
   fn flat_map<U>($self, $f: fn(T): arr<U>): arr<U> {
-    $out: arr<U> = []
-    for $x in $self { for $y in $f($x) { $out.push!($y) } }
-    $out
+    @out: arr<U> = []
+    for $x in $self { for $y in $f($x) { @out.push!($y) } }
+    @out
   }
 
   /// The first `$n` items as a list, or all if there are not as many. A negative `$n` stops the program.
@@ -1162,12 +1162,12 @@ trait Iter<T> {
   ///
   /// [1, 2, 5, 1].take_while(|$n| $n < 3)   //> [1, 2]
   fn take_while($self, $f: fn(T): bool): arr<T> {
-    $out: arr<T> = []
+    @out: arr<T> = []
     for $x in $self {
       if not $f($x) { break }
-      $out.push!($x)
+      @out.push!($x)
     }
-    $out
+    @out
   }
 
   /// The first item, or `none` if there are none.
@@ -1185,9 +1185,9 @@ trait Iter<T> {
   ///
   /// [1, 2, 3].fold(0, |$sum, $n| $sum + $n)   //> 6
   fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
-    $acc := $start
-    for $x in $self { $acc = $f($acc, $x) }
-    $acc
+    @acc := $start
+    for $x in $self { @acc = $f(@acc, $x) }
+    @acc
   }
 
   /// The first item for which the function gives `true`, or `none`.
@@ -1233,36 +1233,36 @@ extend<T: __Count> range<T> impl Iter<T> {
 extend<T> arr<T> impl Iter<T> {
   pub fn to_seq($self): seq<T> { $self.to_seq() }
   pub over fn map<U>($self, $f: fn(T): U): arr<U> {
-    $out: arr<U> = []
-    for $x in $self { $out.push!($f($x)) }
-    $out
+    @out: arr<U> = []
+    for $x in $self { @out.push!($f($x)) }
+    @out
   }
   pub over fn filter($self, $f: fn(T): bool): arr<T> {
-    $out: arr<T> = []
-    for $x in $self { if $f($x) { $out.push!($x) } }
-    $out
+    @out: arr<T> = []
+    for $x in $self { if $f($x) { @out.push!($x) } }
+    @out
   }
   pub over fn flat_map<U>($self, $f: fn(T): arr<U>): arr<U> {
-    $out: arr<U> = []
-    for $x in $self { for $y in $f($x) { $out.push!($y) } }
-    $out
+    @out: arr<U> = []
+    for $x in $self { for $y in $f($x) { @out.push!($y) } }
+    @out
   }
   pub over fn take($self, $n: int): arr<T> { $self.slice(0, __how_many($n, "take").min($self.len())) }
   pub over fn skip($self, $n: int): arr<T> { $self.slice(__how_many($n, "skip").min($self.len()), $self.len()) }
   pub over fn take_while($self, $f: fn(T): bool): arr<T> {
-    $out: arr<T> = []
+    @out: arr<T> = []
     for $x in $self {
       if not $f($x) { break }
-      $out.push!($x)
+      @out.push!($x)
     }
-    $out
+    @out
   }
   pub over fn first($self): option<T> { $self.get(0) }
   pub over fn count($self): int { $self.len() }
   pub over fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
-    $acc := $start
-    for $x in $self { $acc = $f($acc, $x) }
-    $acc
+    @acc := $start
+    for $x in $self { @acc = $f(@acc, $x) }
+    @acc
   }
   pub over fn find($self, $f: fn(T): bool): option<T> {
     for $x in $self { if $f($x) { return some($x) } }
@@ -1280,10 +1280,10 @@ extend<K: Hash, V> map<K, V> impl Iter<(K, V)> {
     for ($k, $v) in $self { yield ($k, $v) }
   }
   pub over fn enumerate($self): seq<(int, (K, V))> {
-    $i: int = 0
+    @i: int = 0
     for ($k, $v) in $self {
-      yield ($i, ($k, $v))
-      $i += 1
+      yield (@i, ($k, $v))
+      @i += 1
     }
   }
   pub over fn count($self): int { $self.len() }
@@ -1294,9 +1294,9 @@ extend bin impl Iter<int> {
   pub over fn first($self): option<int> { $self.get(0) }
   pub over fn count($self): int { $self.len() }
   pub over fn fold<A>($self, $start: A, $f: fn(A, int): A): A {
-    $acc := $start
-    for $x in $self { $acc = $f($acc, $x) }
-    $acc
+    @acc := $start
+    for $x in $self { @acc = $f(@acc, $x) }
+    @acc
   }
   pub over fn find($self, $f: fn(int): bool): option<int> {
     for $x in $self { if $f($x) { return some($x) } }
@@ -1545,10 +1545,10 @@ extend str {
 
   /// Adds a `char` at the end.
   ///
-  /// $text := "car"
-  /// $text.push!('d')
-  /// $text   //> card
-  native fn push!(&$self, $char: char)
+  /// @text := "car"
+  /// @text.push!('d')
+  /// @text   //> card
+  native fn push!(&@self, $char: char)
 }
 
 /// Raw bytes, as in `b"\x89PNG"` or `h"89504e47"`. Each is an `int` from 0 to 255.
@@ -1561,7 +1561,7 @@ extend bin {
   /// One with these bytes. A number that is not from 0 to 255 stops the program, as in all that change a `bin`.
   ///
   /// bin.from_arr([1, 255])   //> bin(01ff)
-  native fn from_arr($bytes: arr<int>): bin
+  native fn from_arr(@bytes: arr<int>): bin
 
   /// The text in UTF-8, as `to_bin` gives it.
   ///
@@ -1582,86 +1582,86 @@ extend bin {
   /// The number of bytes.
   ///
   /// b"hi".len()   //> 2
-  native fn len($self): int
+  native fn len(@self): int
 
   /// Whether there are no bytes in it.
   ///
   /// b"".empty?()   //> true
-  native fn empty?($self): bool
+  native fn empty?(@self): bool
 
   /// The byte at this position, or `none` if there is none.
   ///
   /// b"hi".get(0)   //> some(104)
   /// b"hi".get(2)   //> none
-  native fn get($self, $index: int): option<int>
+  native fn get(@self, $index: int): option<int>
 
   /// The bytes from position `$start` up to `$end`, without the one at `$end`. A position that is not in it stops
   /// the program.
   ///
   /// h"01020304".slice(1, 3)   //> bin(0203)
-  native fn slice($self, $start: int, $end: int): bin
+  native fn slice(@self, $start: int, $end: int): bin
 
   /// Whether these bytes are anywhere in it, next to each other.
   ///
   /// h"010203".contains?(h"0203")   //> true
-  native fn contains?($self, $part: bin): bool
+  native fn contains?(@self, $part: bin): bool
 
   /// Whether it starts with these bytes.
   ///
   /// b"\x89PNG".starts_with?(h"89")   //> true
-  native fn starts_with?($self, $prefix: bin): bool
+  native fn starts_with?(@self, $prefix: bin): bool
 
   /// Whether it ends with these bytes.
   ///
   /// b"\x89PNG".ends_with?(b"PNG")   //> true
-  native fn ends_with?($self, $suffix: bin): bool
+  native fn ends_with?(@self, $suffix: bin): bool
 
   /// Reads the bytes as UTF-8.
   ///
   /// b"hi".to_str()          //> ok("hi")
   /// h"ff".to_str().ok?()    //> false
-  native fn to_str($self): result<str, str>
+  native fn to_str(@self): result<str, str>
 
   /// The bytes as a list.
   ///
   /// b"hi".to_arr()   //> [104, 105]
-  native fn to_arr($self): arr<int>
+  native fn to_arr(@self): arr<int>
 
   /// The bytes, one after the other.
   ///
   /// b"hi".to_seq().first()   //> some(104)
-  native fn to_seq($self): seq<int>
+  native fn to_seq(@self): seq<int>
 
   /// The bytes as hex in lowercase.
   ///
   /// b"hi".to_hex()   //> 6869
-  native fn to_hex($self): str
+  native fn to_hex(@self): str
 
   /// The bytes as standard base64.
   ///
   /// b"hi".to_base64()   //> aGk=
-  native fn to_base64($self): str
+  native fn to_base64(@self): str
 
   /// Adds a byte at the end.
   ///
-  /// $bytes := b"hi"
-  /// $bytes.push!(33)
-  /// $bytes.to_str()   //> ok("hi!")
-  native fn push!(&$self, $byte: int)
+  /// @bytes := b"hi"
+  /// @bytes.push!(33)
+  /// @bytes.to_str()   //> ok("hi!")
+  native fn push!(&@self, $byte: int)
 
   /// Adds all bytes of `$other` at the end.
   ///
-  /// $bytes := b"hi"
-  /// $bytes.append!(b" you")
-  /// $bytes.to_str()   //> ok("hi you")
-  native fn append!(&$self, $other: bin)
+  /// @bytes := b"hi"
+  /// @bytes.append!(b" you")
+  /// @bytes.to_str()   //> ok("hi you")
+  native fn append!(&@self, $other: bin)
 
   /// Removes all bytes.
   ///
-  /// $bytes := b"hi"
-  /// $bytes.clear!()
-  /// $bytes.len()   //> 0
-  native fn clear!(&$self)
+  /// @bytes := b"hi"
+  /// @bytes.clear!()
+  /// @bytes.len()   //> 0
+  native fn clear!(&@self)
 }
 
 /// A UUID. `uuid.v4()` makes a random one, and `uuid.v7()` one that starts with the time, so that later ones sort
@@ -1730,46 +1730,46 @@ extend secret {
   /// The text itself. Nothing else gives it.
   ///
   /// secret.new("hunter2").reveal()   //> hunter2
-  native fn reveal($self): str
+  native fn reveal(@self): str
 
   /// The number of `char`s.
   ///
   /// secret.new("hunter2").len()   //> 7
-  native fn len($self): int
+  native fn len(@self): int
 
   /// Whether there is nothing in it.
   ///
   /// secret.new("").empty?()   //> true
-  native fn empty?($self): bool
+  native fn empty?(@self): bool
 
   /// The same without the whitespace at both ends, as a file with a key often ends in a newline.
   ///
   /// secret.new("hunter2\n").trim().len()   //> 7
-  native fn trim($self): secret
+  native fn trim(@self): secret
 
   /// One with a text in front.
   ///
   /// secret.new("abc").prepend("key-").reveal()   //> key-abc
-  native fn prepend($self, $prefix: str): secret
+  native fn prepend(@self, $prefix: str): secret
 
   /// One with a text at the end.
   ///
   /// secret.new("abc").append("-1").reveal()   //> abc-1
-  native fn append($self, $suffix: str): secret
+  native fn append(@self, $suffix: str): secret
 
   /// Adds a text in front.
   ///
-  /// $key := secret.new("abc")
-  /// $key.prepend!("key-")
-  /// $key.reveal()   //> key-abc
-  native fn prepend!(&$self, $prefix: str)
+  /// @key := secret.new("abc")
+  /// @key.prepend!("key-")
+  /// @key.reveal()   //> key-abc
+  native fn prepend!(&@self, $prefix: str)
 
   /// Adds a text at the end.
   ///
-  /// $key := secret.new("abc")
-  /// $key.append!("-1")
-  /// $key.reveal()   //> abc-1
-  native fn append!(&$self, $suffix: str)
+  /// @key := secret.new("abc")
+  /// @key.append!("-1")
+  /// @key.reveal()   //> abc-1
+  native fn append!(&@self, $suffix: str)
 }
 
 /// A regular expression, as in `/\d+/i`, which is checked before the program runs. It can also be a pattern, as in
@@ -1845,15 +1845,15 @@ extend regex {
     if $matches.empty?() {
       return $text
     }
-    $parts: arr<str> = []
-    $pos: int = 0
+    @parts: arr<str> = []
+    @pos: int = 0
     for $m in $matches {
-      $parts.push!($text.slice($pos, $m.start))
-      $parts.push!($f($m))
-      $pos = $m.end
+      @parts.push!($text.slice(@pos, $m.start))
+      @parts.push!($f($m))
+      @pos = $m.end
     }
-    $parts.push!($text.slice($pos, $text.len()))
-    $parts.join("")
+    @parts.push!($text.slice(@pos, $text.len()))
+    @parts.join("")
   }
 
   /// The text with what the function makes of the first match in its place.
@@ -2133,10 +2133,10 @@ fn __path_named?($part: str): bool { $part != "" and $part != "/" and $part != "
 
 // The stem and the suffix, which give the name together.
 fn __path_split_name($name: str): (str, str) {
-  $parts := $name.split(".")
-  $last := $parts.pop!().unwrap_or("")
-  if $last.empty?() or $parts.all?(|$p| $p.empty?()) { return ($name, "") }
-  ($parts.join("."), $".{$last}")
+  @parts := $name.split(".")
+  $last := @parts.pop!().unwrap_or("")
+  if $last.empty?() or @parts.all?(|$p| $p.empty?()) { return ($name, "") }
+  (@parts.join("."), $".{$last}")
 }
 
 /// Where a file or folder is, as in `p"photos/cat.png"`. `$folder / "cat.png"` goes on from there. Only the functions
@@ -2170,8 +2170,8 @@ extend path {
   pub fn name($self): str {
     $text := __path_text($self)
     if $text == "/" { return "/" }
-    $parts := $text.split("/")
-    $parts.pop!().unwrap_or("")
+    @parts := $text.split("/")
+    @parts.pop!().unwrap_or("")
   }
 
   /// The name without its suffix.
@@ -2192,9 +2192,9 @@ extend path {
   /// p"photos/cat.png".parent()   //> some(photos)
   /// p"cat.png".parent()          //> some(.)
   pub fn parent($self): option<self> {
-    $parts := __path_text($self).split("/")
-    if not __path_named?($parts.pop!().unwrap_or("")) { return none }
-    $folder := $parts.join("/")
+    @parts := __path_text($self).split("/")
+    if not __path_named?(@parts.pop!().unwrap_or("")) { return none }
+    $folder := @parts.join("/")
     some(__path_raw(if not $folder.empty?() { $folder } else if $self.absolute?() { "/" } else { "." }))
   }
 
@@ -2268,17 +2268,17 @@ extend path {
   /// p"/../etc".normalize()                  //> /etc
   pub fn normalize($self): self {
     $text := __path_text($self)
-    $kept: arr<str> = []
+    @kept: arr<str> = []
     for $part in __path_parts_of($text) {
       if $part != ".." {
-        $kept.push!($part)
-      } else if $kept.last().unwrap_or("..") != ".." {
-        $kept.pop!()
+        @kept.push!($part)
+      } else if @kept.last().unwrap_or("..") != ".." {
+        @kept.pop!()
       } else if not $self.absolute?() {
-        $kept.push!($part)
+        @kept.push!($part)
       }
     }
-    $joined := $kept.join("/")
+    $joined := @kept.join("/")
     __path_raw(
       if $self.absolute?() {
         "/" + $joined
@@ -2314,72 +2314,72 @@ extend<T> arr<T> {
   /// The number of items.
   ///
   /// ["a", "b"].len()   //> 2
-  native fn len($self): int
+  native fn len(@self): int
 
   /// Whether there are no items.
   ///
   /// [1].empty?()   //> false
-  native fn empty?($self): bool
+  native fn empty?(@self): bool
 
   /// The item at this position, or `none` if there is none. `$xs[$index]` stops the program then.
   ///
   /// ["a", "b"].get(1)   //> some("b")
   /// ["a", "b"].get(2)   //> none
-  native fn get($self, $index: int): option<T>
+  native fn get(@self, $index: int): option<T>
 
   /// The items from position `$start` up to `$end`, without the one at `$end`. A position that is not in the `arr`
   /// stops the program.
   ///
   /// [1, 2, 3, 4].slice(1, 3)   //> [2, 3]
-  native fn slice($self, $start: int, $end: int): arr<T>
+  native fn slice(@self, $start: int, $end: int): arr<T>
 
   /// The items, one after the other, for methods that work out only what is asked for.
   ///
   /// [1, 2, 3].to_seq().map(|$x| $x * 2).first()   //> some(2)
-  native fn to_seq($self): seq<T>
+  native fn to_seq(@self): seq<T>
 
   /// Adds an item at the end.
   ///
-  /// $xs := [1, 2]
-  /// $xs.push!(3)
-  /// $xs   //> [1, 2, 3]
-  native fn push!(&$self, $item: T)
+  /// @xs := [1, 2]
+  /// @xs.push!(3)
+  /// @xs   //> [1, 2, 3]
+  native fn push!(&@self, $item: T)
 
   /// Takes out the last item, or gives `none` if there is none.
   ///
-  /// $xs := [1, 2]
-  /// $xs.pop!()   //> some(2)
-  /// $xs          //> [1]
-  native fn pop!(&$self): option<T>
+  /// @xs := [1, 2]
+  /// @xs.pop!()   //> some(2)
+  /// @xs          //> [1]
+  native fn pop!(&@self): option<T>
 
   /// Puts an item at this position, in front of the one there. The number of items is a position too. Any
   /// other one that is not in the `arr` stops the program.
   ///
-  /// $xs := [1, 3]
-  /// $xs.insert!(1, 2)
-  /// $xs   //> [1, 2, 3]
-  native fn insert!(&$self, $index: int, $item: T)
+  /// @xs := [1, 3]
+  /// @xs.insert!(1, 2)
+  /// @xs   //> [1, 2, 3]
+  native fn insert!(&@self, $index: int, $item: T)
 
   /// Takes out the item at this position. If there is none, it stops the program.
   ///
-  /// $xs := [1, 2, 3]
-  /// $xs.remove!(0)   //> 1
-  /// $xs              //> [2, 3]
-  native fn remove!(&$self, $index: int): T
+  /// @xs := [1, 2, 3]
+  /// @xs.remove!(0)   //> 1
+  /// @xs              //> [2, 3]
+  native fn remove!(&@self, $index: int): T
 
   /// Removes all items.
   ///
-  /// $xs := [1, 2]
-  /// $xs.clear!()
-  /// $xs   //> []
-  native fn clear!(&$self)
+  /// @xs := [1, 2]
+  /// @xs.clear!()
+  /// @xs   //> []
+  native fn clear!(&@self)
 
   /// Turns the order of the items round.
   ///
-  /// $xs := [1, 2, 3]
-  /// $xs.reverse!()
-  /// $xs   //> [3, 2, 1]
-  native fn reverse!(&$self)
+  /// @xs := [1, 2, 3]
+  /// @xs.reverse!()
+  /// @xs   //> [3, 2, 1]
+  native fn reverse!(&@self)
 
   /// The last item, or `none` if there are none.
   ///
@@ -2388,38 +2388,38 @@ extend<T> arr<T> {
 
   /// Sorts the items by what the function gives for each, the lowest first. Equal ones keep their order.
   ///
-  /// $names := ["Cleo", "Bo", "Ana"]
-  /// $names.sort_by!(|$n| $n.len())
-  /// $names   //> ["Bo", "Ana", "Cleo"]
-  fn sort_by!<K: Ord>(&$self, $key: fn(T): K) {
-    $keys := $self.map($key)
-    $self.__sort_by_keys!($keys)
+  /// @names := ["Cleo", "Bo", "Ana"]
+  /// @names.sort_by!(|$n| $n.len())
+  /// @names   //> ["Bo", "Ana", "Cleo"]
+  fn sort_by!<K: Ord>(&@self, $key: fn(T): K) {
+    $keys := @self.map($key)
+    @self.__sort_by_keys!($keys)
   }
 
   /// A copy, sorted by what the function gives for each item, the lowest first. Equal ones keep their order.
   ///
   /// ["Cleo", "Bo", "Ana"].sort_by(|$n| $n.len())   //> ["Bo", "Ana", "Cleo"]
-  fn sort_by<K: Ord>($self, $key: fn(T): K): arr<T> {
-    $self.sort_by!($key)
-    $self
+  fn sort_by<K: Ord>(@self, $key: fn(T): K): arr<T> {
+    @self.sort_by!($key)
+    @self
   }
 
   /// A copy with the last item first.
   ///
   /// [1, 2, 3].reverse()   //> [3, 2, 1]
-  fn reverse($self): arr<T> {
-    $self.reverse!()
-    $self
+  fn reverse(@self): arr<T> {
+    @self.reverse!()
+    @self
   }
 
   // Sorts the items by the key of each at the same position in `$keys`, for `sort_by!`.
-  native fn __sort_by_keys!<K: Ord>(&$self, $keys: arr<K>)
+  native fn __sort_by_keys!<K: Ord>(&@self, $keys: arr<K>)
 
   // For the module `rand`. The first and the last use the state of a generator, and `__shuffle_by!` gives
   // the new one.
-  native fn __pick!<N>(&$self, $range: range<N>): N
-  native fn __shuffle!(&$self)
-  native fn __shuffle_by!(&$self, $state: arr<int>): arr<int>
+  native fn __pick!<N>(&@self, $range: range<N>): N
+  native fn __shuffle!(&@self)
+  native fn __shuffle_by!(&@self, $state: arr<int>): arr<int>
 }
 
 extend<T: Eq> arr<T> {
@@ -2440,17 +2440,17 @@ extend<T: __Joined> arr<T> {
 extend<T: Ord> arr<T> {
   /// Sorts the items, the lowest first. Equal ones keep their order.
   ///
-  /// $xs := [3, 1, 2]
-  /// $xs.sort!()
-  /// $xs   //> [1, 2, 3]
-  native fn sort!(&$self)
+  /// @xs := [3, 1, 2]
+  /// @xs.sort!()
+  /// @xs   //> [1, 2, 3]
+  native fn sort!(&@self)
 
   /// A sorted copy, the lowest first. Equal items keep their order.
   ///
   /// [3, 1, 2].sort()   //> [1, 2, 3]
-  fn sort($self): arr<T> {
-    $self.sort!()
-    $self
+  fn sort(@self): arr<T> {
+    @self.sort!()
+    @self
   }
 }
 
@@ -2461,61 +2461,61 @@ extend<K: Hash, V> map<K, V> {
   /// The number of keys.
   ///
   /// ["a": 1, "b": 2].len()   //> 2
-  native fn len($self): int
+  native fn len(@self): int
 
   /// Whether there are no keys.
   ///
   /// ["a": 1].empty?()   //> false
-  native fn empty?($self): bool
+  native fn empty?(@self): bool
 
   /// The value of this key, or `none` if it is not there. `$map[$key]` stops the program then.
   ///
   /// ["a": 1].get("a")   //> some(1)
   /// ["a": 1].get("b")   //> none
-  native fn get($self, $key: K): option<V>
+  native fn get(@self, $key: K): option<V>
 
   /// Whether this key is there.
   ///
   /// ["a": 1].contains_key?("b")   //> false
-  native fn contains_key?($self, $key: K): bool
+  native fn contains_key?(@self, $key: K): bool
 
   /// All keys, in the order in which they were added.
   ///
   /// ["b": 1, "a": 2].keys()   //> ["b", "a"]
-  native fn keys($self): arr<K>
+  native fn keys(@self): arr<K>
 
   /// All values, in the order in which their keys were added.
   ///
   /// ["b": 1, "a": 2].values()   //> [1, 2]
-  native fn values($self): arr<V>
+  native fn values(@self): arr<V>
 
   /// Takes out a key and gives its value, or `none` if it is not there. The others keep their order.
   ///
-  /// $ages := ["Ana": 30, "Bo": 25]
-  /// $ages.remove!("Ana")   //> some(30)
-  /// $ages                  //> ["Bo": 25]
-  native fn remove!(&$self, $key: K): option<V>
+  /// @ages := ["Ana": 30, "Bo": 25]
+  /// @ages.remove!("Ana")   //> some(30)
+  /// @ages                  //> ["Bo": 25]
+  native fn remove!(&@self, $key: K): option<V>
 
   /// Removes all keys and values.
   ///
-  /// $ages := ["Ana": 30]
-  /// $ages.clear!()
-  /// $ages.len()   //> 0
-  native fn clear!(&$self)
+  /// @ages := ["Ana": 30]
+  /// @ages.clear!()
+  /// @ages.len()   //> 0
+  native fn clear!(&@self)
 
   /// The pairs for which the function gives `true`, as a `map`.
   fn filter($self, $f: fn((K, V)): bool): map<K, V> {
-    $out: map<K, V> = [:]
-    for ($k, $v) in $self { if $f(($k, $v)) { $out[$k] = $v } }
-    $out
+    @out: map<K, V> = [:]
+    for ($k, $v) in $self { if $f(($k, $v)) { @out[$k] = $v } }
+    @out
   }
 
   /// The same keys, each with what the function makes of its value.
   ///
   /// ["a": 1, "b": 2].map_values(|$n| $n * 10)   //> ["a": 10, "b": 20]
   fn map_values<U>($self, $f: fn(V): U): map<K, U> {
-    $out: map<K, U> = [:]
-    for ($k, $v) in $self { $out[$k] = $f($v) }
-    $out
+    @out: map<K, U> = [:]
+    for ($k, $v) in $self { @out[$k] = $f($v) }
+    @out
   }
 }

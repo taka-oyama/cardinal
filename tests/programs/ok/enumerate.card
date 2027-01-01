@@ -15,9 +15,9 @@ fn main() {
   // The position is a int and can be used as an index.
   $last: option<(int, str)> = $names.enumerate().find(|($i, _)| $i + 1 == $names.len())
   print($last) //> some((2, "Cy"))
-  $scores := [5, 6]
-  for ($i, $s) in $scores.enumerate() { $scores[$i] = $s * 10 }
-  print($scores) //> [50, 60]
+  @scores := [5, 6]
+  for ($i, $s) in @scores.enumerate() { @scores[$i] = $s * 10 }
+  print(@scores) //> [50, 60]
 
   // It is lazy, and starts again in every loop.
   $pairs := letters().enumerate()
@@ -43,17 +43,17 @@ fn main() {
   //> 13
 
   // An item of a map is its key and value, in the order the keys were added.
-  $stock := ["pear": 4, "fig": 2]
-  $stock["apple"] = 7
-  for ($i, ($name, $count)) in $stock.enumerate() { print($"{$i}: {$name} {$count}") }
+  @stock := ["pear": 4, "fig": 2]
+  @stock["apple"] = 7
+  for ($i, ($name, $count)) in @stock.enumerate() { print($"{$i}: {$name} {$count}") }
   //> 0: pear 4
   //> 1: fig 2
   //> 2: apple 7
-  for ($i, ($name, _)) in $stock.enumerate() {
-    if $i > 0 { $stock.remove!($name) }
+  for ($i, ($name, _)) in @stock.enumerate() {
+    if $i > 0 { @stock.remove!($name) }
   }
-  print($stock)                     //> ["pear": 4]
-  print($stock.enumerate().first()) //> some((0, ("pear", 4)))
+  print(@stock)                     //> ["pear": 4]
+  print(@stock.enumerate().first()) //> some((0, ("pear", 4)))
   $none: map<(int, int), bool> = [:]
   print($none.enumerate().count()) //> 0
 }

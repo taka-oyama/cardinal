@@ -1,9 +1,9 @@
 const RATE: float = 0.5
 
 fn total($xs: arr<int>): int {
-  $sum := 0
-  for $x in $xs { $sum += $x }
-  $sum
+  @sum := 0
+  for $x in $xs { @sum += $x }
+  @sum
 }
 
 fn main() {

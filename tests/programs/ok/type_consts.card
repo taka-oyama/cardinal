@@ -1,7 +1,7 @@
 // Constants that belong to a struct or an enum.
 struct Player {
   name: str,
-  mut hp: int,
+  hp: int,
 
   const MAX_HP: int = 100
   const NAMES: arr<str> = ["Ana", "Bo"]
@@ -9,9 +9,9 @@ struct Player {
   const HALF: int = Player.MAX_HP / STEP
 
   fn new($name: str): Player { Player { name: $name, hp: self.MAX_HP } }
-  fn heal!(&$self, $by: int) {
-    $self.hp += $by
-    if $self.hp > self.MAX_HP { $self.hp = Player.MAX_HP }
+  fn heal!(&@self, $by: int) {
+    @self.hp += $by
+    if @self.hp > self.MAX_HP { @self.hp = Player.MAX_HP }
   }
   fn full?($self): bool { $self.hp == self.MAX_HP }
 
@@ -50,17 +50,17 @@ fn main() {
   print(Player.HALF)             //> 50
   print((Player.DOUBLE, TOTAL))  //> (200, 150)
   print(Player.TAG)              //> player
-  $p := Player.new("Cy")
-  print($p.full?()) //> true
-  $p.hp = 95
-  $p.heal!(20)
-  print($p.hp) //> 100
+  @p := Player.new("Cy")
+  print(@p.full?()) //> true
+  @p.hp = 95
+  @p.heal!(20)
+  print(@p.hp) //> 100
 
   print(sum(Player.NAMES)) //> 5
   for $n in Player.NAMES { print($n) }
   //> Ana
   //> Bo
-  if $p.hp == Player.MAX_HP { print("max") } //> max
+  if @p.hp == Player.MAX_HP { print("max") } //> max
 
   print(Level.TOP)             //> high(9)
   print(Level.ALL)             //> [low, high(9)]

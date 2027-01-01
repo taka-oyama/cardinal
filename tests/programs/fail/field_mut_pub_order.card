@@ -1,4 +1,0 @@
-struct Bad {
-  mut pub x: int //! `pub` goes before `mut`
-}
-fn main() {}

@@ -9,17 +9,17 @@ extend Safe impl Extra { fn start($self): str { $"{$self.label}?" } }
 fn start(): int { 7 }
 
 fn main() {
-  $s := Safe.new("a")
-  $s.put!()
-  $s.label = "b"
-  print($s)                                                              //> Safe { label: "b", count: 3 }
-  print($s.size())                                                       //> 3
-  print($s == vault.Safe.new("b"))                                       //> false
-  print(vault.both($s, Safe.new("")))                                    //> 4
-  print($s > Safe.new(""))                                               //> true
-  print(Json.encode($s))                                                 //> {"label":"b","count":3}
+  @s := Safe.new("a")
+  @s.put!()
+  @s.label = "b"
+  print(@s)                                                              //> Safe { label: "b", count: 3 }
+  print(@s.size())                                                       //> 3
+  print(@s == vault.Safe.new("b"))                                       //> false
+  print(vault.both(@s, Safe.new("")))                                    //> 4
+  print(@s > Safe.new(""))                                               //> true
+  print(Json.encode(@s))                                                 //> {"label":"b","count":3}
   print(Json.decode<Safe>(`{"label": "c", "count": 5}`).unwrap().size()) //> 5
-  print($s.start())                                                      //> b?
+  print(@s.start())                                                      //> b?
   print(start())                                                         //> 7
   $ticket := vault.ticket()
   print($ticket.n) //> 8

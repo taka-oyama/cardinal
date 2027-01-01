@@ -1,6 +1,6 @@
 fn main() {
-  $p := p"a"
-  $p += "b"
+  @p := p"a"
+  @p += "b"
   //! expected `path`, found `str`
   //! `/` adds a `str` to a path, and `+` joins two paths
 }

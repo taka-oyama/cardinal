@@ -2,10 +2,10 @@ trait Clock { fn now($self): int }
 struct Fixed impl Clock { at: int, fn now($self): int { $self.at } }
 struct Real impl Clock { fn now($self): int { 0 } }
 
-fn reset!(&$c: any Clock) { $c = Real {} }
+fn reset!(&@c: any Clock) { @c = Real {} }
 
 fn main() {
-  $fixed := Fixed { at: 1 }
-  reset!(&$fixed) //! expected `any Clock`, found `Fixed`
-  //! a `&$` reference must already have type `any Clock`
+  @fixed := Fixed { at: 1 }
+  reset!(&@fixed) //! expected `any Clock`, found `Fixed`
+  //! a `&@` reference must already have type `any Clock`
 }

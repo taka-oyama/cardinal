@@ -9,37 +9,67 @@ use crate::ir::{Arg, Builtin, Expr as E, Piece, Place, Step};
 /// A variable, as far as warnings need to know it.
 pub(super) struct Decl {
     name: String,
+    /// Whether it is written with a `@`.
+    mutable: bool,
     span: Span,
     /// Declared by a `:=` or a `=` of its own, so that nothing needs a `_` in its place.
     pub alone: bool,
     pub read: bool,
+    /// Whether a part of the program gives it another value.
     pub changed: bool,
+    /// Whether something changes it, or a part of it. Only then it needs its `@`.
+    pub needs_at: bool,
+    /// Whether it is a reference.
+    pub lent: bool,
 }
 
 impl Decl {
-    pub(super) fn new(name: &str, span: Span, read: bool) -> Decl {
+    pub(super) fn new(name: &str, mutable: bool, span: Span, read: bool) -> Decl {
         Decl {
             name: name.into(),
+            mutable,
             span,
             alone: false,
             read,
             changed: false,
+            needs_at: false,
+            lent: false,
         }
     }
 
     fn warning(&self) -> Option<Diag> {
         let name = &self.name;
-        if self.read || name.starts_with('_') || name == "self" {
+        if name.starts_with('_') {
             return None;
         }
-        Some(match (self.changed, self.alone) {
-            (true, _) => Diag::new(self.span, format!("`${name}` is changed, but never read"))
-                .help(format!("remove it, or call it `$_{name}`")),
-            (_, true) => Diag::new(self.span, format!("`${name}` is never used"))
-                .help(format!("remove it, or call it `$_{name}`")),
-            _ => Diag::new(self.span, format!("`${name}` is never used"))
-                .help(format!("write `_` in its place, or call it `$_{name}`")),
-        })
+        let shown = ast::show_var(name, self.mutable);
+        let other = ast::show_var(&format!("_{name}"), self.mutable);
+        let warn = |msg: String, help: String| Some(Diag::new(self.span, format!("`{shown}` {msg}")).help(help));
+        if self.read || name == "self" {
+            if !self.mutable || self.needs_at {
+                return None;
+            }
+            return warn(
+                "never changes".into(),
+                match name.as_str() {
+                    "self" if self.lent => "take `$self`, and leave out the `!` in the name".into(),
+                    "self" => "take `$self`".into(),
+                    _ if self.lent => format!("write `${name}` and leave out the `&`, or call it `{other}`"),
+                    _ => format!("write `${name}`, or call it `{other}`"),
+                },
+            );
+        }
+        match (self.changed, self.alone) {
+            (true, _) => warn(
+                "is changed, but never read".into(),
+                format!("remove it, or call it `{other}`"),
+            ),
+            (_, true) => warn("is never used".into(), format!("remove it, or call it `{other}`")),
+            _ => warn(
+                "is never used".into(),
+                format!("write `_` in its place, or call it `{other}`"),
+            ),
+        }
     }
 }
 

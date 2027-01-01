@@ -24,9 +24,9 @@ const ADULT: range<int> = 18...64
 const FIRST: int = 1
 
 fn total($r: range<int>): int {
-  $sum := 0
-  for $x in $r { $sum += $x }
-  $sum
+  @sum := 0
+  for $x in $r { @sum += $x }
+  @sum
 }
 fn clamp<T: Num>($x: T, $r: range<T>): T { if $x.between?($r) { $x } else { $r.start } }
 fn upto($n: int): seq<int> { 1...$n }
@@ -35,8 +35,8 @@ fn noted($x: int): int {
   print($"noted {$x}")
   $x
 }
-fn grow($x: int, &$n: int): int {
-  $n += 100
+fn grow($x: int, &@n: int): int {
+  @n += 100
   $x
 }
 
@@ -77,9 +77,9 @@ fn main() {
   //> noted 4
   //> noted 3
   //> true
-  $n := 5
-  print($n.between?(0...grow(9, &$n)))       //> true
-  print(($n...$n).contains?(grow(105, &$n))) //> true
+  @n := 5
+  print(@n.between?(0...grow(9, &@n)))       //> true
+  print((@n...@n).contains?(grow(105, &@n))) //> true
 
   // It works the same written out, in a variable and with two comparisons.
   for $lo in -2...4 {

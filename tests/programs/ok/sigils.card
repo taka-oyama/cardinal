@@ -1,0 +1,75 @@
+// `$x` never changes, and `@x` can: variables, parameters, patterns, loops and closures.
+struct Player {
+  name: str
+  health: int
+
+  fn heal!(&@self, $n: int) { @self.health += $n }
+  fn healed(@self, $n: int): self {
+    @self.heal!($n)
+    @self
+  }
+}
+
+fn count_down(@n: int): arr<int> {
+  @out := []
+  while @n > 0 {
+    @out.push!(@n)
+    @n -= 1
+  }
+  @out
+}
+
+fn swap!<T>(&@a: T, &@b: T) { (@a, @b) = (@b, @a) }
+fn apply!(&@n: int, $f: fn(&@int)) { $f(&@n) }
+fn pairs(&@xs: arr<(int, int)>, $f: fn(&@(int, int))) { for &@x in &@xs { $f(&@x) } }
+
+fn main() {
+  $ana := Player { name: "Ana", health: 10 }
+  @copy := $ana
+  @copy.heal!(5)
+  print(($ana.health, @copy.health, $ana.healed(1).health)) //> (10, 15, 11)
+  print(count_down(3))                                      //> [3, 2, 1]
+
+  ($a, @b) := (1, 2)
+  @b += $a
+  @c := 7
+  swap!(&@b, &@c)
+  print((@b, @c)) //> (7, 3)
+
+  for @x in [1, 2] {
+    @x *= 10
+    print(@x)
+  }
+  //> 10
+  //> 20
+  for ($key, @value) in ["a": 1] {
+    @value += 1
+    print($"{$key}{@value}") //> a2
+  }
+  match some(3) {
+    some(@n) => {
+      @n += 1
+      print(@n) //> 4
+    }
+    none => {}
+  }
+  print([1, 2].map(|@x| { @x += 1; @x })) //> [2, 3]
+
+  @total := 0
+  [1, 2, 3].map(|$x| @total += $x).len()
+  $later := || @total // a copy, as it is now
+  @total = 0
+  print(($later(), @total)) //> (6, 0)
+  apply!(&@total, |&@n| @n += 4)
+  @list := [(1, 2)]
+  pairs(&@list, |&@p| @p.0 = 9)
+  print((@total, @list)) //> (4, [(9, 2)])
+
+  $hidden := 1
+  {
+    @hidden := $hidden
+    @hidden += 1
+    print(@hidden) //> 2
+  }
+  print($hidden) //> 1
+}

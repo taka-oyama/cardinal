@@ -28,9 +28,9 @@ struct Slow {}
 fn first($a: int, $b: int): int { $a }           //? `$b` is never used
 fn one(_: int, ($a, $b): (int, int)): int { $a } //? `$b` is never used
 fn twice($a: int, $b: int = $a * 2): int { $b }
-fn fill!(&$xs: arr<int>, &$n: int) {
-  $xs[0] = 1
-  $n = 2
+fn fill!(&@xs: arr<int>, &@n: int) {
+  @xs[0] = 1
+  @n = 2
 }
 
 fn main() {
@@ -42,31 +42,31 @@ fn main() {
   (_, $c) := (1, 2)
   print($c)
 
-  $n := 0 //? `$n` is changed, but never read
-  $n = 1
-  $n += 1
-  $pair := (1, [2]) //? `$pair` is changed, but never read
-  $pair.1[0] = 3
-  ($x, $y) := (1, 2) //? `$y` is changed, but never read
-  ($x, $y) = ($x, 3)
-  $i := 0
-  $list := [1] //? `$list` is changed, but never read
-  $list[$i] = 2
-  $own := [0]
-  $own[$own.len() - 1] = 3
-  $sum := 0
-  [1, 2].map(|$v| { $sum += $v })
-  print($sum)
-  $last := 0 //? `$last` is changed, but never read
-  [1, 2].map(|$v| { $last = $v })
+  @n := 0 //? `@n` is changed, but never read
+  @n = 1
+  @n += 1
+  @pair := (1, [2]) //? `@pair` is changed, but never read
+  @pair.1[0] = 3
+  (@x, @y) := (1, 2) //? `@y` is changed, but never read
+  (@x, @y) = (@x, 3)
+  @i := 0
+  @list := [1] //? `@list` is changed, but never read
+  @list[@i] = 2
+  @own := [0]
+  @own[@own.len() - 1] = 3
+  @sum := 0
+  [1, 2].map(|$v| { @sum += $v })
+  print(@sum)
+  @last := 0 //? `@last` is changed, but never read
+  [1, 2].map(|$v| { @last = $v })
 
-  $xs := [1, 2]
-  for &$v in &$xs { $v = 0 }
-  for &$v in &$xs { print("x") } //? `$v` is never used
-  for $v in $xs { print("x") }   //? `$v` is never used
-  for _ in $xs { print("x") }
+  @xs := [1, 2]
+  for &@v in &@xs { @v = 0 }
+  for &@v in &@xs { print("x") } //? `@v` is never used
+  for $v in @xs { print("x") }   //? `$v` is never used
+  for _ in @xs { print("x") }
   for ($k, $v) in ["a": 1] { print($v) } //? `$k` is never used
-  fill!(&$xs, &$i)
+  fill!(&@xs, &@i)
 
   // The inner one hides the outer one, which is the one that is read.
   $z := 1
@@ -87,6 +87,6 @@ fn main() {
 }
 
 test("stops") {
-  assert(panics?({ $xs := [1]; $xs[1] = 2 }))
+  assert(panics?({ @xs := [1]; @xs[1] = 2 }))
   $unused := 1 //? `$unused` is never used
 }

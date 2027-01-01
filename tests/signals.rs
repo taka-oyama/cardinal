@@ -147,7 +147,7 @@ fn a_signal_ends_a_wait_in_a_function_that_compares() {
           n: int
           pub fn order($self): int { print("ready"); if proc.stop_requested?(wait: 24h) { -$self.n } else { $self.n } }
         }
-        fn main() { $all := [Slow { n: 1 }, Slow { n: 2 }]; $all.sort!(); print($all.map(|$s| $s.n)) }"#,
+        fn main() { @all := [Slow { n: 1 }, Slow { n: 2 }]; @all.sort!(); print(@all.map(|$s| $s.n)) }"#,
     );
     p.prints("ready");
     p.signal(libc::SIGTERM);
@@ -194,13 +194,13 @@ fn slow(): str { print("asked"); time.sleep(700ms); print("answered"); "done" }
 fn quick(): bool { proc.stop_requested?() }
 
 fn work() {
-  $rounds := 0
-  while not proc.stop_requested?(wait: 20ms) { $rounds += 1 }
+  @rounds := 0
+  while not proc.stop_requested?(wait: 20ms) { @rounds += 1 }
   print("last work")
   // Longer than the server gives a program that does not ask for signals. Nothing else runs meanwhile.
   $watch := time.Stopwatch.start()
   while $watch.elapsed() < 1500ms {}
-  print($"worked: {$rounds > 0}")
+  print($"worked: {@rounds > 0}")
 }
 "#;
 
@@ -290,11 +290,11 @@ fn other_signals_do_not_end_the_work() {
         "progress",
         r#"
         fn main(): int {
-          $done := 0
+          @done := 0
           print(proc.next_signal([.usr1]))
           while not proc.stop_requested?(wait: 1ms) {
-            $done += 1
-            if proc.next_signal([.usr1]) is some(_) { print($"some done: {$done > 0}") }
+            @done += 1
+            if proc.next_signal([.usr1]) is some(_) { print($"some done: {@done > 0}") }
           }
           print("stopped")
           7
@@ -419,8 +419,8 @@ fn another_signal_in_a_function_that_compares() {
         fn main() {
           proc.next_signal([.usr1])
           print([Slow { n: 1 }] == [Slow { n: 1 }])
-          $one := [Slow { n: 1 }, Slow { n: 2 }]
-          $one.sort!()
+          @one := [Slow { n: 1 }, Slow { n: 2 }]
+          @one.sort!()
           print("sorted")
         }"#,
     );

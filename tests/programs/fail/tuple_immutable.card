@@ -1,5 +1,4 @@
-struct S { t: (int, int) }
 fn main() {
-  $s := S { t: (1, 2) }
-  $s.t.0 = 3 //! cannot change field `t` of `S` because it is not mutable
+  $t := (1, 2)
+  $t.0 = 3 //! cannot change `$t`, as only variables with `@` can change
 }

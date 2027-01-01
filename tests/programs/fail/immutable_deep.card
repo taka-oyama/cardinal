@@ -1,5 +1,5 @@
 struct S { xs: arr<arr<int>> }
 fn main() {
   $s := S { xs: [[1]] }
-  $s.xs[0].push!(2) //! because it is not mutable
+  $s.xs[0].push!(2) //! cannot call a method that changes `$s`, as only variables with `@` can change
 }

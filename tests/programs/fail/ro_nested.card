@@ -1,0 +1,6 @@
+struct Inner { n: int }
+struct Outer { ro inner: Inner }
+fn main() {
+  @o := Outer { inner: Inner { n: 1 } }
+  @o.inner.n = 2 //! cannot change the field `inner` of `Outer`, which is `ro`
+}                //! only the whole `Outer` can be replaced, as by a copy `.. with { inner: .. }`

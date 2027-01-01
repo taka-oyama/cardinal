@@ -3,9 +3,9 @@ fn main() {
   $score := 72
   $grade := if $score >= 90 { "A" } else if $score >= 70 { "B" } else { "C" }
   print($grade) //> B
-  $fee: float = if $score > 50 { 1.5 } else { 2.0 }
-  $fee = if $score > 80 { 0.0 } else { $fee * 2.0 }
-  print($fee) //> 3.0
+  @fee: float = if $score > 50 { 1.5 } else { 2.0 }
+  @fee = if $score > 80 { 0.0 } else { @fee * 2.0 }
+  print(@fee) //> 3.0
   $label := if $score > 50 {
     $extra := $score - 50
     $"over by {$extra}"

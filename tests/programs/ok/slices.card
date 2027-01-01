@@ -24,16 +24,16 @@ fn main() {
   print(["x": [1, 2, 3]]["x"][0...1]) //> [1, 2]
 
   // It is a copy.
-  $ys := [1, 2, 3]
-  $part := $ys[0...]
-  $part[0] = 9
-  $part.push!(4)
-  print(($ys, $part)) //> ([1, 2, 3], [9, 2, 3, 4])
-  $ys = $ys[1...]
-  print($ys) //> [2, 3]
-  for $y in $ys[0..<1] { $ys.push!($y) }
-  print($ys)                          //> [2, 3, 2]
-  print([1, 2].map(|$n| $ys[0..<$n])) //> [[2], [2, 3]]
+  @ys := [1, 2, 3]
+  @part := @ys[0...]
+  @part[0] = 9
+  @part.push!(4)
+  print((@ys, @part)) //> ([1, 2, 3], [9, 2, 3, 4])
+  @ys = @ys[1...]
+  print(@ys) //> [2, 3]
+  for $y in @ys[0..<1] { @ys.push!($y) }
+  print(@ys)                          //> [2, 3, 2]
+  print([1, 2].map(|$n| @ys[0..<$n])) //> [[2], [2, 3]]
 
   // The items are those at each position in the range.
   for $lo in 0...4 {

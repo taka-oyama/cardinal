@@ -6,12 +6,12 @@ use rand
 use time
 
 struct Deck {
-  mut cards: arr<int>
+  cards: arr<int>
 
-  fn shuffle!(&$self) { $self.cards.reverse!() }
-  fn shuffle($self): self {
-    $self.shuffle!()
-    $self
+  fn shuffle!(&@self) { @self.cards.reverse!() }
+  fn shuffle(@self): self {
+    @self.shuffle!()
+    @self
   }
   fn count($self): int { $self.cards.len() }
 }
@@ -72,29 +72,29 @@ fn half($n: int) { $n / 2 } //? this value is not used
 
 // All of this may do more than give a value.
 fn calls() {
-  $xs := [3, 1, 2]
-  $xs.pop!()
-  $xs.remove!(0)
+  @xs := [3, 1, 2]
+  @xs.pop!()
+  @xs.remove!(0)
   save(1)
-  $xs.map(|$x| save($x))
-  $xs.map(|$x| print($x))
-  $xs.map(save)
-  $xs.get(0).unwrap()
-  $xs.get(0).expect("no items")
-  $xs.first().unwrap_or_else(|| panic("no items"))
+  @xs.map(|$x| save($x))
+  @xs.map(|$x| print($x))
+  @xs.map(save)
+  @xs.get(0).unwrap()
+  @xs.get(0).expect("no items")
+  @xs.first().unwrap_or_else(|| panic("no items"))
   $"{save(2)}"
-  $xs.any?(|$x| { print($x); false })
-  Deck { cards: $xs }.count()
+  @xs.any?(|$x| { print($x); false })
+  Deck { cards: @xs }.count()
   env.require("PATH")
   later(|| save(3))
   later(|| {})
   $urls := ["http://localhost"]
   $urls.map(|$url| Client.new().get($url).ok())
   spawn { 5 }
-  $xs.is_long() or save(4) == 4
-  $squares := lazy.new(|| $xs.map(save))
+  @xs.is_long() or save(4) == 4
+  $squares := lazy.new(|| @xs.map(save))
   $squares.get()
-  _ = $xs.sort()
+  _ = @xs.sort()
 }
 
 trait Long { fn is_long($self): bool }

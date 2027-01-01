@@ -18,17 +18,17 @@ fn kind($c: char): str {
 }
 
 fn caesar($s: str, $by: int): str {
-  $out := ""
+  @out := ""
   for $c in $s {
-    $out.push!(if $c.lowercase?() { (($c as int - 97 + $by) % 26 + 97) as char } else { $c })
+    @out.push!(if $c.lowercase?() { (($c as int - 97 + $by) % 26 + 97) as char } else { $c })
   }
-  $out
+  @out
 }
 
 fn count($s: str): map<char, int> {
-  $seen: map<char, int> = [:]
-  for $c in $s { $seen[$c] = $seen.get($c).unwrap_or(0) + 1 }
-  $seen
+  @seen: map<char, int> = [:]
+  for $c in $s { @seen[$c] = @seen.get($c).unwrap_or(0) + 1 }
+  @seen
 }
 
 fn main() {
@@ -49,21 +49,21 @@ fn main() {
   print("héy".to_seq().to_arr())                                     //> ['h', 'é', 'y']
   print("a1b22".to_seq().filter(|$x| $x.digit?()).to_arr().join("")) //> 122
   print(['a', 'b'].join("-"))                                        //> a-b
-  $s := "ab"
-  $before := $s
-  $s.push!('c')
-  $s.push!('字')
-  print($"{$before} {$s}")         //> ab abc字
+  @s := "ab"
+  $before := @s
+  @s.push!('c')
+  @s.push!('字')
+  print($"{$before} {@s}")         //> ab abc字
   print(caesar("hello, World", 3)) //> khoor, Wruog
   print(count("abca"))             //> ['a': 2, 'b': 1, 'c': 1]
 
   // Compared and sorted by their number, and usable as keys.
   print('a' < 'b' and 'Z' < 'a' and 'a' == 'a') //> true
-  $letters := ['c', 'a', 'b']
-  $letters.sort!()
-  print($letters)                //> ['a', 'b', 'c']
+  @letters := ['c', 'a', 'b']
+  @letters.sort!()
+  print(@letters)                //> ['a', 'b', 'c']
   print(('a', 1) < ('b', 0))     //> true
-  print($letters.contains?('b')) //> true
+  print(@letters.contains?('b')) //> true
 
   // Numbers
   print('a' as int)              //> 97

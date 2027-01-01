@@ -4,13 +4,13 @@ struct A { n: int }
 struct B { n: int }
 struct Body { n: int }
 extend Body impl Codec
-#[Route.get("/")] fn root(&$a: A) {}
-fn any<T>(&$x: T) { http.serve_with(&$x) } //! `root` takes a `A` by reference, but this gives a `T`
+#[Route.get("/")] fn root(&@a: A) {}
+fn any<T>(&@x: T) { http.serve_with(&@x) } //! `root` takes a `A` by reference, but this gives a `T`
 fn main() {
   $b := B { n: 1 }
   http.serve() //! `root` takes a `A` by reference, which this does not give
 }
 fn other() {
-  $b := B { n: 1 }
-  http.serve_with(&$b) //! `root` takes a `A` by reference, but this gives a `B`
+  @b := B { n: 1 }
+  http.serve_with(&@b) //! `root` takes a `A` by reference, but this gives a `B`
 }

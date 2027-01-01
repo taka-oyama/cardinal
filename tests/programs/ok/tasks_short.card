@@ -55,9 +55,9 @@ fn main() {
   print($other.wait()) //> /x
 
   // The arguments are worked out in the task, from its copies of the variables.
-  $n := 1
-  $late := spawn noted(noted($n) + 1)
-  $n = 5
+  @n := 1
+  $late := spawn noted(noted(@n) + 1)
+  @n = 5
   print("before")     //> before
   print($late.wait()) //> noted 1
   //> noted 2

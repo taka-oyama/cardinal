@@ -5,23 +5,23 @@ Cardinal is a statically typed, interpreted language in the style of Rust, for e
 ```
 struct Player {
   name: str
-  mut hp: int
+  hp: int
 
   fn strong?($self): bool { $self.hp > 95 }
 }
 
-fn weaken!(&$p: Player) { $p.hp -= 10 }     // `&` passes by reference
+fn weaken!(&@p: Player) { @p.hp -= 10 }     // `&` passes by reference
 
 fn main() {
-  $ana := Player { name: "Ana", hp: 100 }
-  $before := $ana                           // this is a copy
-  weaken!(&$ana)
-  print($"{$before.hp} {$ana.hp}")          //> 100 90
-  print($ana.strong?())                     //> false
+  @ana := Player { name: "Ana", hp: 100 }
+  $before := @ana                           // this is a copy
+  weaken!(&@ana)
+  print($"{$before.hp} {@ana.hp}")          //> 100 90
+  print(@ana.strong?())                     //> false
 }
 ```
 
-A call only changes what it gets with `&$`, and mutating methods end in `!`. Struct fields are read-only unless marked `mut`. Values are copied, so there is no hidden sharing, no garbage collector and no lifetimes to write.
+A variable with a `$` never changes, and one with a `@` can. A call only changes what it gets with `&@`, and methods that change something end in `!`. Values are copied, so there is no hidden sharing, no garbage collector and no lifetimes to write.
 
 This is version 0.1, and the language will still change.
 
@@ -33,33 +33,33 @@ use http.{Request, Route}
 
 struct Task impl Codec { id: int, title: str, done: bool }
 struct NewTask impl Codec { title: str }
-struct App { mut tasks: arr<Task> }
+struct App { tasks: arr<Task> }
 
 #[Route.get("/tasks")]
-fn list_tasks(&$app: App, $limit: int = 20): arr<Task> {
+fn list_tasks($app: App, $limit: int = 20): arr<Task> {
   $app.tasks.take($limit)
 }
 
 #[Route.get("/tasks/{id}")]
-fn show_task(&$app: App, $id: int): option<Task> { $app.tasks.find(|$t| $t.id == $id) }
+fn show_task($app: App, $id: int): option<Task> { $app.tasks.find(|$t| $t.id == $id) }
 
 #[Route.post("/tasks")]
-fn add_task(&$app: App, $new: NewTask): Task {
-  $task := Task { id: $app.tasks.len() + 1, title: $new.title, done: false }
-  $app.tasks.push!($task)
+fn add_task(&@app: App, $new: NewTask): Task {
+  $task := Task { id: @app.tasks.len() + 1, title: $new.title, done: false }
+  @app.tasks.push!($task)
   $task
 }
 
 fn main() {
-  $app := App { tasks: [] }
-  http.serve_with(&$app, port: 8080)
+  @app := App { tasks: [] }
+  http.serve_with(&@app, port: 8080)
 }
 
 test("adds a task") {
-  $app := App { tasks: [] }
-  $made := http.handle_with(&$app, Request.new(.post, "/tasks").with_body(NewTask { title: "Sleep" }))
+  @app := App { tasks: [] }
+  $made := http.handle_with(&@app, Request.new(.post, "/tasks").with_body(NewTask { title: "Sleep" }))
   assert($made.body == `{"id":1,"title":"Sleep","done":false}`)
-  assert(http.handle_with(&$app, Request.new(.get, "/tasks/2")).status == 404)
+  assert(http.handle_with(&@app, Request.new(.get, "/tasks/2")).status == 404)
 }
 ```
 
@@ -148,10 +148,10 @@ fn main() {
 
 ```
 fn powers($of: int): seq<int> {
-  $n := 1
+  @n := 1
   loop {
-    yield $n
-    $n *= $of
+    yield @n
+    @n *= $of
   }
 }
 
@@ -194,7 +194,7 @@ fn main() {
 | Hashes | `hash.sha256($file)`, `hash.xxh3($url.to_bin())` for cache keys, and `hash.hmac_sha256($body.to_bin(), key: $key)` with `hash.verify_hmac_sha256?` for signatures |
 | Secrets | `secret.new($password)` is a text that `print` and JSON show as `***`. Only `reveal()` gives it back |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
-| Checks | `cardinal check` finds errors in all files of a project without running them, and warns about dropped results, as in `$xs.sort()` where `$xs.sort!()` was meant, and about variables and imports that nothing uses. It also shows where code still uses what is marked as `Deprecated` |
+| Checks | `cardinal check` finds errors in all files of a project without running them, and warns about dropped results, as in `@xs.sort()` where `@xs.sort!()` was meant, about variables and imports that nothing uses, and about a `@` that could be a `$`. It also shows where code still uses what is marked as `Deprecated` |
 | Looking things up | `cardinal doc src/` shows the types and functions of a project without their code, `cardinal doc str.trim` explains one thing, and `cardinal find Player.heal!` lists the places that use it, by meaning and not by text. [`AGENTS.md`](AGENTS.md) tells an AI how to work with them |
 | Tests | `test("name") { .. }` next to the code, `cardinal test` to run them, and an `assert` that shows both sides |
 | Larger programs | Modules with `mod`, `use` and `pub`. All names are private unless they say otherwise |

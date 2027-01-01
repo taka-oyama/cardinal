@@ -1,8 +1,8 @@
 use rand.Generator
 struct Zero impl Generator {
-  pub fn next!(&$self): int { 0 }
+  pub fn next!(&@self): int { 0 }
 }
 fn main() {
-  $rng := Zero {}
-  print($rng.pick!(1..<1)) //! cannot pick from 1..<1, as nothing is in it
+  @rng := Zero {}
+  print(@rng.pick!(1..<1)) //! cannot pick from 1..<1, as nothing is in it
 }

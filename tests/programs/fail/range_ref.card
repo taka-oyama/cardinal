@@ -1,3 +1,3 @@
 fn main() {
-  for &$x in &0...5 { print($x) } //! cannot change a temporary value
+  for &@x in &0...5 { print(@x) } //! cannot change a temporary value
 }

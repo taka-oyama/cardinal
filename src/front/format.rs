@@ -365,7 +365,7 @@ impl<'a> Formatter<'a> {
             // Together these would be another token.
             (Tok::Punct("|"), Tok::Punct("|")) => return true,
             (Tok::Punct("{"), _) | (_, Tok::Punct("}")) => return !empty && !self.in_use(i),
-            (Tok::Punct("." | "$" | ".." | "#["), _) => return false,
+            (Tok::Punct("." | "@" | ".." | "#["), _) => return false,
             // `>>` is one operator.
             (Tok::Punct(">"), Tok::Punct(">")) => return false,
             _ => {}

@@ -1,9 +1,9 @@
 struct User {
-  mut name: str,
+  name: str,
   email: option<str>,
-  mut tags: arr<str>,
+  tags: arr<str>,
 
-  fn rename!(&$self, $name: str) { $self.name = $name }
+  fn rename!(&@self, $name: str) { @self.name = $name }
   fn rename($self, $name: str): User { User { name: $name, email: $self.email, tags: $self.tags } }
   fn tagged?($self, $tag: str): bool { $self.tags.contains?($tag) }
   fn domain($self): option<str> { (try $self.email).split("@").get(1) }
@@ -16,36 +16,36 @@ struct User {
 }
 
 trait Reset {
-  fn reset!(&$self)
-  fn fresh?($self): bool
+  fn reset!(&@self)
+  fn fresh?(@self): bool
 }
 
 extend User impl Reset {
-  fn reset!(&$self) { $self.tags.clear!() }
+  fn reset!(&@self) { @self.tags.clear!() }
   fn fresh?($self): bool { $self.tags.empty?() }
 }
 
-fn clear!<T>(&$xs: arr<T>) { $xs.clear!() }
+fn clear!<T>(&@xs: arr<T>) { @xs.clear!() }
 fn has?<T: Eq>($xs: arr<T>, $x: T): bool { $xs.contains?($x) }
 
 fn main() {
-  $u := User { name: "Ana", email: some("a@b.c"), tags: ["a"] }
-  $copy := $u.rename("Bo")
-  $u.rename!("Cy")
-  print($"{$copy.name} {$u.name}")           //> Bo Cy
-  print($u.tagged?("a"))                     //> true
-  print(if $u.tagged?("z") { 1 } else { 2 }) //> 2
-  print(not $u.tagged?("a"))                 //> false
-  print($"{$u.tagged?("a")} {$u.domain()}")  //> true some("b.c")
-  print($u.both())                           //> some(true)
-  print($u.first_tag())                      //> some("a")
+  @u := User { name: "Ana", email: some("a@b.c"), tags: ["a"] }
+  $copy := @u.rename("Bo")
+  @u.rename!("Cy")
+  print($"{$copy.name} {@u.name}")           //> Bo Cy
+  print(@u.tagged?("a"))                     //> true
+  print(if @u.tagged?("z") { 1 } else { 2 }) //> 2
+  print(not @u.tagged?("a"))                 //> false
+  print($"{@u.tagged?("a")} {@u.domain()}")  //> true some("b.c")
+  print(@u.both())                           //> some(true)
+  print(@u.first_tag())                      //> some("a")
   print(User.admin?())                       //> false
-  $u.reset!()
-  print($u.fresh?())    //> true
-  print($u.first_tag()) //> none
-  $xs := [1, 2]
-  print(has?<int>($xs, 2)) //> true
-  clear!(&$xs)
-  print($xs)             //> []
-  print($u.name != "Cy") //> false
+  @u.reset!()
+  print(@u.fresh?())    //> true
+  print(@u.first_tag()) //> none
+  @xs := [1, 2]
+  print(has?<int>(@xs, 2)) //> true
+  clear!(&@xs)
+  print(@xs)             //> []
+  print(@u.name != "Cy") //> false
 }

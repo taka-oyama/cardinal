@@ -9,11 +9,11 @@ struct Val impl Add { n: int
   pub fn add($self, $other: self): self { self { n: $self.n + $other.n } } }
 struct L { v: float, next: option<L> }
 fn sum<T: Add>($start: T, $items: arr<T>): T {
-  $out := $start
-  for $x in $items { $out += $x }
-  $out
+  @out := $start
+  for $x in $items { @out += $x }
+  @out
 }
-fn sums<T: Add>($xs: arr<T>): seq<T> { $s := $xs[0]; for $x in $xs { $s = $s + $x; yield $s } }
+fn sums<T: Add>($xs: arr<T>): seq<T> { @s := $xs[0]; for $x in $xs { @s = @s + $x; yield @s } }
 fn both<T: Num>($x: T): T { sum($x + 1, [$x]) }
 trait Total { fn total($self, $o: self): self }
 extend<T: Add> arr<T> impl Total { fn total($self, $o: self): self { [$self[0] + $o[0]] } }
@@ -24,17 +24,17 @@ fn main() {
   print([1].total([2]))                                                                                   //> [3]
   print(["a"].total(["b"]))                                                                               //> ["ab"]
   print((V { x: 1 } == V { x: 1 }, [V { x: 0.0 / 0.0 }] == [V { x: 1.0 }]))                               //> (true, false)
-  $l := L { v: 1.0, next: none }
-  for $i in 0..<300000 { $l = L { v: 1.0, next: some($l) } }
-  $k := $l
-  print($l == $k)                                                  //> true
+  @l := L { v: 1.0, next: none }
+  for $i in 0..<300000 { @l = L { v: 1.0, next: some(@l) } }
+  $k := @l
+  print(@l == $k)                                                  //> true
   print(unchecked { $n := Val { n: 1 } + Val { n: 2 }; $n.n + 1 }) //> 4
   print(checked { $n := Val { n: 1 } + Val { n: 2 }; $n.n + 1 })   //> some(4)
   $f := |$a: Val, $b: Val| $a + $b
   print($f(Val { n: 1 }, Val { n: 4 })) //> Val { n: 5 }
-  $grid := [[Val { n: 0 }]]
-  $grid[0][0] += Val { n: 3 }
-  $i := 0
-  $grid[{ $i += 1; 0 }][$i - 1] += { $i = 0; Val { n: 1 } }
-  print(($grid, $i)) //> ([[Val { n: 4 }]], 1)
+  @grid := [[Val { n: 0 }]]
+  @grid[0][0] += Val { n: 3 }
+  @i := 0
+  @grid[{ @i += 1; 0 }][@i - 1] += { @i = 0; Val { n: 1 } }
+  print((@grid, @i)) //> ([[Val { n: 4 }]], 1)
 }

@@ -48,17 +48,17 @@ use shop . { a,b as c , }
 pub   struct Player<T:Ord+Hash>impl Prints,Ord<( int,str )>
 {
 
-name:str,mut hp:i32
-pub mut  x : map<str,arr<arr<int> >>
-over fn weaken!( &$self,$by:int=- 1 ){$self.hp-=10;}
+name:str,ro hp:i32
+pub ( ro )  x : map<str,arr<arr<int> >>
+over fn weaken!( &@self,$by:int=- 1 ){@self.hp-=10;}
 fn or($self,$o:self):self{$self}
 }
 enum E{a(x:int),b,match(int)}
 extend ( int,str ) impl Slug{}
 extend<T>arr<T>impl Slug
 const X:int=1<<3>>1;
-fn g($f:deferred fn(&$int):int,
-$c:any Clock,$t:fn(&$(int,str))
+fn g($f:deferred fn(&@int):int,
+$c:any Clock,$t:fn(&@(int,str))
 ):fn(int):int{ |$x|$x }",
         "\
 mod shop.cart
@@ -66,17 +66,17 @@ use shop.{a, b as c}
 
 #[Json.case(.camel)]
 pub struct Player<T: Ord + Hash> impl Prints, Ord<(int, str)> {
-  name: str, mut hp: i32
-  pub mut x: map<str, arr<arr<int>>>
-  over fn weaken!(&$self, $by: int = -1) { $self.hp -= 10 }
+  name: str, ro hp: i32
+  pub(ro) x: map<str, arr<arr<int>>>
+  over fn weaken!(&@self, $by: int = -1) { @self.hp -= 10 }
   fn or($self, $o: self): self { $self }
 }
 enum E { a(x: int), b, match(int) }
 extend (int, str) impl Slug {}
 extend<T> arr<T> impl Slug
 const X: int = 1 << 3 >> 1
-fn g($f: deferred fn(&$int): int,
-  $c: any Clock, $t: fn(&$(int, str)),
+fn g($f: deferred fn(&@int): int,
+  $c: any Clock, $t: fn(&@(int, str)),
 ): fn(int): int { |$x| $x }
 ",
     );
@@ -97,7 +97,7 @@ fn statements() {
 \telse { 2 }
 \t'outer :for ( $i , _ ) in [ 1,..$more ,- 2 ].enumerate( ) { break 'outer }
 \t$m:map<str,int> =[ : ]
-\t$f:=|$a,&$b| $a|$b
+\t$f:=|$a,&@b| $a|@b
 \t$g:=|  |{1}
 \t$v := try?  parse<int>( $x )
 \t$q := try! (load)()
@@ -134,7 +134,7 @@ fn main() {
   else { 2 }
   'outer: for ($i, _) in [1, ..$more, -2].enumerate() { break 'outer }
   $m: map<str, int> = [:]
-  $f := |$a, &$b| $a | $b
+  $f := |$a, &@b| $a | @b
   $g := | | { 1 }
   $v := try? parse<int>($x)
   $q := try! (load)()

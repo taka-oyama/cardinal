@@ -1,5 +1,5 @@
 fn main() {
-  $n := int.MAX
-  unchecked { $n += 10 }
-  $n -= 20 //! the result does not fit in `int`
+  @n := int.MAX
+  unchecked { @n += 10 }
+  @n -= 20 //! the result does not fit in `int`
 }

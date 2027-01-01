@@ -1,0 +1,6 @@
+struct S {
+  n: int
+
+  fn inc($self) { $self.n += 1 } //! cannot change `$self`, as only variables with `@` can change
+}                                //! take `&@self` to change the value, or `@self` to change a copy of it
+fn main() {}

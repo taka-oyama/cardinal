@@ -8,8 +8,8 @@ fn items(): arr<str> {
   ["a", "b"]
 }
 
-fn grow(&$list: arr<str>): str {
-  $list.push!("x")
+fn grow(&@list: arr<str>): str {
+  @list.push!("x")
   "+"
 }
 
@@ -70,10 +70,10 @@ fn main() {
   //> a,b)
 
   // The list is the one from before its arguments change it.
-  $list := ["x"]
-  print($list.join(",", prefix: grow(&$list)))              //> +x
-  print($list.join(",", suffix: grow(&$list), prefix: "[")) //> [x,x+
-  print($list)                                              //> ["x", "x", "x"]
+  @list := ["x"]
+  print(@list.join(",", prefix: grow(&@list)))              //> +x
+  print(@list.join(",", suffix: grow(&@list), prefix: "[")) //> [x,x+
+  print(@list)                                              //> ["x", "x", "x"]
 
   print(row([Card { id: 1 }, Card { id: 2 }])) //> | #1 | #2 |
   for $line in lines([["a", "b"], ["c"]]) { print($line) }

@@ -8,17 +8,17 @@ fn gcd<T: Num>($a: T, $b: T): T {
 }
 
 fn sum<T: Num>($xs: arr<T>): T {
-  $sum: T = 0
-  for $x in $xs { $sum += $x }
-  $sum
+  @sum: T = 0
+  for $x in $xs { @sum += $x }
+  @sum
 }
 
 // `none` instead of an overflow.
 fn factorial<T: Num>($n: T): option<T> {
-  $out: T = 1
-  $i: T = 2
-  while $i <= $n { $out = try checked($out * $i); $i += 1 }
-  some($out)
+  @out: T = 1
+  @i: T = 2
+  while @i <= $n { @out = try checked(@out * @i); @i += 1 }
+  some(@out)
 }
 
 // Each `Num` can be another type.
@@ -26,11 +26,11 @@ fn bigger?($a: Num, $b: Num): bool { $a as float > $b as float }
 fn hex($x: int, $prefix: str = "0x"): str { $prefix + $x.to_hex() }
 fn count($n: Num = 3): str { $"{$n} {$n + 1}" }
 fn all($xs: arr<Num>, $m: map<int, str>): int {
-  $n := 0
-  for $x in $xs { if $m.contains_key?(1) and $x > 0 { $n += $x as int } }
-  $n
+  @n := 0
+  for $x in $xs { if $m.contains_key?(1) and $x > 0 { @n += $x as int } }
+  @n
 }
-fn raise!(&$x: Num) { $x += 1 }
+fn raise!(&@x: Num) { @x += 1 }
 fn named<T: Num>($x: Num, $y: T): T { $y + ($x as T) }
 
 fn kind<T: Num>($x: T): str {
@@ -53,19 +53,19 @@ fn opposite<T: Num>($x: T): T { if $x is -1 { -100 } else { -$x.abs() * $x.signu
 fn wrap<T: Num>($x: T): T { unchecked($x + 100) }
 fn check<T: Num>($x: T): option<T> { checked($x * 100 - 1) }
 fn evens<T: Num>($to: T): seq<T> {
-  $i: T = 0
-  while $i <= $to { yield $i; $i += 2 }
+  @i: T = 0
+  while @i <= $to { yield @i; @i += 2 }
 }
 fn adder<T: Num>($n: T): fn(T): T { |$x| $x + $n + 1 }
 fn through<T: Num>($x: T): T { [$x, 5].map(next).fold(0, |$a, $b| $a + $b) }
 fn decimal($x: Num): float { $x as float / 2.0 }
 fn cube($x: Num): float { $x.pow(3) as float }
 fn letter($x: int): char { ($x + 1) as char }
-fn sorted<T: Num>($xs: arr<T>): arr<T> { $xs := $xs; $xs.sort!(); $xs }
+fn sorted<T: Num>($xs: arr<T>): arr<T> { @xs := $xs; @xs.sort!(); @xs }
 fn counts($xs: arr<int>): str {
-  $m: map<int, int> = [:]
-  for $x in $xs { $m[$x] = $m.get($x).unwrap_or(0) + 1 }
-  Json.encode($m)
+  @m: map<int, int> = [:]
+  for $x in $xs { @m[$x] = @m.get($x).unwrap_or(0) + 1 }
+  Json.encode(@m)
 }
 
 struct Point<T: Num> {
@@ -97,10 +97,10 @@ fn main() {
   print((hex(255), hex(-1, "")))                        //> ("0xff", "ffffffffffffffff")
   print((count(), count(9.5)))                          //> ("3 4", "9.5 10.5")
   print((all([1, 2], [1: "a"]), all([1.5], [1: "a"])))  //> (3, 1)
-  ($n, $f) := (41, 0.5)
-  raise!(&$n)
-  raise!(&$f)
-  print(($n, $f))                                                                //> (42, 1.5)
+  (@n, @f) := (41, 0.5)
+  raise!(&@n)
+  raise!(&@f)
+  print((@n, @f))                                                                //> (42, 1.5)
   print((named(3.9, 4), named<float>(300 - 200, 4.0)))                           //> (7, 104.0)
   print([0, 2, 9, 10].map(kind))                                                 //> ["zero", "few", "some", "many"]
   print((kind(-5), kind(3.0), kind(200.5)))                                      //> ("negative", "some", "many")

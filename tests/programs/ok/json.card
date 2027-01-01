@@ -23,9 +23,9 @@ extend Shape impl Codec
 enum Level { low, high }
 extend Level impl Codec<int> {
   pub fn encode($self): int { match $self { .low => 1, .high => 2 } }
-  pub fn decode($n: int): result<self, str> {
-    $n -= 1
-    if $n == 0 { ok(Level.low) } else if $n == 1 { ok(Level.high) } else { err("there are only 2 levels") }
+  pub fn decode(@n: int): result<self, str> {
+    @n -= 1
+    if @n == 0 { ok(Level.low) } else if @n == 1 { ok(Level.high) } else { err("there are only 2 levels") }
   }
 }
 

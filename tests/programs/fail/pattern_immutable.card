@@ -1,0 +1,9 @@
+fn main() {
+  match some(1) {
+    some($n) => $n += 1 //! cannot change `$n`, as only variables with `@` can change
+    none => {}
+  }
+}
+fn loop_() {
+  for $x in [1, 2] { $x *= 2 } //! cannot change `$x`
+}

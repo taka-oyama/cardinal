@@ -36,9 +36,9 @@ fn main() {
   print($n.abs().max(3).min(4)) //> 4
   print(2.0.sqrt().floor())     //> 1.0
 
-  $count := 0
-  $count += 3
-  print(same($count)) //> 3
+  @count := 0
+  @count += 3
+  print(same(@count)) //> 3
   $wide: int = 9223372036854775807
   print($wide.wrapping_mul($wide)) //> 1
   $minus: int = -9

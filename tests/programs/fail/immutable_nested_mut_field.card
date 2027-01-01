@@ -1,6 +1,0 @@
-struct Inner { mut n: int }
-struct Outer { inner: Inner }
-fn main() {
-  $o := Outer { inner: Inner { n: 1 } }
-  $o.inner.n = 2 //! cannot change field `inner` of `Outer` because it is not mutable
-}

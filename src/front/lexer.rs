@@ -24,8 +24,11 @@ pub enum Tok {
     /// A path literal, as in `p"photos/cat.png"`, already canonicalized.
     Path(String),
     Ident(String),
-    /// `$name`.
-    Var(String),
+    /// `$name` or `@name`.
+    Var {
+        name: String,
+        mutable: bool,
+    },
     /// A loop's label, with its `'`.
     Label(String),
     Kw(&'static str),
@@ -336,16 +339,22 @@ impl Lexer<'_> {
                 && let Some(text) = self.text()?
             {
                 Tok::Str(text)
-            } else if c == '$' {
+            } else if c == '$' || c == '@' {
                 self.pos += 1;
                 let name = self.ident();
                 if !name.is_empty() {
-                    Tok::Var(name)
-                } else if self.peek() == Some('(') {
-                    // `fn(&$(int, str))` takes a tuple by reference.
-                    Tok::Punct("$")
+                    Tok::Var {
+                        name,
+                        mutable: c == '@',
+                    }
+                } else if c == '@' && self.peek() == Some('(') {
+                    // `fn(&@(int, str))` takes a tuple by reference.
+                    Tok::Punct("@")
                 } else {
-                    return Err(Diag::new(self.span(start), "expected a variable name after `$`"));
+                    return Err(Diag::new(
+                        self.span(start),
+                        format!("expected a variable name after `{c}`"),
+                    ));
                 }
             } else if c == '\'' {
                 self.char_or_label()?

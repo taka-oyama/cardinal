@@ -1,5 +1,5 @@
 fn main() {
-  $a := 1
-  $b := "x"
-  ($a, $b) = ($b, $a) //! expected `int`, found `str`
+  @a := 1
+  @b := "x"
+  (@a, @b) = (@b, @a) //! expected `int`, found `str`
 }

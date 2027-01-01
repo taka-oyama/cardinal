@@ -1,5 +1,5 @@
 fn run($f: fn(): seq<int>): seq<int> { $f() }
 fn main() {
-  $n := 0
-  $s := run(fn(): seq<int> { $n += 1; yield $n }) //! a closure that may run later has its own copy
+  @n := 0
+  $s := run(fn(): seq<int> { @n += 1; yield @n }) //! a closure that may run later has its own copy
 }

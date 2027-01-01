@@ -2,9 +2,9 @@ trait Sum { fn total($self): int }
 struct Bag<C> { c: C }
 extend<C: Iter<int>> Bag<C> impl Sum {
   fn total($self): int {
-    $s := 0
-    for $x in $self.c { $s += $x }
-    $s
+    @s := 0
+    for $x in $self.c { @s += $x }
+    @s
   }
 }
 fn run<T: Sum>($x: T): int { $x.total() }

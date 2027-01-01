@@ -2,17 +2,19 @@ use http
 use http.{Error, Request, Response, Route}
 struct A { n: int }
 struct B { n: int }
+struct C { n: int }
 struct Body { n: int }
 extend Body impl Codec
 #[Route.get("/a/{id}")] fn no_param() {}          //! `no_param` has no parameter for `{id}`
 #[Route.get("/b/{id}")] fn no_text($id: Body) {}  //! a part of the path cannot be a `Body`
 #[Route.get("/c")] fn no_body($x: Body) {}        //! `x` would be the body, but a `get` request has none
-#[Route.post("/d")] fn not_codable($x: A) {}      //! a request cannot give a `A`
+#[Route.post("/d")] fn not_codable($x: C) {}      //! a request cannot give a `C`
 #[Route.post("/e")] fn two($x: Body, $y: Body) {} //! `y` would be the body as well as `x`
 #[Route.get("/f/{x}")] fn first($x: str) {}
 #[Route.get("/f/{y}")] fn second($y: str) {} //! `first` answers these requests already
-#[Route.get("/g")] fn one_state(&$a: A) {}
-#[Route.get("/h")] fn other_state(&$b: B) {}                   //! `other_state` takes `B` as the state, but `one_state` takes `A`
+#[Route.get("/g")] fn one_state(&@a: A) {}
+#[Route.get("/h")] fn other_state(&@b: B) {}                   //! `other_state` takes `B` as the state, but `one_state` takes `A`
+#[Route.get("/h2")] fn state_default($a: A = A { n: 1 }) {}    //! this is the state, so it is never left out
 #[Route.get("/i")] fn generic<T>() {}                          //! a function with a route cannot have type parameters
 #[Route.get("/j")] fn text_error(): result<int, str> { ok(1) } //! the error of a route is an `http.Error`, not `str`
 #[Route.get("/k")] fn no_json(): A { A { n: 1 } }              //! a `A` cannot be sent as JSON

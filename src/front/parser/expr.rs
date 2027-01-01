@@ -419,7 +419,7 @@ impl Parser {
                 let expr = p.expr()?;
                 if name.is_none()
                     && (p.is(":") || p.is("="))
-                    && let ExprKind::Var(n) | ExprKind::Name(n) = &expr.kind
+                    && let ExprKind::Var { name: n, .. } | ExprKind::Name(n) = &expr.kind
                 {
                     return Err(
                         Diag::new(expr.span, "this is not how an argument is named").help(format!("write `{n}: ..`"))
@@ -532,7 +532,7 @@ impl Parser {
             }
             Tok::Bin(bytes) => ExprKind::Bin(bytes),
             Tok::Path(text) => ExprKind::Path(text),
-            Tok::Var(name) => ExprKind::Var(name),
+            Tok::Var { name, mutable } => ExprKind::Var { name, mutable },
             Tok::Label(name) => {
                 self.expect(":")?;
                 let label = Some(Ident { name, span: start });
@@ -878,12 +878,12 @@ impl Parser {
 
     pub(super) fn for_loop(&mut self, label: Option<Ident>) -> R<ExprKind> {
         let starts = match self.peek() {
-            Tok::Var(_) | Tok::Punct("&" | "(") => true,
+            Tok::Var { .. } | Tok::Punct("&" | "(") => true,
             Tok::Ident(n) => n == "_",
             _ => false,
         };
         if !starts {
-            return Err(self.unexpected("a variable such as `$name`"));
+            return Err(self.unexpected("a variable such as `$name` or `@name`"));
         }
         let pat = self.simple_pattern()?;
         self.expect("in")?;

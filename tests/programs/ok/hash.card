@@ -40,18 +40,18 @@ fn main() {
 
   // XXH3 works in other ways for short and long data, so this goes through many lengths.
   $all := bytes(2100)
-  ($short, $wide, $seeded, $crc) := (0, (1...16).map(|_| 0).to_arr(), 0, 0)
+  (@short, @wide, @seeded, @crc) := (0, (1...16).map(|_| 0).to_arr(), 0, 0)
   for $len in 0...2100 {
     $part := $all[0..<$len]
-    $short = $short ^ hash.xxh3($part)
-    $seeded = $seeded ^ hash.xxh3($part, seed: 1_000_000_007)
-    for ($i, $byte) in hash.xxh3_128($part).enumerate() { $wide[$i] ^= $byte }
-    $crc = $crc ^ hash.crc32($part)
+    @short = @short ^ hash.xxh3($part)
+    @seeded = @seeded ^ hash.xxh3($part, seed: 1_000_000_007)
+    for ($i, $byte) in hash.xxh3_128($part).enumerate() { @wide[$i] ^= $byte }
+    @crc = @crc ^ hash.crc32($part)
   }
-  assert($short == 3483994022325926597)
-  assert($seeded == 2827329716367264750)
-  assert(bin.from_arr($wide).to_hex() == "da392236a1c7950310e71093df94b151")
-  assert($crc == 3338477837)
+  assert(@short == 3483994022325926597)
+  assert(@seeded == 2827329716367264750)
+  assert(bin.from_arr(@wide).to_hex() == "da392236a1c7950310e71093df94b151")
+  assert(@crc == 3338477837)
 
   // RFC 4231, with a key that is longer than a block in the last one.
   $jefe := b"what do ya want for nothing?"
@@ -69,9 +69,9 @@ fn main() {
   assert(not verify_hmac_sha256?($jefe, $signature, key: "jefe"))
   assert(not verify_hmac_sha256?(b"what do ya want for nothing", $signature, key: "Jefe"))
   for $i in 0..<$signature.len() {
-    $wrong := $signature
-    $wrong[$i] = $wrong[$i] ^ 1
-    assert(not verify_hmac_sha256?($jefe, $wrong, key: "Jefe"))
+    @wrong := $signature
+    @wrong[$i] = @wrong[$i] ^ 1
+    assert(not verify_hmac_sha256?($jefe, @wrong, key: "Jefe"))
   }
   // Only the whole signature counts.
   assert(not verify_hmac_sha256?($jefe, b"", key: "Jefe"))

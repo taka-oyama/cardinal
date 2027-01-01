@@ -1,6 +1,6 @@
 fn both($f: fn(), $g: fn()) { $f(); $g() }
 fn main() {
-  $n := 0
-  $fs: arr<fn(): int> = []
-  both(|| $n += 1, || $fs.push!(|| $n)) //! a closure in this call uses the same variable
+  @n := 0
+  @fs: arr<fn(): int> = []
+  both(|| @n += 1, || @fs.push!(|| @n)) //! a closure in this call uses the same variable
 }

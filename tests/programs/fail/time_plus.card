@@ -1,7 +1,7 @@
 use time.DateTime
 fn later($t: DateTime) { print($t + dur.from_secs(1)) } //! `DateTime` cannot be added
-fn change(&$t: DateTime) { $t += dur.from_secs(1) }     //! use its method `add`, as in `$x.add($duration)`
+fn change(&@t: DateTime) { @t += dur.from_secs(1) }     //! use its method `add`, as in `$x.add($duration)`
 fn between($t: DateTime) { print($t - $t) }             //! use its method `since` for the time between two
 fn earlier($t: instant) { print($t - 5s) }              //! use `.sub($duration)` for an earlier `instant`
-fn back(&$t: instant) { $t -= 5s }                      //! use `$x = $x.sub($duration)` to move it back
+fn back(&@t: instant) { @t -= 5s }                      //! use `@x = @x.sub($duration)` to move it back
 fn main() {}

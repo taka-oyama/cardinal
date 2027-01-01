@@ -19,9 +19,9 @@ fn main() {
   print(not not $on)           //> false
   print((not $on) == true)     //> true
 
-  $n := 0
-  while not $n == 3 { $n += 1 }
-  print($n) //> 3
+  @n := 0
+  while not @n == 3 { @n += 1 }
+  print(@n) //> 3
   $kind := match $a { $x if not even?($x) => "odd", _ => "even" }
   print($kind)                                //> odd
   print([1, 2, 3].filter(|$x| not even?($x))) //> [1, 3]

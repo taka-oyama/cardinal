@@ -1,0 +1,21 @@
+mod bank
+
+pub struct Account {
+  pub(ro) balance: int
+  pub(ro) log: arr<str>
+  pub(ro) ro number: int
+  pub ro opened: str
+  pub owner: str
+
+  pub fn new($number: int, $owner: str): self {
+    self { balance: 0, log: [], number: $number, opened: "today", owner: $owner }
+  }
+  pub fn put!(&@self, $cents: int) {
+    @self.balance += $cents
+    @self.log.push!($"put {$cents}")
+  }
+}
+
+pub fn renumbered($a: Account, $number: int): Account { $a with { number: $number, balance: 0 } }
+pub fn clear!(&@a: Account) { zero!(&@a.balance) }
+fn zero!(&@n: int) { @n = 0 }

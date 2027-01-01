@@ -3,13 +3,14 @@ use super::*;
 impl<'a> Checker<'a> {
     // ---- variables and places ----
 
-    pub(in crate::check) fn declare_local(&mut self, name: &str, ty: Ty, span: Span) -> R<u32> {
+    pub(in crate::check) fn declare_local(&mut self, name: &str, mutable: bool, ty: Ty, span: Span) -> R<u32> {
         let slot = self.cx.f.locals.len() as u32;
         let decl = (!name.is_empty()).then_some(self.cx.decls.len());
         // In a `panics?`, it matters that the code stops, and not what it works out.
         let read = self.cx.f.in_panics;
-        self.cx.decls.extend(decl.map(|_| Decl::new(name, span, read)));
+        self.cx.decls.extend(decl.map(|_| Decl::new(name, mutable, span, read)));
         let local = Local {
+            mutable,
             decl,
             captured: false,
             in_task: false,
@@ -22,11 +23,21 @@ impl<'a> Checker<'a> {
             return Ok(slot);
         }
         let scope = self.cx.f.scopes.last_mut().expect("a scope is open");
-        if scope.insert(name.into(), slot).is_some() {
-            return Err(Diag::new(span, format!("`${name}` already exists in this scope"))
-                .help("use `=` to change it, or pick another name"));
+        if let Some(old) = scope.insert(name.into(), slot) {
+            let old = ast::show_var(name, self.cx.f.locals[old as usize].mutable);
+            return Err(Diag::new(span, format!("`{old}` already exists in this scope"))
+                .help("use `=` to change a variable with `@`, or pick another name"));
         }
         Ok(slot)
+    }
+
+    /// Notes whether a new variable is a reference.
+    pub(super) fn lend(&mut self, slot: u32, lent: bool) {
+        let local = &mut self.cx.f.locals[slot as usize];
+        local.lent = lent;
+        if let Some(decl) = local.decl {
+            self.cx.decls[decl].lent = lent;
+        }
     }
 
     /// Finds a variable by name. One from outside a closure is copied into it.
@@ -51,14 +62,15 @@ impl<'a> Checker<'a> {
             );
         }
         let mut local = outer.locals[from as usize].clone();
+        let shown = ast::show_var(name, local.mutable);
         if !immediate {
             if local.immediate {
-                return Err(not_deferred(&format!("${name}"), span));
+                return Err(not_deferred(&shown, span));
             }
             if is_task && local.lent {
                 let d = Diag::new(
                     span,
-                    format!("a task cannot use `${name}`, which is only a reference here"),
+                    format!("a task cannot use `{shown}`, which is only a reference here"),
                 );
                 return Err(d.help("copy what it needs into a variable before the `spawn`"));
             }
@@ -79,8 +91,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    pub(super) fn lookup(&mut self, name: &str, span: Span) -> R<u32> {
-        let shown = format!("${name}");
+    pub(super) fn lookup(&mut self, name: &str, mutable: bool, span: Span) -> R<u32> {
+        let shown = ast::show_var(name, mutable);
         let Some(slot) = self.find(name, self.cx.outer.len(), span)? else {
             let help = if self.find_const(name).is_some() {
                 format!("the constant is written `{name}`")
@@ -95,6 +107,15 @@ impl<'a> Checker<'a> {
         };
         let changes = std::mem::take(&mut self.cx.changes_next);
         let local = &self.cx.f.locals[slot as usize];
+        if local.mutable != mutable {
+            let right = ast::show_var(name, local.mutable);
+            let can = if local.mutable { "can" } else { "cannot" };
+            let d = Diag::new(span, format!("`{name}` {can} change, so it is written `{right}`"));
+            return Err(match mutable {
+                true => d.help(format!("write `{shown}` where it is declared too, if it should change")),
+                false => d,
+            });
+        }
         if let Some(decl) = local.decl.map(|i| &mut self.cx.decls[i]) {
             // Others see what happens to a variable that is lent.
             match changes && !local.lent {
@@ -107,7 +128,7 @@ impl<'a> Checker<'a> {
 
     pub(in crate::check) fn is_place(e: &Expr) -> bool {
         match &e.kind {
-            ExprKind::Var(_) => true,
+            ExprKind::Var { .. } => true,
             ExprKind::Field(b, _) | ExprKind::Index(b, _) => Self::is_place(b),
             _ => false,
         }
@@ -133,10 +154,10 @@ impl<'a> Checker<'a> {
 
     /// The slot of a function that may only be used until the call ends, if `e` is one.
     pub(super) fn immediate_fn(&mut self, e: &'a Expr) -> R<Option<u32>> {
-        let ExprKind::Var(name) = &e.kind else {
+        let ExprKind::Var { name, mutable } = &e.kind else {
             return Ok(None);
         };
-        let slot = self.lookup(name, e.span)?;
+        let slot = self.lookup(name, *mutable, e.span)?;
         if !self.cx.f.locals[slot as usize].immediate {
             return Ok(None);
         }
@@ -149,17 +170,19 @@ impl<'a> Checker<'a> {
 
     pub(super) fn place_in(&mut self, e: &'a Expr) -> R<Operand> {
         Ok(Operand::Place(match &e.kind {
-            ExprKind::Var(name) => {
-                let slot = self.lookup(name, e.span)?;
+            ExprKind::Var { name, mutable } => {
+                let slot = self.lookup(name, *mutable, e.span)?;
+                let root = ast::show_var(name, *mutable);
                 if self.cx.f.locals[slot as usize].immediate {
-                    return Err(not_deferred(&format!("${name}"), e.span));
+                    return Err(not_deferred(&root, e.span));
                 }
                 PlaceInfo {
                     ir: ir::Place { slot, steps: vec![] },
                     path: vec![],
                     ty: self.cx.f.locals[slot as usize].ty.clone(),
-                    root: format!("${name}"),
-                    readonly_field: None,
+                    root,
+                    mutable: *mutable,
+                    kept: None,
                     captured: self.cx.f.locals[slot as usize].captured,
                     in_task: self.cx.f.locals[slot as usize].in_task,
                 }
@@ -180,7 +203,7 @@ impl<'a> Checker<'a> {
     pub(super) fn field_in(&mut self, o: Operand, f: &ast::Ident, at: Span) -> R<Operand> {
         Ok(match o {
             Operand::Place(mut p) => {
-                let (i, ty, readonly_struct) = self.field(&p.ty, f, at)?;
+                let (i, ty, kept) = self.field(&p.ty, f, at)?;
                 if matches!(self.shallow(&ty), Ty::Adt(ONCE, _)) && self.file != PRELUDE {
                     if !self.cx.allow_once_recv {
                         return Err(Diag::new(
@@ -192,7 +215,7 @@ impl<'a> Checker<'a> {
                         ));
                     }
                     if p.ir.steps.is_empty()
-                        && p.root == "$self"
+                        && matches!(p.root.as_str(), "$self" | "@self")
                         && let Ty::Adt(adt_id, _) = self.shallow(&p.ty)
                         && self.cx.owner_adt == Some(adt_id)
                         && self.is_method_self(p.ir.slot)
@@ -208,11 +231,7 @@ impl<'a> Checker<'a> {
                         ));
                     }
                 }
-                if p.readonly_field.is_none()
-                    && let Some(struct_name) = readonly_struct
-                {
-                    p.readonly_field = Some((struct_name, f.name.clone()));
-                }
+                p.kept = p.kept.or(kept);
                 p.ir.steps.push(ir::Step::Field(i));
                 p.path.push(Some(i));
                 p.ty = ty;
@@ -300,28 +319,30 @@ impl<'a> Checker<'a> {
             Operand::Value(.., Some(name)) => {
                 let own = name.rsplit('.').next().unwrap_or(&name).to_lowercase();
                 return Err(Diag::new(span, format!("cannot {action} the constant `{name}`"))
-                    .help(format!("copy it into a variable first, as in `${own} := {name}`")));
+                    .help(format!("copy it into a variable first, as in `@{own} := {name}`")));
             }
             Operand::Value(e, ..) if in_slice(&e) => {
                 return Err(Diag::new(span, format!("cannot {action} a slice, which is a copy"))
-                    .help("change the items by their index, or store the slice in a variable"));
+                    .help("change the items by their index, or store the slice in a variable with `@`"));
             }
             Operand::Value(..) => {
-                return Err(
-                    Diag::new(span, format!("cannot {action} a temporary value")).help("store it in a variable first")
-                );
+                return Err(Diag::new(span, format!("cannot {action} a temporary value"))
+                    .help("store it in a variable with `@` first"));
             }
         };
         self.check_free(&p, span)?;
-        if let Some((ty_name, field_name)) = &p.readonly_field {
-            return Err(Diag::new(
+        if let Some(kept) = &p.kept {
+            return Err(self.cannot_change(kept, action, span));
+        }
+        if !p.mutable {
+            let d = Diag::new(
                 span,
-                format!("cannot {action} field `{field_name}` of `{ty_name}` because it is not mutable"),
-            )
-            .help(format!(
-                "mark the field `mut {field_name}`, or make a copy with `{} with {{ {field_name}: .. }}`",
-                p.root
-            )));
+                format!("cannot {action} `{}`, as only variables with `@` can change", p.root),
+            );
+            return Err(d.help(match p.root.as_str() {
+                "$self" => "take `&@self` to change the value, or `@self` to change a copy of it".into(),
+                root => format!("declare it as `@{}`", &root[1..]),
+            }));
         }
         if p.in_task {
             let msg = format!(
@@ -338,10 +359,40 @@ impl<'a> Checker<'a> {
                     p.root
                 ),
             )
-            .help("take the variable as a `&$` parameter, or pass the closure straight to a parameter that is not `deferred`"));
+            .help("take the variable as a `&@` parameter, or pass the closure straight to a parameter that is not `deferred`"));
         }
         self.note_use(&p, true);
+        if let Some(decl) = self.cx.f.locals[p.ir.slot as usize].decl {
+            self.cx.decls[decl].needs_at = true;
+        }
         Ok(p)
+    }
+
+    /// The error for a change of a field that is `ro`, or `pub(ro)` in another module.
+    fn cannot_change(&self, kept: &Kept, action: &str, span: Span) -> Diag {
+        let (adt, field) = (&self.adts[kept.adt as usize], &kept.field);
+        if adt.fixed.contains(field) {
+            let msg = format!("cannot {action} the field `{field}` of `{}`, which is `ro`", adt.name);
+            return Diag::new(span, msg).help(format!(
+                "only the whole `{}` can be replaced, as by a copy `.. with {{ {field}: .. }}`",
+                adt.name
+            ));
+        }
+        self.only_read(kept.adt, field, action, span)
+    }
+
+    /// The error for what another module does with a field that is `pub(ro)`.
+    pub(super) fn only_read(&self, id: u32, field: &str, action: &str, span: Span) -> Diag {
+        let adt = &self.adts[id as usize];
+        let msg = format!(
+            "cannot {action} the field `{field}` of `{}` here, which is `pub(ro)`",
+            adt.name
+        );
+        Diag::new(span, msg).help(match adt.module.trim_end_matches('.') {
+            _ if self.is_built_in(&adt.module) => "only the interpreter can change it".into(),
+            "" => "only the file it is in can change it".into(),
+            module => format!("only the module `{module}` can change it"),
+        })
     }
 
     /// Checks an expression that may be used either by value or by reference.
@@ -385,8 +436,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Returns `(field_index, field_ty, readonly_struct_name)`.
-    pub(super) fn field(&mut self, ty: &Ty, f: &ast::Ident, span: Span) -> R<(u32, Ty, Option<String>)> {
+    /// Gives the place of the field, its type and whether something keeps it from changing here.
+    pub(super) fn field(&mut self, ty: &Ty, f: &ast::Ident, span: Span) -> R<(u32, Ty, Option<Kept>)> {
         let ty = self.known(ty, span)?;
         if let Ty::Adt(id, args) = &ty {
             let adt = &self.adts[*id as usize];
@@ -394,9 +445,12 @@ impl<'a> Checker<'a> {
                 && let Some(i) = fields.iter().position(|(n, _)| *n == f.name)
             {
                 let s: Subst = adt.params.iter().copied().zip(args.iter().cloned()).collect();
-                let is_mut = adt.mutable_fields.get(i).copied().unwrap_or(false);
-                let readonly = (!is_mut).then(|| adt.shown.clone());
-                let found = (i as u32, subst(&fields[i].1, &s), readonly);
+                let kept = adt.fixed.contains(&f.name) || self.is_only_read(*id, &f.name);
+                let kept = kept.then(|| Kept {
+                    adt: *id,
+                    field: f.name.clone(),
+                });
+                let found = (i as u32, subst(&fields[i].1, &s), kept);
                 self.reach_field(*id, f)?;
                 return Ok(found);
             }
@@ -520,8 +574,8 @@ impl<'a> Checker<'a> {
                     };
                     never |= self.shallow(&got) == Ty::Never;
                     out.push(match &pat.kind {
-                        PatKind::Var(name) => {
-                            let slot = self.declare_local(name, t, pat.span)?;
+                        PatKind::Var { name, mutable } => {
+                            let slot = self.declare_local(name, *mutable, t, pat.span)?;
                             self.cx.decls.last_mut().expect("just declared").alone = true;
                             E::Let(slot, Box::new(e))
                         }

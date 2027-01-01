@@ -22,7 +22,7 @@ enum Check { filled, min(int), max(int) }
 
 // Checks a value of any struct.
 fn problems<T>($value: T): arr<str> {
-  $out: arr<str> = []
+  @out: arr<str> = []
   for $field in Type.of($value).fields {
     for $check in $field.attributes<Check>() {
       $fine := match $check {
@@ -30,10 +30,10 @@ fn problems<T>($value: T): arr<str> {
         .min($low) => $field.get<int>($value).unwrap() >= $low,
         .max($high) => $field.get<int>($value).unwrap() <= $high,
       }
-      if not $fine { $out.push!($"{$field.name} breaks {$check}") }
+      if not $fine { @out.push!($"{$field.name} breaks {$check}") }
     }
   }
-  $out
+  @out
 }
 
 fn main() {

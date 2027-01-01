@@ -1,30 +1,30 @@
 struct Route { path: str, handler: fn(str): str }
 struct Player {
-  mut hp: int,
-  mut name: str,
+  hp: int,
+  name: str,
 
   fn healer($self): fn(int): int { |$n| $self.hp + $n }
-  fn label!(&$self, $f: fn(str): str) { $self.name = $f($self.name) }
+  fn label!(&@self, $f: fn(str): str) { @self.name = $f(@self.name) }
 }
 
 fn hello($who: str): str { $"hello {$who}" }
 fn same<T>($x: T): T { $x }
-fn hurt(&$p: Player) { $p.hp -= 1 }
-fn change(&$p: Player, $f: fn(&$Player)) { $f(&$p) }
-fn look(&$p: Player, $f: fn(&$Player): int): int { $f(&$p) }
+fn hurt(&@p: Player) { @p.hp -= 1 }
+fn change(&@p: Player, $f: fn(&@Player)) { $f(&@p) }
+fn look(&@p: Player, $f: fn(&@Player): int): int { $f(&@p) }
 fn run<T>($f: fn(): T): T { $f() }
 fn compose<A, B, C>($f: deferred fn(A): B, $g: deferred fn(B): C): fn(A): C { |$x| $g($f($x)) }
-fn count(): seq<int> { $n := 0; loop { yield $n; $n += 1 } }
+fn count(): seq<int> { @n := 0; loop { yield @n; @n += 1 } }
 
 const TRIPLE: fn(int): int = |$x| $x * 3
 
 fn main() {
   // Captured variables are copies made when the closure is.
-  $n := 1
-  $show := || $n
-  $n = 2
+  @n := 1
+  $show := || @n
+  @n = 2
   print($show()) //> 1
-  print($n)      //> 2
+  print(@n)      //> 2
 
   // Functions are values too.
   $routes := [
@@ -42,15 +42,15 @@ fn main() {
   print(compose(|$x: int| $x + 1, |$x| $"<{$x}>")(1)) //> <2>
 
   // References work as in any call.
-  $p := Player { hp: 10, name: "ana" }
-  change(&$p, hurt)
-  change(&$p, |&$q| $q.hp *= 2)
-  change(&$p, fn(&$q: Player) { $q.name += "!" })
-  print($p)                     //> Player { hp: 18, name: "ana!" }
-  print(look(&$p, |&$q| $q.hp)) //> 18
-  print($p.healer()(5))         //> 23
-  $p.label!(|$s| $s.to_upper())
-  print($p.name) //> ANA!
+  @p := Player { hp: 10, name: "ana" }
+  change(&@p, hurt)
+  change(&@p, |&@q| @q.hp *= 2)
+  change(&@p, fn(&@q: Player) { @q.name += "!" })
+  print(@p)                     //> Player { hp: 18, name: "ana!" }
+  print(look(&@p, |&@q| @q.hp)) //> 18
+  print(@p.healer()(5))         //> 23
+  @p.label!(|$s| $s.to_upper())
+  print(@p.name) //> ANA!
 
   // `return` and `try` belong to the closure.
   $check := fn($x: int): str {
@@ -64,12 +64,12 @@ fn main() {
   run(|| print("side"))           //> side
   $sum := |$a, $b| $a + $b
   print($sum(1.5, 2.0)) //> 3.5
-  $nested := |$a: int| |$b: int| $a * 10 + $b + $n
+  $nested := |$a: int| |$b: int| $a * 10 + $b + @n
   print($nested(1)(2))      //> 14
   print(run(||: int { 3 })) //> 3
 
   // Closures can yield.
-  $evens := fn($to: int): seq<int> { for $i in 0..<$to { if $i % 2 == 0 { yield $i + $n } } }
+  $evens := fn($to: int): seq<int> { for $i in 0..<$to { if $i % 2 == 0 { yield $i + @n } } }
   print($evens(5).to_arr()) //> [2, 4, 6]
 
   // Methods that take functions.
@@ -89,9 +89,9 @@ fn main() {
   print("7".parse<int>().map(|$x| $x * 2))                                   //> ok(14)
   print("q".parse<int>().map_err(|$e| $e.len()))                             //> err(22)
   print("q".parse<int>().unwrap_or_else(|_| 0))                              //> 0
-  $ps := [Player { hp: 2, name: "b" }, Player { hp: 1, name: "c" }, Player { hp: 2, name: "a" }]
-  $ps.sort_by!(|$p| $p.hp)
-  print($ps.map(|$p| $p.name)) //> ["c", "b", "a"]
+  @ps := [Player { hp: 2, name: "b" }, Player { hp: 1, name: "c" }, Player { hp: 2, name: "a" }]
+  @ps.sort_by!(|$p| $p.hp)
+  print(@ps.map(|$p| $p.name)) //> ["c", "b", "a"]
   print($show)                 //> fn(..)
   $flag := true
   print($flag or run(|| false)) //> true

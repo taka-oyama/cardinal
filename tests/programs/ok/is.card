@@ -44,18 +44,18 @@ fn main() {
   if ($n, some('x')) is ($m, some($c)) { print(($m, $c)) }   //> (7, 'x')
 
   // `while` takes one after another.
-  $queue := [1, 2, 3]
-  while $queue.pop!() is some($x) and $x > 1 { print($x) }
+  @queue := [1, 2, 3]
+  while @queue.pop!() is some($x) and $x > 1 { print($x) }
   //> 3
   //> 2
-  print($queue) //> []
+  print(@queue) //> []
 
   // A name can be used again, and the inner one is another variable.
   $x := some(5)
   if $x is some($x) { print($x) } //> 5
-  if $x is some($x) {
-    $x += 1
-    print($x) //> 6
+  if $x is some(@x) {
+    @x += 1
+    print(@x) //> 6
   }
   print($x) //> some(5)
 
@@ -78,8 +78,8 @@ fn main() {
   print($add(1)) //> 2
 
   // A closure takes the variables with it.
-  $adders: arr<fn(int): int> = []
+  @adders: arr<fn(int): int> = []
   $more := [some(1), none, some(3)]
-  for $m in $more { if $m is some($k) { $adders.push!(|$y| $y + $k) } }
-  print($adders.map(|$f| $f(10))) //> [11, 13]
+  for $m in $more { if $m is some($k) { @adders.push!(|$y| $y + $k) } }
+  print(@adders.map(|$f| $f(10))) //> [11, 13]
 }

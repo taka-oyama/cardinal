@@ -1,4 +1,4 @@
-fn f(&$a: int) { $a = 2 }
+fn f(&@a: int) { @a = 2 }
 fn main() {
   $a := 1
   f($a) //! put `&` in front of the argument

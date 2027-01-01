@@ -24,9 +24,9 @@ fn main() {
   print($took < dur.from_secs(20))    //> true
 
   // Less than a millisecond counts too.
-  $short := Stopwatch.start()
+  @short := Stopwatch.start()
   time.sleep(dur.from_micros(1_500))
-  print($short.stop!() >= dur.from_micros(1_500)) //> true
+  print(@short.stop!() >= dur.from_micros(1_500)) //> true
 
   // There is nothing to wait for here.
   time.sleep(dur.ZERO)
@@ -37,7 +37,7 @@ fn main() {
   // In functions, closures and sequences.
   $jobs := [Job { name: "a", takes: dur.from_millis(5) }, Job { name: "b", takes: dur.ZERO }]
   print($jobs.map(|$j| run($j))) //> ["a", "b"]
-  $short.restart!()
+  @short.restart!()
   print(ticks(3).to_arr())                       //> [1, 2, 3]
-  print($short.elapsed() >= dur.from_millis(15)) //> true
+  print(@short.elapsed() >= dur.from_millis(15)) //> true
 }

@@ -4,11 +4,11 @@ fn main() {
   print("{\"plain\": \"braces\"} \{$name}")          //> {"plain": "braces"} {$name}
   print($"nested {$name.replace("ë", $"{$name}!")}") //> nested ZoZoë!
   print("tab\tquote\" \u{41}")                       //> tab	quote" A
-  $s := "a"
-  $s += "b"
-  $t := $s
-  $s += "c"
-  print($s + $t) //> abcab
+  @s := "a"
+  @s += "b"
+  $t := @s
+  @s += "c"
+  print(@s + $t) //> abcab
   for $c in "añb" { print($c) }
   //> a
   //> ñ

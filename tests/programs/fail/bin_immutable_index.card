@@ -1,5 +1,4 @@
-struct P { b: bin }
 fn main() {
-  $p := P { b: b"hi" }
-  $p.b[0] = 65 //! cannot change field `b` of `P` because it is not mutable
+  $b := b"hi"
+  $b[0] = 65 //! cannot change `$b`, as only variables with `@` can change
 }

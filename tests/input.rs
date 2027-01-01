@@ -90,9 +90,9 @@ fn it_holds_up_all_in_a_function_that_compares() {
         fn main() {
           $t := spawn { read_line() }
           print($t.wait_for(20ms))
-          $all := [Asked { n: 1 }, Asked { n: 2 }]
-          $all.sort!()
-          print($all.map(|$a| $a.n))
+          @all := [Asked { n: 1 }, Asked { n: 2 }]
+          @all.sort!()
+          print(@all.map(|$a| $a.n))
         }"#,
     );
     prints(&mut out, "none");
@@ -107,10 +107,10 @@ fn large_input_beside_a_task() {
         r#"
         fn main() {
           $count := spawn {
-            $n := 0
-            $size: int = 0
-            while read_line() is some($line) { $n += 1; $size += $line.len() }
-            ($n, $size)
+            @n := 0
+            @size: int = 0
+            while read_line() is some($line) { @n += 1; @size += $line.len() }
+            (@n, @size)
           }
           print($count.wait())
         }"#,

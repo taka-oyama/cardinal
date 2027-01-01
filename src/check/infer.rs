@@ -199,7 +199,7 @@ impl Checker<'_> {
         self.coerce_with(got, want, true, span)
     }
 
-    /// Like `coerce`, but forbids upcasting to `any Trait` (required for invariant `&$ ` references).
+    /// Like `coerce`, but forbids upcasting to `any Trait` (required for invariant `&@` references).
     pub(super) fn coerce_exact(&mut self, got: &Ty, want: &Ty, span: Span) -> R<()> {
         self.coerce_with(got, want, false, span)
     }
@@ -313,7 +313,7 @@ impl Checker<'_> {
             let name = &self.traits[tid as usize].name;
             if !allow_any && self.supports(&got, Bound::Trait(tid)) {
                 d = d.help(format!(
-                    "a `&$` reference must already have type `any {name}`, as the function could replace it with another `{name}`"
+                    "a `&@` reference must already have type `any {name}`, as the function could replace it with another `{name}`"
                 ));
             } else {
                 d = d.help(format!("`{}` does not implement `{name}`", self.show(&got)));
@@ -800,7 +800,7 @@ impl Checker<'_> {
                         let mark = match m.by_ref {
                             false if !m.immediate && matches!(self.shallow(t), Ty::Fn(..)) => "deferred ",
                             false => "",
-                            true => "&$",
+                            true => "&@",
                         };
                         format!("{mark}{}", self.show(t))
                     })

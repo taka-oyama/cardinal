@@ -1,18 +1,18 @@
-struct Player { name: str, mut at: (float, float) }
+struct Player { name: str, at: (float, float) }
 enum Shape { dot, box((int, int), (int, int)) }
 enum Id { id(int) }
 
 const ORIGIN: (int, int) = (0, 0)
 
 fn min_max($xs: arr<int>): option<(int, int)> {
-  $out := ($xs.get(0), $xs.get(0))
+  @out := ($xs.get(0), $xs.get(0))
   for $x in $xs {
-    $out = match $out {
+    @out = match @out {
       (some($lo), some($hi)) => (some($lo.min($x)), some($hi.max($x))),
       _ => (some($x), some($x)),
     }
   }
-  match $out { (some($lo), some($hi)) => some(($lo, $hi)), _ => none }
+  match @out { (some($lo), some($hi)) => some(($lo, $hi)), _ => none }
 }
 
 fn swap<A, B>(($a, $b): (A, B)): (B, A) { ($b, $a) }
@@ -23,17 +23,17 @@ fn scaled(_: str, ($x, $y): (int, int), $by: int): seq<int> {
 }
 
 fn numbered<T>($xs: arr<T>): seq<(int, T)> {
-  $i: int = 0
+  @i: int = 0
   for $x in $xs {
-    yield ($i, $x)
-    $i += 1
+    yield (@i, $x)
+    @i += 1
   }
 }
 
-fn move_right!(&$p: (int, int), $by: int) { $p.0 += $by }
-fn apply(&$p: (int, int), $f: fn(&$(int, int))) { $f(&$p) }
+fn move_right!(&@p: (int, int), $by: int) { @p.0 += $by }
+fn apply(&@p: (int, int), $f: fn(&@(int, int))) { $f(&@p) }
 
-fn exchange!(&$a: float, &$b: float) { ($a, $b) = ($b, $a) }
+fn exchange!(&@a: float, &@b: float) { (@a, @b) = (@b, @a) }
 
 fn load($n: int): result<(int, str), str> { if $n > 0 { ok(($n, "fine")) } else { err("bad") } }
 
@@ -75,27 +75,27 @@ fn main() {
   for $i in $long.0..<$long.1 { print($i) } //> 1
 
   // by value, and changed in place
-  $p := (1, 2)
-  $before := $p
-  $p.0 = 10
-  $p.1 += 5
-  move_right!(&$p, 100)
-  apply(&$p, |&$q| { $q.1 *= 2 })
-  print($"{$before} {$p}") //> (1, 2) (110, 14)
-  $named := ([1], "list")
-  $named.0.push!(2)
-  print($named) //> ([1, 2], "list")
-  $player := Player { name: "Ana", at: (0.0, 0.0) }
-  $player.at.1 -= 1.5
-  print($player) //> Player { name: "Ana", at: (0.0, -1.5) }
+  @p := (1, 2)
+  $before := @p
+  @p.0 = 10
+  @p.1 += 5
+  move_right!(&@p, 100)
+  apply(&@p, |&@q| { @q.1 *= 2 })
+  print($"{$before} {@p}") //> (1, 2) (110, 14)
+  @named := ([1], "list")
+  @named.0.push!(2)
+  print(@named) //> ([1, 2], "list")
+  @player := Player { name: "Ana", at: (0.0, 0.0) }
+  @player.at.1 -= 1.5
+  print(@player) //> Player { name: "Ana", at: (0.0, -1.5) }
 
-  exchange!(&$player.at.0, &$player.at.1)
-  print($player.at) //> (-1.5, 0.0)
+  exchange!(&@player.at.0, &@player.at.1)
+  print(@player.at) //> (-1.5, 0.0)
 
   // taken apart
-  ($a, $b) := (1, "x")
-  $b += "y"
-  print($"{$a} {$b}") //> 1 xy
+  ($a, @b) := (1, "x")
+  @b += "y"
+  print($"{$a} {@b}") //> 1 xy
   (($c, _), $d) := ((3, 4), 5)
   print($c + $d) //> 8
   ($small, $big): (int, float) = (255, 0.5)
@@ -122,24 +122,24 @@ fn main() {
   //> ran
 
   // assigned
-  $x := 1
-  $y := 2
-  ($x, $y) = ($y, $x)
-  print($"{$x} {$y}") //> 2 1
-  $xs := [1, 2, 3]
-  ($xs[0], ($xs[2], _)) = ($xs[2], ($xs[0], "unused"))
-  print($xs) //> [3, 2, 1]
-  $m: map<str, int> = [:]
-  ($m["a"], $x) = (1, 2)
-  print($m) //> ["a": 1]
+  @x := 1
+  @y := 2
+  (@x, @y) = (@y, @x)
+  print($"{@x} {@y}") //> 2 1
+  @xs := [1, 2, 3]
+  (@xs[0], (@xs[2], _)) = (@xs[2], (@xs[0], "unused"))
+  print(@xs) //> [3, 2, 1]
+  @m: map<str, int> = [:]
+  (@m["a"], @x) = (1, 2)
+  print(@m) //> ["a": 1]
 
   // loops and closures
   for ($name, $n) in [("a", 1), ("b", 2)] { print($"{$name}{$n}") }
   //> a1
   //> b2
-  for ($i, $word) in numbered(["x", "y"]) {
-    $word += "!"
-    if $i == 1 { print($"{$i} {$word}") } //> 1 y!
+  for ($i, @word) in numbered(["x", "y"]) {
+    @word += "!"
+    if $i == 1 { print($"{$i} {@word}") } //> 1 y!
   }
   $grid := [(0, 0): "start", (1, 2): "end"]
   for (($col, $row), $what) in $grid { print($"{$col},{$row} {$what}") }
@@ -151,28 +151,28 @@ fn main() {
   for _ in 0..<2 { print("again") }
   //> again
   //> again
-  $pairs := [(1, "a"), (2, "b")]
-  for &$pair in &$pairs { $pair.0 *= 10 }
-  print($pairs)                                    //> [(10, "a"), (20, "b")]
-  print($pairs.map(|($n, _)| $n + 1))              //> [11, 21]
-  print($pairs.fold(0, |$sum, ($n, _)| $sum + $n)) //> 30
+  @pairs := [(1, "a"), (2, "b")]
+  for &@pair in &@pairs { @pair.0 *= 10 }
+  print(@pairs)                                    //> [(10, "a"), (20, "b")]
+  print(@pairs.map(|($n, _)| $n + 1))              //> [11, 21]
+  print(@pairs.fold(0, |$sum, ($n, _)| $sum + $n)) //> 30
   $add := fn(($l, $r): (int, int)): int { $l + $r }
   print($add((2, 3))) //> 5
   $flip := |($l, $r)| ($r, $l)
   print($flip((1, true))) //> (true, 1)
-  $total := 0
-  $pairs.map(|($n, _)| { $total += $n; $n })
-  print($total) //> 30
+  @total := 0
+  @pairs.map(|($n, _)| { @total += $n; $n })
+  print(@total) //> 30
 
   // compared, sorted and used as keys
   print((1, "a") == (1, "a"))                 //> true
   print((1, "b") < (1, "a"))                  //> false
   print((1, 9) < (2, 0) and (1, 2) <= (1, 2)) //> true
-  $rows := [("b", 1), ("a", 2), ("a", 0)]
-  $rows.sort!()
-  print($rows) //> [("a", 0), ("a", 2), ("b", 1)]
-  $rows.sort_by!(|($s, $n)| ($n, $s))
-  print($rows)                       //> [("a", 0), ("b", 1), ("a", 2)]
+  @rows := [("b", 1), ("a", 2), ("a", 0)]
+  @rows.sort!()
+  print(@rows) //> [("a", 0), ("a", 2), ("b", 1)]
+  @rows.sort_by!(|($s, $n)| ($n, $s))
+  print(@rows)                       //> [("a", 0), ("b", 1), ("a", 2)]
   print($grid[(1, 2)])               //> end
   print($grid.contains_key?((2, 1))) //> false
 }

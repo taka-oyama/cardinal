@@ -45,12 +45,12 @@ fn main() {
   //> rest
 
   // Many of them, whose places others take.
-  $some := 0
+  @some := 0
   for $i in 1...300 {
     $t := spawn { if $i % 3 == 0 { time.sleep(1h) }; $i }
-    if $t.wait_for(1ms) is some($n) { $some += if $n == $i { 1 } else { 1000 } }
+    if $t.wait_for(1ms) is some($n) { @some += if $n == $i { 1 } else { 1000 } }
   }
-  print($some) //> 200
+  print(@some) //> 200
   $tasks := (1...2000).to_arr().map(|$i| spawn { time.sleep(if $i % 2 == 0 { 1h } else { 0s }); $i })
   print($tasks.map(|$t| $t.wait_for(1ms)).filter(|$r| $r.some?()).len()) //> 1000
 

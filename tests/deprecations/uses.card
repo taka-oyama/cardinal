@@ -13,7 +13,7 @@ trait Draws {
 struct Player impl Draws {
   #[Deprecated { message: "use `hp`" }]
   health: int
-  mut hp: int
+  hp: int
 
   #[Deprecated { message: "use `MAX`" }]
   const FULL: int = 10
@@ -21,9 +21,9 @@ struct Player impl Draws {
 
   // What is deprecated can use other things that are so.
   #[Deprecated { message: HEAL }]
-  fn add_health!(&$self, $n: int) { $self.hp += $n + $self.health - self.FULL }
+  fn add_health!(&@self, $n: int) { @self.hp += $n + @self.health - self.FULL }
 
-  fn heal!(&$self, $n: int) { $self.hp += $n }
+  fn heal!(&@self, $n: int) { @self.hp += $n }
   // A version of a deprecated method is one itself, but has to be there.
   over fn draw($self): str { "mine" }
   fn paint($self): str { $self.draw() } //? `draw`: use `paint`
@@ -88,14 +88,14 @@ fn of_all<T: Draws>($x: T): str { $x.draw() } //? `draw`: use `paint`
 fn takes($_x: option<Old>) {}                 //? `Old`: use `Player`
 
 fn main() {
-  $p := Player { health: 1, hp: Player.FULL }
+  @p := Player { health: 1, hp: Player.FULL }
   //? `health`: use `hp`
   //? `FULL`: use `MAX`
-  $p.add_health!(5) //? `add_health!`: use `heal!`
-  $p.heal!(5)
-  print($p.health)                           //? `health`: use `hp`
-  print($p.draw() + of_any($p) + of_all($p)) //? `draw`: use `paint`
-  print(Draws.draw($p))                      //? `draw`: use `paint`
+  @p.add_health!(5) //? `add_health!`: use `heal!`
+  @p.heal!(5)
+  print(@p.health)                           //? `health`: use `hp`
+  print(@p.draw() + of_any(@p) + of_all(@p)) //? `draw`: use `paint`
+  print(Draws.draw(@p))                      //? `draw`: use `paint`
   print(number(start()))                     //? `start`: use `.open`
   takes(none)
   print(New {}.shown())

@@ -1,0 +1,12 @@
+struct User {
+  ro id: int
+  ro tags: arr<str>
+  name: str
+
+  fn renumber!(&@self) { @self.id = 1 } //! cannot change the field `id` of `User`, which is `ro`
+}
+fn bump!(&@n: int) { @n += 1 }
+fn add!(&@user: User) { @user.tags.push!("x") }    //! cannot call a method that changes the field `tags` of `User`, which is `ro`
+fn lend!(&@user: User) { bump!(&@user.id) }        //! cannot take a reference to the field `id` of `User`, which is `ro`
+fn parts!(&@user: User) { (@user.id, _) = (1, 2) } //! cannot change the field `id` of `User`, which is `ro`
+fn main() {}

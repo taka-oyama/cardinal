@@ -1,5 +1,5 @@
-fn f(&$a: (int, int), &$b: int) { $a.0 = $b }
+fn f(&@a: (int, int), &@b: int) { @a.0 = @b }
 fn main() {
-  $t := (1, 2)
-  f(&$t, &$t.1) //! overlap
+  @t := (1, 2)
+  f(&@t, &@t.1) //! overlap
 }

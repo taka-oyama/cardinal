@@ -114,7 +114,7 @@ struct Cancelable {
   }
 }
 
-// 6. Immutable `&$app` HTTP route with lazy `once` + `lazy`.
+// 6. A route that only reads its state, with lazy `once` + `lazy`.
 struct App {
   name: str
   greeting: once<str>
@@ -134,7 +134,7 @@ struct App {
 }
 
 #[Route.get("/hello")]
-fn hello_route(&$app: App): str {
+fn hello_route($app: App): str {
   $"{$app.greeting()} [{$app.tag.get()}]"
 }
 
@@ -183,11 +183,11 @@ fn main() {
   assert($slow.wait_for(50ms).none?())
   print($waiter.wait()) //> recovered
 
-  // Immutable `&$app` HTTP route populates both `once` and `lazy`.
-  $app := App.new("cardinal")
-  assert(not $app.tag.loaded?())
-  print(http.handle_with(&$app, Request.new(.get, "/hello")).body) //> "hello cardinal [tag:cardinal]"
-  assert($app.tag.loaded?())
+  // A route that only reads its state, populates both `once` and `lazy`.
+  @app := App.new("cardinal")
+  assert(not @app.tag.loaded?())
+  print(http.handle_with(&@app, Request.new(.get, "/hello")).body) //> "hello cardinal [tag:cardinal]"
+  assert(@app.tag.loaded?())
 
   // `lazy<T>` as a first-class value: returned from functions, shared across copies and tasks.
   $lazy := make_lazy(7)

@@ -5,11 +5,11 @@ use shop.{Item, discount}
 use shop.cart
 
 fn main() {
-  $cart := cart.Cart.new()
-  $cart.add!(Item { name: "pear", cents: 40 })
-  $cart.add!(Item { name: "fig", cents: 60 })
+  @cart := cart.Cart.new()
+  @cart.add!(Item { name: "pear", cents: 40 })
+  @cart.add!(Item { name: "fig", cents: 60 })
 
-  $total := cart.total($cart)
+  $total := cart.total(@cart)
   print($total)               //> 100
   print(discount($total, 20)) //> 80
 }

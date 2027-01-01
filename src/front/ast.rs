@@ -106,10 +106,13 @@ pub struct Generic {
     pub bounds: Vec<TraitName>,
 }
 
-/// How a parameter is passed: `$p` or `&$p`.
+/// How a parameter is passed: `$p`, `@p` or `&@p`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Mode {
+    /// Then it is `mutable` too.
     pub by_ref: bool,
+    /// Whether the function can change it, which callers only see for a reference.
+    pub mutable: bool,
     /// A `fn(..)` that is not marked `deferred`: it is only used until the call ends.
     pub immediate: bool,
 }
@@ -213,13 +216,18 @@ pub struct TraitName {
     pub form: Option<TypeExpr>,
 }
 
+/// A variable as it is written. Its `$` or `@` says whether it can change.
+pub fn show_var(name: &str, mutable: bool) -> String {
+    format!("{}{name}", if mutable { '@' } else { '$' })
+}
+
 impl fmt::Display for TypeExpr {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let list = |parts: Vec<String>| parts.join(", ");
         let args = || list(self.args.iter().map(TypeExpr::to_string).collect());
         if let Some(func) = &self.func {
             let params = func.params.iter().map(|(mode, t)| match mode.by_ref {
-                true => format!("&${t}"),
+                true => format!("&@{t}"),
                 false if t.func.is_some() && !mode.immediate => format!("deferred {t}"),
                 false => t.to_string(),
             });
@@ -249,7 +257,10 @@ pub struct Field {
     pub head: Span,
     pub attributes: Vec<Expr>,
     pub public: bool,
-    pub mutable: bool,
+    /// `pub(ro)`: other modules can read it, but not set or change it. Then it is `public` too.
+    pub only_read: bool,
+    /// `ro`: nobody can change it.
+    pub fixed: bool,
     pub name: Ident,
     pub ty: TypeExpr,
 }
@@ -354,8 +365,11 @@ pub struct Pat {
 #[derive(Clone, Debug)]
 pub enum PatKind {
     Wild,
-    Var(String),
-    /// `&$x`, which only a loop can have.
+    Var {
+        name: String,
+        mutable: bool,
+    },
+    /// `&@x`, which only a loop can have.
     Ref(String),
     Int {
         value: u128,
@@ -418,7 +432,10 @@ pub enum ExprKind {
     Bin(Vec<u8>),
     /// `p"photos/cat.png"`, already canonicalized.
     Path(String),
-    Var(String),
+    Var {
+        name: String,
+        mutable: bool,
+    },
     /// A bare name: a constant, a function or a variant such as `none`. In front of a
     /// `.`, it can also be a type or a module, which only the checker can tell.
     Name(String),

@@ -1,11 +1,11 @@
-fn bump(&$x: int) { $x += 9_223_372_036_854_775_800 }
+fn bump(&@x: int) { @x += 9_223_372_036_854_775_800 }
 test("an error in the middle of an `arr<int>`") {
-  $b := [1, 200, 3]
-  assert(panics?(bump(&$b[1]), "the result does not fit in `int`"))
-  assert($b == [1, 200, 3])
-  assert(panics?({ for &$x in &$b { $x *= 60_000_000_000_000_000 } }))
-  assert($b == [1, 200, 3])
-  assert(panics?({ for &$x in &$b { bump(&$x) } }))
-  assert(panics?({ $b[3] += 1 }, "index 3 is out of range for length 3"))
-  assert($b == [1, 200, 3])
+  @b := [1, 200, 3]
+  assert(panics?(bump(&@b[1]), "the result does not fit in `int`"))
+  assert(@b == [1, 200, 3])
+  assert(panics?({ for &@x in &@b { @x *= 60_000_000_000_000_000 } }))
+  assert(@b == [1, 200, 3])
+  assert(panics?({ for &@x in &@b { bump(&@x) } }))
+  assert(panics?({ @b[3] += 1 }, "index 3 is out of range for length 3"))
+  assert(@b == [1, 200, 3])
 }

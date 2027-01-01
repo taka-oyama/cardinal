@@ -159,8 +159,10 @@ struct Adt {
     module: String,
     /// The fields that are not `pub`.
     private: Vec<String>,
-    /// Whether each struct field is marked `mut`.
-    mutable_fields: Vec<bool>,
+    /// The fields that are `pub(ro)`.
+    only_read: Vec<String>,
+    /// The fields that are `ro`.
+    fixed: Vec<String>,
     attributes: Vec<Attribute>,
     /// Where it can stand if it is an attribute itself.
     places: Option<Vec<Place>>,
@@ -673,7 +675,8 @@ impl<'a> Checker<'a> {
                         kind,
                         module: self.prefix(),
                         private: vec![],
-                        mutable_fields: vec![],
+                        only_read: vec![],
+                        fixed: vec![],
                         attributes: vec![],
                         places: None,
                         member_attributes: vec![],
@@ -754,12 +757,18 @@ impl<'a> Checker<'a> {
                         self.require(&ty, Need::NoTask(Holder::Type), f.ty.span)?;
                         out.push((n.name.clone(), ty));
                     }
-                    let private = fields.iter().filter(|f| !f.public).map(|f| f.name.name.clone());
-                    let mutable_fields = fields.iter().map(|f| f.mutable).collect();
+                    let those = |which: fn(&ast::Field) -> bool| -> Vec<String> {
+                        fields
+                            .iter()
+                            .filter(|f| which(f))
+                            .map(|f| f.name.name.clone())
+                            .collect()
+                    };
                     let adt = &mut self.adts[id as usize];
                     adt.parts_at = fields.iter().map(|f| f.name.span.start).collect();
-                    adt.private = private.collect();
-                    adt.mutable_fields = mutable_fields;
+                    adt.private = those(|f| !f.public);
+                    adt.only_read = those(|f| f.only_read);
+                    adt.fixed = those(|f| f.fixed);
                     adt.kind = AdtKind::Struct(out);
                 }
                 Item::Enum {
@@ -1225,7 +1234,7 @@ impl<'a> Checker<'a> {
                         tr.name, sig.name
                     ),
                 )
-                .help("only the receiver (`$self` or `&$self`) can be `self` in a trait used with `any`"));
+                .help("only the receiver (`$self` or `&@self`) can be `self` in a trait used with `any`"));
             }
         }
         Ok(())
@@ -1266,7 +1275,7 @@ impl<'a> Checker<'a> {
             };
             return Err(Diag::new(
                 f.name.span,
-                format!("`{}` takes `&$self`, so its name must end in `!`", f.name.name),
+                format!("`{}` takes `&@self`, so its name must end in `!`", f.name.name),
             )
             .help(help));
         }
@@ -1275,7 +1284,7 @@ impl<'a> Checker<'a> {
                 f.name.span,
                 format!("`{}` changes nothing, so it cannot end in `!`", f.name.name),
             )
-            .help("take `&$self` or another `&$` parameter, or drop the `!`"));
+            .help("take `&@self` or another `&@` parameter, or drop the `!`"));
         }
         if f.name.name.ends_with('?') && ret != Ty::Bool {
             return Err(Diag::new(
@@ -1768,7 +1777,7 @@ impl<'a> Checker<'a> {
             .iter()
             .enumerate()
             .map(|(i, (m, t))| {
-                let prefix = if m.by_ref { "&$" } else { "$" };
+                let prefix = if m.by_ref { "&@" } else { "$" };
                 if i == 0 && sig.has_self {
                     format!("{prefix}self")
                 } else {

@@ -1,4 +1,4 @@
 fn main() {
   $n := 1
-  print(checked(&$n)) //! `checked` takes its argument by value
+  print(checked(&@n)) //! `checked` takes its argument by value
 }

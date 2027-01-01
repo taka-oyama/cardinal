@@ -125,7 +125,7 @@ fn describe(t: &Tok) -> String {
         Tok::Bin(_) => "a byte literal".into(),
         Tok::Path(_) => "a path".into(),
         Tok::Ident(n) | Tok::Label(n) => format!("`{n}`"),
-        Tok::Var(name) => format!("`${name}`"),
+        Tok::Var { name, mutable } => format!("`{}`", show_var(name, *mutable)),
         Tok::Kw(k) | Tok::Punct(k) => format!("`{k}`"),
         Tok::Eof => "the end".into(),
     }

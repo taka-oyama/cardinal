@@ -107,6 +107,8 @@ enum Runs {
 
 #[derive(Clone)]
 struct Local {
+    /// Whether it is written with a `@`.
+    mutable: bool,
     /// Where it is in `FnCx::decls`. A closure's copy shares that of the variable outside.
     decl: Option<usize>,
     /// A closure's copy of a variable outside it.
@@ -200,14 +202,22 @@ fn overlap(a: &Path, b: &Path) -> Overlap {
     if maybe { Overlap::Maybe } else { Overlap::Yes }
 }
 
+/// A field that cannot change: one that is `ro`, or `pub(ro)` in another module.
+struct Kept {
+    adt: u32,
+    field: String,
+}
+
 struct PlaceInfo {
     ir: ir::Place,
     path: Path,
     ty: Ty,
     /// The variable, as written.
     root: String,
-    /// The first non-`mut` struct field `(struct_name, field_name)` along this path, if any.
-    readonly_field: Option<(String, String)>,
+    /// Whether it is written with a `@`.
+    mutable: bool,
+    /// The first field on the way that cannot change here.
+    kept: Option<Kept>,
     captured: bool,
     in_task: bool,
 }
@@ -267,9 +277,9 @@ fn wrong_count(name: &str, least: usize, most: usize, got: usize, span: Span) ->
     Diag::new(span, format!("`{name}` takes {takes} argument{s}, found {got}"))
 }
 
-/// A parameter's mode as far as callers care.
+/// A parameter's mode as far as callers care: whether the function changes its copy of a value is its own matter.
 pub(super) fn caller_mode(m: ast::Mode) -> ast::Mode {
-    m
+    ast::Mode { mutable: m.by_ref, ..m }
 }
 
 fn no_type_args(name: &ast::Ident, targs: &[TypeExpr]) -> R<()> {
@@ -340,7 +350,7 @@ fn range_cover(lo: Option<&Pat>, hi: Option<&Pat>, inclusive: bool) -> Option<Co
 fn loop_ref(p: &Pat, by_ref: bool) -> R<()> {
     match &p.kind {
         PatKind::Tuple(_) if by_ref => Err(Diag::new(p.span, "a tuple in a `&` loop cannot be taken apart")
-            .help("name the whole tuple, as in `for &$pair in &$pairs`, and use `$pair.0`")),
+            .help("name the whole tuple, as in `for &@pair in &@pairs`, and use `@pair.0`")),
         PatKind::Ref(_) if !by_ref => Err(both_refs(p.span)),
         PatKind::Ref(_) | PatKind::Tuple(_) => Ok(()),
         _ if by_ref => Err(both_refs(p.span)),
@@ -353,7 +363,7 @@ fn both_refs(span: Span) -> Diag {
         span,
         "`&` must be on both the loop variable and what it loops over, or neither",
     )
-    .help("write `for &$x in &$xs` or `for $x in $xs`")
+    .help("write `for &@x in &@xs` or `for $x in $xs`")
 }
 
 fn no_else(span: Span) -> Diag {
@@ -394,13 +404,13 @@ impl<'a> Checker<'a> {
         let mut slots = Vec::new();
         if let Some((_, span)) = job.func.self_mode {
             let (mode, ty) = inputs.next().expect("self is the first input");
-            let slot = self.declare_local("self", ty.clone(), span)?;
-            self.cx.f.locals[slot as usize].lent = mode.by_ref;
+            let slot = self.declare_local("self", mode.mutable, ty.clone(), span)?;
+            self.lend(slot, mode.by_ref);
         }
         for (p, (mode, ty)) in job.func.params.iter().zip(inputs) {
-            let slot = self.declare_local(&p.name.name, ty.clone(), p.name.span)?;
-            let local = &mut self.cx.f.locals[slot as usize];
-            (local.immediate, local.lent) = (mode.immediate, mode.by_ref);
+            let slot = self.declare_local(&p.name.name, mode.mutable, ty.clone(), p.name.span)?;
+            self.cx.f.locals[slot as usize].immediate = mode.immediate;
+            self.lend(slot, mode.by_ref);
             slots.push((p, slot, ty));
         }
         // A trait or a route says which parameters these have, and the others are not read here.
@@ -408,6 +418,12 @@ impl<'a> Checker<'a> {
         if of_trait || self.has_route(job.func) || job.default_of.is_some() || job.func.body.is_none() {
             self.cx.decls.iter_mut().for_each(|d| d.read = true);
         }
+        // So does a trait for a reference, but not for a value, whose `@` is the function's own matter.
+        let unread = job.default_of.is_some() || job.func.body.is_none();
+        self.cx
+            .decls
+            .iter_mut()
+            .for_each(|d| d.needs_at = unread || of_trait && d.lent);
         let mut parts = Vec::new();
         for (i, (p, slot, ty)) in slots.into_iter().enumerate() {
             let default = match &p.default {
@@ -665,6 +681,12 @@ impl<'a> Checker<'a> {
         }
         let what = format!("the field `{}` of `{}`", name.name, adt.name);
         Err(self.private(&what, &adt.module, &name.name, name.span))
+    }
+
+    /// Whether this field is `pub(ro)` in another module, so that it can only be read here.
+    fn is_only_read(&self, adt: u32, field: &str) -> bool {
+        let adt = &self.adts[adt as usize];
+        adt.only_read.iter().any(|f| f == field) && !self.is_inside(&adt.module)
     }
 
     /// Where the code of a constant is, and its type. Constants can stand in any order, so one

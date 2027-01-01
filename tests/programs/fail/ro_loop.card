@@ -1,0 +1,5 @@
+struct User { ro tags: arr<str> }
+fn main() {
+  @user := User { tags: ["a"] }
+  for &@tag in &@user.tags { @tag = "b" } //! cannot change the field `tags` of `User`, which is `ro`
+}

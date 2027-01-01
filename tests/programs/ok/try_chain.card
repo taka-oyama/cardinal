@@ -143,12 +143,12 @@ fn main() {
   print(mixed("Ana", "Bob"))                                             //> ok(some("Bob"))
   print(mixed("?", "Bob"))                                               //> ok(none)
   print(mixed("Ana", "?"))                                               //> err("no such user")
-  $n := 0
+  @n := 0
   for $name in ["Ana", "?", "Bob"] {
     $size := try? user($name).name.len()
-    if $size is some($s) { $n += $s }
+    if $size is some($s) { @n += $s }
   }
-  print($n) //> 6
+  print(@n) //> 6
 
   // `try!`
   print(try! user("Ana").rename("Bea").tags[0]) //> a

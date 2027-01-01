@@ -1,2 +1,2 @@
-fn f($xs: Iter<int>) { for &$x in &$xs {} } //! remove the `&`, which only works for an `arr` or a `map`
+fn f(@xs: Iter<int>) { for &@x in &@xs {} } //! remove the `&`, which only works for an `arr` or a `map`
 fn main() {}

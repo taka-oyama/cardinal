@@ -2,31 +2,31 @@
 
 struct Player {
   name: str
-  mut hp: int
+  hp: int
   scores: arr<int>
 
   fn total($self): int {
-    $sum := 0
-    for $s in $self.scores { $sum += $s }
-    $sum
+    @sum := 0
+    for $s in $self.scores { @sum += $s }
+    @sum
   }
 }
 
-fn weakened($p: Player): Player { // works on its own copy
-  $p.hp -= 10
-  $p
+fn weakened(@p: Player): Player { // works on its own copy
+  @p.hp -= 10
+  @p
 }
 
-fn weaken(&$p: Player) { // changes the caller's value
-  $p.hp -= 10
+fn weaken(&@p: Player) { // changes the caller's value
+  @p.hp -= 10
 }
 
 fn main() {
-  $ana := Player { name: "Ana", hp: 100, scores: [3, 9] }
+  @ana := Player { name: "Ana", hp: 100, scores: [3, 9] }
 
-  $copy := weakened($ana)
-  print($"{$ana.hp} {$copy.hp}") //> 100 90
+  $copy := weakened(@ana)
+  print($"{@ana.hp} {$copy.hp}") //> 100 90
 
-  weaken(&$ana)
-  print($"{$ana.hp} {$ana.total()}") //> 90 12
+  weaken(&@ana)
+  print($"{@ana.hp} {@ana.total()}") //> 90 12
 }

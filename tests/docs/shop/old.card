@@ -17,8 +17,8 @@ struct Bat impl Swings {
 
   /// Swings once.
   #[Deprecated { message: "use `swing!`" }, Since { year: 2025 }]
-  fn swing_once!(&$self) { $self.swing!() }
-  fn swing!(&$self) {}
+  fn swing_once!(&@self) { @self.swing!() }
+  fn swing!(&@self) {}
 }
 
 /// The heaviest of all.

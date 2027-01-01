@@ -1,0 +1,36 @@
+// Fields that are `ro` never change, but the whole value can be replaced.
+struct Inner { n: int }
+
+struct User impl Ord<int>, Codec {
+  ro id: int
+  pub ro tags: arr<str>
+  name: str
+  pub(ro) ro: int // a field can have this name
+  pub: bool       // and this one
+
+  pub fn order($self): int { $self.id }
+  fn rename!(&@self, $name: str) { @self.name = $name }
+  fn grow!(&@self) { @self.ro += 1 }
+}
+
+fn bump!(&@user: User) { @user = @user with { id: @user.id + 1 } }
+
+fn main() {
+  @user := User { id: 1, tags: ["a"], name: "Ana", ro: 1, pub: true }
+  @user.rename!("Bea")
+  @user.pub = false
+  @user.grow!()
+  print(@user) //> User { id: 1, tags: ["a"], name: "Bea", ro: 2, pub: false }
+  bump!(&@user)
+  print((@user.id, @user.name)) //> (2, "Bea")
+  @user = User { id: 9, tags: [], name: "Cleo", ro: 0, pub: true }
+  @tags := @user.tags
+  @tags.push!("b")
+  print((@user.id, @user.tags.len(), @tags)) //> (9, 0, ["b"])
+
+  @users := [@user, @user with { id: 3 }]
+  for &@u in &@users { @u.name = "all" }
+  @users[0] = @users[1]
+  @users.sort!()
+  print(@users.map(|$u| $"{$u.id} {$u.name}")) //> ["3 all", "3 all"]
+}

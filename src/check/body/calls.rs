@@ -78,11 +78,14 @@ impl<'a> Checker<'a> {
         Err(self.no_such_path(t))
     }
 
-    /// A variable as it is written, found by its name without the `$`.
+    /// A variable as it is written, found by its name without the `$` or `@`.
     pub(super) fn variable(&self, name: &str) -> Option<String> {
         let mut frames = self.cx.outer.iter().chain([&self.cx.f]).rev();
-        frames.find_map(|f| f.scopes.iter().rev().find_map(|s| s.get(name)))?;
-        Some(format!("${name}"))
+        let mutable = frames.find_map(|f| {
+            let slot = f.scopes.iter().rev().find_map(|s| s.get(name))?;
+            Some(f.locals[*slot as usize].mutable)
+        })?;
+        Some(ast::show_var(name, mutable))
     }
 
     pub(in crate::check) fn variant_named(&self, id: u32, name: &str) -> Option<u32> {
@@ -278,15 +281,21 @@ impl<'a> Checker<'a> {
         };
         for (f, _) in fields {
             self.reach_field(id, f)?;
+            if self.is_only_read(id, &f.name) {
+                return Err(self.only_read(id, &f.name, "set", f.span));
+            }
         }
-        self.all_fields(id, &name)?;
+        // The copy keeps a field that is `pub(ro)`, so only setting one matters.
+        if !self.adts[id as usize].private.is_empty() {
+            self.all_fields(id, &name)?;
+        }
         let s: Subst = self.adts[id as usize]
             .params
             .iter()
             .copied()
             .zip(args.iter().cloned())
             .collect();
-        let slot = self.declare_local("", base_ty.clone(), span)?;
+        let slot = self.declare_local("", false, base_ty.clone(), span)?;
         let mut stmts = vec![E::Let(slot, Box::new(base_ir))];
         let mut seen: Vec<u32> = Vec::new();
         for (f, value) in fields {
@@ -332,7 +341,7 @@ impl<'a> Checker<'a> {
     /// Refuses to make a struct whose module keeps some of its fields to itself.
     pub(super) fn all_fields(&self, id: u32, name: &ast::Ident) -> R<()> {
         let adt = &self.adts[id as usize];
-        if adt.private.is_empty() || self.is_inside(&adt.module) {
+        if adt.private.is_empty() && adt.only_read.is_empty() || self.is_inside(&adt.module) {
             return Ok(());
         }
         if adt.module.is_empty() {
@@ -349,8 +358,12 @@ impl<'a> Checker<'a> {
         makers.sort_by_key(|f| (*f != "new", *f));
         let module = adt.module.trim_end_matches('.');
         let msg = format!(
-            "`{}` has private fields, so only the module `{module}` can make it like this",
-            adt.name
+            "`{}` has {}, so only the module `{module}` can make it like this",
+            adt.name,
+            match adt.private.first() {
+                Some(_) => "private fields".into(),
+                None => format!("the `pub(ro)` field `{}`", adt.only_read[0]),
+            }
         );
         Err(Diag::new(name.span, msg).help(match makers.first() {
             Some(f) => format!("write `{}.{f}(..)`", name.name),
@@ -892,7 +905,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> R<(E, Ty)> {
         let name = match &callee.kind {
-            ExprKind::Var(name) => format!("${name}"),
+            ExprKind::Var { name, mutable } => ast::show_var(name, *mutable),
             _ => self.show(&self.apply(t)),
         };
         self.call_value(f, t, name, held, args, callee.span, span)
@@ -1274,11 +1287,11 @@ impl<'a> Checker<'a> {
         Ok((e, ty))
     }
 
-    /// Whether `e` is `$self.<field>`.
+    /// Whether `e` is `$self.<field>` or `@self.<field>`.
     pub(super) fn is_self_field(&self, e: &Expr) -> bool {
         matches!(
             &e.kind,
-            ExprKind::Field(base, _) if matches!(&base.kind, ExprKind::Var(name) if name == "self")
+            ExprKind::Field(base, _) if matches!(&base.kind, ExprKind::Var { name, .. } if name == "self")
         )
     }
 
@@ -1399,7 +1412,7 @@ impl<'a> Checker<'a> {
                         let mut steps = Vec::new();
                         for i in std::iter::once(0).chain(order.iter().map(|i| i + 1)) {
                             let t = if i == 0 { &ty } else { &m.inputs[i - 1] };
-                            let slot = self.declare_local("", t.clone(), span)?;
+                            let slot = self.declare_local("", false, t.clone(), span)?;
                             let load = E::Load(ir::Place { slot, steps: vec![] });
                             steps.push(E::Let(slot, Box::new(std::mem::replace(&mut out[i], load))));
                         }
@@ -1631,7 +1644,7 @@ impl<'a> Checker<'a> {
         let fixed = |e: &E| matches!(e, E::Lit(_) | E::Const(_));
         if !parts.iter().all(|e| fixed(e) || is_variable(e)) {
             for e in parts.iter_mut().filter(|e| !fixed(e)) {
-                let slot = self.declare_local("", Ty::Unit, span)?;
+                let slot = self.declare_local("", false, Ty::Unit, span)?;
                 let load = E::Load(ir::Place { slot, steps: vec![] });
                 steps.push(E::Let(slot, Box::new(std::mem::replace(e, load))));
             }

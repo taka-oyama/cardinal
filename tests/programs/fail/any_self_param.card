@@ -2,5 +2,5 @@ trait Mergeable {
   fn merge($self, $other: self): self
 }
 struct App { m: any Mergeable } //! `Mergeable` cannot be used with `any`, as `merge` uses `self` in its parameters or result
-//! only the receiver (`$self` or `&$self`) can be `self` in a trait used with `any`
+//! only the receiver (`$self` or `&@self`) can be `self` in a trait used with `any`
 fn main() {}

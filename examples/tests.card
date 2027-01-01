@@ -3,9 +3,9 @@
 struct Item { name: str, cents: int, count: int }
 
 fn total($items: arr<Item>): int {
-  $sum := 0
-  for $item in $items { $sum += $item.cents * $item.count }
-  $sum
+  @sum := 0
+  for $item in $items { @sum += $item.cents * $item.count }
+  @sum
 }
 
 fn discount($cents: int, $percent: int): result<int, str> {

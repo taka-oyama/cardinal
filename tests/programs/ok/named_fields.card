@@ -92,20 +92,20 @@ fn main() {
   print((next(1), next(2.5)))                                 //> (of(value: 1, more: 1), of(value: 2.5, more: 1.0))
   if Handler.on("twice") is .on(run: $run) { print($run(4)) } //> 8
 
-  $m := Move.step(3, 4)
-  if $m is .step($x, $y) { print($x + $y) }            //> 7
-  if $m is .step(x: $x) and $x == 3 { print("three") } //> three
-  if $m is (.step($x, $y)) { print($x * $y) }          //> 12
-  while $m is .step($x, $y) and $y > $x {
-    $y -= 1
-    $m = .step($x, $y)
+  @m := Move.step(3, 4)
+  if @m is .step($x, $y) { print($x + $y) }            //> 7
+  if @m is .step(x: $x) and $x == 3 { print("three") } //> three
+  if @m is (.step($x, $y)) { print($x * $y) }          //> 12
+  while @m is .step($x, @y) and @y > $x {
+    @y -= 1
+    @m = .step($x, @y)
   }
-  print($m)                                                                //> step(x: 3, y: 3)
-  print(if $m is .step(x: $x) { $x } else { 0 })                           //> 3
-  print(if $m is .rest { 0 } else if $m is .step(x: $x) { $x } else { 1 }) //> 3
-  $is := $m is .step(x: $x)
+  print(@m)                                                                //> step(x: 3, y: 3)
+  print(if @m is .step(x: $x) { $x } else { 0 })                           //> 3
+  print(if @m is .rest { 0 } else if @m is .step(x: $x) { $x } else { 1 }) //> 3
+  $is := @m is .step(x: $x)
   print($is) //> true
-  match (1, $m) {
+  match (1, @m) {
     (1, .step($x,
       $y)) => print($x - $y) //> 0
     _ => print("other")

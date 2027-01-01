@@ -27,9 +27,9 @@ fn main() {
   print(order(["x٢", "x١٠"]))                                      //> x١٠ x٢
 
   // As a part of what to sort by, and in place.
-  $photos := [Photo { name: "p10", album: 1 }, Photo { name: "p9", album: 2 }, Photo { name: "p9", album: 1 }]
-  $photos.sort_by!(|$p| ($p.album, $p.name.natural()))
-  print($photos.map(|$p| $"{$p.album}{$p.name}")) //> ["1p9", "1p10", "2p9"]
+  @photos := [Photo { name: "p10", album: 1 }, Photo { name: "p9", album: 2 }, Photo { name: "p9", album: 1 }]
+  @photos.sort_by!(|$p| ($p.album, $p.name.natural()))
+  print(@photos.map(|$p| $"{$p.album}{$p.name}")) //> ["1p9", "1p10", "2p9"]
   $paths := [p"a/10.txt", p"a/9.txt"]
   print($paths.sort_by(|$p| $p.to_str().natural())) //> [a/9.txt, a/10.txt]
 

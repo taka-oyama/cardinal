@@ -1,9 +1,9 @@
 // `Num` is what `int` and `float` share, as a bound and as the type of an argument.
 
 fn sum<T: Num>($xs: arr<T>): T {
-  $sum: T = 0
-  for $x in $xs { $sum += $x }
-  $sum
+  @sum: T = 0
+  for $x in $xs { @sum += $x }
+  @sum
 }
 fn clamp<T: Num>($x: T, $low: T, $high: T): T { $x.max($low).min($high) }
 fn mean($xs: arr<Num>): float { sum($xs) as float / $xs.len() as float }
@@ -11,7 +11,7 @@ fn half<T: Num>($x: T): T { $x / 2 }
 fn percent<T: Num>($x: T): T { $x * 100 % 1000 as T }
 fn cut<T: Num>($x: T): T { $x + 1.5 as T }
 fn kind($x: Num): str { match $x { ..<0 => "negative", 0 => "zero", 1...9 => "small", _ => "other" } }
-fn largest<T: Num>($xs: arr<T>): T { $xs := $xs; $xs.sort!(); $xs[$xs.len() - 1] }
+fn largest<T: Num>($xs: arr<T>): T { @xs := $xs; @xs.sort!(); @xs[@xs.len() - 1] }
 fn same?<T: Num>($a: T, $b: T): bool { $a == $b or $a < $b and $b <= $a }
 fn read<T: Num>($text: str): option<T> { $text.parse<T>().ok() }
 fn load<T: Num>($text: str): result<arr<T>, str> { Json.decode<arr<T>>($text) }

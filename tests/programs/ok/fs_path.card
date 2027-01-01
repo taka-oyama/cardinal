@@ -25,17 +25,17 @@ fn main() {
   print((p"a/" == p"./a", p"/a" == p"a", p"" == p".")) //> (true, false, false)
   print([p"a": 1][p"a/"])                              //> 1
 
-  $dir := p"photos"
-  print([$dir / "a", $dir / "a/b/", $dir / "/a", $dir / "../a", $dir / "", $dir / "."]) //> [photos/a, photos/a/b, photos/a, photos/../a, photos, photos]
+  @dir := p"photos"
+  print([@dir / "a", @dir / "a/b/", @dir / "/a", @dir / "../a", @dir / "", @dir / "."]) //> [photos/a, photos/a/b, photos/a, photos/../a, photos, photos]
   print([p"/" / "a", p"." / "a", p".." / "a", p"" / "/a", p"/" / "/"])                  //> [/a, a, ../a, a, /]
   $rest := ["a/b", "/a", "/", ".", "", "../a", ".."].map(|$t| path.new($t))
-  print($rest.map(|$p| $dir + $p))                                 //> [photos/a/b, photos/a, photos, photos, photos, photos/../a, photos/..]
+  print($rest.map(|$p| @dir + $p))                                 //> [photos/a/b, photos/a, photos, photos, photos, photos/../a, photos/..]
   print(["/", ".", "", ".."].map(|$t| path.new($t) + p"a" + p"b")) //> [/a/b, a/b, a/b, ../a/b]
-  $joined := $dir
-  $joined += p"a"
-  print(($joined, $dir)) //> (photos/a, photos)
-  $dir /= "2026"
-  print($dir) //> photos/2026
+  @joined := @dir
+  @joined += p"a"
+  print((@joined, @dir)) //> (photos/a, photos)
+  @dir /= "2026"
+  print(@dir) //> photos/2026
 
   // What stands in it.
   $all := ["a/cat.png", "a.b/cat", "x.tar.gz", ".env", "a/.env.txt", "end.", "..a", "/", ".", "..", "a/..", ""].map(|$t| path.new($t))
@@ -79,13 +79,13 @@ fn main() {
   print([$inside("../a/b", "../a"), $inside("a/../b/c", "a/../b"), $inside("a", "..")])                                   //> [(true, some(b)), (true, some(c)), (false, none)]
 
   // Names from others.
-  print(why($dir.child("cat.png")))                                             //> fine
-  print($dir.child("a//b"))                                                     //> ok(photos/2026/a/b)
-  print($dir.child("..a"))                                                      //> ok(photos/2026/..a)
-  print(why($dir.child("../a")))                                                //> `../a` leads out of `photos/2026`
-  print(why($dir.child("a/../../b")))                                           //> `a/../../b` leads out of `photos/2026`
-  print(why($dir.child("/etc")))                                                //> `/etc` leads out of `photos/2026`
-  print(["..", "", ".", "./", "a\0b", "/"].map(|$n| $dir.child($n) is err($_))) //> [true, true, true, true, true, true]
+  print(why(@dir.child("cat.png")))                                             //> fine
+  print(@dir.child("a//b"))                                                     //> ok(photos/2026/a/b)
+  print(@dir.child("..a"))                                                      //> ok(photos/2026/..a)
+  print(why(@dir.child("../a")))                                                //> `../a` leads out of `photos/2026`
+  print(why(@dir.child("a/../../b")))                                           //> `a/../../b` leads out of `photos/2026`
+  print(why(@dir.child("/etc")))                                                //> `/etc` leads out of `photos/2026`
+  print(["..", "", ".", "./", "a\0b", "/"].map(|$n| @dir.child($n) is err($_))) //> [true, true, true, true, true, true]
 
   // As text.
   // In order, with what is in a folder right after it.

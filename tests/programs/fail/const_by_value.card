@@ -1,6 +1,6 @@
 const SIZES: arr<int> = [1, 2, 3]
 const PORTS: map<str, int> = ["http": 80]
-fn total(&$xs: arr<int>): int { $xs.len() }
+fn total(&@xs: arr<int>): int { @xs.len() }
 fn main() {
   print(total(SIZES)) //! `total` takes this by reference
 }

@@ -1,2 +1,2 @@
-fn f($g: fn(&$int)) {}
-fn main() { f(|$x| {}) } //! this parameter is passed by reference, as `&$`
+fn f($g: fn(&@int)) {}
+fn main() { f(|$x| {}) } //! this parameter is passed by reference, as `&@`

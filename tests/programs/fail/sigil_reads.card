@@ -1,0 +1,8 @@
+fn main() {
+  @x := 1
+  $y := 2
+  print($x) //! `x` can change, so it is written `@x`
+}
+fn other($y: int) {
+  @y += 1 //! `y` cannot change, so it is written `$y`
+}         //! write `@y` where it is declared too, if it should change

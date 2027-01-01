@@ -52,13 +52,18 @@ impl Parser {
         let t = self.bump();
         let kind = match t.tok {
             Tok::Ident(n) if n == "_" => PatKind::Wild,
-            Tok::Var(name) => {
+            Tok::Var { name, mutable } => {
                 self.not_a_limit(t.span)?;
-                PatKind::Var(name)
+                PatKind::Var { name, mutable }
             }
             Tok::Punct("&") => match self.bump().tok {
-                Tok::Var(name) => PatKind::Ref(name),
-                _ => return Err(Diag::new(self.prev_span(), "expected a variable after `&`")),
+                Tok::Var { name, mutable: true } => PatKind::Ref(name),
+                _ => {
+                    return Err(Diag::new(
+                        self.prev_span(),
+                        "expected a variable such as `@name` after `&`",
+                    ));
+                }
             },
             Tok::Punct("(") => {
                 let mut parts = self.context(true, false, |p| p.parts("a pattern", Self::pattern))?;
@@ -187,7 +192,7 @@ impl Parser {
                 let d = Diag::new(start.to(self.prev_span()), "a duration cannot be a pattern");
                 return Err(d.help("use a guard, as in `$x if $x < 5s`"));
             }
-            Tok::Var(_) | Tok::Ident(_) => return Err(no_limit(self.prev_span())),
+            Tok::Var { .. } | Tok::Ident(_) => return Err(no_limit(self.prev_span())),
             tok => {
                 let found = describe(&tok);
                 return Err(Diag::new(self.prev_span(), format!("expected a number, found {found}")));

@@ -1,6 +1,5 @@
-struct S { mut n: int, fn inc!(&$self) { $self.n += 1 } }
-struct Box { s: S }
+struct S { n: int, fn inc!(&@self) { @self.n += 1 } }
 fn main() {
-  $b := Box { s: S { n: 1 } }
-  $b.s.inc!() //! because it is not mutable
+  $s := S { n: 1 }
+  $s.inc!() //! cannot call a method that changes `$s`, as only variables with `@` can change
 }

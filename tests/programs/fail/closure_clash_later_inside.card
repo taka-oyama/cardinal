@@ -1,6 +1,6 @@
 fn beside($f: fn(): int, $n: int): (int, int) { ($f(), $n) }
-fn next!(&$i: int): int { $i += 1; $i }
+fn next!(&@i: int): int { @i += 1; @i }
 fn main() {
-  $n := 1
-  beside(|| $n, [1, 2].map(|$x| { $n += $x; $n }).len()) //! a closure in this call uses the same variable
+  @n := 1
+  beside(|| @n, [1, 2].map(|$x| { @n += $x; @n }).len()) //! a closure in this call uses the same variable
 }

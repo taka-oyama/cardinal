@@ -1,0 +1,74 @@
+// Variables with a `@` that never change, so that a `$` would do.
+use http.Route
+
+struct Player {
+  name: str
+  health: int
+
+  fn heal!(&@self, $n: int) { @self.health += $n }
+  fn nothing!(&@self) { print(@self.name) } //? `@self` never changes
+  fn healed(@self): self {
+    @self.heal!(1)
+    @self
+  }
+  fn copied(@self): self { @self } //? `@self` never changes
+}
+
+trait Acts {
+  fn act!(&@self, $n: int)
+  fn with($self, $n: int): int
+  fn log!(&@self) {}
+}
+struct Quiet impl Acts {
+  // The trait asks for the reference, but not for the other `@`.
+  fn act!(&@self, $n: int) { print($n) }
+  fn with($self, @n: int): int { @n } //? `@n` never changes
+}
+
+// A route that only reads the state does not need it for itself.
+#[Route.get("/a")]
+fn reads(&@player: Player): int { @player.health } //? `@player` never changes
+#[Route.get("/b")]
+fn writes!(&@player: Player): int { @player.health += 1; @player.health }
+
+fn peek(&@n: int, &@m: int): int { @m += @n; @m } //? `@n` never changes
+fn apply!(&@n: int, $f: fn(&@int)) { $f(&@n) }
+fn kept(&@_n: int, @_m: int): int { @_n + @_m }
+fn default(@n: int = 1, $m: int = @n + 1): int { @n += 1; @n + $m }
+
+fn main() {
+  @limit := 10 //? `@limit` never changes
+  print(@limit)
+  ($a, @b) := (1, 2) //? `@b` never changes
+  print($a + @b)
+  @_b := 1
+  print(@_b)
+  match some(3) {
+    some(@n) => print(@n) //? `@n` never changes
+    none => {}
+  }
+  for @x in [1, 2] { print(@x) } //? `@x` never changes
+  @xs := [1, 2]
+  for &@x in &@xs { print(@x) } //? `@x` never changes
+  @map := ["a": "b"]
+  for ($k, &@v) in &@map { print($k + @v) } //? `@v` never changes
+  print([1].map(|@x| @x + 1))               //? `@x` never changes
+
+  // These do change.
+  @player := Player { name: "Ana", health: 1 }
+  @player.heal!(1)
+  @y := 1
+  @z := 2
+  (@y, @z) = (@z, @y)
+  print((@y, @z, @player.healed().copied()))
+  @sum := 0
+  [1, 2].map(|$x| @sum += $x).len()
+  print(@sum)
+  @total := 0
+  apply!(&@total, |&@n| print(@n))
+  peek(&@total, &@y)
+  kept(&@total, 1)
+  default()
+  @player.nothing!()
+  Quiet {}.with(1)
+}

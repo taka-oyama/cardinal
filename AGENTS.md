@@ -22,8 +22,8 @@ use fs
 
 /// Shown by `cardinal doc`.
 struct Card impl Ord<int> { // traits and methods are in the type, there is no `impl` block
-  pub name: str             // `str`, `int`, `float`, `arr<int>`, `map<str, int>`
-  pub mut value: int        // only a `mut` field can change
+  pub ro name: str          // `str`, `int`, `float`, `arr<int>`, `map<str, int>`
+  pub(ro) value: int        // `ro` never changes, `pub(ro)` only in this module
 
   const MAX: int = 13
 
@@ -31,8 +31,8 @@ struct Card impl Ord<int> { // traits and methods are in the type, there is no `
     self { name: $name, value: $value }
   }
 
-  pub fn raise!(&$self, $by: int) { // `&$self` changes the value, and needs a `!`
-    $self.value = ($self.value + $by).min(self.MAX)
+  pub fn raise!(&@self, $by: int) { // `&@self` changes the value, and needs a `!`
+    @self.value = (@self.value + $by).min(self.MAX)
   }
 
   pub fn order($self): int { $self.value } // for `<` and `sort!`
@@ -53,12 +53,12 @@ fn note($path: path): result<str, fs.Error> {
 }
 
 fn main() {
-  $ace := Card.new("Ace", value: 4) // `:=` makes a variable, there is no `let` or `mut`
-  $copy := $ace                     // a copy: no moves, no borrows, no lifetimes
-  $ace.raise!(4)
-  print($"{$ace.value} {$copy.value}")         //> 8 4
-  if not ($ace < $copy) and $copy.value == 4 { // `and`, `or`, `not`
-    print(points(.play($ace)))                 //> 8
+  @ace := Card.new("Ace", value: 4) // `:=` makes a variable: `@` can change, `$` cannot
+  $copy := @ace                     // a copy: no moves, no borrows, no lifetimes
+  @ace.raise!(4)
+  print($"{@ace.value} {$copy.value}")         //> 8 4
+  if not (@ace < $copy) and $copy.value == 4 { // `and`, `or`, `not`
+    print(points(.play(@ace)))                 //> 8
   }
   if note(p"no.txt") is err($e) { print($e.kind) } // no `if let`
   //> not_found
@@ -68,9 +68,9 @@ fn main() {
 }
 
 test("raise") { // next to the code
-  $card := Card.new("Two")
-  $card.raise!(1)
-  assert($card.value == 2)
+  @card := Card.new("Two")
+  @card.raise!(1)
+  assert(@card.value == 2)
 }
 ```
 

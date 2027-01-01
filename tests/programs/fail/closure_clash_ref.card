@@ -1,5 +1,5 @@
-fn change(&$n: int, $f: fn()) { $f(); $n += 1 }
+fn change(&@n: int, $f: fn()) { $f(); @n += 1 }
 fn main() {
-  $n := 0
-  change(&$n, || $n += 1) //! a closure in this call uses the same variable
+  @n := 0
+  change(&@n, || @n += 1) //! a closure in this call uses the same variable
 }

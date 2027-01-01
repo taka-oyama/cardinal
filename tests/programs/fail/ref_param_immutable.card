@@ -1,0 +1,2 @@
+fn f(&$a: int) {} //! expected a variable such as `@name` after the `&`, found `$a`
+fn main() {}

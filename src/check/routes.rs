@@ -1,7 +1,7 @@
 //! Functions that answer requests, marked by attributes such as `#[Route.get("/users/{id}")]`.
 //!
 //! What a parameter gets depends on its type and its name: a reference is the state that the
-//! program gives to `http.serve_with`, a `Request` is the request, a name from the path is that
+//! program gives to `http.serve_with`, and so is a value of the same type, a `Request` is the request, a name from the path is that
 //! part of it, a type that can be written as text comes from what follows the `?`, and any other
 //! `Codec` type is the body. All of this is known before the program runs, so the three functions
 //! in `std/http.card` that call them are written here, as `ir`.
@@ -17,7 +17,7 @@ pub(super) struct Routes<'a> {
     all: Vec<Found>,
     /// The attributes that say so, with the function and the file they are in.
     marked: Vec<(usize, &'a ast::Fn, Attribute)>,
-    /// What the functions take as a reference, and the first one that does.
+    /// What the functions take as the state, and the first one that does.
     state: Option<(Ty, String)>,
     /// Whether an attribute of a function has an error.
     broken: bool,
@@ -85,7 +85,18 @@ impl<'a> Checker<'a> {
     /// Checks all functions with a route.
     pub(super) fn check_routes(&mut self) {
         let errors = self.diags.len();
-        for (file, f, a) in take(&mut self.routes.marked) {
+        let marked = take(&mut self.routes.marked);
+        // Only a reference is always the state, and tells which values are.
+        for (file, f, _) in &marked {
+            self.file = *file;
+            let sig = &self.fns[self.fn_names[&self.own(&f.name.name)] as usize];
+            if let Some((_, t)) = sig.inputs.iter().find(|(mode, _)| mode.by_ref)
+                && self.routes.state.is_none()
+            {
+                self.routes.state = Some((t.clone(), sig.name.clone()));
+            }
+        }
+        for (file, f, a) in marked {
             self.file = file;
             if let Err(d) = self.check_route(f, &a) {
                 self.diags.push(d);
@@ -189,7 +200,15 @@ impl<'a> Checker<'a> {
             optional: p.default.is_some(),
             from,
         };
-        if mode.by_ref {
+        let is_state = match &self.routes.state {
+            Some((state, _)) => state == t && !self.is_text(t),
+            // Without a reference in any route, it is a type that a request cannot give.
+            None => {
+                let own = matches!(t, Ty::Adt(id, _) if !self.is_built_in(&self.adts[*id as usize].module));
+                own && !self.supports(t, Bound::Trait(CODEC))
+            }
+        };
+        if mode.by_ref || is_state {
             match &self.routes.state {
                 Some((state, other)) if state != t => {
                     let msg = format!(
@@ -203,6 +222,9 @@ impl<'a> Checker<'a> {
                 }
                 Some(_) => {}
                 None => self.routes.state = Some((t.clone(), function.into())),
+            }
+            if let Some(d) = &p.default {
+                return err(d.span, "this is the state, so it is never left out");
             }
             return Ok(param(From::State));
         }
@@ -271,6 +293,12 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// Whether a function takes the state as a reference.
+    fn changes_state(&self) -> bool {
+        let mut all = self.routes.all.iter();
+        all.any(|f| self.fns[f.fid as usize].inputs.iter().any(|(mode, _)| mode.by_ref))
+    }
+
     /// Checks a call of `serve`, `handle`, `serve_with` or `handle_with`. `s` is what the type
     /// parameters are in it.
     pub(super) fn check_http_call(&mut self, fid: u32, s: &Subst, span: Span) -> R<()> {
@@ -290,11 +318,13 @@ impl<'a> Checker<'a> {
         }
         match (self.routes.state.clone(), with) {
             (Some((state, function)), false) => {
-                let msg = format!(
-                    "`{function}` takes a `{}` by reference, which this does not give",
-                    self.show(&state)
-                );
-                Err(Diag::new(span, msg).help(format!("call `http.{name}_with(&$state)`")))
+                let shown = self.show(&state);
+                let msg = format!("`{function}` takes `{shown}` as the state, which this does not give");
+                let mut help = format!("call `http.{name}_with(&@state)`");
+                if let Some(codec) = self.codable_help(&state).filter(|_| !self.changes_state()) {
+                    help += &format!(", or, if this is the body, {codec}");
+                }
+                Err(Diag::new(span, msg).help(help))
             }
             (Some((state, function)), true) => {
                 let given = s[&self.fns[fid as usize].params[0]].clone();
@@ -304,7 +334,7 @@ impl<'a> Checker<'a> {
                 let (want, found) = (self.show(&state), self.show(&self.apply(&given)));
                 err(
                     span,
-                    format!("`{function}` takes a `{want}` by reference, but this gives a `{found}`"),
+                    format!("`{function}` takes `{want}` as the state, but this gives a `{found}`"),
                 )
             }
             (None, _) => Ok(()),
@@ -337,12 +367,12 @@ impl<'a> Checker<'a> {
             // Without a state, both work.
             if !with {
                 let fid = self.fn_names["http.route"];
-                bodies[fid as usize] = Some(self.dispatch(&found, Lends::Nothing, bodies));
+                bodies[fid as usize] = Some(self.dispatch(&found, Lends::Nothing));
             }
             let fid = self.fn_names["http.route_with"];
-            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Given, bodies));
+            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Given));
             let fid = self.fn_names["http.route_shared"];
-            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Shared, bodies));
+            bodies[fid as usize] = Some(self.dispatch(&found, Lends::Shared));
         }
         Some(Http {
             method: self.http_type("Method")?,
@@ -356,28 +386,21 @@ impl<'a> Checker<'a> {
     }
 
     /// The function that finds the route of a request and calls what answers it.
-    fn dispatch(&mut self, found: &[Found], lends: Lends, bodies: &[Option<ir::Func>]) -> ir::Func {
+    fn dispatch(&mut self, found: &[Found], lends: Lends) -> ir::Func {
         let request = (lends != Lends::Nothing) as u32;
         let route = request + 1;
         let part = |i: usize| {
             let values = E::Field(load(route).into(), 1);
             E::Field(values.into(), i as u32)
         };
-        let route_mutates = |fid: u32, slot: usize| -> bool {
-            let Some(func) = &bodies[fid as usize] else {
-                return true;
-            };
-            let mut changed = vec![false; func.slots as usize];
-            crate::compile::Changed(&mut changed).expr(&func.body);
-            changed.get(slot).copied().unwrap_or(false)
-        };
         let mut arms = Vec::new();
         for (n, f) in found.iter().enumerate() {
             let args = f.route.params.iter().enumerate().map(|(i, p)| match p.from {
-                From::State => ir::Arg::Ref {
+                From::State if self.fns[f.fid as usize].inputs[i].0.by_ref => ir::Arg::Ref {
                     place: Place { slot: 0, steps: vec![] },
-                    mutable: route_mutates(f.fid, i),
+                    mutable: true,
                 },
+                From::State => ir::Arg::Value(load(0)),
                 _ => ir::Arg::Value(part(i)),
             });
             let call = ir::Call {
@@ -388,7 +411,7 @@ impl<'a> Checker<'a> {
             let mut answer = E::Builtin(B::HttpReply, vec![E::Call(f.fid, Box::new(call)), load(request)], f.at);
             let state = f.route.params.iter().position(|p| matches!(p.from, From::State));
             if let (Lends::Shared, Some(i)) = (lends, state) {
-                let changes = route_mutates(f.fid, i);
+                let changes = self.fns[f.fid as usize].inputs[i].0.by_ref;
                 let lock = E::Builtin(B::HttpLock, vec![self.pooled(Value::Bool(changes))], f.at);
                 let state = Place { slot: 0, steps: vec![] };
                 answer = E::Block(vec![E::Assign(state, lock.into()), answer]);

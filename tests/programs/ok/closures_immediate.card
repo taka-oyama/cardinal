@@ -1,99 +1,99 @@
-struct Pos { mut x: int, mut y: int }
+struct Pos { x: int, y: int }
 struct World {
-  mut pos: Pos,
-  mut enemies: arr<int>,
-  mut log: arr<str>,
+  pos: Pos,
+  enemies: arr<int>,
+  log: arr<str>,
 
-  fn tick!(&$self) {
-    $self.enemies.sort_by!(|$e| ($e - $self.pos.x).abs())
-    $self.enemies.map(|$e| $self.pos.y += $e)
-    each(["a", "b"], |$s| $self.log.push!($s))
+  fn tick!(&@self) {
+    @self.enemies.sort_by!(|$e| ($e - @self.pos.x).abs())
+    @self.enemies.map(|$e| @self.pos.y += $e)
+    each(["a", "b"], |$s| @self.log.push!($s))
   }
 }
 
-struct Button<S> { label: str, on_click: fn(&$S) }
-struct App { mut count: int, buttons: arr<Button<App>> }
+struct Button<S> { label: str, on_click: fn(&@S) }
+struct App { count: int, buttons: arr<Button<App>> }
 
 fn each<T>($xs: arr<T>, $f: fn(T)) { for $x in $xs { $f($x) } }
 fn pass_on($f: fn(int)) { $f(1); each([2, 3], $f); each([4], |$x| $f($x * 10)) }
-fn with(&$n: int, $f: fn(&$int)) { $f(&$n); $f(&$n) }
+fn with(&@n: int, $f: fn(&@int)) { $f(&@n); $f(&@n) }
 fn nest($n: int, $f: fn(int)) { if $n > 0 { $f($n); nest($n - 1, $f) } }
-fn hand($f: fn(fn(int))) { $seen := 0; $f(|$x| $seen += $x); print($"seen {$seen}") }
+fn hand($f: fn(fn(int))) { @seen := 0; $f(|$x| @seen += $x); print($"seen {@seen}") }
 fn numbers(): seq<int> { yield 1; yield 2; yield 3 }
 fn keep($f: deferred fn(): int): fn(): int { $f }
 fn maybe($f: fn(): int): int { $f() }
 
 fn early($xs: arr<int>): int {
-  $n := 0
-  each($xs, |$x| { if $x < 0 { return }; $n += $x })
-  $n
+  @n := 0
+  each($xs, |$x| { if $x < 0 { return }; @n += $x })
+  @n
 }
 
 fn main() {
-  $sum := 0
-  each([1, 2, 3], |$x| $sum += $x)
-  print($sum) //> 6
-  pass_on(|$x| $sum += $x)
-  print($sum) //> 52
-  with(&$sum, |&$n| $n *= 2)
-  print($sum) //> 208
+  @sum := 0
+  each([1, 2, 3], |$x| @sum += $x)
+  print(@sum) //> 6
+  pass_on(|$x| @sum += $x)
+  print(@sum) //> 52
+  with(&@sum, |&@n| @n *= 2)
+  print(@sum) //> 208
 
-  $names: map<str, int> = [:]
-  each(["a", "b", "a"], |$s| $names[$s] = $names.get($s).unwrap_or(0) + 1)
-  print($names) //> ["a": 2, "b": 1]
+  @names: map<str, int> = [:]
+  each(["a", "b", "a"], |$s| @names[$s] = @names.get($s).unwrap_or(0) + 1)
+  print(@names) //> ["a": 2, "b": 1]
 
-  $order: arr<int> = []
-  nest(3, |$n| $order.push!($n))
-  print($order) //> [3, 2, 1]
+  @order: arr<int> = []
+  nest(3, |$n| @order.push!($n))
+  print(@order) //> [3, 2, 1]
 
-  $got := 0
-  hand(|$add| { $add(2); $add(5); $got += 1 }) //> seen 7
-  print($got)                                  //> 1
+  @got := 0
+  hand(|$add| { $add(2); $add(5); @got += 1 }) //> seen 7
+  print(@got)                                  //> 1
 
   // Closures in closures, and loops over a `seq` around and inside them.
-  $total := 0
+  @total := 0
   for $x in numbers() {
     each([10, 20], |$y| {
-      each([1], |$z| $total += $x * $y + $z)
-      for $w in numbers() { if $w == 2 { break }; $total += $w }
+      each([1], |$z| @total += $x * $y + $z)
+      for $w in numbers() { if $w == 2 { break }; @total += $w }
     })
   }
-  print($total) //> 192
+  print(@total) //> 192
 
-  $tries := 0
-  $hit := numbers().find(|$x| { $tries += 1; $x == 2 })
-  print($"{$hit} {$tries}") //> some(2) 2
+  @tries := 0
+  $hit := numbers().find(|$x| { @tries += 1; $x == 2 })
+  print($"{$hit} {@tries}") //> some(2) 2
 
-  $w := World { pos: Pos { x: 5, y: 0 }, enemies: [1, 9, 6], log: [] }
-  $w.tick!()
-  print($"{$w.enemies} {$w.pos.y} {$w.log}") //> [6, 1, 9] 16 ["a", "b"]
+  @w := World { pos: Pos { x: 5, y: 0 }, enemies: [1, 9, 6], log: [] }
+  @w.tick!()
+  print($"{@w.enemies} {@w.pos.y} {@w.log}") //> [6, 1, 9] 16 ["a", "b"]
   // Different fields of the same variable.
-  with(&$w.pos.x, |&$n| { $n += 1; $w.pos.y += 1 })
-  print($"{$w.pos.x} {$w.pos.y}") //> 7 18
+  with(&@w.pos.x, |&@n| { @n += 1; @w.pos.y += 1 })
+  print($"{@w.pos.x} {@w.pos.y}") //> 7 18
 
-  for &$e in &$w.enemies { each([1, 2], |$x| $e += $x) }
-  print($w.enemies) //> [9, 4, 12]
+  for &@e in &@w.enemies { each([1, 2], |$x| @e += $x) }
+  print(@w.enemies) //> [9, 4, 12]
 
   print(early([1, 2, -5, 4])) //> 7
 
   // A deferred closure inside an immediate one copies.
-  $fs: arr<fn(): int> = []
-  $i := 0
-  each([1, 2], |$x| { $i += $x; $fs.push!(keep(|| $i)) })
-  $i = 100
-  print($"{($fs[0])()} {($fs[1])()}") //> 1 3
+  @fs: arr<fn(): int> = []
+  @i := 0
+  each([1, 2], |$x| { @i += $x; @fs.push!(keep(|| @i)) })
+  @i = 100
+  print($"{(@fs[0])()} {(@fs[1])()}") //> 1 3
 
   // Stored functions may be passed to either kind of parameter.
-  print(maybe($fs[1])) //> 3
+  print(maybe(@fs[1])) //> 3
 
   // The state of an event handler is handed to it.
-  $app := App {
+  @app := App {
     count: 0,
     buttons: [
-      Button { label: "+", on_click: |&$app| $app.count += 1 },
-      Button { label: "reset", on_click: |&$app| $app.count = 0 },
+      Button { label: "+", on_click: |&@app| @app.count += 1 },
+      Button { label: "reset", on_click: |&@app| @app.count = 0 },
     ],
   }
-  for $i in [0, 1, 0, 0] { ($app.buttons[$i].on_click)(&$app) }
-  print($app.count) //> 2
+  for $i in [0, 1, 0, 0] { (@app.buttons[$i].on_click)(&@app) }
+  print(@app.count) //> 2
 }

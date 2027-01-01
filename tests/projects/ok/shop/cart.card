@@ -6,16 +6,16 @@ use util
 pub const RATE: int = util.HALF * 2
 
 pub struct Cart {
-  pub mut items: arr<Item>,
+  pub items: arr<Item>,
 
   pub const LIMIT: int = RATE + 3
   pub fn new($items: arr<Item>): Cart { Cart { items: $items } }
-  pub fn add!(&$self, $item: Item) { $self.items.push!($item) }
+  pub fn add!(&@self, $item: Item) { @self.items.push!($item) }
   pub fn count($self): int { $self.items.len() }
 }
 
 pub fn total($cart: Cart): int {
-  $sum := 0
-  for $item in $cart.items { $sum += $item.cents }
-  $sum
+  @sum := 0
+  for $item in $cart.items { @sum += $item.cents }
+  @sum
 }

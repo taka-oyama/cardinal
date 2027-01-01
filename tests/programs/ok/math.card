@@ -42,37 +42,37 @@ fn main() {
   assert(2.pow(10) == 1024)
 
   // **= compound assignment
-  $x := 2
-  $x **= 5
-  assert($x == 32)
-  $f := 16.0
-  $f **= 0.5
-  assert($f == 4.0)
-  $xs := [2, 3]
-  $xs[1] **= 3
-  assert($xs == [2, 27])
-  $bs: arr<int> = [2, 3]
-  $bs[0] **= 4
-  assert($bs[0] == 16)
+  @x := 2
+  @x **= 5
+  assert(@x == 32)
+  @f := 16.0
+  @f **= 0.5
+  assert(@f == 4.0)
+  @xs := [2, 3]
+  @xs[1] **= 3
+  assert(@xs == [2, 27])
+  @bs: arr<int> = [2, 3]
+  @bs[0] **= 4
+  assert(@bs[0] == 16)
 
   // checked and unchecked with ** and **=
   assert(checked(2 ** 10) == some(1024))
   assert(checked(2 ** 63) == none)
-  $ov := 2
-  assert(checked { $ov **= 64 } == none)
+  @ov := 2
+  assert(checked { @ov **= 64 } == none)
   assert(unchecked(2 ** 64) == 0)
-  $wb := 3
-  unchecked { $wb **= 90 }
-  assert($wb == -4_388_919_238_503_463_703)
+  @wb := 3
+  unchecked { @wb **= 90 }
+  assert(@wb == -4_388_919_238_503_463_703)
 
   // Pow trait (generic + custom structs)
   assert(cube(3, 3) == 27)
   assert(cube(2.0, 3.0) == 8.0)
   assert(cube(BoxNum { v: 2 }, BoxNum { v: 5 }) == BoxNum { v: 32 })
-  $v := VecPow { x: 2, y: 3 }
-  assert($v ** 3 == VecPow { x: 8, y: 27 })
-  $v **= 2
-  assert($v == VecPow { x: 4, y: 9 })
+  @v := VecPow { x: 2, y: 3 }
+  assert(@v ** 3 == VecPow { x: 8, y: 27 })
+  @v **= 2
+  assert(@v == VecPow { x: 4, y: 9 })
 
   // Numeric constants
   assert(float.INF.inf?() and not float.INF.finite?() and not float.INF.nan?())

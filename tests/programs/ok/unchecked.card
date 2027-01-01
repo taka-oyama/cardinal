@@ -1,10 +1,10 @@
 // Integers in an `unchecked` wrap when they overflow, instead of stopping the program.
-struct P { mut n: int }
+struct P { n: int }
 // FNV-1a with 64 bits, so half of what it gives is negative. The start is 0xcbf29ce484222325.
 fn hash($text: str): int {
-  $h := -3_750_763_034_362_895_579
-  unchecked { for $c in $text { $h = ($h ^ ($c as int)) * 1_099_511_628_211 } }
-  $h
+  @h := -3_750_763_034_362_895_579
+  unchecked { for $c in $text { @h = (@h ^ ($c as int)) * 1_099_511_628_211 } }
+  @h
 }
 fn mixed($n: int): int {
   unchecked { if $n < 0 { return -($n * 7) }; $n * $n * $n }
@@ -20,12 +20,12 @@ fn main() {
   print(hash("hello"))                                                                                                       //> -6615550055289275125
   print($"{mixed(3_000_000)} {mixed($low)}")                                                                                 //> 8553255926290448384 -9223372036854775808
   // Parts of a value.
-  $p := P { n: int.MAX }
-  unchecked { $p.n += 10 }
-  print($p) //> P { n: -9223372036854775799 }
-  $xs := [int.MAX, 1]
-  unchecked { for &$x in &$xs { $x += 10 }; $xs[1] -= 20 }
-  print($xs) //> [-9223372036854775799, -9]
+  @p := P { n: int.MAX }
+  unchecked { @p.n += 10 }
+  print(@p) //> P { n: -9223372036854775799 }
+  @xs := [int.MAX, 1]
+  unchecked { for &@x in &@xs { @x += 10 }; @xs[1] -= 20 }
+  print(@xs) //> [-9223372036854775799, -9]
   // It reaches into closures.
   print(unchecked([int.MAX, 100].map(|$x| $x * 2)))     //> [-2, 200]
   print(unchecked { $f := |$x: int| $x + $max; $f(5) }) //> -9223372036854775804
@@ -33,6 +33,6 @@ fn main() {
   print(unchecked($max + 1 + checked($max + 1).unwrap_or(0))) //> -9223372036854775808
   print(checked($max + unchecked($max * 2)))                  //> some(9223372036854775805)
   // Other values work as ever.
-  print(unchecked { $s := "a"; $s += "b"; $"{$s} {1.5 * -2.0} {(1.5).pow(2.0)} {(-1.5).abs()} {int.MAX + 2}" }) //> ab -3.0 2.25 1.5 -9223372036854775807
+  print(unchecked { @s := "a"; @s += "b"; $"{@s} {1.5 * -2.0} {(1.5).pow(2.0)} {(-1.5).abs()} {int.MAX + 2}" }) //> ab -3.0 2.25 1.5 -9223372036854775807
   print(unchecked { $max + 1 }.wrapping_sub(1))                                                                 //> 9223372036854775807
 }

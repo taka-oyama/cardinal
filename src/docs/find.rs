@@ -214,7 +214,7 @@ mod tests {
             };
             let Tok::Ident(name) = &t.tok else { continue };
             let declared = i.checked_sub(1).is_some_and(|i| toks[i].tok == Tok::Kw("fn"));
-            if is(i.checked_sub(1), &["."]) || is(Some(i + 1), &["("]) && !declared && name != "test" {
+            if is(i.checked_sub(1), &["."]) || is(Some(i + 1), &["("]) && !declared && name != "test" && name != "pub" {
                 out.push((name.clone(), t.span));
             }
         }

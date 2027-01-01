@@ -1,2 +1,2 @@
-fn f(&$x: int): seq<int> { yield $x } //! cannot take a reference
+fn f(&@x: int): seq<int> { yield @x } //! cannot take a reference
 fn main() {}

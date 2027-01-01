@@ -17,17 +17,17 @@ fn main() {
   $p := P { x: 5, y: "why", z: [1, 2] }
   $type := Type.of($p)
   // The lists are shared until one of them changes.
-  $tags := $type.fields[0].attributes<Tag>()
-  $tags.push!(Tag.a)
-  print($"{$tags} {$type.fields[0].attributes<Tag>()}") //> [b(1), b(2), a] [b(1), b(2)]
-  $none := $type.fields[2].attributes<Tag>()
-  $none.push!(Tag.b(9))
-  print($"{$none} {$type.fields[2].attributes<Tag>()} {$type.fields[2].attributes<Other>()}")                     //> [b(9)] [] []
+  @tags := $type.fields[0].attributes<Tag>()
+  @tags.push!(Tag.a)
+  print($"{@tags} {$type.fields[0].attributes<Tag>()}") //> [b(1), b(2), a] [b(1), b(2)]
+  @none := $type.fields[2].attributes<Tag>()
+  @none.push!(Tag.b(9))
+  print($"{@none} {$type.fields[2].attributes<Tag>()} {$type.fields[2].attributes<Other>()}")                     //> [b(9)] [] []
   print($"{$type.fields[1].attributes<Tag>()} {$type.fields[1].attributes<Other>()} {$type.attributes<Other>()}") //> [a] [Other { n: 2 }] [Other { n: 1 }]
   // `get` with `unwrap` gives a copy.
-  $z := $type.fields[2].get<arr<int>>($p).unwrap()
-  $z.push!(3)
-  print($"{$z} {$p.z} {$type.fields[2].get<arr<int>>($p).unwrap()}")                                          //> [1, 2, 3] [1, 2] [1, 2]
+  @z := $type.fields[2].get<arr<int>>($p).unwrap()
+  @z.push!(3)
+  print($"{@z} {$p.z} {$type.fields[2].get<arr<int>>($p).unwrap()}")                                          //> [1, 2, 3] [1, 2] [1, 2]
   print($"{$type.fields[0].get<int>($p).unwrap() + 1} {$type.fields[1].get<str>($p).unwrap()} {numbers($p)}") //> 6 why [some(5), none, none]
   $s := Shape.label("big", 7)
   $label := Type.of($s).variants[2].fields

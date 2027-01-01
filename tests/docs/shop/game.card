@@ -3,19 +3,19 @@ use player.{End, Player, Prints as P}
 
 extend str impl P
 
-struct Axe { mut damage: int, name: str }
+struct Axe { damage: int, name: str }
 
 fn shown($players: arr<player.Player>): arr<str> { $players.map(|$p| $p.show()) }
 fn any<T: P>($x: T): str { $x.show() }
 
 fn main() {
-  $ana := Player.new("Ana")
+  @ana := Player.new("Ana")
   $bo := player.Player.new("Bo")
-  $ana.heal!(10)
-  // $ana.heal!(11) is no use, and neither is this:
+  @ana.heal!(10)
+  // @ana.heal!(11) is no use, and neither is this:
   print("heal!")
-  if $ana > $bo { print($ana.name.pad_start(5, '.') + any("hi")) }
-  print(shown([$ana, $bo]))
+  if @ana > $bo { print(@ana.name.pad_start(5, '.') + any("hi")) }
+  print(shown([@ana, $bo]))
   $end: End = .won
   print(match $end { .won => End.won.value(), End.lost => Player.MAX })
   print(End.from(1))

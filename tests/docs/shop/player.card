@@ -5,15 +5,15 @@ mod player
 pub struct Player impl Prints, Ord<int> {
   pub name: str
   /// Never above `MAX`.
-  pub mut health: int
+  pub health: int
   secret: str
 
   pub const MAX: int = 100
 
   /// Gives back health, up to `MAX`.
   ///
-  /// $player.heal!(5)
-  pub fn heal!(&$self, $amount: int) { $self.health = ($self.health + $amount).min(self.MAX) }
+  /// @player.heal!(5)
+  pub fn heal!(&@self, $amount: int) { @self.health = (@self.health + $amount).min(self.MAX) }
 
   pub over fn show($self): str { $"{$self.name}: {$self.health}" }
   pub fn order($self): int { $self.health }
@@ -36,7 +36,7 @@ enum Potion {
   /// As strong as you like.
   custom(power: int)
 
-  fn heal!(&$self) { $self = .small }
+  fn heal!(&@self) { @self = .small }
 }
 
 /// Reads a player from a file.
@@ -47,7 +47,7 @@ fn load(
 ): result<Player, str> { err($"{$path}{$extras}") }
 
 test("heals") {
-  $p := Player.new("Ana")
-  $p.heal!(5)
-  assert($p.health == 55)
+  @p := Player.new("Ana")
+  @p.heal!(5)
+  assert(@p.health == 55)
 }

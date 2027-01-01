@@ -1,5 +1,4 @@
-struct S { limit: int }
 fn main() {
-  $s := S { limit: 11 }
-  $s.limit = 12 //! cannot change field `limit` of `S` because it is not mutable
-}
+  $limit := 11
+  $limit = 12 //! cannot change `$limit`, as only variables with `@` can change
+}             //! declare it as `@limit`

@@ -1,0 +1,4 @@
+struct Bad {
+  ro pub x: int //! `pub` goes before `ro`
+}
+fn main() {}

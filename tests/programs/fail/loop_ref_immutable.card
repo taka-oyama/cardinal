@@ -1,0 +1,4 @@
+fn main() {
+  @xs := [1]
+  for &$x in &@xs {} //! expected a variable such as `@name` after `&`
+}

@@ -2,4 +2,4 @@ struct Money impl Add {
   cents: int
   pub fn add($self, $other: self): self { self { cents: $self.cents + $other.cents } } //! the result does not fit in `int`
 }
-fn main() { $m := [Money { cents: int.MAX }]; $m[0] += Money { cents: 100 } }
+fn main() { @m := [Money { cents: int.MAX }]; @m[0] += Money { cents: 100 } }

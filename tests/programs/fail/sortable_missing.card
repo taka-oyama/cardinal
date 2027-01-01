@@ -1,5 +1,5 @@
 struct P { n: int }
 fn main() {
-  $ps := [P { n: 1 }]
-  $ps.sort!() //! `P` cannot be ordered
+  @ps := [P { n: 1 }]
+  @ps.sort!() //! `P` cannot be ordered
 }             //! write `struct P impl Ord<int> { .. }` with `pub fn order($self): int`, or with another type

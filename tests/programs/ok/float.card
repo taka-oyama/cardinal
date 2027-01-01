@@ -2,16 +2,16 @@
 
 fn half($x: float): float { $x / 2.0 }
 fn mean($xs: arr<float>): float {
-  $sum := 0.0
-  for $x in $xs { $sum += $x }
-  $sum / $xs.len() as float
+  @sum := 0.0
+  for $x in $xs { @sum += $x }
+  @sum / $xs.len() as float
 }
 fn length($x: float, $y: float): float { ($x * $x + $y * $y).sqrt() }
 fn minus($x: float): str { $"{-$x} {$x.abs()} {(-1.5 + $x).round()}" }
 fn methods($x: float): (float, float, float, float, bool) { ($x.floor(), $x.ceil(), $x.pow(2.0), $x.min(1.0).max(0.5), $x.nan?()) }
 fn from($x: int): float { $x as float }
 fn kind($x: float): str { match $x { ..<0.0 => "negative", 0.0...1.0 => "small", _ => "other" } }
-fn largest($xs: arr<float>): float { $xs := $xs; $xs.sort!(); $xs[$xs.len() - 1] }
+fn largest($xs: arr<float>): float { @xs := $xs; @xs.sort!(); @xs[@xs.len() - 1] }
 fn shown($x: float = 2.5): str { $"{$x}" }
 // A generic number can be negated.
 fn flip<T: Num>($x: T): T { if $x.zero?() { $x } else { -$x } }

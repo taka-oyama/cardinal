@@ -1,2 +1,2 @@
-fn show(&$xs: arr<int>) { spawn print($xs) } //! a task cannot use `$xs`, which is only a reference here
-fn main() { $xs := [1]; show(&$xs) }
+fn show(&@xs: arr<int>) { spawn print(@xs) } //! a task cannot use `@xs`, which is only a reference here
+fn main() { @xs := [1]; show(&@xs) }

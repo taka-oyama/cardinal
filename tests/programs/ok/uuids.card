@@ -24,7 +24,7 @@ fn describe($id: uuid = uuid.NIL): str {
   }
 }
 
-fn is_nil_ref(&$id: uuid): bool { $id.nil?() }
+fn is_nil_ref($id: uuid): bool { $id.nil?() }
 
 fn main() {
   // Every new one is different.
@@ -34,13 +34,13 @@ fn main() {
   print(($"{$a}".len(), $a.version(), $a.timestamp())) //> (36, some(4), none)
 
   // Version 7 starts with the time, so later ones are greater.
-  $made: arr<uuid> = []
-  for _ in 0..<1000 { $made.push!(uuid.v7()) }
-  $sorted := $made
-  $sorted.sort!()
-  print($made == $sorted and $made[0] < $made[999]) //> true
-  print($made[0].version())                         //> some(7)
-  $ts := $made[0].timestamp().unwrap()
+  @made: arr<uuid> = []
+  for _ in 0..<1000 { @made.push!(uuid.v7()) }
+  @sorted := @made
+  @sorted.sort!()
+  print(@made == @sorted and @made[0] < @made[999]) //> true
+  print(@made[0].version())                         //> some(7)
+  $ts := @made[0].timestamp().unwrap()
   print($ts >= instant.now().sub(1m) and $ts <= instant.now() + 1m) //> true
 
   // Text is read in either case and shown in lowercase.
@@ -58,7 +58,7 @@ fn main() {
   print((uuid.MAX, uuid.NIL.version(), uuid.MAX.version()))                  //> (ffffffff-ffff-ffff-ffff-ffffffffffff, none, none)
   print((describe(), describe(EMPTY_ID), describe(uuid.MAX), describe($id))) //> ("nil", "nil", "max", "other")
   $nil := uuid.NIL
-  print((EMPTY_ID is uuid.NIL, is_nil_ref(&$nil))) //> (true, true)
+  print((EMPTY_ID is uuid.NIL, is_nil_ref($nil))) //> (true, true)
 
   $bytes := $id.to_bin()
   print(($bytes.len(), $bytes[0], $bytes[15])) //> (16, 248, 246)

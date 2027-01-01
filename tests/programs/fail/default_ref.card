@@ -1,2 +1,2 @@
-fn f(&$a: int = 5): int { $a } //! a parameter that takes a reference cannot have a default
+fn f(&@a: int = 5): int { @a } //! a parameter that takes a reference cannot have a default
 fn main() { print(f()) }

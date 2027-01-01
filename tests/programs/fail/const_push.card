@@ -3,4 +3,4 @@ const PORTS: map<str, int> = ["http": 80]
 fn main() {
   SIZES.push!(4) //! cannot call a method that changes the constant `SIZES`
 }
-//! as in `$sizes := SIZES`
+//! as in `@sizes := SIZES`

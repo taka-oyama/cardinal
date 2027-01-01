@@ -73,7 +73,7 @@ pub struct FixedClock impl Clock {
 
 /// Starts at a given point in time and only moves when `advance!` or `set!` is called.
 pub struct VirtualClock impl Clock {
-  mut at: instant
+  at: instant
   zone: TimeZone
 
   /// One that starts at this point in time and stands still until it is told to move.
@@ -83,12 +83,12 @@ pub struct VirtualClock impl Clock {
 
   /// Moves it on by this duration, or back by a negative one.
   ///
-  /// $clock := time.VirtualClock.new(i"2026-12-27 12:00Z")
-  /// $clock.advance!(1h)
-  /// $clock.now()   //> 2026-12-27T13:00:00Z
-  pub fn advance!(&$self, $duration: dur) { $self.at = $self.at.add($duration) }
+  /// @clock := time.VirtualClock.new(i"2026-12-27 12:00Z")
+  /// @clock.advance!(1h)
+  /// @clock.now()   //> 2026-12-27T13:00:00Z
+  pub fn advance!(&@self, $duration: dur) { @self.at = @self.at.add($duration) }
   /// Moves it to this point in time, which can also be an earlier one.
-  pub fn set!(&$self, $at: instant) { $self.at = $at }
+  pub fn set!(&@self, $at: instant) { @self.at = $at }
 }
 
 /// The system clock shifted by a fixed duration, so time still moves forward at normal speed.
@@ -128,18 +128,18 @@ pub struct Stopwatch {
   pub fn running?($self): bool { $self.running }
 
   /// Stops it, and gives what it has measured. If it is stopped already, nothing changes.
-  pub fn stop!(&$self): dur {
+  pub fn stop!(&@self): dur {
     $now := __clock()
-    if $self.running { $self = self { running: false, base: $now - $self.base } }
-    dur.from_nanos($self.base)
+    if @self.running { @self = self { running: false, base: $now - @self.base } }
+    dur.from_nanos(@self.base)
   }
   /// Goes on after a `stop!`. The time in between does not count.
-  pub fn resume!(&$self) { if not $self.running { $self = self { running: true, base: __clock() - $self.base } } }
+  pub fn resume!(&@self) { if not @self.running { @self = self { running: true, base: __clock() - @self.base } } }
   /// Starts from zero again, and gives what it had measured. No time is lost between the two.
-  pub fn restart!(&$self): dur {
+  pub fn restart!(&@self): dur {
     $now := __clock()
-    $total := if $self.running { $now - $self.base } else { $self.base }
-    $self = self { running: true, base: $now }
+    $total := if @self.running { $now - @self.base } else { @self.base }
+    @self = self { running: true, base: $now }
     dur.from_nanos($total)
   }
 }

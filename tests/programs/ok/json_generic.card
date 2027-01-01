@@ -36,9 +36,9 @@ fn start<T: Codec>($text: str, $value: T = try! load<T>($text)): T { $value }
 
 // In methods of a generic type, with a type parameter of their own too.
 struct Store<T: Codec> {
-  mut texts: arr<str>
+  texts: arr<str>
 
-  fn add!(&$self, $value: T) { $self.texts.push!(Json.encode($value)) }
+  fn add!(&@self, $value: T) { @self.texts.push!(Json.encode($value)) }
   fn get($self, $i: int): T { try! Json.decode<T>($self.texts[$i]) }
   fn with<U: Codec>($self, $i: int, $other: str): (T, U) { ($self.get($i), try! load<U>($other)) }
   fn read($text: str): result<T, str> { load<T>($text) }
@@ -98,10 +98,10 @@ fn main() {
   print(start<int>("7"))   //> 7
   print(start("7", "own")) //> own
 
-  $posts: Store<Post> = Store { texts: [] }
-  $posts.add!(Post { id: 2, title: "Two" })
-  print($posts.get(0).title)          //> Two
-  print($posts.with<bool>(0, "true")) //> (Post { id: 2, title: "Two" }, true)
+  @posts: Store<Post> = Store { texts: [] }
+  @posts.add!(Post { id: 2, title: "Two" })
+  print(@posts.get(0).title)          //> Two
+  print(@posts.with<bool>(0, "true")) //> (Post { id: 2, title: "Two" }, true)
   $n: result<int, str> = Store.read("5")
   print($n) //> ok(5)
 

@@ -1,5 +1,5 @@
 fn f($a: int) {}
 fn main() {
   $a := 1
-  f(&$a) //! remove the `&`
+  f(&@a) //! remove the `&`
 }

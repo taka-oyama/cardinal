@@ -1,31 +1,31 @@
 // What a closure uses can change before the closure stands there, but not in a later argument.
-struct Pair { mut a: int, mut b: int }
+struct Pair { a: int, b: int }
 
 fn beside($f: fn(): int, $n: int): (int, int) { ($f(), $n) }
-fn next!(&$i: int): int { $i += 1; $i }
+fn next!(&@i: int): int { @i += 1; @i }
 fn sum($xs: fn(): seq<int>, $n: int): int { $xs().fold(0, |$a, $x| $a + $x) * 100 + $n }
 fn both($f: fn(int): int): (int, int) { beside(|| $f(1), $f(2)) }
 
 fn main() {
   // The receiver and earlier arguments come first, in the order in which they are written.
-  $xs := [1, 2, 3]
-  print($xs.pop!().map(|$x| $x * 10 + $xs.len())) //> some(32)
-  $n := 1
-  print(beside(n: next!(&$n), f: || $n))              //> (2, 2)
-  print(beside(n: next!(&$n), f: || { $n += 1; $n })) //> (4, 3)
+  @xs := [1, 2, 3]
+  print(@xs.pop!().map(|$x| $x * 10 + @xs.len())) //> some(32)
+  @n := 1
+  print(beside(n: next!(&@n), f: || @n))              //> (2, 2)
+  print(beside(n: next!(&@n), f: || { @n += 1; @n })) //> (4, 3)
 
   // A later argument can read the variable, or change another one or another part.
-  print(beside(|| { $n += 1; $n }, $n)) //> (5, 4)
-  $m := 0
-  print(beside(|| $n, next!(&$m))) //> (5, 1)
-  $p := Pair { a: 1, b: 2 }
-  print(beside(|| $p.a, next!(&$p.b)))           //> (1, 3)
-  print(beside(|| 7, { $t := $n; $t += 1; $t })) //> (7, 6)
+  print(beside(|| { @n += 1; @n }, @n)) //> (5, 4)
+  @m := 0
+  print(beside(|| @n, next!(&@m))) //> (5, 1)
+  @p := Pair { a: 1, b: 2 }
+  print(beside(|| @p.a, next!(&@p.b)))           //> (1, 3)
+  print(beside(|| 7, { @t := @n; @t += 1; @t })) //> (7, 6)
 
   // One with `yield` has its own copy.
-  print(sum(|| { yield $n }, next!(&$n))) //> 506
+  print(sum(|| { yield @n }, next!(&@n))) //> 506
 
   // The function that `both` got sees all changes, also if a closure calls it.
-  $seen := 0
-  print(both(|$x| { $seen += $x; $seen })) //> (3, 2)
+  @seen := 0
+  print(both(|$x| { @seen += $x; @seen })) //> (3, 2)
 }
