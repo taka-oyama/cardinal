@@ -632,7 +632,7 @@ impl Vm<'_> {
             }
             (AddMonths, [Value::Int(days), Value::Int(n)]) => int(time::add_months(*days, *n)),
             (FindZone, [s]) => result(zone::find(text(s)).map(Value::str).map_err(Value::str)),
-            (LocalZone, _) => Value::str(zone::local()),
+            (LocalZone, _) => zone::local().map(Value::str).or_else(|m| panic(span, m))?,
             (ZonedAt, [z, Value::Wide(n)]) => result(zone::at(text(z), **n).map(zoned).map_err(Value::str)),
             (ZonedShown, [z, Value::Wide(n)]) => result(zone::shown(text(z), **n).map(zoned).map_err(Value::str)),
 

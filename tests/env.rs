@@ -1,4 +1,4 @@
-//! Runs programs that use the modules `env`, `proc` and `os`, with arguments, environment variables and exit codes.
+//! Runs programs that use the modules `env`, `proc`, `os` and `time`, with arguments, environment variables and exit codes.
 
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -181,6 +181,46 @@ fn main() {
         cardinal().arg(&path).env_remove("CARDINAL_X"),
         "the environment variable `CARDINAL_X` is not set",
     );
+}
+
+#[test]
+fn local_time_zone() {
+    let path = file(
+        "zone.card",
+        r#"
+use time.TimeZone
+fn main() {
+  $zone := TimeZone.local()
+  print($"{$zone.name()} {$zone.at(@"2026-07-01T12:00:00Z")}")
+}
+"#,
+    );
+    let rule = "local 2026-07-01T08:00:00-04:00\n";
+    let tokyo = "Asia/Tokyo 2026-07-01T21:00:00+09:00[Asia/Tokyo]\n";
+    for (zone, want) in [
+        ("Asia/Tokyo", tokyo),
+        (":Asia/Tokyo", tokyo),
+        ("/usr/share/zoneinfo/Asia/Tokyo", tokyo),
+        ("EST5EDT,M3.2.0,M11.1.0", rule),
+        ("", "UTC 2026-07-01T12:00:00Z\n"),
+    ] {
+        prints(cardinal().arg(&path).env("TZ", zone), want);
+    }
+
+    for zone in ["Asia/Tokio", "+09:00", "/no/such/file", " ", "Etc/Unknown"] {
+        let (out, errors, ok) = run(cardinal().arg(&path).env("TZ", zone));
+        assert!(!ok && out.is_empty(), "{out}");
+        let want = format!("runtime error: the environment variable `TZ` is {zone:?}, which is not a time zone\n");
+        assert!(errors.contains(&want), "{errors}");
+        // The error points to the call in the program.
+        assert!(errors.contains("zone.card:4:12\n"), "{errors}");
+    }
+    // It only matters to programs that ask for it.
+    let path = file(
+        "no_zone.card",
+        "use time.DateTime\nfn main() { print(DateTime.EPOCH) }\n",
+    );
+    prints(cardinal().arg(path).env("TZ", "Asia/Tokio"), "1970-01-01T00:00:00Z\n");
 }
 
 #[test]

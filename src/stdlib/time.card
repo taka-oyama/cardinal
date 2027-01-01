@@ -356,7 +356,8 @@ pub struct TimeZone impl Codec<str> {
 
   /// The zone with a name such as `Asia/Tokyo`, or an offset such as `+09:00`.
   pub fn new($name: str): result<self, str> { __zone($name).map(|$usual| self { name: $usual }) }
-  /// The time zone of the system.
+  /// The time zone in the environment variable `TZ`, or else that of the system, or UTC if it has none. It stays
+  /// the same until the program ends. A `TZ` that is not a time zone stops the program.
   pub fn local(): self { self { name: __local_zone() } }
 
   /// Its usual name, as in `Asia/Tokyo`, or its offset, as in `+09:00`.

@@ -9,8 +9,9 @@ use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
 use jiff::{Timestamp, ToSpan};
 use std::fmt::Write;
+use std::sync::OnceLock;
 
-/// The name of the time zone of the system, if it has no better one.
+/// The name of the local time zone, if it has no better one.
 const LOCAL: &str = "local";
 const UTC: &str = "UTC";
 
@@ -29,13 +30,25 @@ pub fn find(text: &str) -> Result<String, String> {
     }
 }
 
-/// The name of the time zone of the system. It is UTC if the system does not say.
-pub fn local() -> String {
-    let zone = TimeZone::system();
-    match zone.iana_name() {
-        _ if zone.is_unknown() => UTC.into(),
-        Some(name) => usual(name),
-        None => LOCAL.into(),
+/// The local time zone with its name, once a program has asked for it. It stays the same until the
+/// program ends, also if the system gets another one.
+static KEPT: OnceLock<Result<(String, TimeZone), String>> = OnceLock::new();
+
+/// The name of the local time zone: that of the variable `TZ`, or else that of the system. It is UTC
+/// if neither says, but a `TZ` that names no time zone is an error.
+pub fn local() -> Result<String, String> {
+    let kept = KEPT.get_or_init(find_local).as_ref();
+    kept.map(|(name, _)| name.clone()).map_err(Clone::clone)
+}
+
+fn find_local() -> Result<(String, TimeZone), String> {
+    // `jiff` looks at `TZ` first, and at the system only if it is not set.
+    match (TimeZone::try_system(), std::env::var_os("TZ")) {
+        (Ok(zone), _) if !zone.is_unknown() => Ok((zone.iana_name().map_or(LOCAL.into(), usual), zone)),
+        (_, Some(text)) if !text.is_empty() => Err(format!(
+            "the environment variable `TZ` is {text:?}, which is not a time zone"
+        )),
+        _ => Ok((UTC.into(), TimeZone::UTC)),
     }
 }
 
@@ -58,8 +71,8 @@ fn zone(name: &str) -> Result<TimeZone, String> {
             Offset::from_seconds(secs as i32).expect("less than a day"),
         ));
     }
-    match name {
-        LOCAL => Ok(TimeZone::system()),
+    match KEPT.get() {
+        Some(Ok((local, zone))) if local == name => Ok(zone.clone()),
         _ => TimeZone::get(name).map_err(|_| format!("the time zone {name:?} is gone")),
     }
 }

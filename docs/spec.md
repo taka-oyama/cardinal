@@ -3068,12 +3068,20 @@ A `DateTime` is ordered by its point in time, but `==` compares the zone too. Co
 | --- | --- |
 | `TimeZone.new($name): result<TimeZone, str>` | A name such as `Asia/Tokyo`, in capitals or not, or an offset such as `+09:00` |
 | `TimeZone.UTC` | |
-| `TimeZone.local()` | That of the system, or UTC if it has none |
+| `TimeZone.local()` | That of the computer, see below |
 | `name(): str` | |
 | `at($instant): DateTime` | That `instant` in this time zone |
 | `offset($instant): dur` | How far its clocks are ahead of UTC then |
 
 The rules come from the time zone data of the system. If it has none, they come from a copy in the interpreter.
+
+`TimeZone.local()` takes the first of these that there is:
+
+1. The environment variable `TZ`. It is a name such as `Asia/Tokyo`, the path of a file with time zone data, or a rule such as `EST5EDT,M3.2.0,M11.1.0`. An empty one is UTC. Anything else stops the program, as times in the wrong zone are hard to notice.
+2. `/etc/localtime`, which is mostly a link to a file such as `/usr/share/zoneinfo/Asia/Tokyo`. The name of the zone comes from that path.
+3. UTC, as in many containers.
+
+A program looks for it once, when it first needs it. From then on it stays the same until the program ends, also if the system gets another one. A rule or a file that does not tell the name of its zone gives one with the name `local`, and a `DateTime` in it is shown with its offset only, as in `2026-12-27T07:00:00-05:00`.
 
 A `Stopwatch` uses a clock that never goes back. It counts in nanoseconds, or in the finest steps that the system has, and nothing is rounded. Starting and reading it adds about 0.1 microseconds of its own. To time something as short as that, measure many runs of it at once.
 
