@@ -11,16 +11,16 @@ native fn __verify_hmac_sha256($data: bin, $signature: bin, $key: bin): bool
 pub fn sha256($data: bin): bin { __sha256($data) }
 pub fn sha512($data: bin): bin { __sha512($data) }
 
-// The one of gzip, zip and PNG.
+/// The CRC-32 of gzip, zip and PNG.
 pub fn crc32($data: bin): int { __crc32($data) }
 
-// The same on every machine and in every version of the interpreter, as programs store it. The first
-// one gives the 64 bits as an `int`, so the upper half of what other languages show is negative here. Of a
-// seed all 64 bits count too, so -1 is the largest one of other languages.
+// Of a seed all 64 bits count too, so -1 is the largest one of other languages.
+/// The 64 bits of XXH3 as an `int`, so the upper half of what other languages show is negative here. It is the
+/// same on every machine and in every version of the interpreter, so programs can store it.
 pub fn xxh3($data: bin, $seed: int = 0): int { __xxh3($data, $seed) }
 pub fn xxh3_128($data: bin): bin { __xxh3_128($data) }
 
-// What can be the key of an HMAC. The method has a name of its own, as it gives out what is in a `secret`.
+/// What can be the key of an HMAC. The method has a name of its own, as it gives out what is in a `secret`.
 pub trait HmacKey { fn to_hmac_key($self): bin }
 extend bin impl HmacKey { pub fn to_hmac_key($self): bin { $self } }
 extend str impl HmacKey { pub fn to_hmac_key($self): bin { $self.to_bin() } }
@@ -28,7 +28,7 @@ extend secret impl HmacKey { pub fn to_hmac_key($self): bin { $self.reveal().to_
 
 pub fn hmac_sha256($data: bin, $key: HmacKey): bin { __hmac_sha256($data, $key.to_hmac_key()) }
 
-// Takes equally long wherever the signature is wrong, so that nobody can work it out byte by byte.
+/// Takes equally long wherever the signature is wrong, so that nobody can work it out byte by byte.
 pub fn verify_hmac_sha256?($data: bin, $signature: bin, $key: HmacKey): bool {
   __verify_hmac_sha256($data, $signature, $key.to_hmac_key())
 }

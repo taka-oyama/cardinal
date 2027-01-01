@@ -66,6 +66,35 @@ impl Sources {
         start
     }
 
+    /// The name of the file that this is in, and the place in it.
+    pub fn place(&self, at: u32) -> (&str, u32) {
+        let file = self
+            .files
+            .iter()
+            .rev()
+            .find(|f| f.start <= at)
+            .expect("a place in a file");
+        (&file.name, at - file.start)
+    }
+
+    /// The text of a span, which is in one file.
+    pub fn text(&self, span: Span) -> &str {
+        let file = self
+            .files
+            .iter()
+            .rev()
+            .find(|f| f.start <= span.start)
+            .expect("a span in a file");
+        let end = (span.end - file.start) as usize;
+        file.text
+            .get((span.start - file.start) as usize..end)
+            .unwrap_or_default()
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.files.iter().map(|f| f.name.as_str())
+    }
+
     pub fn render(&self, kind: &str, d: &Diag) -> String {
         let file = self
             .files

@@ -192,11 +192,13 @@ impl<'a> Checker<'a> {
             ..call_of(span)
         };
         let Some(head) = t.head() else {
+            self.note_trait(tid, span);
             let s = Subst::from([(self.traits[tid as usize].self_param, t.clone())]);
             call.types = self.used(&s, span);
             return Ok((E::TraitCall(tid, 0, Box::new(call)), t));
         };
         let fid = self.impl_fns[&(tid, head)][0];
+        self.note_fn(fid, span);
         let sig = self.fns[fid as usize].clone();
         let s = self.instantiate(&sig.params, span);
         self.unify(&subst(&sig.inputs[0].1, &s), &t);
@@ -288,6 +290,9 @@ impl<'a> Checker<'a> {
         if own && self.cx.shown != Some(span) {
             let (same, _) = self.call_operator(EQ, t, vec![a, b], span)?;
             return Ok(if not { E::Not(Box::new(same)) } else { same });
+        }
+        if own && let Some(fids) = self.shallow(t).head().and_then(|h| self.impl_fns.get(&(EQ, h))) {
+            self.note_fn(fids[0], span);
         }
         let op = if not { BinOp::Ne } else { BinOp::Eq };
         let (a, b) = (Box::new(a), Box::new(b));

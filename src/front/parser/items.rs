@@ -119,6 +119,7 @@ impl Parser {
             return Err(d);
         }
         let attributes = self.attributes()?;
+        let start = self.span();
         let public = self.public()?;
         if self.marks_over(0) && self.peek_at(1) == &Tok::Kw("fn") {
             return Err(Diag::new(self.span(), "a function outside of types replaces nothing")
@@ -139,7 +140,7 @@ impl Parser {
             ));
         }
         if self.is_word("extend") {
-            return self.extend();
+            return self.extend(start);
         }
         let Tok::Kw(kw) = *self.peek() else {
             return Err(self.unexpected(ITEMS));
@@ -155,6 +156,7 @@ impl Parser {
                     self.no_body(&func)?;
                 }
                 Ok(Item::Fn(Fn {
+                    head: start.to(func.head),
                     attributes,
                     native,
                     ..func
@@ -164,7 +166,8 @@ impl Parser {
                 self.bump();
                 let name = self.path("a struct name")?;
                 let generics = self.generics()?;
-                let (fields, members) = self.type_body("fields", |p, attributes| {
+                let (fields, members, end) = self.type_body("fields", |p, attributes| {
+                    let start = p.span();
                     // A field can have the name `pub` or `mut` too.
                     let public = p.peek_at(1) != &Tok::Punct(":") && p.public()?;
                     let mutable = p.peek_at(1) != &Tok::Punct(":") && p.is_word("mut");
@@ -178,6 +181,7 @@ impl Parser {
                     p.expect(":")?;
                     let ty = p.ty()?;
                     Ok(Field {
+                        head: start.to(p.prev_span()),
                         attributes,
                         public,
                         mutable,
@@ -186,6 +190,7 @@ impl Parser {
                     })
                 })?;
                 Ok(Item::Struct {
+                    head: start.to(end),
                     attributes,
                     public,
                     name,
@@ -199,7 +204,8 @@ impl Parser {
                 let name = self.path("an enum name")?;
                 let generics = self.generics()?;
                 let backing = self.backing()?;
-                let (variants, mut members) = self.type_body("variants", |p, attributes| {
+                let (variants, mut members, end) = self.type_body("variants", |p, attributes| {
+                    let start = p.span();
                     if p.is_word("pub") && matches!(p.peek_at(1), Tok::Ident(_)) {
                         return Err(Diag::new(p.span(), "a variant can be used wherever its enum can")
                             .help(format!("remove this, and write `pub enum {}`", name.name)));
@@ -216,6 +222,7 @@ impl Parser {
                     };
                     let value = p.variant_value(&name, backing.as_ref(), &variant)?;
                     Ok(Variant {
+                        head: start.to(p.prev_span()),
                         attributes,
                         name: variant,
                         types,
@@ -227,6 +234,7 @@ impl Parser {
                     add_value_fns(&name, ty, &variants, &mut members)?;
                 }
                 Ok(Item::Enum {
+                    head: start.to(end),
                     attributes,
                     public,
                     name,
@@ -241,23 +249,25 @@ impl Parser {
                 let name = self.ident("a trait name")?;
                 let generics = self.generics()?;
                 Ok(Item::Trait {
+                    head: start.to(self.prev_span()),
                     public,
                     name,
                     generics,
                     fns: self.members(&Owner::Trait)?.fns,
                 })
             }
-            "const" => Ok(Item::Const(self.constant(public)?)),
+            "const" => Ok(Item::Const(self.constant(start, public)?)),
             _ => Err(self.unexpected(ITEMS)),
         }
     }
 
     /// `extend str impl Slug { .. }`, whose `{}` can be left out if it holds nothing.
-    pub(super) fn extend(&mut self) -> R<Item> {
+    pub(super) fn extend(&mut self, start: Span) -> R<Item> {
         self.bump();
         let generics = self.generics()?;
         let target = self.ty()?;
         let traits = self.traits()?;
+        let head = start.to(self.prev_span());
         let mut members = Members::default();
         if self.is("{") {
             members = self.members(&Owner::Extend)?;
@@ -266,6 +276,7 @@ impl Parser {
         }
         members.traits = traits;
         Ok(Item::Extend {
+            head,
             generics,
             target,
             members,
@@ -342,7 +353,7 @@ impl Parser {
         Err(Diag::new(self.prev_span(), msg).help(help))
     }
 
-    pub(super) fn constant(&mut self, public: bool) -> R<Const> {
+    pub(super) fn constant(&mut self, start: Span, public: bool) -> R<Const> {
         self.bump();
         let name = self.ident("a constant name")?;
         if self.is("=") || self.is(":=") {
@@ -353,11 +364,13 @@ impl Parser {
         }
         self.expect(":")?;
         let ty = self.ty()?;
+        let head = start.to(self.prev_span());
         self.expect("=")?;
         let value = self.expr()?;
         self.no_comma("a constant")?;
         self.end_of_stmt()?;
         Ok(Const {
+            head,
             public,
             name,
             ty,
@@ -396,6 +409,7 @@ impl Parser {
             return Err(Diag::new(name.span, "a test cannot use `yield`"));
         }
         Ok(Fn {
+            head: Span::default(),
             attributes: vec![],
             public: false,
             over: None,
@@ -505,6 +519,7 @@ impl Parser {
         }
         defaults_last(&params, "field")?;
         let make = Fn {
+            head: Span::default(),
             attributes: vec![],
             public: false,
             over: None,
@@ -522,13 +537,14 @@ impl Parser {
 
     /// What follows the name of a struct or enum: its traits, and in the `{ .. }` its fields or variants
     /// and then its other members. A `,` or a newline ends a field or variant. `what` names them, and
-    /// `part` parses one of them after its attributes.
+    /// `part` parses one of them after its attributes. Also gives what stands right in front of the `{`.
     pub(super) fn type_body<T>(
         &mut self,
         what: &str,
         mut part: impl FnMut(&mut Self, Vec<Expr>) -> R<T>,
-    ) -> R<(Vec<T>, Members)> {
+    ) -> R<(Vec<T>, Members, Span)> {
         let traits = self.traits()?;
+        let end = self.prev_span();
         self.note(mark::BLOCK);
         self.expect("{")?;
         let mut parts = Vec::new();
@@ -547,7 +563,7 @@ impl Parser {
             self.note(mark::PARTS_END);
         }
         let members = self.rest_of_members(&Owner::Type { parts: what })?;
-        Ok((parts, Members { traits, ..members }))
+        Ok((parts, Members { traits, ..members }, end))
     }
 
     /// Whether a method or a constant is next.
@@ -652,6 +668,7 @@ impl Parser {
             if let Some(first) = attributes.first() {
                 return Err(no_attributes(first.span));
             }
+            let start = self.span();
             let public = self.public()?;
             let over = self.over(of)?;
             let native = self.native();
@@ -673,7 +690,7 @@ impl Parser {
                     return Err(Diag::new(self.span(), "a trait has no constants")
                         .help("declare a method that gives the value, or put this in a type"));
                 }
-                out.consts.push(self.constant(public)?);
+                out.consts.push(self.constant(start, public)?);
                 continue;
             }
             if !self.is("fn") {
@@ -686,7 +703,12 @@ impl Parser {
             if native.is_some() {
                 self.no_body(&func)?;
             }
-            out.fns.push(Fn { over, native, ..func });
+            out.fns.push(Fn {
+                head: start.to(func.head),
+                over,
+                native,
+                ..func
+            });
             self.no_comma("a method")?;
         }
         Ok(out)
@@ -826,7 +848,7 @@ impl Parser {
     }
 
     pub(super) fn func(&mut self, public: bool, body_optional: bool) -> R<Fn> {
-        self.expect("fn")?;
+        let start = self.expect("fn")?;
         let mut name = self.member("a function name")?;
         self.mark(&mut name);
         let generics = self.generics()?;
@@ -860,6 +882,7 @@ impl Parser {
             .collect::<Vec<_>>();
         defaults_last(&params, "parameter")?;
         let ret = self.result()?;
+        let head = start.to(self.prev_span());
         self.yields = false;
         let body = if body_optional && !self.is("{") {
             None
@@ -872,6 +895,7 @@ impl Parser {
             return Err(Diag::new(p.span, "nothing here uses the parts of this tuple").help("give it one name"));
         }
         Ok(Fn {
+            head,
             attributes: vec![],
             public,
             over: None,
@@ -1037,6 +1061,7 @@ pub(super) fn add_value_fns(enum_: &Ident, ty: &TypeExpr, variants: &[Variant], 
         span: enum_.span,
     };
     let add = |name, self_mode, params, ret| Fn {
+        head: Span::default(),
         attributes: vec![],
         public: true,
         over: None,

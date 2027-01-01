@@ -195,6 +195,7 @@ fn main() {
 | Secrets | `secret.new($password)` is a text that `print` and JSON show as `***`. Only `reveal()` gives it back |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
 | Checks | `cardinal check` finds errors in all files of a project without running them, and warns about dropped results, as in `$xs.sort()` where `$xs.sort!()` was meant, and about variables and imports that nothing uses |
+| Looking things up | `cardinal doc src/` shows the types and functions of a project without their code, `cardinal doc str.trim` explains one thing, and `cardinal find Player.heal!` lists the places that use it, by meaning and not by text. [`AGENTS.md`](AGENTS.md) tells an AI how to work with them |
 | Tests | `test("name") { .. }` next to the code, `cardinal test` to run them, and an `assert` that shows both sides |
 | Larger programs | Modules with `mod`, `use` and `pub`. All names are private unless they say otherwise |
 | Calls | Default parameters and named arguments, as in `get("/users", retries: 5)` |
@@ -211,6 +212,8 @@ cargo build --release
 target/release/cardinal examples/players.card         # run a program
 target/release/cardinal check examples                # only check a file or folder, with warnings
 target/release/cardinal test examples                 # run the tests in a file or folder
+target/release/cardinal doc examples/players.card     # show what is in it, without the code
+target/release/cardinal find Player examples          # show where a name is declared and used
 target/release/cardinal fmt examples                  # give files their one style, as `go fmt` does
 target/release/cardinal examples/api.card             # start a web API on port 8080
 ```

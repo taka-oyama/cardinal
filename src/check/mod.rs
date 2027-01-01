@@ -10,6 +10,7 @@ mod builtins;
 mod codable;
 mod exhaustive;
 mod forms;
+mod found;
 mod infer;
 mod names;
 mod natives;
@@ -27,6 +28,7 @@ use crate::types::*;
 use crate::value::Value;
 use attributes::Attribute;
 use body::FnCx;
+pub use found::{Found, Target};
 use names::Names;
 use natives::{Home, Native, Within};
 use std::cell::Cell;
@@ -144,6 +146,9 @@ enum ConstState {
 
 struct Adt {
     name: String,
+    /// Where its name is, and those of its fields or variants.
+    at: u32,
+    parts_at: Vec<u32>,
     /// The full name if another type has the same one, for errors.
     shown: String,
     params: Vec<u32>,
@@ -171,6 +176,8 @@ struct Adt {
 #[derive(Clone)]
 struct Sig {
     name: String,
+    /// Where its name is.
+    at: u32,
     /// Type parameters: the enclosing ones first, then the function's own, and then the unnamed ones.
     params: Vec<u32>,
     outer: usize,
@@ -199,6 +206,8 @@ impl Sig {
 
 struct Trait {
     name: String,
+    /// Where its name is.
+    at: u32,
     /// What the names of its module start with.
     module: String,
     public: bool,
@@ -344,17 +353,22 @@ pub struct Checker<'a> {
     warnings: Vec<Diag>,
     /// Whether the program names `http.Client` or `http.Session`.
     sessions: Cell<bool>,
+    /// Gets what each name stands for, for `cardinal find`.
+    found: Option<&'a Found>,
 }
 
 /// Checks the prelude, the file a program starts with and those it uses. Only a program that will
-/// run needs a `main`. Gives the program and its warnings, or what is wrong with it.
-pub fn check(
-    files: &[Rc<ast::File>],
+/// run needs a `main`. Gives the program and its warnings, or what is wrong with it, and adds what each
+/// name stands for to `found`.
+pub fn check<'a>(
+    files: &'a [Rc<ast::File>],
     user_start: u32,
     end: Span,
     needs_main: bool,
+    found: Option<&'a Found>,
 ) -> Result<(ir::Program, Vec<Diag>), Vec<Diag>> {
     let mut c = Checker::new(files, user_start);
+    c.found = found;
     if let Err(d) = c.resolve_uses(files).and_then(|()| c.declare(files)) {
         c.diags.push(d);
         c.diags.sort_by_key(|d| d.span.start);
@@ -532,6 +546,7 @@ impl<'a> Checker<'a> {
             tests: vec![],
             closures: vec![],
             sessions: Cell::new(false),
+            found: None,
             user_start,
             diags: vec![],
             warnings: vec![],
@@ -616,6 +631,8 @@ impl<'a> Checker<'a> {
                     let shown = if same { self.own(&name.name) } else { name.name.clone() };
                     self.adts.push(Adt {
                         name: name.name.clone(),
+                        at: name.span.start,
+                        parts_at: vec![],
                         look: match name.name.as_str() {
                             "Date" if self.in_built_in() => ir::Look::Date,
                             "DateTime" if self.in_built_in() => ir::Look::DateTime,
@@ -669,6 +686,7 @@ impl<'a> Checker<'a> {
                     }));
                     self.traits.push(Trait {
                         name: name.name.clone(),
+                        at: name.span.start,
                         module: self.prefix(),
                         public: *public || file == PRELUDE,
                         self_param,
@@ -715,6 +733,7 @@ impl<'a> Checker<'a> {
                     let private = fields.iter().filter(|f| !f.public).map(|f| f.name.name.clone());
                     let mutable_fields = fields.iter().map(|f| f.mutable).collect();
                     let adt = &mut self.adts[id as usize];
+                    adt.parts_at = fields.iter().map(|f| f.name.span.start).collect();
                     adt.private = private.collect();
                     adt.mutable_fields = mutable_fields;
                     adt.kind = AdtKind::Struct(out);
@@ -759,6 +778,7 @@ impl<'a> Checker<'a> {
                         return err(name.span, "an enum can have at most 65535 variants");
                     }
                     let adt = &mut self.adts[id as usize];
+                    adt.parts_at = variants.iter().map(|v| v.name.span.start).collect();
                     (adt.kind, adt.fields, adt.makers) = (AdtKind::Enum(out), fields, makers);
                 }
                 Item::Trait { name, fns, .. } => self.declare_trait(name, fns)?,
@@ -802,6 +822,7 @@ impl<'a> Checker<'a> {
                     }
                     let sig = Sig {
                         name: name.clone(),
+                        at: f.name.span.start,
                         params: vec![],
                         outer: 0,
                         unnamed: 0,
@@ -837,6 +858,7 @@ impl<'a> Checker<'a> {
                 generics,
                 target,
                 members,
+                ..
             } = item
             {
                 self.declare_extend(generics, target, members)?;
@@ -893,6 +915,7 @@ impl<'a> Checker<'a> {
         let params = self.adts[of.0 as usize].params.clone();
         let sig = Sig {
             name: f.name.name.clone(),
+            at: f.name.span.start,
             outer: params.len(),
             params,
             unnamed: 0,
@@ -978,7 +1001,10 @@ impl<'a> Checker<'a> {
             "__Parse" if self.in_built_in() => Bound::Parse,
             "__Joined" if self.in_built_in() => Bound::Joined,
             n => match self.look(&self.trait_names, names::ItemKind::Trait, n) {
-                Some(t) => Bound::Trait(t),
+                Some(t) => {
+                    self.note_trait(t, b.span);
+                    Bound::Trait(t)
+                }
                 None => return Err(self.no_such("trait", n, b.span)),
             },
         })
@@ -1019,6 +1045,7 @@ impl<'a> Checker<'a> {
             if !t.args.is_empty() {
                 return err(t.span, "traits do not take type arguments");
             }
+            self.note_trait(trait_, t.span);
             self.any_uses.push((trait_, t.span));
             self.used_as_any.insert(trait_);
             return Ok(Ty::Any(trait_));
@@ -1061,6 +1088,14 @@ impl<'a> Checker<'a> {
             "never" if self.in_built_in() => Some(Ty::Never),
             _ => None,
         };
+        // The arguments after the name are names of their own.
+        let named = Span {
+            start: t.span.start,
+            end: t.span.end.min(t.span.start + t.name.len() as u32 + 1),
+        };
+        if simple.is_some() || t.name == "arr" || t.name == "map" {
+            self.note_named(&t.name, named);
+        }
         if let Some(ty) = simple {
             count(0)?;
             return Ok(ty);
@@ -1084,6 +1119,7 @@ impl<'a> Checker<'a> {
                         .help("store `once<T>` directly as a private struct field, or use `lazy<T>`")
                 });
             }
+            self.note_adt(id, named);
             let params = self.adts[id as usize].params.clone();
             count(params.len())?;
             let given: Subst = params.iter().copied().zip(args.iter().cloned()).collect();
@@ -1102,6 +1138,7 @@ impl<'a> Checker<'a> {
             return Ok(Ty::Adt(id, args.into()));
         }
         if let Some(trait_) = self.look(&self.trait_names, names::ItemKind::Trait, &t.name) {
+            self.note_trait(trait_, named);
             let Some(unnamed) = &mut self.unnamed else {
                 let d = Diag::new(t.span, format!("`{}` is a trait, not a type", t.name));
                 return Err(d.help(match t.args.first().filter(|_| trait_ == ITER) {
@@ -1237,6 +1274,7 @@ impl<'a> Checker<'a> {
         Ok((
             Sig {
                 name: f.name.name.clone(),
+                at: f.name.span.start,
                 params,
                 outer: outer.len(),
                 unnamed,
@@ -1573,7 +1611,9 @@ impl<'a> Checker<'a> {
         for t in &members.traits {
             let ast::Ident { name, span } = &t.name;
             let tid = self.look(&self.trait_names, names::ItemKind::Trait, name);
-            traits.push((tid.ok_or_else(|| self.no_such("trait", name, *span))?, t));
+            let tid = tid.ok_or_else(|| self.no_such("trait", name, *span))?;
+            self.note_trait(tid, *span);
+            traits.push((tid, t));
         }
         let mut fns = Fns::new();
         let mut within = None;

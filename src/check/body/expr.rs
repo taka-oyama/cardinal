@@ -715,6 +715,11 @@ impl<'a> Checker<'a> {
                 args: None,
             } if let Some(id) = self.const_in_pattern(enum_.as_ref(), name, ty) => {
                 let path = enum_.as_ref().map_or(name.clone(), |n| n.join(name));
+                if let Some(front) = enum_
+                    && let Some(head) = self.head_named(&front.name)
+                {
+                    self.note_head(head, front);
+                }
                 (self.const_pattern(id, &path, name.span, ty)?, Cover::Literal)
             }
             PatKind::Variant { enum_, dot, name, args } => {
@@ -749,6 +754,10 @@ impl<'a> Checker<'a> {
                 let Some(i) = variants.iter().position(|(n, _)| *n == name.name) else {
                     return err(name.span, format!("`{shown}` has no variant `{}`", name.name));
                 };
+                if let Some(n) = enum_ {
+                    self.note_head(Head::Adt(*id), n);
+                }
+                self.note_part(*id, &name.name, name.span);
                 if enum_.is_none() && !dot && *id > RESULT {
                     let call = if args.is_some() { "(..)" } else { "" };
                     let owner = &adt.shown;
@@ -1175,6 +1184,7 @@ impl<'a> Checker<'a> {
             return self.name(&full, want, span);
         }
         if let Some(head) = self.head_named(&path.name) {
+            self.note_head(head, path);
             if let Some(c) = self.type_const(head, &name.name) {
                 self.reach_const(c, name.span)?;
                 return self.constant(c, span);
@@ -1202,6 +1212,7 @@ impl<'a> Checker<'a> {
         }
         let id = self.adt_in_path(path)?;
         if let Some(v) = self.variant_named(id, &name.name) {
+            self.note_part(id, &name.name, name.span);
             return self.variant(id, v, None, want, span);
         }
         if let Some(fid) = self.methods.get(&(Head::Adt(id), name.name.clone())) {
@@ -1252,9 +1263,11 @@ impl<'a> Checker<'a> {
             }
         }
         if n == "none" {
+            self.note_part(OPTION, n, span);
             return self.variant(OPTION, NONE, None, want, span);
         }
         if let Some(fid) = self.look(&self.fn_names, names::ItemKind::Fn, n) {
+            self.note_fn(fid, span);
             let sig = self.fns[fid as usize].clone();
             let s = self.instantiate(&sig.params, span);
             self.check_http_call(fid, &s, span)?;
@@ -1403,6 +1416,9 @@ impl<'a> Checker<'a> {
             BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
                 self.need(&t, Need::Bound(ORDERED), span);
                 if self.has_own_order(&t) {
+                    if let Some(fids) = self.shallow(&t).head().and_then(|h| self.impl_fns.get(&(ORD, h))) {
+                        self.note_fn(fids[0], span);
+                    }
                     self.not_in_const(span)?;
                     return Ok((E::Compare(op, Box::new(li), Box::new(ri), None, span), Ty::Bool));
                 }

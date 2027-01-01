@@ -421,6 +421,17 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// Where the name of one is.
+    pub(super) fn native_at(&self, home: Home, name: &str) -> Option<u32> {
+        Some(self.natives.get(&(home, name))?.decl.name.span.start)
+    }
+
+    pub(super) fn note_native_method(&self, t: &Ty, name: &ast::Ident) {
+        if let Some(home) = self.home_of_method(t, &name.name) {
+            self.note_native(home, &name.name, name.span);
+        }
+    }
+
     pub(super) fn has_native_method(&self, t: &Ty, name: &str) -> bool {
         self.home_of_method(t, name).is_some()
     }

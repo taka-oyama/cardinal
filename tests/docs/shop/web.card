@@ -1,0 +1,14 @@
+use http.{Request, Route}
+
+const LIMIT: int = 20
+const NAMES: arr<str> = [
+  "a",
+]
+
+struct Task impl Codec { #[Json.key("nr")] id: int, title: str }
+
+/// All tasks.
+#[Route.get("/tasks")]
+fn tasks($limit: int = LIMIT): arr<Task> { [Task { id: $limit, title: NAMES[0] }] }
+
+#[Route.post("/tasks")] fn add($task: Task): Task { $task }

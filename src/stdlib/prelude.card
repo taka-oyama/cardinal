@@ -140,7 +140,7 @@ enum result<T, E> {
   fn err($self): option<E> { match $self { ok(_) => none, err($e) => some($e) } }
 }
 
-// Only a function that uses `yield`, or `to_seq`, makes one.
+/// Only a function that uses `yield`, or `to_seq`, makes one.
 enum seq<T> {
   fn to_arr($self): arr<T> {
     $out: arr<T> = []
@@ -207,13 +207,14 @@ enum seq<T> {
   }
 }
 
-// Only `...` and `..<` make one, so `T` is a number type or `char`. It has the methods of `seq` too, which
-// the checker calls on a `seq` of the same numbers.
+// `T` is a number type or `char`. It has the methods of `seq` too, which the checker calls on a `seq` of the
+// same numbers.
+/// The numbers or `char`s from `start` to `end`, as `1...5` and `1..<5` make it.
 struct range<T> {
   pub start: T
-  // As it is written. There is none in `5...`.
+  /// As it is written. There is none in `5...`.
   pub end: option<T>
-  // Whether it is written with `...`.
+  /// Whether it is written with `...`.
   pub inclusive: bool
 
   /// Whether `$x` is in the range. NaN never is.
@@ -237,6 +238,7 @@ extend<T: __Count> range<T> {
 
 // The next six must follow, in this order. `Type.of` makes the first three, and only the
 // interpreter can read the fields without `pub`. `attributes` holds values of any type.
+/// What `Type.of` tells about a type.
 pub struct Type {
   pub name: str
   attributes: arr<fn()>
@@ -288,6 +290,7 @@ pub struct Type {
 }
 
 // `place` is the type, the variant and the place in it.
+/// A field of a struct.
 pub struct Type.Field {
   pub name: str
   attributes: arr<fn()>
@@ -332,7 +335,7 @@ pub struct Type.Field {
   native fn attributes<T>($self): arr<T>
 }
 
-// The names of its fields are "0", "1" and so on.
+/// A variant of an enum. The names of its fields are "0", "1" and so on.
 pub struct Type.Variant {
   pub name: str
   attributes: arr<fn()>
@@ -357,7 +360,7 @@ pub struct Type.Variant {
   native fn attributes<T>($self): arr<T>
 }
 
-// Only `spawn` makes one.
+/// Only `spawn` makes one.
 enum task<T> {
   /// Waits until the task has ended, and gives its result.
   ///
@@ -384,8 +387,8 @@ enum task<T> {
   native fn wait_or_stop($self): option<T>
 }
 
-// Attributes for a type that is written down by its fields or variants. The first goes on one of
-// them, the second on a field, and `case` on the whole type.
+/// Reads and writes JSON. As attributes, `key` goes on a field or a variant, `skip` on a field, and `case` on the
+/// whole type.
 pub enum Json {
   key(str)
   skip
@@ -405,7 +408,7 @@ pub enum Json {
   native fn decode<T: Codec>($text: str): result<T, str>
 }
 
-// Any JSON value, for data whose shape is not fixed in advance. Encoded and decoded as raw JSON.
+/// Any JSON value, for data whose shape is not fixed in advance. Encoded and decoded as raw JSON.
 pub enum Json.Value {
   null
   bool(bool)
@@ -454,10 +457,10 @@ pub enum Json.Value {
   }
 }
 
-// How `#[Json.case(..)]` changes field and variant names in JSON.
+/// How `#[Json.case(..)]` changes field and variant names in JSON.
 pub enum Json.Case { camel, pascal, snake, upper_snake, kebab }
 
-// A match found by a `regex`. `start` and `end` count `char`s.
+/// A match found by a `regex`. `start` and `end` count `char`s.
 pub struct regex.Match {
   pub text: str
   pub start: int
@@ -481,7 +484,7 @@ pub struct regex.Match {
   }
 }
 
-// What kind of type a `Type` represents.
+/// What kind of type a `Type` represents.
 pub enum Type.Kind {
   primitive
   struct
@@ -493,7 +496,7 @@ pub enum Type.Kind {
   trait
 }
 
-// A write-once cache slot, allowed only as a private field of a struct.
+/// A write-once cache slot, allowed only as a private field of a struct.
 pub enum once<T> {
   // What it holds. `__once_acquire` gives `none` to the task that has to work it out, which then calls
   // `__once_set`, or `__once_abort` if it cannot. All others wait for that.
@@ -531,7 +534,7 @@ pub enum once<T> {
   }
 }
 
-// A value computed at most once, on first `get()`.
+/// A value computed at most once, on first `get()`.
 pub struct lazy<T> {
   cell: once<T>
   init: fn(): T
@@ -541,25 +544,23 @@ pub struct lazy<T> {
   pub fn loaded?($self): bool { $self.cell.get().some?() }
 }
 
-// What `str.natural` gives.
+/// What `str.natural` gives.
 pub struct str.NaturalKey impl Ord<(bin, bin)> {
   text: str
 
   pub fn order($self): (bin, bin) { __natural_keys($self.text) }
 }
 
-// The traits must stay first and in this order too.
-//
-// They can name a type, as in `struct Player impl Ord<int>`, and the checker knows which
-// functions it needs then.
-//
-// What `<`, `sort!` and the like go by, lowest first: `pub fn order($self): int`, or whichever type
-// is named. Numbers, text and other built-in types are ordered without it, and have no `order`.
+// The traits must stay first and in this order too. They can name a type, and the checker knows which functions
+// it needs then.
+/// What `<`, `sort!` and the like go by, lowest first. `struct Player impl Ord<int>` needs
+/// `pub fn order($self): int`, and so with any other type that has an order. Numbers, text and other built-in
+/// types are ordered without it, and have no `order`.
 trait Ord {}
 
-// How a value is written down, for `Json`. `impl Codec` goes by the fields, and
-// `struct Color impl Codec<str>` needs `pub fn encode($self): str` and
-// `pub fn decode($value: str): result<Color, str>`.
+/// How a value is written down, for `Json`. `impl Codec` goes by the fields, and
+/// `struct Color impl Codec<str>` needs `pub fn encode($self): str` and
+/// `pub fn decode($value: str): result<Color, str>`.
 trait Codec {}
 
 extend float {
@@ -725,7 +726,7 @@ extend float {
   native fn to_degrees($self): self
 }
 
-// What all of these have in common.
+/// What all of these have in common.
 trait Num {
   /// The smaller of the two. Of a decimal number and NaN, it is the number.
   ///
@@ -790,12 +791,11 @@ trait Num {
 }
 
 // The operators that a struct or an enum can have. The checker knows their functions too.
-//
-// Its own `==`: `pub fn eq($self, $other: self): bool`. Without it, all fields are compared.
+/// Its own `==`: `pub fn eq($self, $other: self): bool`. Without it, all fields are compared.
 trait Eq {}
 
-// `+`, `-`, `*`, `/`, `%` and `**`. `struct Vec2 impl Add, Mul<float>` needs `pub fn add($self, $other: self): self`
-// and `pub fn mul($self, $other: float): self`.
+/// The operator `+`. `struct Vec2 impl Add, Mul<float>` needs `pub fn add($self, $other: self): self` and
+/// `pub fn mul($self, $other: float): self`, and so with `Sub`, `Div`, `Rem` and `Pow`.
 trait Add {}
 trait Sub {}
 trait Mul {}
@@ -803,11 +803,12 @@ trait Div {}
 trait Rem {}
 trait Pow {}
 
-// `-$x`: `pub fn neg($self): self`.
+/// `-$x`: `pub fn neg($self): self`.
 trait Neg {}
 
-// What a `for` can go through, one item after the other. A type only says how, with `to_seq`, which must
-// stay first, and gets the rest. `seq` and `range` have lazy methods of their own with these names.
+// The method `to_seq` must stay first.
+/// What a `for` can go through, one item after the other. A type only says how, with `to_seq`, and gets the rest.
+/// `seq` and ranges have lazy methods of their own with these names.
 trait Iter<T> {
   fn to_seq($self): seq<T>
   fn enumerate($self): seq<(int, T)> { $self.to_seq().enumerate() }
@@ -1458,7 +1459,7 @@ extend dur {
   pub fn from_nanos($n: int): self { __dur_from_nanos($n as __i128) }
   pub fn parse($text: str): result<self, str> { __dur_parse($text) }
 
-  // These leave out what is less than one of the unit.
+  /// The whole days in it. What is less than one of them is left out, as in the other units.
   pub fn to_days($self): int { (__dur_nanos($self) / 86_400_000_000_000) as int }
   pub fn to_hours($self): int { (__dur_nanos($self) / 3_600_000_000_000) as int }
   pub fn to_mins($self): int { (__dur_nanos($self) / 60_000_000_000) as int }
@@ -1522,11 +1523,11 @@ extend instant {
   pub fn from_epoch_micros($n: int): self { __instant_at($n as __i128 * 1_000) }
   pub fn from_epoch_nanos($n: int): self { __instant_from_nanos($n as __i128) }
 
-  // All round down, also before 1970.
+  /// The whole seconds since 1970 began. It rounds down, also before 1970.
   pub fn to_epoch_secs($self): int { __instant_floor_div(__instant_nanos($self), 1_000_000_000) }
   pub fn to_epoch_millis($self): int { __instant_floor_div(__instant_nanos($self), 1_000_000) }
   pub fn to_epoch_micros($self): int { __instant_floor_div(__instant_nanos($self), 1_000) }
-  // Only from 1677 to 2262 does the number fit.
+  /// The nanoseconds since 1970 began. They fit in an `int` only from 1677 to 2262.
   pub fn to_epoch_nanos($self): int { __nanos_in_int(__instant_nanos($self)) }
 
   pub fn checked_add($self, $duration: dur): option<self> {
@@ -1551,10 +1552,11 @@ extend instant {
   }
   pub fn add($self, $duration: dur): self { $self + $duration }
   pub fn sub($self, $duration: dur): self { __instant_at(__instant_nanos($self) - __instant_limited($duration)) }
-  // Negative if `$other` is the later one.
+  /// Negative if `$other` is the later one.
   pub fn since($self, $other: self): dur { $self - $other }
 
-  // The nearer end if it is outside the two. Without one of them, there is no limit on that side.
+  /// The point itself, or the nearer end if it is outside the two. Without one of them, there is no limit on that
+  /// side.
   pub fn clamp($self, $earliest: self = self.MIN, $latest: self = self.MAX): self {
     if $earliest > $latest { panic($"cannot clamp from {$earliest} to {$latest}, which is earlier") }
     if $self < $earliest { return $earliest }
@@ -1912,7 +1914,7 @@ extend<K: Hash, V> map<K, V> {
   /// $ages.len()   //> 0
   native fn clear!(&$self)
 
-  // This one gives a `map`, unlike the one in `Iter`.
+  /// The pairs for which the function gives `true`, as a `map`.
   fn filter($self, $f: fn((K, V)): bool): map<K, V> {
     $out: map<K, V> = [:]
     for ($k, $v) in $self { if $f(($k, $v)) { $out[$k] = $v } }

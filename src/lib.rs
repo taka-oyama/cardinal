@@ -1,6 +1,7 @@
 //! The Cardinal language interpreter library.
 
 mod check;
+mod docs;
 mod front;
 mod http;
 mod stdlib;
@@ -32,6 +33,11 @@ const USAGE: &str = "Usage:
   cardinal test [path ..]             run the tests in files and folders, or in this folder
     --only <text>                     only those with the text in their name
     --quiet                           show only the tests that fail
+  cardinal doc [path|name ..]         show files and folders, or this folder, without the code in them, or
+                                      what a name such as Player.heal! or str.trim stands for
+    --pub                             leave out what is not pub
+  cardinal find <name> [path ..]      show where a name is declared, and where files and folders, or this
+                                      folder, use it
   cardinal fmt [path ..]              lay out files and folders, or this folder, in the one style
     --check                           change nothing, and list the files that would change
   cardinal --version                  show the version";
@@ -45,7 +51,38 @@ enum Task {
     /// The files and folders, and whether a warning makes it fail.
     Check(Vec<String>, bool),
     Test(Tests),
+    Doc(Doc),
+    /// The name, and the files and folders.
+    Find(String, Vec<String>),
     Format(Format),
+}
+
+/// What to show the declarations of.
+#[derive(Default)]
+struct Doc {
+    paths: Vec<String>,
+    names: Vec<String>,
+    /// Leaves out what is not `pub`.
+    public: bool,
+}
+
+impl Doc {
+    /// Reads what follows `cardinal doc`. Gives nothing if it makes no sense.
+    fn parse(words: &[&str]) -> Option<Doc> {
+        let mut doc = Doc::default();
+        for &word in words {
+            match word {
+                "--pub" => doc.public = true,
+                _ if word.starts_with('-') => return None,
+                _ if docs::is_path(word) => doc.paths.push(word.into()),
+                _ => doc.names.push(word.into()),
+            }
+        }
+        if doc.paths.is_empty() && doc.names.is_empty() {
+            doc.paths.push(".".into());
+        }
+        Some(doc)
+    }
 }
 
 /// Which files to format.
@@ -134,6 +171,14 @@ pub fn cli() -> ExitCode {
             Some(tests) => Task::Test(tests),
             None => return usage(),
         },
+        ["doc", rest @ ..] => match Doc::parse(rest) {
+            Some(doc) => Task::Doc(doc),
+            None => return usage(),
+        },
+        ["find", name, paths @ ..] if [name].into_iter().chain(paths).all(|w| !w.starts_with('-')) => {
+            let paths = if paths.is_empty() { &["."] } else { paths };
+            Task::Find(name.to_string(), paths.iter().map(|p| p.to_string()).collect())
+        }
         ["fmt", rest @ ..] => match Format::parse(rest) {
             Some(format) => Task::Format(format),
             None => return usage(),
@@ -143,7 +188,7 @@ pub fn cli() -> ExitCode {
             Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
         }
         // A command that is not complete is not a file.
-        ["run" | "check", ..] => return usage(),
+        ["run" | "check" | "find", ..] => return usage(),
         [path, rest @ ..] if !path.starts_with('-') => {
             Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
         }
@@ -159,6 +204,8 @@ pub fn cli() -> ExitCode {
             }),
             Task::Check(paths, deny) => u8::from(!check_all(&paths, deny)),
             Task::Test(tests) => u8::from(!test(&tests)),
+            Task::Doc(task) => u8::from(!doc(&task)),
+            Task::Find(name, paths) => u8::from(!find(&name, &paths)),
             Task::Format(format) => u8::from(!format_files(&format)),
         });
     // Without a result, the interpreter itself has crashed.
@@ -220,7 +267,7 @@ fn has_tests(program: &Program, tests: &Tests) -> bool {
 /// Checks a program. Gives it with its warnings, or what is wrong with it.
 fn check(program: &Program, needs_main: bool) -> Result<(ir::Program, Vec<Diag>), Vec<String>> {
     let Span { start, end } = program.entry;
-    check::check(&program.files, start, Span { start: end, end }, needs_main)
+    check::check(&program.files, start, Span { start: end, end }, needs_main, None)
         .map_err(|diags| diags.iter().map(|d| program.sources.render("error", d)).collect())
 }
 
@@ -238,14 +285,7 @@ fn only_check(path: &str, needs_main: bool) -> Result<Vec<String>, Vec<String>> 
 /// Checks all these files and folders, and tells whether nothing is wrong. Only a file that is
 /// checked alone needs a `main`, as others may not be there to run.
 fn check_all(paths: &[String], deny_warnings: bool) -> bool {
-    let (found, unread) = find_all(paths);
-    // Named as in the messages of a file that uses it. One can be in several of the paths.
-    let mut files: Vec<String> = Vec::new();
-    for path in found.iter().map(|p| load::shown(p)) {
-        if !files.contains(&path) {
-            files.push(path);
-        }
-    }
+    let (files, unread) = find_shown(paths);
     let alone = matches!(paths, [path] if !Path::new(path).is_dir());
     let (mut errors, mut warnings) = (unread, 0);
     // A file that several others use would show the same each time.
@@ -412,6 +452,44 @@ fn find_all(paths: &[String]) -> (Vec<PathBuf>, usize) {
         }
     }
     (files, unread)
+}
+
+/// The same, named as in the messages of a file that uses them. A file in several of the paths is there once.
+fn find_shown(paths: &[String]) -> (Vec<String>, usize) {
+    let (found, unread) = find_all(paths);
+    let mut seen = HashSet::new();
+    let files = found.iter().map(|p| load::shown(p)).filter(|p| seen.insert(p.clone()));
+    (files.collect(), unread)
+}
+
+/// Shows what is declared in files and folders, or under a name. Gives whether all of it was found.
+fn doc(task: &Doc) -> bool {
+    let mut out = BufWriter::new(io::stdout());
+    let mut show = || {
+        let mut all = true;
+        if !task.paths.is_empty() {
+            let (files, unread) = find_shown(&task.paths);
+            all = docs::show_files(&files, task.public, &mut out)? && unread == 0;
+        }
+        if !task.names.is_empty() {
+            if !task.paths.is_empty() {
+                writeln!(out)?;
+            }
+            let (files, _) = find_shown(&[".".into()]);
+            all &= docs::show_names(&task.names, &docs::Index::new(&files), task.public, &mut out)?;
+        }
+        out.flush()?;
+        io::Result::Ok(all)
+    };
+    show().unwrap_or(false)
+}
+
+/// Shows where a name is declared and used. Gives whether it is, and whether all files could be checked.
+fn find(name: &str, paths: &[String]) -> bool {
+    let (files, unread) = find_shown(paths);
+    let mut out = BufWriter::new(io::stdout());
+    let found = docs::find(name, &files, &mut out).and_then(|all| out.flush().map(|()| all));
+    found.unwrap_or(false) && unread == 0
 }
 
 /// Formats files and folders, and shows the names of those that change. Gives whether all is well, which

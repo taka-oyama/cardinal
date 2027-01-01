@@ -125,6 +125,9 @@ pub struct Param {
 
 #[derive(Clone, Debug)]
 pub struct Fn {
+    /// From its first word after the attributes to the end of its signature, as in the other items that have
+    /// this. Empty for a function that no file writes out.
+    pub head: Span,
     /// As in `Item::Struct`. Only a function at the top level of a file can have them.
     pub attributes: Vec<Expr>,
     /// Marked `pub`, as in the other items that have this.
@@ -146,6 +149,7 @@ pub struct Fn {
 #[derive(Clone, Debug)]
 pub enum Item {
     Struct {
+        head: Span,
         /// The values in `#[..]` in front of it, as in the fields and variants that have this.
         attributes: Vec<Expr>,
         public: bool,
@@ -155,6 +159,7 @@ pub enum Item {
         members: Members,
     },
     Enum {
+        head: Span,
         attributes: Vec<Expr>,
         public: bool,
         name: Ident,
@@ -166,6 +171,7 @@ pub enum Item {
         members: Members,
     },
     Trait {
+        head: Span,
         public: bool,
         name: Ident,
         /// Only the prelude has a trait with some, `Iter<T>`.
@@ -175,6 +181,7 @@ pub enum Item {
     /// `extend str impl Slug { .. }`. Only the prelude has some without a trait, for the types that no
     /// file declares.
     Extend {
+        head: Span,
         generics: Vec<Generic>,
         target: TypeExpr,
         members: Members,
@@ -236,6 +243,7 @@ impl fmt::Display for TraitName {
 
 #[derive(Clone, Debug)]
 pub struct Field {
+    pub head: Span,
     pub attributes: Vec<Expr>,
     pub public: bool,
     pub mutable: bool,
@@ -245,6 +253,7 @@ pub struct Field {
 
 #[derive(Clone, Debug)]
 pub struct Variant {
+    pub head: Span,
     pub attributes: Vec<Expr>,
     pub name: Ident,
     pub types: Vec<TypeExpr>,
@@ -256,6 +265,8 @@ pub struct Variant {
 
 #[derive(Clone, Debug)]
 pub struct Const {
+    /// Without the value.
+    pub head: Span,
     pub public: bool,
     pub name: Ident,
     pub ty: TypeExpr,

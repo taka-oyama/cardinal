@@ -264,6 +264,11 @@ fn readme() {
     run_blocks("README.md");
 }
 
+#[test]
+fn agents() {
+    run_blocks("AGENTS.md");
+}
+
 /// The programs in the `///` comments of `src/stdlib`, with the file and line of each. A paragraph is one if it
 /// has a mark or a `test`. If it has no `main`, it holds statements of it, and a line with `//>` prints its value.
 /// Those in a module that needs a `use` have it.

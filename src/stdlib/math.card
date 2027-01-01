@@ -8,7 +8,7 @@ pub const SQRT_2: float = 1.41421356237309504880168872420969808
 pub const LN_2: float = 0.693147180559945309417232121458176568
 pub const LN_10: float = 2.30258509299404568401799145468436421
 
-// Greatest common divisor, always non-negative.
+/// Greatest common divisor, always non-negative.
 pub fn gcd($a: int, $b: int): int {
   $x := ($a as __i128).abs()
   $y := ($b as __i128).abs()
@@ -23,7 +23,7 @@ pub fn gcd($a: int, $b: int): int {
   $x as int
 }
 
-// Least common multiple, always non-negative.
+/// Least common multiple, always non-negative.
 pub fn lcm($a: int, $b: int): int {
   if $a == 0 or $b == 0 {
     return 0
@@ -36,7 +36,7 @@ pub fn lcm($a: int, $b: int): int {
   $r as int
 }
 
-// Linear interpolation from `$a` to `$b` by `$t`.
+/// Linear interpolation from `$a` to `$b` by `$t`.
 pub fn lerp($a: float, $b: float, $t: float): float { $a + ($b - $a) * $t }
 
 // Function forms of float and numeric methods.

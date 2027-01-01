@@ -1,0 +1,53 @@
+/// Who plays, and what they can do.
+mod player
+
+/// Someone who plays.
+pub struct Player impl Prints, Ord<int> {
+  pub name: str
+  /// Never above `MAX`.
+  pub mut health: int
+  secret: str
+
+  pub const MAX: int = 100
+
+  /// Gives back health, up to `MAX`.
+  ///
+  /// $player.heal!(5)
+  pub fn heal!(&$self, $amount: int) { $self.health = ($self.health + $amount).min(self.MAX) }
+
+  pub over fn show($self): str { $"{$self.name}: {$self.health}" }
+  pub fn order($self): int { $self.health }
+  pub fn new($name: str): self { Player { name: $name, health: 50, secret: "" } }
+}
+
+// Not for `doc`.
+pub trait Prints {
+  /// How it is shown.
+  fn show($self): str { "?" }
+  fn twice($self): str { $self.show() + $self.show() }
+}
+
+/// The ways that a game ends.
+
+pub enum End: int { won = 1, lost = 2 }
+
+enum Potion {
+  small, large
+  /// As strong as you like.
+  custom(power: int)
+
+  fn heal!(&$self) { $self = .small }
+}
+
+/// Reads a player from a file.
+fn load(
+  $path: path,
+  // None by default.
+  $extras: map<str, arr<int>> = [:],
+): result<Player, str> { err($"{$path}{$extras}") }
+
+test("heals") {
+  $p := Player.new("Ana")
+  $p.heal!(5)
+  assert($p.health == 55)
+}

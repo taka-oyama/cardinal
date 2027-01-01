@@ -36,6 +36,7 @@ impl<'a> Checker<'a> {
         if name.name != "of" {
             return Err(Diag::new(name.span, format!("`Type` has no function `{}`", name.name)).help(USE));
         }
+        self.note_native(Home::Type(Head::Adt(TYPE)), "of", name.span);
         self.not_in_const(span)?;
         body::no_names("Type.of", args)?;
         let (value, ty) = match (targs, args) {
@@ -235,6 +236,7 @@ impl<'a> Checker<'a> {
             )
             .help(format!("write it out, as in `.{example}`")));
         };
+        self.note_native(Home::Type(Head::Adt(id)), &name.name, name.span);
         let (at, t) = (t.span, self.lower_here(t)?);
         if let Some(p) = infer::a_param(&t) {
             let p = &self.params[p as usize].name;

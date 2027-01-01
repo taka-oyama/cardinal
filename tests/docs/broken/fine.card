@@ -1,0 +1,3 @@
+struct Deck { cards: int }
+
+fn size($deck: Deck): int { $deck.cards }

@@ -29,12 +29,12 @@ fn floor_div($a: __i128, $b: __i128): int {
   ($a / $b - $down) as int
 }
 
-// Waits for at least that long, by a clock that is never set. If it is zero or negative, as for a
-// time that has passed, there is nothing to wait for.
+/// Waits for at least that long, by a clock that is never set. If it is zero or negative, as for a
+/// time that has passed, there is nothing to wait for.
 pub fn sleep($duration: dur) { __sleep(__dur_nanos($duration)) }
 
-// Tells the current time in a time zone. Pass a `Clock` or store an `any Clock` so tests and
-// tools can swap `SystemClock` for `FixedClock`, `VirtualClock` or `OffsetClock`.
+/// Tells the current time in a time zone. Pass a `Clock` or store an `any Clock` so tests and
+/// tools can swap `SystemClock` for `FixedClock`, `VirtualClock` or `OffsetClock`.
 pub trait Clock {
   fn now($self): instant
   fn zone($self): TimeZone { TimeZone.UTC }
@@ -42,7 +42,7 @@ pub trait Clock {
   fn now_local($self): DateTime { DateTime.from_instant($self.now(), $self.zone()) }
 }
 
-// The clock of the system, backed by `instant.now()`.
+/// The clock of the system, backed by `instant.now()`.
 pub struct SystemClock impl Clock {
   zone: TimeZone
 
@@ -53,7 +53,7 @@ pub struct SystemClock impl Clock {
   pub over fn zone($self): TimeZone { $self.zone }
 }
 
-// Always gives the same point in time.
+/// Always gives the same point in time.
 pub struct FixedClock impl Clock {
   at: instant
   zone: TimeZone
@@ -63,7 +63,7 @@ pub struct FixedClock impl Clock {
   pub over fn zone($self): TimeZone { $self.zone }
 }
 
-// Starts at a given point in time and only moves when `advance!` or `set!` is called.
+/// Starts at a given point in time and only moves when `advance!` or `set!` is called.
 pub struct VirtualClock impl Clock {
   mut at: instant
   zone: TimeZone
@@ -75,7 +75,7 @@ pub struct VirtualClock impl Clock {
   pub fn set!(&$self, $at: instant) { $self.at = $at }
 }
 
-// The system clock shifted by a fixed duration, so time still moves forward at normal speed.
+/// The system clock shifted by a fixed duration, so time still moves forward at normal speed.
 pub struct OffsetClock impl Clock {
   offset: dur
   zone: TimeZone
@@ -89,10 +89,10 @@ pub struct OffsetClock impl Clock {
   pub over fn zone($self): TimeZone { $self.zone }
 }
 
-// Measures how long something takes, in nanoseconds of a clock that never goes back. While it runs,
-// `base` is what that clock showed when the watch was at zero, and otherwise what it has measured.
-// Every method reads the clock as close to its caller as it can, so that little of its own time is
+// The `base` is what that clock showed when the watch was at zero, and while it stands still what it has
+// measured. Every method reads the clock as close to its caller as it can, so that little of its own time is
 // measured.
+/// Measures how long something takes, by a clock that never goes back.
 pub struct Stopwatch {
   running: bool
   base: int
@@ -111,7 +111,7 @@ pub struct Stopwatch {
     dur.from_nanos($self.base)
   }
   pub fn resume!(&$self) { if not $self.running { $self = self { running: true, base: __clock() - $self.base } } }
-  // Starts from zero again, and gives what it had measured. No time is lost between the two.
+  /// Starts from zero again, and gives what it had measured. No time is lost between the two.
   pub fn restart!(&$self): dur {
     $now := __clock()
     $total := if $self.running { $now - $self.base } else { $self.base }
@@ -120,7 +120,7 @@ pub struct Stopwatch {
   }
 }
 
-// Counts down a duration by a clock that never goes back.
+/// Counts down a duration by a clock that never goes back.
 pub struct Timer {
   started: int
   duration: dur
@@ -153,9 +153,9 @@ pub enum Weekday impl Codec {
   monday, tuesday, wednesday, thursday, friday, saturday, sunday
 }
 
-// A day, in days since 1970-01-01. The interpreter shows it as `2026-12-27`. There are days for all
-// instants, and one more at each end, as the first and the last one can be on that day in some
-// time zone.
+// In days since 1970-01-01.
+/// A day, as in `2026-12-27`. There are days for all instants, and one more at each end, as the first and the
+/// last one can be on that day in some time zone.
 pub struct Date impl Ord<int>, Codec<str> {
   days: int
 
@@ -191,14 +191,15 @@ pub struct Date impl Ord<int>, Codec<str> {
     }
   }
 
-  // `none` if there is no such day. A `$n` that is longer than all of them is cut to a length that
-  // still is, so that the math cannot overflow.
+  // A `$n` that is longer than all of them is cut to a length that still is, so that the math cannot overflow.
+  /// The day that many days later, or `none` if there is no such day.
   pub fn checked_add_days($self, $n: int): option<self> { self.checked($self.days + $n.max(-300_000_000_000_000).min(300_000_000_000_000)) }
-  // The last day of the month, if it is too short.
+  /// The same day that many months later, or the last day of the month if it is too short. It gives `none` if
+  /// there is no such day.
   pub fn checked_add_months($self, $n: int): option<self> { self.checked(__add_months($self.days, $n)) }
   pub fn checked_add_years($self, $n: int): option<self> { $self.checked_add_months($n.max(-600_000_000_000).min(600_000_000_000) * 12) }
 
-  // `MIN` or `MAX` then.
+  /// The day that many days later, or `MIN` or `MAX` if there is no such day.
   pub fn saturating_add_days($self, $n: int): self {
     $d := ($self.days + $n.max(-300_000_000_000_000).min(300_000_000_000_000)).max(self.MIN.days).min(self.MAX.days)
     self { days: $d }
@@ -210,19 +211,20 @@ pub struct Date impl Ord<int>, Codec<str> {
     $self.saturating_add_months($n.max(-600_000_000_000).min(600_000_000_000) * 12)
   }
 
-  // These stop the program then.
+  /// The day that many days later. It stops the program if there is no such day.
   pub fn add_days($self, $n: int): self { $self.checked_add_days($n).unwrap_or_else(|| panic(FAR_DAY)) }
   pub fn add_months($self, $n: int): self { $self.checked_add_months($n).unwrap_or_else(|| panic(FAR_DAY)) }
   pub fn add_years($self, $n: int): self { $self.checked_add_years($n).unwrap_or_else(|| panic(FAR_DAY)) }
 
-  // The nearer end if it is outside the two. Without one of them, there is no limit on that side.
+  /// The day itself, or the nearer end if it is outside the two. Without one of them, there is no limit on that
+  /// side.
   pub fn clamp($self, $earliest: self = self.MIN, $latest: self = self.MAX): self {
     if $earliest > $latest { panic($"cannot clamp from {$earliest} to {$latest}, which is earlier") }
     if $self < $earliest { return $earliest }
     if $self > $latest { $latest } else { $self }
   }
 
-  // These count what is complete. They are negative if `$other` is the later one.
+  /// The days since the other one, which are negative if `$other` is the later one.
   pub fn days_since($self, $other: self): int { $self.days - $other.days }
   pub fn months_since($self, $other: self): int {
     ($year, $month, $day) := __date($self.days)
@@ -244,7 +246,7 @@ pub struct Date impl Ord<int>, Codec<str> {
     $time := try __time($hour, $minute, $second, $nanosecond)
     __shown($zone.name, $self.days as __i128 * DAY + $time as __i128).map(|$t| DateTime.from($t))
   }
-  // Midnight, or the first time after it that the clocks of `$zone` show.
+  /// Midnight, or the first time after it that the clocks of `$zone` show.
   pub fn start_of_day($self, $zone: TimeZone = TimeZone.UTC): DateTime {
     match $self.at(zone: $zone) {
       ok($t) => $t,
@@ -258,37 +260,35 @@ pub struct Date impl Ord<int>, Codec<str> {
   pub fn decode($text: str): result<self, str> { self.parse($text) }
 }
 
-// The rules for what clocks show in one place, by their usual name. The interpreter shows it as
-// that name.
+/// The rules for what clocks show in one place, by their usual name.
 pub struct TimeZone impl Codec<str> {
   name: str
 
   pub const UTC: self = self { name: "UTC" }
 
-  // A name such as `Asia/Tokyo`, or an offset such as `+09:00`.
+  /// The zone with a name such as `Asia/Tokyo`, or an offset such as `+09:00`.
   pub fn new($name: str): result<self, str> { __zone($name).map(|$usual| self { name: $usual }) }
-  // That of the system.
+  /// The time zone of the system.
   pub fn local(): self { self { name: __local_zone() } }
 
   pub fn name($self): str { $self.name }
-  // The point in time as the clocks of this zone show it.
+  /// The point in time as the clocks of this zone show it.
   pub fn at($self, $instant: instant): DateTime { DateTime.from_instant($instant, $self) }
-  // How far its clocks are ahead of UTC at that time.
+  /// How far its clocks are ahead of UTC at that time.
   pub fn offset($self, $instant: instant): dur { $self.at($instant).offset() }
 
   pub fn encode($self): str { $self.name }
   pub fn decode($text: str): result<self, str> { self.new($text) }
 }
 
-// A point in time as the clocks of a time zone show it. `offset` is how many seconds they are
-// ahead of UTC then. The interpreter shows it as RFC 9557 has it,
-// `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
+// The `offset` is how many seconds they are ahead of UTC then.
+/// A point in time as the clocks of a time zone show it, as in `2026-12-27T21:00:00+09:00[Asia/Tokyo]`.
 pub struct DateTime impl Ord<instant>, Codec<str> {
   utc: instant
   offset: int
   zone: TimeZone
 
-  // As for an instant, in UTC.
+  /// The start of 1970 in UTC.
   pub const EPOCH: self = self { utc: instant.EPOCH, offset: 0, zone: TimeZone.UTC }
   pub const FAR_PAST: self = self { utc: instant.FAR_PAST, offset: 0, zone: TimeZone.UTC }
   pub const FAR_FUTURE: self = self { utc: instant.FAR_FUTURE, offset: 0, zone: TimeZone.UTC }
@@ -313,11 +313,11 @@ pub struct DateTime impl Ord<instant>, Codec<str> {
     }
   }
   pub fn now($zone: TimeZone = TimeZone.local()): self { self.from_instant(instant.now(), $zone) }
-  // The first and the last one, which are the same points in time in every zone.
+  /// The first one, which is the same point in time in every zone.
   pub fn min($zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.MIN, $zone) }
   pub fn max($zone: TimeZone = TimeZone.UTC): self { self.from_instant(instant.MAX, $zone) }
   pub fn parse($text: str): result<self, str> { __parse_zoned($text).map(|$t| self.from($t)) }
-  // Reads a date and a time that does not tell its zone, as in `2026-12-27T21:00`.
+  /// Reads a date and a time that does not tell its zone, as in `2026-12-27T21:00`.
   pub fn parse_local($text: str, $zone: TimeZone = TimeZone.UTC): result<self, str> {
     __shown($zone.name, try __parse_local($text)).map(|$t| self.from($t))
   }
@@ -352,7 +352,7 @@ pub struct DateTime impl Ord<instant>, Codec<str> {
   pub fn to_zone($self, $zone: TimeZone): self { self.from_instant($self.instant(), $zone) }
   pub fn instant($self): instant { $self.utc }
 
-  // These go by the time that passes, and have the limits of `instant`.
+  /// The time after this duration has passed. It stops the program beyond the limits of `instant`.
   pub fn add($self, $duration: dur): self { self.from_instant($self.instant().add($duration), $self.zone) }
   pub fn sub($self, $duration: dur): self { self.from_instant($self.instant().sub($duration), $self.zone) }
   pub fn checked_add($self, $duration: dur): option<self> {
@@ -367,16 +367,17 @@ pub struct DateTime impl Ord<instant>, Codec<str> {
   pub fn saturating_sub($self, $duration: dur): self {
     self.from_instant($self.instant().saturating_sub($duration), $self.zone)
   }
-  // Negative if `$other` is the later one.
+  /// Negative if `$other` is the later one.
   pub fn since($self, $other: self): dur { $self.instant().since($other.instant()) }
-  // As for an instant. The time zone stays that of this one.
+  /// The time itself, or the nearer end if it is outside the two. The time zone stays that of this one.
   pub fn clamp($self, $earliest: self = self.min(), $latest: self = self.max()): self {
     if $earliest > $latest { panic($"cannot clamp from {$earliest} to {$latest}, which is earlier") }
     if $self < $earliest { return $earliest.to_zone($self.zone) }
     if $self > $latest { $latest.to_zone($self.zone) } else { $self }
   }
 
-  // These keep the time that the clocks show, also if a day has 23 or 25 hours.
+  /// That many days later at the same time on the clocks, also if a day has 23 or 25 hours. It gives `none` if
+  /// there is no such day.
   pub fn checked_add_days($self, $n: int): option<self> { $self.on($self.date().checked_add_days($n)) }
   pub fn checked_add_months($self, $n: int): option<self> { $self.on($self.date().checked_add_months($n)) }
   pub fn checked_add_years($self, $n: int): option<self> { $self.on($self.date().checked_add_years($n)) }

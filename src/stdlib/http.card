@@ -1,14 +1,16 @@
 mod http
 
-// Which requests a function answers, as in `#[Route.get("/users/{id}")]`. The checker looks at the
-// function and works out what its parameters are, see `check/routes.rs`.
+// The checker looks at the function and works out what its parameters are, see `check/routes.rs`.
+/// Which requests a function answers, as in `#[Route.get("/users/{id}")]`. The names in the path and the
+/// parameters of the function belong together.
 pub enum Route { get(str), query(str), post(str), put(str), patch(str), delete(str) }
 
-// What a request asks for. The interpreter has them in the same order in `src/http.rs`.
+// The interpreter has them in the same order in `src/http.rs`.
+/// What a request asks for.
 pub enum Method: str {
   get = "GET"
   head = "HEAD"
-  // Reads something, as `get` does, but says what in its body.
+  /// Reads something, as `get` does, but says what in its body.
   query = "QUERY"
   post = "POST"
   put = "PUT"
@@ -19,7 +21,7 @@ pub enum Method: str {
   connect = "CONNECT"
 }
 
-// The names of the headers that programs use most, for wherever one is a `str`.
+/// The names of the headers that programs use most, for wherever one is a `str`.
 pub struct Header {
   pub const ACCEPT: str = "Accept"
   pub const ACCEPT_ENCODING: str = "Accept-Encoding"
@@ -57,7 +59,7 @@ pub struct Header {
   pub const X_REQUEST_ID: str = "X-Request-ID"
 }
 
-// What the registry of HTTP has, but for those that are no longer in use.
+/// What the registry of HTTP has, but for those that are no longer in use.
 pub struct Status {
   pub const OK: int = 200
   pub const CREATED: int = 201
@@ -148,13 +150,14 @@ fn mark_secret_header($secrets: arr<str>, $name: str, $is_secret: bool, $replace
   $out
 }
 
-// What can say how it is sent as a body. Any other `Codec` value is sent as JSON.
+/// What can say how it is sent as a body. Any other `Codec` value is sent as JSON.
 pub trait Body {
   fn content_type($self): str
   fn to_bin($self): bin
 }
 
-// Exactly this text or these bytes. The interpreter knows the order of the fields.
+// The interpreter knows the order of the fields.
+/// Exactly this text or these bytes.
 pub struct Raw impl Body {
   kind: str
   // Bytes that are not UTF-8 are in `binary`, and `text` is empty then. It is the same in a `Request`.
@@ -169,12 +172,12 @@ pub struct Raw impl Body {
   pub fn to_bin($self): bin { $self.binary.unwrap_or($self.text.to_bin()) }
 }
 
-// `a=1&b=2`, as a form on a website without files sends it.
+/// `a=1&b=2`, as a form on a website without files sends it.
 pub struct Form impl Body {
   text: str
 
   pub fn new(): self { self { text: "" } }
-  // Goes beside others with the same name.
+  /// Adds a field, beside others with the same name.
   pub fn with_field<T: __Text>($self, $name: str, $value: T): self {
     $self with { text: __uri_query($self.text, $name, plain($value), true) }
   }
@@ -182,14 +185,14 @@ pub struct Form impl Body {
   pub fn to_bin($self): bin { $self.text.to_bin() }
 }
 
-// A form that can have files, as RFC 7578 defines it.
+/// A form that can have files, as RFC 7578 defines it.
 pub struct Multipart impl Body {
   // Stands between the parts. Nobody can guess it, so no part can hold it.
   boundary: str
   parts: arr<(str, option<bin>)>
 
   pub fn new(): self { self { boundary: __token(16), parts: [] } }
-  // Both go beside others with the same name.
+  /// Adds a field, beside others with the same name.
   pub fn with_field<T: __Text>($self, $name: str, $value: T): self {
     $parts := $self.parts
     $parts.push!(($"--{$self.boundary}\r\n{disposition($name)}\r\n\r\n{plain($value)}\r\n", none))
@@ -220,18 +223,19 @@ fn disposition($name: str): str { $"Content-Disposition: form-data; name=\"{quot
 // As browsers do it.
 fn quoted($name: str): str { $name.replace("\"", "%22").replace("\r", "%0D").replace("\n", "%0A") }
 
-// What can say where a request goes: a `str` or a `Uri`.
+/// What can say where a request goes: a `str` or a `Uri`.
 pub trait Address { fn address($self): str }
 extend str impl Address { pub fn address($self): str { $self } }
 
-// The path, what follows the `?` and the fragment are kept as they are sent, with `%20` for a space.
 // The interpreter shows it as an address. As every field can be set to anything, it does so in a way
 // that no part can become another one.
+/// The address of something on a server. The path, what follows the `?` and the fragment are kept as they are
+/// sent, with `%20` for a space.
 pub struct Uri impl Address, Codec<str> {
-  // There are none in `/users?page=2`.
+  /// There are none in `/users?page=2`.
   pub scheme: option<str>
   pub host: option<str>
-  // Only if it is written out.
+  /// Only if it is written out.
   pub port: option<int>
   pub path: str
   search: str
@@ -252,11 +256,11 @@ pub struct Uri impl Address, Codec<str> {
     }
   }
 
-  // What follows the `?`, as in a `Request`.
+  /// What follows the `?`, as in a `Request`.
   pub fn query($self, $name: str): option<str> { __query($self.search, $name).get(0) }
   pub fn query_all($self, $name: str): arr<str> { __query($self.search, $name) }
 
-  // Each of these gives a new address. One that cannot hold what it is given stops the program.
+  /// A new address with this scheme. One that cannot hold what it is given stops the program, as with the others.
   pub fn with_scheme($self, $scheme: str): self {
     $self with { scheme: some(uri_part("scheme", $scheme)) }
   }
@@ -267,11 +271,11 @@ pub struct Uri impl Address, Codec<str> {
   pub fn with_port($self, $port: int): self {
     $self with { port: some(checked_port($port)) }
   }
-  // In place of the whole path. A `/` in it divides it, and `%20` stays as it is.
+  /// In place of the whole path. A `/` in it divides it, and `%20` stays as it is.
   pub fn with_path($self, $path: str): self {
     $self with { path: uri_part("path", $path) }
   }
-  // Adds to the path. Each item stays one part of it, whatever it holds.
+  /// Adds to the path. Each item stays one part of it, whatever it holds.
   pub fn with_segments($self, $segments: arr<str>): self {
     $path := $self.path
     for $s in $segments {
@@ -280,11 +284,11 @@ pub struct Uri impl Address, Codec<str> {
     }
     $self with { path: $path }
   }
-  // Takes the place of all values with this name.
+  /// Sets a value after the `?`, in place of all with this name.
   pub fn with_query<T: __Text>($self, $name: str, $value: T): self {
     $self with { search: __uri_query($self.search, $name, plain($value), false) }
   }
-  // Goes beside them.
+  /// Adds a value after the `?`, beside others with this name.
   pub fn with_added_query<T: __Text>($self, $name: str, $value: T): self {
     $self with { search: __uri_query($self.search, $name, plain($value), true) }
   }
@@ -317,7 +321,7 @@ fn plain<T: __Text>($value: T): str {
 
 pub struct Request {
   pub method: Method
-  // As it was sent, so letters such as `é` are written `%C3%A9`, and without what follows a `?`.
+  /// As it was sent, so letters such as `é` are written `%C3%A9`, and without what follows a `?`.
   pub path: str
   search: str
   pub headers: arr<(str, str)>
@@ -347,7 +351,7 @@ pub struct Request {
     }
   }
 
-  // In capitals or not. If it was sent several times, this is the first one.
+  /// In capitals or not. If it was sent several times, this is the first one.
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
   pub fn with_header($self, $name: str, $value: str): self {
     $self with {
@@ -355,7 +359,7 @@ pub struct Request {
       secret_headers: mark_secret_header($self.secret_headers, $name, false, replace: true),
     }
   }
-  // Goes beside others with the same name.
+  /// Goes beside others with the same name.
   pub fn with_added_header($self, $name: str, $value: str): self {
     $headers := $self.headers
     $headers.push!(($name, $value))
@@ -378,13 +382,13 @@ pub struct Request {
   pub fn with_bearer($self, $token: secret): self {
     $self.with_secret_header(Header.AUTHORIZATION, $token.prepend("Bearer "))
   }
-  // The value takes the place of the body. If it has the trait `Body`, that says how it is sent, and
-  // else it is sent as JSON.
+  /// The value takes the place of the body. If it has the trait `Body`, that says how it is sent, and
+  /// else it is sent as JSON.
   pub fn with_body<T: __Body>($self, $value: T): self {
     ($content_type, $body, $binary) := __body($value)
     $self.with_header(Header.CONTENT_TYPE, $content_type) with { body: $body, binary: $binary }
   }
-  // As JSON in any case.
+  /// The value is sent as JSON, also if it has the trait `Body`.
   pub fn with_json<T: Codec>($self, $value: T): self {
     $self.with_header(JSON.0, JSON.1) with { body: Json.encode($value), binary: none }
   }
@@ -395,33 +399,33 @@ pub struct Request {
   pub fn with_max_redirects($self, $max: int): self {
     $self with { max_redirects: some(at_least(0, $max, "max_redirects")) }
   }
-  // Any answer is `ok` then, and not only one with a status from 200 to 299.
+  /// Any answer is `ok` then, and not only one with a status from 200 to 299.
   pub fn with_any_status($self): self {
     $self with { any_status: true }
   }
-  // What follows the `?` in the address.
+  /// What follows the `?` in the address.
   pub fn query($self, $name: str): option<str> { __query($self.search, $name).get(0) }
   pub fn query_all($self, $name: str): arr<str> { __query($self.search, $name) }
 }
 
-// Each of its `with_..` gives a new one, so there is nothing to finish it with.
+/// Each of its `with_..` gives a new one, so there is nothing to finish it with.
 pub struct Response {
   pub status: int
   pub headers: arr<(str, str)>
   pub body: str
   // Only counts while `body` is empty, see `Raw`.
   binary: option<bin>
-  // What it answers. For the response of another server, this is the last request after all redirects. It is
-  // never sent.
+  // It is never sent.
+  /// What it answers. For the response of another server, this is the last request after all redirects.
   pub request: Request
 
-  // Starts with the status 200 and an empty body.
+  /// Starts with the status 200 and an empty body.
   pub fn new($request: Request): self {
     self { status: 200, headers: [], body: "", binary: none, request: $request }
   }
 
   pub fn header($self, $name: str): option<str> { find_header($self.headers, $name) }
-  // Reads the body as JSON.
+  /// Reads the body as JSON.
   pub fn decode<T: Codec>($self): result<T, Error> {
     Json.decode<T>($self.body).map_err(|$why| Error {
       status: 502,
@@ -435,17 +439,17 @@ pub struct Response {
   pub fn with_status($self, $status: int): self {
     $self with { status: $status }
   }
-  // Takes the place of one with the same name.
+  /// Takes the place of one with the same name.
   pub fn with_header($self, $name: str, $value: str): self {
     $self with { headers: set_header($self.headers, $name, $value) }
   }
-  // Goes beside others with the same name, as several `Set-Cookie` do.
+  /// Goes beside others with the same name, as several `Set-Cookie` do.
   pub fn with_added_header($self, $name: str, $value: str): self {
     $headers := $self.headers
     $headers.push!(($name, $value))
     $self with { headers: $headers }
   }
-  // These four take the place of the body, and set the `Content-Type` for it. The first one is as in a `Request`.
+  /// The value takes the place of the body, as in `Request.with_body`, and sets the `Content-Type` for it.
   pub fn with_body<T: __Body>($self, $value: T): self {
     ($content_type, $body, $binary) := __body($value)
     $self with {
@@ -454,7 +458,7 @@ pub struct Response {
       binary: $binary,
     }
   }
-  // As JSON in any case.
+  /// The value is sent as JSON, also if it has the trait `Body`.
   pub fn with_json<T: Codec>($self, $value: T): self {
     $self.with_body(Raw.new(Json.encode($value), content_type: JSON.1))
   }
@@ -469,13 +473,13 @@ pub struct Response {
   }
 }
 
-// Why a request gets no answer. A route sends it as `{"error": message}`. The client gives one too, whose
-// status is what a route should answer then, and not that of the other server.
+/// Why a request gets no answer. A route sends it as `{"error": message}`. The client gives one too, whose
+/// status is what a route should answer then, and not that of the other server.
 pub struct Error {
   pub status: int
   pub message: str
   pub headers: arr<(str, str)>
-  // What another server has answered, and what it was asked. A route never sends them.
+  /// What another server has answered, and what it was asked. A route never sends them.
   pub response: option<Response>
   pub request: option<Request>
 
@@ -489,7 +493,7 @@ pub struct Error {
   pub fn conflict($message: str = "conflict"): self { self.new(409, $message) }
   pub fn unprocessable($message: str = "unprocessable"): self { self.new(422, $message) }
 
-  // What a route answers to this request if it gives the error.
+  /// What a route answers to this request if it gives the error.
   pub fn to_response($self, $request: Request): Response {
     $response := Response.new($request).with_status($self.status).with_json(ErrorBody { error: $self.message })
     $has_type := $self.headers.any?(|$h| $h.0.to_lower() == "content-type")
@@ -621,7 +625,7 @@ const NO_LIMIT: int = int.MAX
 // Only the interpreter can look into this. Copies are the same one, and once the last is gone, so is all it holds.
 struct Kept { state: nothing }
 
-// What several requests have in common: open connections, cookies and answers.
+/// What several requests have in common: open connections, cookies and answers.
 pub struct Session {
   kept: Kept
 
@@ -633,12 +637,12 @@ pub struct Session {
   // For a client that gets none. It only has connections.
   fn of_client(): self { self { kept: __session(NO_LIMIT, __dur_nanos(30s), false, 0) } }
 
-  // Those that have not expired, the oldest first.
+  /// Those that have not expired, the oldest first.
   pub fn cookies($self): arr<Cookie> {
     __cookies($self.kept).map(|$c| Cookie { name: $c.0, value: $c.1, domain: $c.2, path: $c.3 })
   }
   pub fn clear_cookies($self) { __clear_cookies($self.kept) }
-  // Those of requests under way close afterwards.
+  /// Closes the open connections. Those of requests under way close afterwards.
   pub fn close_connections($self) { __close_connections($self.kept) }
 }
 
@@ -649,7 +653,7 @@ pub struct Cookie {
   pub path: str
 }
 
-// Sends requests to other servers. Clients share connections, cookies and answers if they have the same session.
+/// Sends requests to other servers. Clients share connections, cookies and answers if they have the same session.
 pub struct Client {
   base_url: str
   timeout: dur
@@ -663,7 +667,7 @@ pub struct Client {
   no_proxy: str
   session: Session
 
-  // Stops the program if one of them makes no sense, so that this shows when it starts.
+  /// A client with these options. It stops the program if one of them makes no sense.
   pub fn new(
     $base_url: Address = "",
     $timeout: dur = 30s,
@@ -693,7 +697,7 @@ pub struct Client {
     }
   }
 
-  // Takes the proxies from the environment, as many programs do. What is not set there stays as it is.
+  /// Takes the proxies from the environment, as many programs do. What is not set there stays as it is.
   pub fn with_env_proxy($self): self {
     // A web server that starts a program for each request puts the header `Proxy` of the client there.
     $http := if __env("REQUEST_METHOD").some?() { ["http_proxy"] } else { ["http_proxy", "HTTP_PROXY"] }
@@ -746,7 +750,7 @@ pub struct Client {
     $self.with_secret_header(Header.AUTHORIZATION, $token.prepend("Bearer "))
   }
 
-  // Gives an `err` without a usable answer, and also if its status is not from 200 to 299.
+  /// Gives an `err` without a usable answer, and also if its status is not from 200 to 299.
   pub fn send($self, $request: Request): result<Response, Error> {
     $timeout := __dur_nanos($request.timeout.unwrap_or($self.timeout))
     $redirects := $request.max_redirects.unwrap_or($self.max_redirects)
@@ -766,7 +770,7 @@ pub struct Client {
 
   pub fn get($self, $url: Address): result<Response, Error> { $self.send(Request.new(.get, $url)) }
   pub fn delete($self, $url: Address): result<Response, Error> { $self.send(Request.new(.delete, $url)) }
-  // The value is the body, as in `Request.with_body`.
+  /// Sends a request whose body is the value, as in `Request.with_body`.
   pub fn query<T: __Body>($self, $url: Address, $value: T): result<Response, Error> {
     $self.send(Request.new(.query, $url).with_body($value))
   }

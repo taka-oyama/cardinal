@@ -1,0 +1,360 @@
+shop$ cardinal doc
+game.card
+   4  extend str impl P
+   6  struct Axe { mut damage: int, name: str }
+   8  fn shown($players: arr<player.Player>): arr<str>
+   9  fn any<T: P>($x: T): str
+  11  fn main()
+
+player.card
+   2  mod player
+   5  pub struct Player impl Prints, Ord<int> {
+   6    pub name: str
+   8    pub mut health: int
+   9    secret: str
+  11    pub const MAX: int = 100
+  16    pub fn heal!(&$self, $amount: int)
+  18    pub over fn show($self): str
+  19    pub fn order($self): int
+  20    pub fn new($name: str): self
+      }
+  24  pub trait Prints {
+  26    fn show($self): str { .. }
+  27    fn twice($self): str { .. }
+      }
+  32  pub enum End: int { won = 1, lost = 2 }
+  34  enum Potion {
+  35    small, large
+  37    custom(power: int)
+  39    fn heal!(&$self)
+      }
+  43  fn load($path: path, $extras: map<str, arr<int>> = [:]): result<Player, str>
+
+web.card
+   3  const LIMIT: int = 20
+   4  const NAMES: arr<str>
+   8  struct Task impl Codec { #[Json.key("nr")] id: int, title: str }
+  12  #[Route.get("/tasks")] fn tasks($limit: int = LIMIT): arr<Task>
+  14  #[Route.post("/tasks")] fn add($task: Task): Task
+
+shop$ cardinal doc --pub player.card
+player.card
+   2  mod player
+   5  pub struct Player impl Prints, Ord<int> {
+   6    pub name: str
+   8    pub mut health: int
+        // and fields without a `pub`
+  11    pub const MAX: int = 100
+  16    pub fn heal!(&$self, $amount: int)
+  18    pub over fn show($self): str
+  19    pub fn order($self): int
+  20    pub fn new($name: str): self
+      }
+  24  pub trait Prints {
+  26    fn show($self): str { .. }
+  27    fn twice($self): str { .. }
+      }
+  32  pub enum End: int { won = 1, lost = 2 }
+
+shop$ cardinal doc --pub game.card
+game.card
+   4  extend str impl P
+
+shop$ cardinal doc Player
+player.card:5: player.Player
+  Someone who plays.
+
+   5  pub struct Player impl Prints, Ord<int> {
+   6    pub name: str
+   8    pub mut health: int
+   9    secret: str
+  11    pub const MAX: int = 100
+  16    pub fn heal!(&$self, $amount: int)
+  18    pub over fn show($self): str
+  19    pub fn order($self): int
+  20    pub fn new($name: str): self
+      }
+
+shop$ cardinal doc Player.heal! End.from Player.health Axe.damage
+player.card:16: player.Player.heal!
+  pub fn heal!(&$self, $amount: int)
+
+  Gives back health, up to `MAX`.
+
+  $player.heal!(5)
+
+player.card:32: player.End.from
+  pub fn from($value: int): option<End>
+
+player.card:8: player.Player.health
+  pub mut health: int
+
+  Never above `MAX`.
+
+game.card:6: Axe.damage
+  mut damage: int
+
+shop$ cardinal doc heal
+player.card:16: player.Player.heal!
+  pub fn heal!(&$self, $amount: int)
+
+  Gives back health, up to `MAX`.
+
+  $player.heal!(5)
+
+player.card:39: player.Potion.heal!
+  fn heal!(&$self)
+
+shop$ cardinal doc Prints player Player.twice
+player.card:24: player.Prints
+  24  pub trait Prints {
+  26    fn show($self): str { .. }
+  27    fn twice($self): str { .. }
+      }
+
+  Types that name it: `str`, `player.Player`
+
+player.card:2: player
+  Who plays, and what they can do.
+
+   2  mod player
+   5  pub struct Player impl Prints, Ord<int> {
+   6    pub name: str
+   8    pub mut health: int
+   9    secret: str
+  11    pub const MAX: int = 100
+  16    pub fn heal!(&$self, $amount: int)
+  18    pub over fn show($self): str
+  19    pub fn order($self): int
+  20    pub fn new($name: str): self
+      }
+  24  pub trait Prints {
+  26    fn show($self): str { .. }
+  27    fn twice($self): str { .. }
+      }
+  32  pub enum End: int { won = 1, lost = 2 }
+  34  enum Potion {
+  35    small, large
+  37    custom(power: int)
+  39    fn heal!(&$self)
+      }
+  43  fn load($path: path, $extras: map<str, arr<int>> = [:]): result<Player, str>
+
+player.card:27: player.Prints.twice
+  fn twice($self): str
+
+shop$ cardinal doc str.pad_start arr.map http.Request.with_body int.abs path.stem
+built-in: str.pad_start
+  fn pad_start($self, $len: int, $fill: char = ' '): str
+
+  The text with `$fill` in front of it, as often as it takes to have `$len` `char`s. One that has as many
+  already stays as it is.
+
+  "7".pad_start(3, '0')      //> 007
+  "7".pad_start(3)           //>   7
+  "2026".pad_start(3, '0')   //> 2026
+
+built-in: arr.map
+  fn map<U>($self, $f: fn(T): U): arr<U>
+
+built-in: http.Request.with_body
+  fn with_body<T>($self, $value: T): self
+
+  The value takes the place of the body. If it has the trait `Body`, that says how it is sent, and
+  else it is sent as JSON.
+
+  `T` is an `http.Body` or `Codec`.
+
+built-in: Num.abs
+  fn abs($self): self
+
+  The number without its sign. It stops the program for `int.MIN`, as that is too large then.
+
+  (-5).abs()      //> 5
+  (-1.5).abs()    //> 1.5
+  int.MIN.abs()   //! the result does not fit in `int`
+
+built-in: path.stem
+  fn stem($self): str
+
+  The name without its suffix.
+
+  p"photos/cat.png".stem()   //> cat
+  p".env".stem()             //> .env
+
+shop$ cardinal doc pad_end_ parts Plaier
+built-in: path.parts
+  fn parts($self): arr<str>
+
+  All of its names from the first folder on. For a path that starts with a `/`, that comes first.
+
+  p"photos/cat.png".parts()   //> ["photos", "cat.png"]
+  p"/etc/hosts".parts()       //> ["/", "etc", "hosts"]
+-- errors
+error: nothing is called `pad_end_`
+ = help: there is `str.pad_end`
+error: nothing is called `Plaier`
+ = help: there is `player`, `player.Player`
+-- exit code 1
+
+shop$ cardinal doc web.card LIMIT
+web.card
+   3  const LIMIT: int = 20
+   4  const NAMES: arr<str>
+   8  struct Task impl Codec { #[Json.key("nr")] id: int, title: str }
+  12  #[Route.get("/tasks")] fn tasks($limit: int = LIMIT): arr<Task>
+  14  #[Route.post("/tasks")] fn add($task: Task): Task
+
+web.card:3: LIMIT
+  const LIMIT: int = 20
+
+shop$ cardinal doc nowhere.card
+-- errors
+error: cannot read nowhere.card: No such file or directory (os error 2)
+-- exit code 1
+
+shop$ cardinal find Player
+player.card:5:12: definition: pub struct Player impl Prints, Ord<int>
+game.card:2:18: use player.{End, Player, Prints as P}
+game.card:8:31: fn shown($players: arr<player.Player>): arr<str> { $players.map(|$p| $p.show()) }
+game.card:12:11: $ana := Player.new("Ana")
+game.card:13:17: $bo := player.Player.new("Bo")
+game.card:20:59: print(match $end { .won => End.won.value(), End.lost => Player.MAX })
+player.card:20:34: pub fn new($name: str): self { Player { name: $name, health: 50, secret: "" } }
+player.card:47:11: ): result<Player, str> { err($"{$path}{$extras}") }
+player.card:50:9: $p := Player.new("Ana")
+
+shop$ cardinal find Player.heal!
+player.card:16:10: definition: pub fn heal!(&$self, $amount: int)
+game.card:14:8: $ana.heal!(10)
+player.card:51:6: $p.heal!(5)
+
+shop$ cardinal find heal
+player.Player.heal!
+player.card:16:10: definition: pub fn heal!(&$self, $amount: int)
+game.card:14:8: $ana.heal!(10)
+player.card:51:6: $p.heal!(5)
+
+player.Potion.heal!
+player.card:39:6: definition: fn heal!(&$self)
+
+shop$ cardinal find Prints.show
+player.card:26:6: definition: fn show($self): str
+player.card:18:15: definition in player.Player: pub over fn show($self): str
+game.card:8:73: fn shown($players: arr<player.Player>): arr<str> { $players.map(|$p| $p.show()) }
+game.card:9:31: fn any<T: P>($x: T): str { $x.show() }
+player.card:27:32: fn twice($self): str { $self.show() + $self.show() }
+player.card:27:47: fn twice($self): str { $self.show() + $self.show() }
+
+shop$ cardinal find Player.health
+player.card:8:11: definition: pub mut health: int
+player.card:16:46: pub fn heal!(&$self, $amount: int) { $self.health = ($self.health + $amount).min(self.MAX) }
+player.card:16:62: pub fn heal!(&$self, $amount: int) { $self.health = ($self.health + $amount).min(self.MAX) }
+player.card:18:57: pub over fn show($self): str { $"{$self.name}: {$self.health}" }
+player.card:19:36: pub fn order($self): int { $self.health }
+player.card:20:56: pub fn new($name: str): self { Player { name: $name, health: 50, secret: "" } }
+player.card:52:13: assert($p.health == 55)
+
+shop$ cardinal find End.won game.card
+player.card:32:21: definition: won = 1
+game.card:19:16: $end: End = .won
+game.card:20:23: print(match $end { .won => End.won.value(), End.lost => Player.MAX })
+game.card:20:34: print(match $end { .won => End.won.value(), End.lost => Player.MAX })
+
+shop$ cardinal find value
+player.End.value
+player.card:32:10: definition: pub fn value($self): int
+game.card:20:38: print(match $end { .won => End.won.value(), End.lost => Player.MAX })
+
+shop$ cardinal find Player.order
+player.card:19:10: definition: pub fn order($self): int
+game.card:17:6: if $ana > $bo { print($ana.name.pad_start(5, '.') + any("hi")) }
+
+shop$ cardinal find pad_start
+str.pad_start
+built-in: definition: fn pad_start($self, $len: int, $fill: char = ' '): str
+game.card:17:35: if $ana > $bo { print($ana.name.pad_start(5, '.') + any("hi")) }
+
+shop$ cardinal find str.trim
+-- errors
+nothing here uses the built-in `str.trim`
+-- exit code 1
+
+shop$ cardinal find Plaier
+-- errors
+error: nothing is called `Plaier`
+ = help: there is `player`, `player.Player`
+-- exit code 1
+
+shop$ cardinal find Json.encode
+-- errors
+nothing here uses the built-in `Json.encode`
+-- exit code 1
+
+shop$ cardinal find player
+player.card:2:5: definition: mod player
+game.card:1:5: use player
+
+broken$ cardinal doc ./
+fine.card
+   1  struct Deck { cards: int }
+   3  fn size($deck: Deck): int
+
+types.card
+   1  struct Card { value: int }
+   3  fn total($card: Card): int
+-- errors
+error: expected `:`, found `int`
+ --> syntax.card:1:21
+  |
+1 | struct Card { value int }
+  |                     ^^^
+-- exit code 1
+
+broken$ cardinal doc Card
+types.card:1: Card
+   1  struct Card { value: int }
+
+broken$ cardinal find Card.value
+types.card:1:15: definition: value: int
+-- errors
+error: expected `:`, found `int`
+ --> syntax.card:1:21
+  |
+1 | struct Card { value int }
+  |                     ^^^
+
+error: `Card` has no field `worth`
+ --> types.card:3:36
+  |
+3 | fn total($card: Card): int { $card.worth }
+  |                                    ^^^^^
+
+
+The uses in `syntax.card` and 1 other file are missing, as there is an error in what belongs to them.
+-- exit code 1
+
+broken$ cardinal find Deck.cards
+fine.card:1:15: definition: cards: int
+fine.card:3:35: fn size($deck: Deck): int { $deck.cards }
+-- errors
+error: expected `:`, found `int`
+ --> syntax.card:1:21
+  |
+1 | struct Card { value int }
+  |                     ^^^
+
+error: `Card` has no field `worth`
+ --> types.card:3:36
+  |
+3 | fn total($card: Card): int { $card.worth }
+  |                                    ^^^^^
+
+
+The uses in `syntax.card` and 1 other file are missing, as there is an error in what belongs to them.
+-- exit code 1
+
+broken$ cardinal find Deck.cards fine.card
+fine.card:1:15: definition: cards: int
+fine.card:3:35: fn size($deck: Deck): int { $deck.cards }
+

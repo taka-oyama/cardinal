@@ -658,6 +658,7 @@ impl<'a> Checker<'a> {
 
     /// Refuses a field that is private to another module.
     fn reach_field(&self, adt: u32, name: &ast::Ident) -> R<()> {
+        self.note_part(adt, &name.name, name.span);
         let adt = &self.adts[adt as usize];
         if !adt.private.contains(&name.name) || self.is_inside(&adt.module) {
             return Ok(());
@@ -671,6 +672,11 @@ impl<'a> Checker<'a> {
     fn constant(&mut self, id: u32, span: Span) -> R<(E, Ty)> {
         let c = &mut self.consts[id as usize];
         let ast::Const { name, ty, value, .. } = c.decl;
+        if let Some(found) = self.found
+            && span.start != name.span.start
+        {
+            found::add(found, self.user_start, span, name.span.start, &name.name);
+        }
         match std::mem::replace(&mut c.state, ConstState::Open) {
             ConstState::New => {}
             ConstState::Open => return err(span, format!("the constant `{}` needs its own value", name.name)),

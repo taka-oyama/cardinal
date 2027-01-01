@@ -48,6 +48,7 @@ impl<'a> Checker<'a> {
 
     pub(super) fn adt_named(&self, t: &ast::Ident) -> R<u32> {
         self.find_adt(&t.name)
+            .inspect(|id| self.note_head(Head::Adt(*id), t))
             .ok_or_else(|| self.no_such("struct or enum", &t.name, t.span))
     }
 
@@ -383,6 +384,7 @@ impl<'a> Checker<'a> {
             if let Some(d) = self.hidden_kind(&format!("{}{}", adt.module, adt.name), names::ItemKind::Type, span) {
                 return Err(d);
             }
+            self.note_part(id, &name.name, name.span);
             return self.variant(id, v, args, want, span);
         }
         let d = self.no_short_variant(&t, name, args.unwrap_or_default());
@@ -575,6 +577,9 @@ impl<'a> Checker<'a> {
             if self.is_module(&t.name) {
                 return self.call(None, &t.join(name), targs, args, want, span);
             }
+            if let Some(head) = self.head_named(&t.name) {
+                self.note_head(head, t);
+            }
             if t.name == "Json" && self.variant_named(JSON, &name.name).is_none() {
                 return self.json(name, targs, args, span);
             }
@@ -611,10 +616,12 @@ impl<'a> Checker<'a> {
                 }
             }
             if let Some(tid) = self.find_trait(&t.name) {
+                self.note_trait(tid, t.span);
                 return self.trait_fn(tid, name, targs, args, span);
             }
             let id = self.adt_in_path(t)?;
             if let Some(v) = self.variant_named(id, &name.name) {
+                self.note_part(id, &name.name, name.span);
                 no_type_args(name, targs)?;
                 return self.variant(id, v, Some(args), want, span);
             }
@@ -648,9 +655,11 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         if let Some((id, v)) = variant {
+            self.note_part(id, &name.name, name.span);
             no_type_args(name, targs)?;
             return self.variant(id, v, Some(args), want, span);
         }
+        self.note_native(Home::File, &name.name, name.span);
         self.not_in_const(span)?;
         if name.name == "assert" {
             no_type_args(name, targs)?;
@@ -764,6 +773,7 @@ impl<'a> Checker<'a> {
         let Some(call) = self.native_fn(home, &name.name, span)? else {
             return Ok(None);
         };
+        self.note_native(home, &name.name, name.span);
         no_type_args(name, targs)?;
         let (given, _) = self.match_args(&name.name, call.named(), call.inputs.len(), args, span)?;
         let args = self.native_args(&call, given, "argument")?;
@@ -907,6 +917,7 @@ impl<'a> Checker<'a> {
         };
         let sig = Sig {
             name,
+            at: f_span.start,
             params: vec![],
             outer: 0,
             unnamed: 0,
@@ -1026,6 +1037,7 @@ impl<'a> Checker<'a> {
         args: &'a [ast::Arg],
         span: Span,
     ) -> R<(E, Ty)> {
+        self.note_fn(fid, name.span);
         let sig = self.fns[fid as usize].clone();
         let s = self.instantiate(&sig.params, name.span);
         self.apply_targs(&sig, &s, targs, name.span)?;
@@ -1359,9 +1371,11 @@ impl<'a> Checker<'a> {
             && let ir::Builtin::FieldGet(asked) = *b
         {
             *b = ir::Builtin::FieldUnwrap(asked, span);
+            self.note_fn(self.methods[&(Head::Adt(OPTION), name.name.clone())], name.span);
             return Ok((self.by_value(recv, recv_span)?.0, inner[0].clone()));
         }
         if let Some(m) = self.native_method(&ty, &name.name, targs, span)? {
+            self.note_native_method(&ty, name);
             if let ir::Builtin::Pow | ir::Builtin::Abs = m.builtin {
                 self.math(&ty);
             }
@@ -1521,6 +1535,7 @@ impl<'a> Checker<'a> {
                 if let Version::Added(_) = version {
                     self.need(&ty, Need::Bound(Bound::Trait(tid)), name.span);
                 }
+                self.note_fn(fid, name.span);
                 let sig = self.fns[fid as usize].clone();
                 if !sig.has_self {
                     let t = self.show(&ty);
@@ -1537,6 +1552,7 @@ impl<'a> Checker<'a> {
         };
         let tr = &self.traits[tid as usize];
         let (sig, self_param) = (tr.methods[m].0.clone(), tr.self_param);
+        self.note_sig(&sig, name.span);
         self.need(&ty, Need::Bound(Bound::Trait(tid)), name.span);
         let s = self.instantiate_from(Subst::from([(self_param, ty.clone())]), &sig.params, name.span);
         self.link_items(None)?;
@@ -1693,6 +1709,7 @@ impl<'a> Checker<'a> {
         }
         let tr = &self.traits[tid as usize];
         let (mut sig, self_param) = (tr.methods[m].0.clone(), tr.self_param);
+        self.note_sig(&sig, name.span);
         // Here `self` is a parameter like the others, but without a name.
         if !sig.named.is_empty() {
             sig.named.insert(0, (String::new(), false));
@@ -1738,6 +1755,7 @@ impl<'a> Checker<'a> {
                 _ => operators::use_sign(tid),
             }));
         };
+        self.note_fn(fid, name.span);
         let sig = self.fns[fid as usize].clone();
         let s = self.instantiate(&sig.params, name.span);
         let first = subst(&sig.inputs[0].1, &s);

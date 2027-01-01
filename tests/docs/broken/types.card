@@ -1,0 +1,3 @@
+struct Card { value: int }
+
+fn total($card: Card): int { $card.worth }

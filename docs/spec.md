@@ -65,6 +65,10 @@ The module [`proc`](#proc) has names for these numbers.
 | `cardinal test [path ..]` | Runs the [tests](#20-tests) in files and folders, by default in the current folder |
 | `cardinal test --only "text"` | Runs only the tests with that text in their name |
 | `cardinal test --quiet` | Shows only the tests that fail, and the totals |
+| `cardinal doc [path ..]` | Shows [files and folders without the code in them](#looking-things-up), by default the current folder |
+| `cardinal doc name ..` | Shows what a name stands for, such as `Player.heal!` or `str.trim` |
+| `cardinal doc --pub` | Leaves out what is not `pub` |
+| `cardinal find name [path ..]` | Shows [where a name is declared and used](#looking-things-up) in files and folders, by default the current folder |
 | `cardinal fmt [path ..]` | [Formats](#formatting) files and folders, by default the current folder |
 | `cardinal fmt --check` | Changes nothing, and lists the files that would change |
 | `cardinal --version`, `cardinal --help` | Shows the version, or these commands |
@@ -119,6 +123,78 @@ fn weaken!(&$p: Player) { $p.hp -= 10 }
 
 It shows the names of the files that it changes. A file with an error in its syntax stays as it is, and the error is shown. The exit code is 1 if there was an error, or if `--check` found a file that would change. In folders, it goes through the same files as [`cardinal test`](#20-tests).
 
+### Looking things up
+
+`cardinal doc` and `cardinal find` answer questions about code without the need to read all of it. Take this file, `player.card`:
+
+```cardinal
+/// Someone who plays.
+pub struct Player {
+  pub name: str
+  pub mut health: int
+
+  /// Gives back health, up to 100.
+  pub fn heal!(&$self, $amount: int) {
+    $self.health = ($self.health + $amount).min(100)
+  }
+}
+
+fn main() {
+  $ana := Player { name: "Ana", health: 50 }
+  $ana.heal!(20)
+  print($ana.health)
+}
+```
+
+With files and folders, `cardinal doc` shows what they declare, with the number of each line, but not the code of functions. Tests are left out.
+
+```text
+$ cardinal doc player.card
+player.card
+   2  pub struct Player {
+   3    pub name: str
+   4    pub mut health: int
+   7    pub fn heal!(&$self, $amount: int)
+      }
+  12  fn main()
+```
+
+With a name, it shows that one thing, with its [`///` comment](#comments) and its place. This works for built-in ones too.
+
+```text
+$ cardinal doc Player.heal!
+player.card:7: Player.heal!
+  pub fn heal!(&$self, $amount: int)
+
+  Gives back health, up to 100.
+
+$ cardinal doc str.repeat
+built-in: str.repeat
+  fn repeat($self, $times: int): str
+
+  The text this many times, one after the other.
+
+  "ab".repeat(3)   //> ababab
+  "ab".repeat(0)   //>
+```
+
+`cardinal find` shows where a name is declared, and then each place that uses it, as `path:line:column`.
+
+```text
+$ cardinal find Player.heal!
+player.card:7:10: definition: pub fn heal!(&$self, $amount: int)
+player.card:14:8: $ana.heal!(20)
+```
+
+- What has a `/` in it or ends in `.card` is a path, and so are `.` and `..`. Anything else is a name, so a folder here is written as `src/`.
+- A name is that of a type, a function, a constant, a module, or something in one of them: `Player`, `Player.health`, `Status.open`, `http.Client.get`. The last part is enough. `cardinal find heal` shows the `heal!` of each type on its own.
+- `cardinal doc name` looks in the current folder and in what is built in.
+- `cardinal find` goes by what a name means and not by its text, so it leaves out the `heal!` of other types, and those in strings and comments. A method of a trait comes with the version of each type, and an operator counts as a use of the method behind it, such as `order` for `<`.
+- `cardinal doc` only needs files whose syntax is right. `cardinal find` has to check them as `cardinal check` does. For a file with an error it shows the error and says that its uses are missing.
+- The exit code is 1 if nothing was found or if a file had an error. Names that are close to one that does not exist are shown.
+
+In folders, both go through the same files as [`cardinal test`](#20-tests).
+
 ## 2. Lexical structure
 
 Source text is UTF-8.
@@ -126,6 +202,8 @@ Source text is UTF-8.
 ### Comments
 
 `//` starts a comment that goes to the end of the line. `/*` starts one that goes to the matching `*/`, and such comments can hold others.
+
+`///` starts a comment that says what the function, type, field, variant, constant or module below it is for. [`cardinal doc`](#looking-things-up) shows it. It can go over several lines, each with a `///`, and there is no empty line between them and what they are about. Code in it is only text, so it is neither checked nor run.
 
 ### Newlines
 

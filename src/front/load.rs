@@ -88,6 +88,13 @@ pub enum Error {
     Text(Vec<String>),
 }
 
+/// The names and texts of the prelude and of all built-in modules, as in the `sources` of a program.
+pub fn built_ins() -> Vec<(String, &'static str)> {
+    let prelude = [("prelude", include_str!("../stdlib/prelude.card"))];
+    let all = prelude.into_iter().chain(BUILT_IN);
+    all.map(|(name, text)| (format!("<{name}>"), text)).collect()
+}
+
 #[cfg(test)]
 pub fn built_in_names() -> impl Iterator<Item = &'static str> {
     BUILT_IN.iter().map(|(name, _)| *name)

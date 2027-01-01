@@ -191,6 +191,7 @@ impl Checker<'_> {
             self.file = i;
             for u in &f.uses {
                 let target = self.use_target(u)?;
+                self.note_named(&u.path.name, u.path.span);
                 let renamed = u.name.span != u.path.span;
                 if renamed && matches!(&target, Used::Item(full) if consts.contains(full)) {
                     self.diags.extend(not_in_capitals(&u.name));

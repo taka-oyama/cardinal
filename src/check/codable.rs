@@ -134,6 +134,7 @@ impl<'a> Checker<'a> {
                     .help("it has `Json.encode($value)` and `Json.decode<T>($text)`"));
             }
         };
+        self.note_native(Home::Type(Head::Adt(JSON)), &name.name, name.span);
         self.arg_count(&name.name, 1, args, span)?;
         if targs.len() > decode as usize {
             let takes = if decode {
