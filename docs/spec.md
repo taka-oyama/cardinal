@@ -1831,7 +1831,7 @@ fn main() {
 The steps are methods, fields, indexes and calls of a function in a value. The last one can give any value, if there is an `option` or `result` before it. `try?` always gives one `option`, however many steps can fail.
 
 - A method that `option` or `result` has itself, such as `map`, `map_err` or `unwrap_or`, is called on that, and not on the value inside. This includes methods from an `extend`. For the `map` of an `arr` in a `result`, write `(try load_all()).map(..)`.
-- In a function that returns a `result`, an `option` in the chain needs an error for `none`, as in `try load(1).email.ok_or("no email").len()`.
+- In a function that returns a `result`, an `option` in the chain needs an error for `none`, as in `try load(1).email.or_err("no email").len()`.
 - The arguments in a chain are not covered, so they need a `try` of their own.
 - Each value inside is a copy, so a method that changes it, such as `push!`, is an error.
 
@@ -2736,7 +2736,7 @@ These go before those of [`Iter`](#iter), which would give an `arr`.
 | `unwrap_or($x)`, `unwrap_or_else($f)` | |
 | `or($other)` | Itself, or the other `option` if it is `none` |
 | `map($f)`, `and_then($f)` | `$f` gives a value, or an `option` |
-| `ok_or($error): result<T, E>` | |
+| `or_err($error): result<T, E>` | |
 
 ### `result<T, E>`
 

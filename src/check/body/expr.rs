@@ -521,7 +521,7 @@ impl<'a> Checker<'a> {
                 let what = if id == OPTION { "an `option`" } else { "a `result`" };
                 let d = Diag::new(span, format!("`try` on {what} needs a function that returns {what}"));
                 return Err(d.help(match self.shallow(&self.cx.f.ret) {
-                    Ty::Adt(RESULT, _) => "make it a `result` first, with `ok_or` and the error for `none`",
+                    Ty::Adt(RESULT, _) => "make it a `result` first, with `or_err` and the error for `none`",
                     _ => "`try!` works anywhere, and stops the program if there is no value",
                 }));
             }

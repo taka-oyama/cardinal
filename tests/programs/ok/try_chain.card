@@ -34,7 +34,7 @@ fn said($text: str): str { print($"arg [{$text}]"); $text }
 fn point($body: str): result<Point, str> { ok(try get($body).decode<Point>()) }
 fn status($body: str): result<nothing, str> { try get($body).check_status(); ok() }
 fn greeting($name: str): result<str, str> { ok(try user($name).greet("Eve")) }
-fn city($name: str): result<str, str> { ok(try user($name).address.ok_or("no address").city) }
+fn city($name: str): result<str, str> { ok(try user($name).address.or_err("no address").city) }
 fn renamed($name: str, $to: str): result<str, str> {
   ok(try user(said($name))
     .rename(said($to))

@@ -1,4 +1,4 @@
 struct User { name: str }
 fn load(): result<User, str> { ok(User { name: "Ana" }) }
-fn first($users: arr<User>): result<str, str> { ok(try $users.get(0).name) } //! make it a `result` first, with `ok_or`
+fn first($users: arr<User>): result<str, str> { ok(try $users.get(0).name) } //! make it a `result` first, with `or_err`
 fn main() {}
