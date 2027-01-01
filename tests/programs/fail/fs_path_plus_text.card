@@ -1,8 +1,6 @@
-use fs.Path
-
 fn main() {
-  $path := Path.new("a")
-  $path += "b"
-  //! expected `Path`, found `str`
+  $p := p"a"
+  $p += "b"
+  //! expected `path`, found `str`
   //! `/` adds a `str` to a path, and `+` joins two paths
 }

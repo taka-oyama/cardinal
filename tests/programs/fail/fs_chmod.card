@@ -1,6 +1,5 @@
 use fs
-use fs.Path
 
 fn main() {
-  try! fs.chmod(Path.new("keys"), 700) //! the mode 700 is above 0o777, write it in octal as in `0o700`
+  try! fs.chmod(p"keys", 700) //! the mode 700 is above 0o777, write it in octal as in `0o700`
 }

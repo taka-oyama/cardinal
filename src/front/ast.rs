@@ -359,6 +359,7 @@ pub enum PatKind {
     Char(char),
     Str(String),
     Bin(Vec<u8>),
+    Path(String),
     Instant(i128),
     Regex(Rc<crate::regex::Regex>),
     Variant {
@@ -400,6 +401,8 @@ pub enum ExprKind {
     Char(char),
     Str(Vec<Piece>),
     Bin(Vec<u8>),
+    /// `p"photos/cat.png"`, already canonicalized.
+    Path(String),
     Var(String),
     /// A bare name: a constant, a function or a variant such as `none`. In front of a
     /// `.`, it can also be a type or a module, which only the checker can tell.

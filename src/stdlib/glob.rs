@@ -235,7 +235,7 @@ impl Glob {
                 }
             }
         }
-        // As an `fs.Path` does it: name by name, so that what is in a folder comes right after it.
+        // As a `path` does it: name by name, so that what is in a folder comes right after it.
         found.sort_by(|a, b| a.iter().cmp(b.iter()));
         Ok(found)
     }

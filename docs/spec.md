@@ -295,6 +295,21 @@ A [`bin`](#bin) literal is written with `b` or `h` in front of double quotes:
 
 Both are checked before the program runs and work in constants and patterns.
 
+### Paths
+
+A [`path`](#paths-1) literal is written with `p` in front of double quotes, with the same escapes as a string:
+
+```
+const PHOTOS: path = p"./photos//2026/"
+
+fn main() {
+  print(PHOTOS)                     //> photos/2026
+  print(PHOTOS / "cat.png")         //> photos/2026/cat.png
+}
+```
+
+It is canonicalized before the program runs and works in constants and patterns. For text that is only known when the program runs, there is [`path.new`](#paths-1).
+
 ## 3. Types
 
 | Type | Values |
@@ -309,6 +324,7 @@ Both are checked before the program runs and work in constants and patterns.
 | `uuid` | A UUID. See [`uuid`](#uuid) |
 | `secret` | Text that `print` hides, such as a password. See [`secret`](#secret) |
 | `regex` | A compiled regular expression, as in `/\d+/i`. See [`regex`](#regex) |
+| `path` | A file system path, as in `p"photos/cat.png"`. See [`path`](#paths-1) |
 | `dur` | A length of time, as in `5s` |
 | `instant` | A point in time, as in `@"2026-12-27T12:00:00Z"`. See [`instant`](#instant) |
 | `arr<T>` | A list of items of one type |
@@ -335,7 +351,7 @@ There are no implicit conversions between types, also not between numbers. [`as`
 
 | Type | `==` | `<` and `sort!` | Key of a `map` |
 | --- | --- | --- | --- |
-| `int`, `bool`, `char`, `str`, `bin`, `uuid`, `dur`, `instant` | yes | yes | yes |
+| `int`, `bool`, `char`, `str`, `bin`, `uuid`, `dur`, `instant`, `path` | yes | yes | yes |
 | `float` | yes | yes | no |
 | `nothing`, `secret` | yes | no | no |
 | `regex` | yes | no | yes |
@@ -3792,10 +3808,9 @@ This module comes with the interpreter, and reads and writes files:
 
 ```
 use fs
-use fs.Path
 
 fn main(): result<nothing, fs.Error> {
-  $photos := Path.new("photos")
+  $photos := p"photos"
   $list := $photos / "list.txt"
   try fs.make_dir($photos)
   try fs.write($list, "cat\n")
@@ -3817,26 +3832,26 @@ fn main(): result<nothing, fs.Error> {
 
 | Function | |
 | --- | --- |
-| `fs.read($path: Path): result<str, Error>` | The whole text of a file. One that is not UTF-8 is an error |
-| `fs.read_bin($path: Path): result<bin, Error>` | The whole content of any file |
-| `fs.write($path: Path, $text: str, $overwrite: bool = true, $mode: int = DEFAULT_MODE): result<nothing, Error>` | Makes a file with this text, or [replaces](#replacing-a-file) the one that is there. The `mode` says [who can use it](#modes-and-owners) |
-| `fs.write_bin($path: Path, $data: bin, $overwrite: bool = true, $mode: int = DEFAULT_MODE): result<nothing, Error>` | The same with bytes |
-| `fs.append($path: Path, $text: str): result<nothing, Error>` | Adds text at the end of a file, or makes it |
-| `fs.list($path: Path): result<arr<Info>, Error>` | What is in a folder, sorted by name, but not what is in the folders in it |
+| `fs.read($path: path): result<str, Error>` | The whole text of a file. One that is not UTF-8 is an error |
+| `fs.read_bin($path: path): result<bin, Error>` | The whole content of any file |
+| `fs.write($path: path, $text: str, $overwrite: bool = true, $mode: int = DEFAULT_MODE): result<nothing, Error>` | Makes a file with this text, or [replaces](#replacing-a-file) the one that is there. The `mode` says [who can use it](#modes-and-owners) |
+| `fs.write_bin($path: path, $data: bin, $overwrite: bool = true, $mode: int = DEFAULT_MODE): result<nothing, Error>` | The same with bytes |
+| `fs.append($path: path, $text: str): result<nothing, Error>` | Adds text at the end of a file, or makes it |
+| `fs.list($path: path): result<arr<Info>, Error>` | What is in a folder, sorted by name, but not what is in the folders in it |
 | `fs.glob($pattern: str): result<arr<Info>, Error>` | What fits a [pattern](#patterns), such as `photos/**/*.png` |
 | `fs.escape_glob($text: str): str` | A name for a pattern, in which nothing is special |
-| `fs.info($path: Path): result<Info, Error>` | What the system knows of a file or folder |
-| `fs.exists?($path: Path): bool` | Whether there is a file or folder. It is `false` too if the program may not look there |
-| `fs.resolve($path: Path): result<Path, Error>` | Where a file or folder [really is](#paths-with-), from `/` on and with all links followed. It is an error if there is nothing |
-| `fs.copy($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error>` | Copies a file, and [replaces](#replacing-a-file) the one that is there |
-| `fs.move($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error>` | Gives a file or folder another path. A file that is there is replaced. Only a file can move to another disk |
-| `fs.make_dir($path: Path, $mode: int = DEFAULT_MODE): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine, and it stays as it is |
-| `fs.chmod($path: Path, $mode: int): result<nothing, Error>` | Changes [who can use it](#modes-and-owners) |
-| `fs.chown($path: Path, $uid: int = SAME_ID, $gid: int = SAME_ID): result<nothing, Error>` | Gives it to [another user or group](#modes-and-owners), by their numbers |
-| `fs.remove($path: Path): result<nothing, Error>` | Removes a file or a symbolic link |
-| `fs.remove_dir($path: Path, $all: bool = false): result<nothing, Error>` | Removes an empty folder, or with `all: true` also one with files and folders in it |
+| `fs.info($path: path): result<Info, Error>` | What the system knows of a file or folder |
+| `fs.exists?($path: path): bool` | Whether there is a file or folder. It is `false` too if the program may not look there |
+| `fs.resolve($path: path): result<path, Error>` | Where a file or folder [really is](#paths-with-), from `/` on and with all links followed. It is an error if there is nothing |
+| `fs.copy($from: path, $to: path, $overwrite: bool = true): result<nothing, Error>` | Copies a file, and [replaces](#replacing-a-file) the one that is there |
+| `fs.move($from: path, $to: path, $overwrite: bool = true): result<nothing, Error>` | Gives a file or folder another path. A file that is there is replaced. Only a file can move to another disk |
+| `fs.make_dir($path: path, $mode: int = DEFAULT_MODE): result<nothing, Error>` | Makes a folder and those around it that are missing. If it is there already, that is fine, and it stays as it is |
+| `fs.chmod($path: path, $mode: int): result<nothing, Error>` | Changes [who can use it](#modes-and-owners) |
+| `fs.chown($path: path, $uid: int = SAME_ID, $gid: int = SAME_ID): result<nothing, Error>` | Gives it to [another user or group](#modes-and-owners), by their numbers |
+| `fs.remove($path: path): result<nothing, Error>` | Removes a file or a symbolic link |
+| `fs.remove_dir($path: path, $all: bool = false): result<nothing, Error>` | Removes an empty folder, or with `all: true` also one with files and folders in it |
 
-All of them take a [`Path`](#paths), and only the pattern of `glob` is a `str`. Text is read and written as it is, so a file from Windows keeps its `\r\n`.
+All of them take a [`path`](#paths-1), and only the pattern of `glob` is a `str`. Text is read and written as it is, so a file from Windows keeps its `\r\n`.
 
 A file is read and written as a whole, so it has to fit in memory. There is no way yet to go through a larger one in pieces.
 
@@ -3844,57 +3859,55 @@ While the disk works, other [tasks](#15-tasks) run. A task that is [cancelled](#
 
 #### Paths
 
-An `fs.Path` says where a file or folder is, whether there is one or not. It is made from a text, `/` adds a text to it, and `+` another path:
+A `path` says where a file or folder is, whether there is one or not. It is written with `p".."`, or made from a text with `path.new(..)`. `/` adds a text to it, and `+` another path:
 
 ```
-use fs.Path
-
 fn main() {
-  $cat := Path.new("photos") / "2026" / "cat.png"
+  $cat := p"photos" / "2026" / "cat.png"
   print($cat)                          //> photos/2026/cat.png
   print(($cat.name(), $cat.stem()))    //> ("cat.png", "cat")
   print($cat.suffix())                 //> .png
   print($cat.parent())                 //> some(photos/2026)
   print($cat.with_suffix(".jpg"))      //> photos/2026/cat.jpg
-  print(Path.new("backup") + $cat)     //> backup/photos/2026/cat.png
+  print(p"backup" + $cat)              //> backup/photos/2026/cat.png
   print($cat.absolute?())              //> false
 }
 ```
 
 | Function or method | Gives |
 | --- | --- |
-| `Path.new($text: str): Path` | The path in a text |
+| `path.new($text: str): path` | The path in a text |
 | `$path / $more`, where `$more: str` | The path with more behind it. A `/` at the start of `$more` changes nothing, so it still goes on from the first |
-| `$path + $other`, where `$other: Path` | Two paths in one, in the same way, so `Path.new("backup") + Path.new("/etc/hosts")` is `backup/etc/hosts` |
-| `child($name: str): result<Path, Error>` | The same for a [name from someone else](#paths-from-others) |
+| `$path + $other`, where `$other: path` | Two paths in one, in the same way, so `p"backup" + p"/etc/hosts"` is `backup/etc/hosts` |
+| `child($name: str): result<path, str>` | The same for a [name from someone else](#paths-from-others) |
 | `name(): str` | The last part |
 | `stem(): str`, `suffix(): str` | The name up to its last `.`, and the rest with that `.`, so both together are always the name. `cat` and `.env` have the suffix `""` |
 | `parts(): arr<str>` | All names in it, as in `["photos", "cat.png"]`. A path that starts with `/` has that as its first part |
-| `with_name($name: str): Path` | The path with another last part, which has to be one name |
-| `with_suffix($suffix: str): Path` | The path with another suffix, or with none for `""`. The suffix starts with a `.`, and `with_suffix("jpg")` stops the program |
-| `normalize(): Path` | The path [without each `..`](#paths-with-) that has a name before it |
-| `parent(): option<Path>` | The folder that it is in, which is `.` for `cat.png`. There is `none` for `/`, `.` and what ends in `..`, as the path does not say |
-| `within?($folder: Path): bool` | Whether it is [in that folder](#paths-in-a-folder), or that folder itself |
-| `relative_to($folder: Path): option<Path>` | The way there from that folder, or `none` if it is not in it |
+| `with_name($name: str): path` | The path with another last part, which has to be one name |
+| `with_suffix($suffix: str): path` | The path with another suffix, or with none for `""`. The suffix starts with a `.`, and `with_suffix("jpg")` stops the program |
+| `normalize(): path` | The path [without each `..`](#paths-with-) that has a name before it |
+| `parent(): option<path>` | The folder that it is in, which is `.` for `cat.png`. There is `none` for `/`, `.` and what ends in `..`, as the path does not say |
+| `within?($folder: path): bool` | Whether it is [in that folder](#paths-in-a-folder), or that folder itself |
+| `relative_to($folder: path): option<path>` | The way there from that folder, or `none` if it is not in it |
 | `absolute?(): bool` | Whether it starts with `/`. All others start from the folder in which the program was started, not from the one of its file |
 | `to_str(): str` | The path as text, as `print` shows it |
 | `natural(): arr<str.NaturalKey>` | The [natural key](#natural-order) of each of its names, to sort by |
 
-- Each path has one way to be written. `Path.new("./photos//2026/")` is `photos/2026`, so the two are equal, also as keys of a `map`. A `..` stays, as the folder before it can be a link.
+- Each path has one way to be written. `p"./photos//2026/"` is `photos/2026`, so the two are equal, also as keys of a `map`. A `..` stays, as the folder before it can be a link.
 - Paths are ordered name by name, so what is in a folder comes right after it: `photos`, `photos/cat.png`, `photos-old`. As text, `photos-old` would be in between.
 - `$paths.sort_by(|$p| $p.natural())` keeps to that and puts `day2/img10.png` before `day10/img1.png`. After `fs.glob`, write `$infos.sort_by(|$i| $i.path.natural())`.
-- In JSON, a `Path` is text, so a type with `Codec` can have one as a field.
+- In JSON, a `path` is text, so a type with `Codec` can have one as a field or as the key of a `map`.
 - A `~` has no meaning.
 - A path without a name, such as `..`, stops the program in `with_name` and `with_suffix`.
-- `/` takes only a `str` and `+` only a `Path`. To add something to the name itself, write `$path.with_name($path.name() + ".bak")`.
-- A constant cannot be a `Path`, as it can call no function. Write a function in its place, such as `fn photos(): Path { Path.new("photos") }`.
+- `/` takes only a `str` and `+` only a `path`. To add something to the name itself, write `$path.with_name($path.name() + ".bak")`.
+- Constants and patterns can be `path`s, as in `const PHOTOS: path = p"photos" / "2026"`.
 
 A `str` where a path belongs is an error before the program runs:
 
 ```
 use fs
 
-fn main() { print(fs.exists?("notes.txt")) }    //! expected `Path`, found `str`
+fn main() { print(fs.exists?("notes.txt")) }    //! expected `path`, found `str`
 ```
 
 ##### Paths in a folder
@@ -3902,18 +3915,16 @@ fn main() { print(fs.exists?("notes.txt")) }    //! expected `Path`, found `str`
 `within?` and `relative_to` compare the parts of two paths:
 
 ```
-use fs.Path
-
 fn main() {
-  $photos := Path.new("photos")
+  $photos := p"photos"
   $cat := $photos / "2026/cat.png"
-  print($cat.within?($photos))                          //> true
-  print($cat.relative_to($photos))                      //> some(2026/cat.png)
-  print($photos.relative_to($photos))                   //> some(.)
+  print($cat.within?($photos))                     //> true
+  print($cat.relative_to($photos))                 //> some(2026/cat.png)
+  print($photos.relative_to($photos))              //> some(.)
 
-  print(Path.new("photos2/cat.png").within?($photos))    //> false
-  print(($photos / "../key.pem").within?($photos))       //> false
-  print(($photos / "a/../cat.png").within?($photos))     //> false
+  print(p"photos2/cat.png".within?($photos))       //> false
+  print(($photos / "../key.pem").within?($photos)) //> false
+  print(($photos / "a/../cat.png").within?($photos)) //> false
 }
 ```
 
@@ -3927,13 +3938,11 @@ A `..` after the folder always gives `false` and `none`, also where it might not
 `normalize` takes each `..` away, together with the name before it:
 
 ```
-use fs.Path
-
 fn main() {
-  print(Path.new("photos/2026/../cat.png").normalize())    //> photos/cat.png
-  print(Path.new("photos/..").normalize())                 //> .
-  print(Path.new("../../cat.png").normalize())             //> ../../cat.png
-  print(Path.new("/../etc").normalize())                   //> /etc
+  print(p"photos/2026/../cat.png".normalize())    //> photos/cat.png
+  print(p"photos/..".normalize())                 //> .
+  print(p"../../cat.png".normalize())             //> ../../cat.png
+  print(p"/../etc".normalize())                   //> /etc
 }
 ```
 
@@ -3945,22 +3954,21 @@ This goes by the text alone and does not look at the disk, so the new path can l
 
 ```
 use fs
-use fs.Path
 
 fn main(): result<nothing, fs.Error> {
-  try fs.make_dir(Path.new("photos/2026"))
-  try fs.write(Path.new("photos/cat.png"), "")
+  try fs.make_dir(p"photos/2026")
+  try fs.write(p"photos/cat.png", "")
 
-  $here := try fs.resolve(Path.new("."))
-  $cat := try fs.resolve(Path.new("photos/2026/../cat.png"))
-  print($cat.absolute?())                                                  //> true
-  print($cat.relative_to($here))                                           //> some(photos/cat.png)
-  print(fs.resolve(Path.new("photos/dog.png")).map_err(|$e| $e.kind))      //> err(not_found)
+  $here := try fs.resolve(p".")
+  $cat := try fs.resolve(p"photos/2026/../cat.png")
+  print($cat.absolute?())                                        //> true
+  print($cat.relative_to($here))                                 //> some(photos/cat.png)
+  print(fs.resolve(p"photos/dog.png").map_err(|$e| $e.kind))     //> err(not_found)
   ok()
 }
 ```
 
-All methods of a `Path` only look at the text, and what asks the disk is a function of `fs`.
+All methods of a `path` only look at the text, and what asks the disk is a function of `fs`.
 
 #### Replacing a file
 
@@ -3978,10 +3986,9 @@ With `overwrite: false`, nothing is replaced. If anything has that name already,
 
 ```
 use fs
-use fs.Path
 
 fn main() {
-  $report := Path.new("report.txt")
+  $report := p"report.txt"
   try! fs.write($report, "first")
   print(fs.write($report, "second", overwrite: false).map_err(|$e| $e.kind))    //> err(already_exists)
   print(try! fs.read($report))                                                  //> first
@@ -4003,7 +4010,7 @@ But to read a file, change the text and write it back takes several steps, and w
 | Field | |
 | --- | --- |
 | `name: str` | The last part of the path |
-| `path: Path` | The path as given, and for `list` that of the folder with the name |
+| `path: path` | The path as given, and for `list` that of the folder with the name |
 | `kind: Kind` | `file`, `dir`, or `other` for the likes of a device |
 | `link: bool` | Whether it is a symbolic link. The other fields are about what it leads to |
 | `size: int` | In bytes, and 0 for what is not a file |
@@ -4015,12 +4022,11 @@ An `Info` is ordered by its `path`, as `list` and `glob` give them already. So `
 
 ```
 use fs
-use fs.Path
 
 fn main(): result<nothing, fs.Error> {
-  try fs.write(Path.new("b.png"), "12")
-  try fs.write(Path.new("a.jpg"), "1234")
-  try fs.write(Path.new("c.png"), "1")
+  try fs.write(p"b.png", "12")
+  try fs.write(p"a.jpg", "1234")
+  try fs.write(p"c.png", "1")
 
   $all := [..try fs.glob("*.png"), ..try fs.glob("*.jpg")]
   print($all.sort().map(|$i| $i.path))                    //> [a.jpg, b.png, c.png]
@@ -4033,9 +4039,8 @@ fn main(): result<nothing, fs.Error> {
 
 ```
 use fs
-use fs.Path
 
-fn size($folder: Path): result<int, fs.Error> {
+fn size($folder: path): result<int, fs.Error> {
   $sum := 0
   for $i in try fs.list($folder) {
     $sum += if $i.dir?() and not $i.link { try size($i.path) } else { $i.size }
@@ -4044,10 +4049,10 @@ fn size($folder: Path): result<int, fs.Error> {
 }
 
 fn main() {
-  try! fs.make_dir(Path.new("a/b"))
-  try! fs.write(Path.new("a/one.txt"), "1")
-  try! fs.write(Path.new("a/b/two.txt"), "22")
-  print(size(Path.new("a")))    //> ok(3)
+  try! fs.make_dir(p"a/b")
+  try! fs.write(p"a/one.txt", "1")
+  try! fs.write(p"a/b/two.txt", "22")
+  print(size(p"a"))    //> ok(3)
 }
 ```
 
@@ -4055,16 +4060,15 @@ For a link that leads nowhere, `list` gives the kind `other`, `info` an error an
 
 #### Patterns
 
-`fs.glob` gives an `Info` for each file and folder whose path fits a pattern, in the [order of paths](#paths):
+`fs.glob` gives an `Info` for each file and folder whose path fits a pattern, in the [order of paths](#paths-1):
 
 ```
 use fs
-use fs.Path
 
 fn main() {
-  try! fs.make_dir(Path.new("photos/2026/may"))
-  for $path in ["photos/a.png", "photos/b.txt", "photos/2026/c.jpg", "photos/2026/may/d.png", "photos/.e.png"] {
-    try! fs.write(Path.new($path), "")
+  try! fs.make_dir(p"photos/2026/may")
+  for $p in ["photos/a.png", "photos/b.txt", "photos/2026/c.jpg", "photos/2026/may/d.png", "photos/.e.png"] {
+    try! fs.write(path.new($p), "")
   }
   $paths := |$pattern: str| (try! fs.glob($pattern)).map(|$i| $i.path)
   print($paths("photos/*.png"))              //> [photos/a.png]
@@ -4088,12 +4092,11 @@ All else stands for itself, and large and small letters differ. A `\` is not spe
 
 ```
 use fs
-use fs.Path
 
 fn main() {
   $user := "[a]*"
-  print(fs.escape_glob($user))                          //> [[]a][*]
-  try! fs.write(Path.new("[a]*.txt"), "")
+  print(fs.escape_glob($user))                                 //> [[]a][*]
+  try! fs.write(p"[a]*.txt", "")
   print((try! fs.glob($"{fs.escape_glob($user)}.*")).len())    //> 1
 }
 ```
@@ -4112,18 +4115,17 @@ It keeps a `/` and `..`, so check a name from someone else with [`child`](#paths
 
 ```
 use fs
-use fs.Path
 
 fn main() {
-  $main := Path.new("keys/main")
-  try! fs.make_dir(Path.new("keys"), mode: 0o700)    // only for this user
+  $main := p"keys/main"
+  try! fs.make_dir(p"keys", mode: 0o700)    // only for this user
   try! fs.write($main, "abc", mode: 0o600)
-  try! fs.write($main, "def")                       // keeps its mode
+  try! fs.write($main, "def")               // keeps its mode
   $info := try! fs.info($main)
-  print($info.mode == 0o600)            //> true
-  print($info.mode & 0o077 == 0)        //> true
+  print($info.mode == 0o600)                //> true
+  print($info.mode & 0o077 == 0)            //> true
 
-  try! fs.make_dir(Path.new("shared"), mode: 775)    //! the mode 775 is above 0o777, write it in octal as in `0o700`
+  try! fs.make_dir(p"shared", mode: 775)    //! the mode 775 is above 0o777, write it in octal as in `0o700`
 }
 ```
 
@@ -4136,10 +4138,9 @@ fn main() {
 
 ```
 use fs
-use fs.Path
 
 fn main(): result<nothing, fs.Error> {
-  $site := Path.new("site")
+  $site := p"site"
   try fs.make_dir($site / "img", mode: 0o700)
   try fs.write($site / "img/cat.png", "", mode: 0o600)
 
@@ -4169,19 +4170,18 @@ An `fs.Error` has a `message` to show, the `path` that is wrong, and a `kind` to
 
 ```
 use fs
-use fs.Path
 
-fn settings($path: Path): str {
-  match fs.read($path) {
+fn settings($p: path): str {
+  match fs.read($p) {
     ok($text) => $text,
     err($e) => if $e.kind is .not_found { "{}" } else { panic($e.message) },
   }
 }
 
 fn main() {
-  print(settings(Path.new("settings.json")))    //> {}
-  try! fs.make_dir(Path.new("settings"))
-  print(settings(Path.new("settings")))         //! cannot read `settings`: it is a folder
+  print(settings(p"settings.json"))    //> {}
+  try! fs.make_dir(p"settings")
+  print(settings(p"settings"))         //! cannot read `settings`: it is a folder
 }
 ```
 
@@ -4196,7 +4196,6 @@ fn main() {
 | `not_text` | It is not UTF-8, so only `read_bin` can read it |
 | `no_space` | The disk is full |
 | `bad_pattern` | The [pattern](#patterns) for `glob` makes no sense |
-| `bad_name` | The name for [`child`](#paths-from-others) leads out of the path, or is none |
 | `other` | Anything else. The `message` has what the system says |
 
 To ask `exists?` first is not enough, as another program can remove the file right after it. So try it, and look at the error.
@@ -4206,16 +4205,14 @@ To ask `exists?` first is not enough, as another program can remove the file rig
 With `/`, a `..` stays as it is, and that can lead out of the folder. So for a name that comes from someone else, such as from a request, use `child`. It gives an error if the name has a `..` in it or starts with a `/`, and if it is empty:
 
 ```
-use fs.Path
-
 fn main() {
-  $photos := Path.new("photos")
+  $photos := p"photos"
   print($photos / "../key.pem")          //> photos/../key.pem
   print($photos.child("cat.png"))        //> ok(photos/cat.png)
   print($photos.child("2026/cat.png"))   //> ok(photos/2026/cat.png)
   match $photos.child("../key.pem") {
-    ok($path) => print($path)
-    err($e) => print($e.message)         //> `../key.pem` leads out of `photos`
+    ok($p) => print($p)
+    err($msg) => print($msg)             //> `../key.pem` leads out of `photos`
   }
 }
 ```
@@ -4226,21 +4223,24 @@ If someone else can make links in the folder, compare where the two really are. 
 
 ```
 use fs
-use fs.Path
 
-// Reads a file, or gives `none` if a link leads out of the folder.
-fn read_in($folder: Path, $name: str): result<option<str>, fs.Error> {
-  $path := try fs.resolve(try $folder.child($name))
-  if not $path.within?(try fs.resolve($folder)) { return ok(none) }
-  ok(some(try fs.read($path)))
+// Reads a file, or gives `none` if the name or a link leads out of the folder.
+fn read_in($folder: path, $name: str): result<option<str>, fs.Error> {
+  $child := match $folder.child($name) {
+    ok($p) => $p
+    err(_) => return ok(none)
+  }
+  $resolved := try fs.resolve($child)
+  if not $resolved.within?(try fs.resolve($folder)) { return ok(none) }
+  ok(some(try fs.read($resolved)))
 }
 
 fn main(): result<nothing, fs.Error> {
-  $notes := Path.new("notes")
+  $notes := p"notes"
   try fs.make_dir($notes)
   try fs.write($notes / "a.txt", "Buy milk")
-  print(try read_in($notes, "a.txt"))                         //> some("Buy milk")
-  print(read_in($notes, "../key").map_err(|$e| $e.kind))      //> err(bad_name)
+  print(try read_in($notes, "a.txt"))    //> some("Buy milk")
+  print(try read_in($notes, "../key"))   //> none
   ok()
 }
 ```
@@ -4475,7 +4475,7 @@ fn main() {
 
 ## 22. Grammar
 
-`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name`, `NL` a newline or `;`, `LABEL` a name after a `'`, `DURATION` a number with a unit of time, `INSTANT` a [time](#instants) such as `@"2026-12-27 12:00Z"`, and `BIN` [bytes](#bytes) such as `b"GIF"`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
+`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name`, `NL` a newline or `;`, `LABEL` a name after a `'`, `DURATION` a number with a unit of time, `INSTANT` a [time](#instants) such as `@"2026-12-27 12:00Z"`, `BIN` [bytes](#bytes) such as `b"GIF"`, and `PATH` a [path](#paths) such as `p"photos/cat.png"`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
 
 ```ebnf
 file        = [ "mod" path NL ] { use NL } { item } ;
@@ -4539,7 +4539,7 @@ postfix     = primary { "." NAME [ "!" | "?" ] [ type_args ] [ arguments ]
 type_args   = "<" type % "," ">" ;
 arguments   = "(" ( [ NAME ":" ] [ "&" ] expr ) % "," ")" ;
 
-primary     = NUMBER | DURATION | INSTANT | REGEX | CHAR | STRING | BIN | "true" | "false" | VAR
+primary     = NUMBER | DURATION | INSTANT | REGEX | CHAR | STRING | BIN | PATH | "true" | "false" | VAR
             | NAME [ "!" | "?" ] [ type_args ] [ arguments ]
             | path "{" ( NAME ":" expr ) % "," "}"
             | "." NAME [ arguments ]
@@ -4560,7 +4560,7 @@ closure     = "fn" "(" param % "," ")" [ ":" type ] block
 short_param = ( [ "&" ] VAR | pattern ) [ ":" param_type ] ;
 
 pattern     = simple { "|" simple } ;
-simple      = "_" | VAR | "true" | "false" | STRING | BIN | INSTANT | REGEX | number
+simple      = "_" | VAR | "true" | "false" | STRING | BIN | PATH | INSTANT | REGEX | number
             | end ( "..." [ end ] | "..<" end ) | ( "..." | "..<" ) end
             | ( path | "." NAME ) [ "(" ( pattern % "," | ( NAME ":" pattern ) % "," ) ")" ]
             | "(" pattern "," pattern % "," ")" ;

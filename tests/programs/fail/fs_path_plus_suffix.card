@@ -1,8 +1,6 @@
-use fs.Path
-
 fn main() {
-  $path := Path.new("a")
-  print($path + ".bak")
-  //! expected `Path`, found `str`
+  $p := p"a"
+  print($p + ".bak")
+  //! expected `path`, found `str`
   //! to add this to the name, write `$path.with_name($path.name() + ..)`
 }

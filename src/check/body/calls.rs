@@ -29,6 +29,7 @@ impl<'a> Checker<'a> {
             ("instant", Head::Instant),
             ("secret", Head::Secret),
             ("regex", Head::Regex),
+            ("path", Head::Path),
             ("arr", Head::Arr),
             ("map", Head::Map),
         ];

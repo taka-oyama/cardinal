@@ -38,9 +38,6 @@ enum Kind {
     NotText,
     NoSpace,
     BadPattern,
-    /// Only `Path.child` makes it, in `fs.card`.
-    #[allow(dead_code, reason = "it keeps the place of the ones after it")]
-    BadName,
     Other,
 }
 

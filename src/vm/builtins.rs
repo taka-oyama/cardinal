@@ -207,6 +207,14 @@ pub fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
             debug_assert_eq!(op, BinOp::Sub);
             Ok(Value::Dur(Rc::new(**x - **y)))
         }
+        (Value::Path(x), Value::Path(y)) => {
+            debug_assert_eq!(op, BinOp::Add);
+            Ok(Value::Path(Rc::new(crate::path::join(x, y))))
+        }
+        (Value::Path(x), Value::Short(_) | Value::Str(_)) => {
+            debug_assert_eq!(op, BinOp::Div);
+            Ok(Value::Path(Rc::new(crate::path::join(x, text(b)))))
+        }
         _ => unreachable!("checked: operands fit the operator"),
     }
 }
@@ -805,6 +813,9 @@ impl Vm<'_> {
                     Value::str(replaced)
                 }
             }
+            (PathNew, [s]) => Value::Path(Rc::new(crate::path::canonicalize(text(s)))),
+            (PathRaw, [s]) => Value::Path(Rc::new(text(s).into())),
+            (PathText, [Value::Path(p)]) => Value::str(p.as_str()),
 
             (Pick, [r]) => picked(self.prog, rand::pick(&mut rand::System, r), r, span)?,
             (PickFrom, [r, numbers]) => {

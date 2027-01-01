@@ -1,18 +1,17 @@
 use fs
-use fs.Path
 use time
 
 fn write($n: int): result<str, fs.Error> {
-  $path := Path.new($"{$n}.txt")
-  try fs.write($path, $"file {$n}")
-  try fs.append($path, "!")
-  fs.read($path)
+  $p := path.new($"{$n}.txt")
+  try fs.write($p, $"file {$n}")
+  try fs.append($p, "!")
+  fs.read($p)
 }
 
 // Compares itself with files, in a function that the interpreter calls.
 struct Named impl Eq {
   path: str
-  pub fn eq($self, $other: self): bool { fs.read(Path.new($self.path)).unwrap_or("") == fs.read(Path.new($other.path)).unwrap_or("") }
+  pub fn eq($self, $other: self): bool { fs.read(path.new($self.path)).unwrap_or("") == fs.read(path.new($other.path)).unwrap_or("") }
 }
 
 fn main(): result<nothing, fs.Error> {
@@ -20,15 +19,15 @@ fn main(): result<nothing, fs.Error> {
   $tasks := (1...300).to_arr().map(|$n| spawn write($n))
   $texts := $tasks.map(|$t| $t.wait().unwrap_or("failed"))
   print(($texts[0], $texts[299], $texts.all?(|$t| $t.starts_with?("file ") and $t.ends_with?("!")))) //> ("file 1!", "file 300!", true)
-  print((try fs.list(Path.new("."))).len())                                                          //> 300
+  print((try fs.list(p".")).len())                                                                   //> 300
 
   // Errors come back to the task that asked.
-  $bad := spawn fs.read(Path.new("nowhere"))
-  print(($bad.wait().map_err(|$e| $e.kind), try fs.read(Path.new("1.txt")))) //> (err(not_found), "file 1!")
+  $bad := spawn fs.read(p"nowhere")
+  print(($bad.wait().map_err(|$e| $e.kind), try fs.read(p"1.txt"))) //> (err(not_found), "file 1!")
 
   // One that only lets others go first does not keep them from it.
   $end := instant.now() + 300ms
-  spawn print(fs.read(Path.new("2.txt")).unwrap_or("")) //> file 2!
+  spawn print(fs.read(p"2.txt").unwrap_or("")) //> file 2!
   while instant.now() < $end { time.sleep(0s) }
   print("then this") //> then this
 

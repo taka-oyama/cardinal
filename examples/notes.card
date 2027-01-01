@@ -1,15 +1,14 @@
 // Keeps notes in files, one for each day, and lists them.
 
 use fs
-use fs.Path
 use time.Date
 
-fn folder(): Path { Path.new("notes") }
+const FOLDER: path = p"notes"
 
-fn file($day: Date): Path { folder() / $"{$day}.txt" }
+fn file($day: Date): path { FOLDER / $"{$day}.txt" }
 
 fn add($day: Date, $note: str): result<nothing, fs.Error> {
-  try fs.make_dir(folder())
+  try fs.make_dir(FOLDER)
   fs.append(file($day), $"{$note}\n")
 }
 
@@ -32,12 +31,12 @@ fn main(): result<nothing, fs.Error> {
   print(try notes($monday))              //> ["Buy milk", "Call Ana"]
   print(try notes($tuesday.add_days(1))) //> []
 
-  for $file in try fs.list(folder()) {
+  for $file in try fs.list(FOLDER) {
     print($"{$file.name}: {$file.size} bytes")
     //> 2026-12-28.txt: 18 bytes
     //> 2026-12-29.txt: 13 bytes
   }
 
-  try fs.remove_dir(folder(), all: true)
+  try fs.remove_dir(FOLDER, all: true)
   ok()
 }

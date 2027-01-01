@@ -120,6 +120,7 @@ fn describe(t: &Tok) -> String {
         Tok::Char(_) => "a `char`".into(),
         Tok::Str(_) => "a string".into(),
         Tok::Bin(_) => "a byte literal".into(),
+        Tok::Path(_) => "a path".into(),
         Tok::Ident(n) | Tok::Label(n) => format!("`{n}`"),
         Tok::Var(name) => format!("`${name}`"),
         Tok::Kw(k) | Tok::Punct(k) => format!("`{k}`"),

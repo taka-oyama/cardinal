@@ -69,6 +69,7 @@ impl Vm<'_> {
                 write_text(&s, out);
             }
             Value::Secret(_) => write_text(HIDDEN, out),
+            Value::Path(p) => write_text(p, out),
             Value::Enum(OPTION, _, Some(x)) => self.write_json(&x[0], out, span)?,
             Value::Enum(JSON_VALUE, JSON_NULL, _) => out.push_str("null"),
             Value::Enum(JSON_VALUE, JSON_BOOL..=JSON_OBJ, Some(x)) => self.write_json(&x[0], out, span)?,
@@ -500,7 +501,7 @@ impl Vm<'_> {
             Shape::Str => Value::str(r.string()?),
             Shape::Secret => Value::Secret(r.string()?.into()),
             Shape::JsonValue => self.read_value(r, span)?,
-            shape @ (Shape::Char | Shape::Bin | Shape::Uuid | Shape::Dur | Shape::Instant) => {
+            shape @ (Shape::Char | Shape::Bin | Shape::Uuid | Shape::Dur | Shape::Instant | Shape::Path) => {
                 let s = r.string()?;
                 self.read_text(shape, s, start, span)?
             }
@@ -707,6 +708,7 @@ impl Vm<'_> {
                 Ok(n) => Value::Instant(Rc::new(n)),
                 Err(msg) => return bad(at, msg),
             },
+            Shape::Path => Value::Path(Rc::new(crate::path::canonicalize(&s))),
             Shape::Bool => match s.parse() {
                 Ok(b) => Value::Bool(b),
                 _ => return found("`true` or `false`"),

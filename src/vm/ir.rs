@@ -53,6 +53,7 @@ pub enum Shape {
     Dur,
     Instant,
     Secret,
+    Path,
     JsonValue,
     Option(u32),
     Arr(u32),
@@ -87,7 +88,6 @@ pub enum Look {
     DateTime,
     /// As the text in the one field.
     TimeZone,
-    Path,
     /// As in the program, `1...5`.
     Range,
     /// As an address. The fields are those of `uri::Uri`.
@@ -504,6 +504,10 @@ pub enum Builtin {
     RegexSplit,
     RegexReplaceAll,
     RegexReplaceFirst,
+    // path
+    PathNew,
+    PathRaw,
+    PathText,
     /// Anything in a range, from the numbers of the system.
     Pick,
     /// The same from the state of a `rand.Xoshiro`, which it changes. The state comes first.

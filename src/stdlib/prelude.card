@@ -91,6 +91,10 @@ native fn __regex_split($regex: regex, $text: str): arr<str>
 native fn __regex_replace_all($regex: regex, $text: str, $with: str): str
 native fn __regex_replace_first($regex: regex, $text: str, $with: str): str
 
+native fn __path_new($text: str): path
+native fn __path_raw($text: str): path
+native fn __path_text($path: path): str
+
 native fn __once_new<T>(): once<T>
 
 // See `src/stdlib/natural.rs`.
@@ -1556,6 +1560,186 @@ extend instant {
     if $self < $earliest { return $earliest }
     if $self > $latest { $latest } else { $self }
   }
+}
+
+fn __path_parts_of($text: str): arr<str> { $text.split("/").filter(|$p| $p != "" and $p != ".") }
+
+// Whether the last part of a path is the name of something.
+fn __path_named?($part: str): bool { $part != "" and $part != "/" and $part != "." and $part != ".." }
+
+// The stem and the suffix, which give the name together.
+fn __path_split_name($name: str): (str, str) {
+  $parts := $name.split(".")
+  $last := $parts.pop!().unwrap_or("")
+  if $last.empty?() or $parts.all?(|$p| $p.empty?()) { return ($name, "") }
+  ($parts.join("."), $".{$last}")
+}
+
+extend path {
+  /// The path in a text.
+  ///
+  /// path.new("photos/cat.png")     //> photos/cat.png
+  /// path.new("./photos//2026/")    //> photos/2026
+  pub fn new($text: str): self { __path_new($text) }
+
+  /// As `/`, for a name from someone else. It is an error if that does not lead to something in this path.
+  ///
+  /// try! p"photos".child("cat.png")      //> photos/cat.png
+  /// p"photos".child("../key.pem").err?() //> true
+  pub fn child($self, $name: str): result<self, str> {
+    $parts := __path_parts_of($name)
+    $why := if $name.starts_with?("/") or $parts.contains?("..") {
+      "leads out of"
+    } else if $parts.empty?() or $name.contains?("\0") {
+      "is no name for a file in"
+    } else {
+      return ok($self / $name)
+    }
+    err($"`{$name}` {$why} `{$self}`")
+  }
+
+  /// Its last part.
+  ///
+  /// p"photos/cat.png".name()   //> cat.png
+  pub fn name($self): str {
+    $text := __path_text($self)
+    if $text == "/" { return "/" }
+    $parts := $text.split("/")
+    $parts.pop!().unwrap_or("")
+  }
+
+  /// The name without its suffix.
+  ///
+  /// p"photos/cat.png".stem()   //> cat
+  /// p".env".stem()             //> .env
+  pub fn stem($self): str { __path_split_name($self.name()).0 }
+
+  /// The name from its last `.` on, or `""` if it has none. A `.` at its start does not count.
+  ///
+  /// p"photos/cat.png".suffix()   //> .png
+  /// p"backup.tar.gz".suffix()    //> .gz
+  /// p".env".suffix()             //>
+  pub fn suffix($self): str { __path_split_name($self.name()).1 }
+
+  /// The folder that it is in. There is `none` for `/`, `.` and what ends in `..`, as the text does not tell.
+  ///
+  /// p"photos/cat.png".parent()   //> some(photos)
+  /// p"cat.png".parent()          //> some(.)
+  pub fn parent($self): option<self> {
+    $parts := __path_text($self).split("/")
+    if not __path_named?($parts.pop!().unwrap_or("")) { return none }
+    $folder := $parts.join("/")
+    some(__path_raw(if not $folder.empty?() { $folder } else if $self.absolute?() { "/" } else { "." }))
+  }
+
+  /// All of its names from the first folder on. For a path that starts with a `/`, that comes first.
+  ///
+  /// p"photos/cat.png".parts()   //> ["photos", "cat.png"]
+  /// p"/etc/hosts".parts()       //> ["/", "etc", "hosts"]
+  pub fn parts($self): arr<str> {
+    $parts := __path_parts_of(__path_text($self))
+    if $self.absolute?() { ["/", ..$parts] } else { $parts }
+  }
+
+  /// Whether it is this folder or something in it. A `..` after the folder could lead out, so it gives `false`.
+  /// This goes by the text, so it does not see where a link leads.
+  ///
+  /// $photos := p"photos"
+  /// p"photos/2026/cat.png".within?($photos)   //> true
+  /// p"photos2/cat.png".within?($photos)       //> false
+  /// p"photos/../key.pem".within?($photos)     //> false
+  pub fn within?($self, $folder: self): bool { $self.relative_to($folder).some?() }
+
+  /// The way from a folder to this path, or `none` if it is not `within?` that. The folder itself gives `.`.
+  ///
+  /// p"photos/2026/cat.png".relative_to(p"photos")   //> some(2026/cat.png)
+  /// p"cat.png".relative_to(p"photos")               //> none
+  pub fn relative_to($self, $folder: self): option<self> {
+    $text := __path_text($self)
+    $folder_text := __path_text($folder)
+    // An empty path is no folder, and `/` is not in `.`.
+    if $text.empty?() or $folder_text.empty?() or $self.absolute?() != $folder.absolute?() { return none }
+    ($own, $around) := (__path_parts_of($text), __path_parts_of($folder_text))
+    if $own.len() < $around.len() or $own.slice(0, $around.len()) != $around { return none }
+    $rest := $own.slice($around.len(), $own.len())
+    if $rest.contains?("..") { return none }
+    some(__path_raw(if $rest.empty?() { "." } else { $rest.join("/") }))
+  }
+
+  /// The same with another name at its end.
+  ///
+  /// p"photos/cat.png".with_name("dog.png")   //> photos/dog.png
+  pub fn with_name($self, $name: str): self {
+    $own := $self.name()
+    if not __path_named?($own) { panic($"the path `{$self}` has no name to replace") }
+    if not __path_named?($name) or $name.contains?("/") { panic($"`{$name}` is not one name, as `cat.png` is") }
+    $text := __path_text($self)
+    __path_raw($text.slice(0, $text.len() - $own.len()) + $name)
+  }
+
+  /// The same with another suffix, or with none for `""`.
+  ///
+  /// p"photos/cat.png".with_suffix(".jpg")   //> photos/cat.jpg
+  /// p"photos/cat.png".with_suffix("")       //> photos/cat
+  pub fn with_suffix($self, $suffix: str): self {
+    $name := $self.name()
+    if not __path_named?($name) { panic($"the path `{$self}` has no name that could have a suffix") }
+    if $suffix.contains?("/") { panic($"a suffix has no `/`, unlike `{$suffix}`") }
+    if $suffix == "." { panic("a suffix is more than a `.`, as `.jpg` is") }
+    if not $suffix.empty?() and not $suffix.starts_with?(".") {
+      panic($"the suffix `{$suffix}` has no `.` at its start: write `.{$suffix}`")
+    }
+    $text := __path_text($self)
+    $folder := $text.slice(0, $text.len() - $name.len())
+    __path_raw($folder + $self.stem() + $suffix)
+  }
+
+  /// The same without each `..` that has a name before it, which goes away with it. This goes by the text, so if
+  /// that name is a link to a folder somewhere else, the new path can lead to another file.
+  ///
+  /// p"photos/2026/../cat.png".normalize()   //> photos/cat.png
+  /// p"photos/../../cat.png".normalize()     //> ../cat.png
+  /// p"/../etc".normalize()                  //> /etc
+  pub fn normalize($self): self {
+    $text := __path_text($self)
+    $kept: arr<str> = []
+    for $part in __path_parts_of($text) {
+      if $part != ".." {
+        $kept.push!($part)
+      } else if $kept.last().unwrap_or("..") != ".." {
+        $kept.pop!()
+      } else if not $self.absolute?() {
+        $kept.push!($part)
+      }
+    }
+    $joined := $kept.join("/")
+    __path_raw(
+      if $self.absolute?() {
+        "/" + $joined
+      } else if $joined.empty?() and not $text.empty?() {
+        "."
+      } else {
+        $joined
+      },
+    )
+  }
+
+  /// Whether it starts with a `/`, so that it does not depend on the current folder.
+  ///
+  /// p"/etc/hosts".absolute?()   //> true
+  pub fn absolute?($self): bool { __path_text($self).starts_with?("/") }
+
+  /// The path as text, as `print` shows it.
+  ///
+  /// p"a/b".to_str().len()   //> 3
+  pub fn to_str($self): str { __path_text($self) }
+
+  /// What to sort by so that the numbers in its names go by their value. It has the key of each name, so the first
+  /// folder decides first, as in the normal order of paths.
+  ///
+  /// p"day2/10.png".natural() < p"day10/1.png".natural()   //> true
+  /// p"day2/10.png".natural() < p"day2/9.png".natural()    //> false
+  pub fn natural($self): arr<str.NaturalKey> { $self.parts().map(|$p| $p.natural()) }
 }
 
 extend<T> arr<T> {

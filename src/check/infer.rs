@@ -301,14 +301,10 @@ impl Checker<'_> {
             && self.adts[*id as usize].look == Look::TimeZone
         {
             d = d.help("make one with `TimeZone.new(..)`, which gives a `result`");
-        } else if let (Ty::Adt(id, _), Ty::Str) = (&want, &got)
-            && self.adts[*id as usize].look == Look::Path
-        {
-            d = d.help("make one with `Path.new(..)`, with `use fs.Path` at the top of the file");
-        } else if let (Ty::Str, Ty::Adt(id, _)) = (&want, &got)
-            && self.adts[*id as usize].look == Look::Path
-        {
-            d = d.help("`.to_str()` gives the text of a `Path`");
+        } else if (&want, &got) == (&Ty::Path, &Ty::Str) {
+            d = d.help("make one with `p\"..\"` or `path.new(..)`");
+        } else if (&want, &got) == (&Ty::Str, &Ty::Path) {
+            d = d.help("`.to_str()` gives the text of a `path`");
         } else if (&want, &got) == (&Ty::Char, &Ty::Str) {
             d = d.help("a `char` is written in single quotes, as in `'a'`");
         } else if let (Ty::Adt(SEQ, _), Ty::Adt(RANGE, _)) | (Ty::Adt(RANGE, _), Ty::Adt(SEQ, _)) = (&want, &got) {
@@ -456,7 +452,10 @@ impl Checker<'_> {
                 };
                 (self.satisfies(t, b, &mut vec![]), name)
             }
-            Need::Arith(BinOp::Add) => (is_num || matches!(t, Ty::Str | Ty::Bin | Ty::Dur), "be added"),
+            Need::Arith(BinOp::Add) => (
+                is_num || matches!(t, Ty::Str | Ty::Bin | Ty::Dur | Ty::Path),
+                "be added",
+            ),
             Need::Arith(BinOp::Sub) => (is_num || *t == Ty::Dur, "be used in arithmetic"),
             Need::Arith(BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Pow) => (is_num, "be used in arithmetic"),
             Need::Arith(_) => (is_int, "be used with bit operators"),
@@ -559,6 +558,7 @@ impl Checker<'_> {
             (Need::Bound(Bound::Text), Ty::Secret) => d.help("`reveal()` gives its text"),
             (Need::Bound(Bound::Text), _) => d.help(TEXT_TYPES),
             (Need::Parse, Ty::Secret) => d.help("make one with `secret.new(..)`"),
+            (Need::Parse, Ty::Path) => d.help("make one with `path.new(..)`"),
             (Need::Bound(Bound::Bytes), _) => d.help("it takes a `str` or a `bin`"),
             (Need::Bound(Bound::Body), _) => match (self.codable_help(t), t) {
                 (Some(help), Ty::Adt(id, _)) if *id > LAZY && !self.supports(t, Bound::Trait(CODEC)) => {
@@ -689,7 +689,7 @@ impl Checker<'_> {
         {
             return match t {
                 Ty::Int(_) | Ty::F64 => true,
-                Ty::Str | Ty::Bin => tid == ADD,
+                Ty::Str | Ty::Bin | Ty::Path => tid == ADD,
                 Ty::Dur => matches!(tid, ADD | SUB),
                 _ => false,
             };
@@ -728,7 +728,16 @@ impl Checker<'_> {
                 });
         }
         match t {
-            Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Bin | Ty::Uuid | Ty::Dur | Ty::Instant | Ty::Never => true,
+            Ty::Int(_)
+            | Ty::Bool
+            | Ty::Char
+            | Ty::Str
+            | Ty::Bin
+            | Ty::Uuid
+            | Ty::Dur
+            | Ty::Instant
+            | Ty::Path
+            | Ty::Never => true,
             Ty::F64 => b != Bound::Hash,
             Ty::Secret => b == EQUAL || codable,
             Ty::Regex => matches!(b, EQUAL | Bound::Hash),
@@ -776,6 +785,7 @@ impl Checker<'_> {
             Ty::Instant => "instant".into(),
             Ty::Secret => "secret".into(),
             Ty::Regex => "regex".into(),
+            Ty::Path => "path".into(),
             Ty::Unit => "nothing".into(),
             Ty::Never => "never".into(),
             Ty::Arr(e) => format!("arr<{}>", self.show(e)),

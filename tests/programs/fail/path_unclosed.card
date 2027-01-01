@@ -1,0 +1,4 @@
+fn main() {
+  $p := p"unclosed
+  //! this path literal is not closed on its line
+}

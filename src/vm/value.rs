@@ -50,6 +50,8 @@ pub enum Value {
     Secret(Rc<String>),
     /// A compiled regular expression.
     Regex(Rc<crate::regex::Regex>),
+    /// A canonicalized file system path.
+    Path(Rc<String>),
     Arr(Shared<Vec<Value>>),
     Tuple(Shared<Vec<Value>>),
     Map(Shared<OrdMap>),
@@ -525,6 +527,7 @@ impl Value {
             Value::Instant(_) => Head::Instant,
             Value::Secret(_) => Head::Secret,
             Value::Regex(_) => Head::Regex,
+            Value::Path(_) => Head::Path,
             Value::Arr(_) => Head::Arr,
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
@@ -544,6 +547,7 @@ impl Value {
             (Value::Uuid(a), Value::Uuid(b)) => Some(a.cmp(b)),
             (Value::Dur(a), Value::Dur(b)) => Some(a.cmp(b)),
             (Value::Instant(a), Value::Instant(b)) => Some(a.cmp(b)),
+            (Value::Path(a), Value::Path(b)) => Some(crate::path::cmp(a, b)),
             (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
             (Value::Char(a), Value::Char(b)) => Some(a.cmp(b)),
             (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => {
@@ -614,6 +618,7 @@ impl Value {
             Value::Instant(n) => time::show_instant(**n, out),
             Value::Secret(_) => out.push_str(HIDDEN),
             Value::Regex(re) => out.push_str(&re.show()),
+            Value::Path(p) => out.push_str(p),
             Value::Arr(items) => {
                 out.push('[');
                 list(items, out);
@@ -664,7 +669,7 @@ impl Value {
                     }
                     // Nobody but the interpreter can look into it.
                     (_, [Value::Session(_)]) => return write!(out, "{}(..)", info.name).unwrap(),
-                    (Look::TimeZone | Look::Path, [text]) => return out.push_str(text.text().unwrap_or("")),
+                    (Look::TimeZone, [text]) => return out.push_str(text.text().unwrap_or("")),
                     _ => {}
                 }
                 write!(out, "{} {{", info.name).unwrap();
@@ -865,6 +870,7 @@ impl Value {
                     return verify_slices_are_equal(a.as_bytes(), b.as_bytes()).is_ok();
                 }
                 (Value::Regex(a), Value::Regex(b)) => return a == b,
+                (Value::Path(a), Value::Path(b)) => return Rc::ptr_eq(a, b) || a == b,
                 (Value::Session(a), Value::Session(b)) => return Rc::ptr_eq(a, b),
                 _ if deep::stop() => return false,
                 (Value::Map(a), Value::Map(b)) => {
@@ -929,6 +935,7 @@ impl Hash for Value {
                 Value::Dur(n) => return n.hash(h),
                 Value::Instant(n) => return n.hash(h),
                 Value::Regex(re) => return re.hash(h),
+                Value::Path(p) => return p.hash(h),
                 Value::Session(s) => return Rc::as_ptr(s).hash(h),
                 _ if deep::stop() => return,
                 Value::Arr(v) | Value::Tuple(v) | Value::Struct(_, v) => v,

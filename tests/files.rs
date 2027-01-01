@@ -15,7 +15,7 @@ fn folder(name: &str, main: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fs").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let text = format!("use fs\nuse fs.Path\nuse time\nfn main(): result<nothing, fs.Error> {{\n{main}\nok()\n}}\n");
+    let text = format!("use fs\nuse time\nfn main(): result<nothing, fs.Error> {{\n{main}\nok()\n}}\n");
     fs::write(dir.join("main.card"), text).unwrap();
     dir
 }
@@ -53,11 +53,11 @@ fn permissions() {
     let dir = folder(
         "permissions",
         r#"
-        try fs.write(Path.new("key"), "new")
-        try fs.write(Path.new("run"), "new")
-        try fs.write(Path.new("fresh"), "new")
-        try fs.copy(Path.new("run"), Path.new("copied"))
-        try fs.copy(Path.new("run"), Path.new("key2"))
+        try fs.write(p"key", "new")
+        try fs.write(p"run", "new")
+        try fs.write(p"fresh", "new")
+        try fs.copy(p"run", p"copied")
+        try fs.copy(p"run", p"key2")
         "#,
     );
     for (name, bits) in [("key", 0o600), ("run", 0o755), ("key2", 0o600)] {
@@ -76,15 +76,15 @@ fn modes() {
     let dir = folder(
         "modes",
         r#"
-        try fs.write(Path.new("key"), "k", mode: 0o600)
-        try fs.write(Path.new("key"), "again")
-        try fs.write_bin(Path.new("open"), b"o", mode: 0o666, overwrite: false)
-        try fs.write(Path.new("there"), "new", mode: 0o640)
-        try fs.make_dir(Path.new("a/b/c"), mode: 0o777)
-        try fs.make_dir(Path.new("a/b/c"), mode: 0o700)
-        try fs.make_dir(Path.new("private"), mode: 0o700)
-        try fs.write(Path.new("fresh"), "")
-        for $i in try fs.list(Path.new(".")) { print($"{$i.name} {$i.mode.to_binary()} {$i.uid} {$i.gid}") }
+        try fs.write(p"key", "k", mode: 0o600)
+        try fs.write(p"key", "again")
+        try fs.write_bin(p"open", b"o", mode: 0o666, overwrite: false)
+        try fs.write(p"there", "new", mode: 0o640)
+        try fs.make_dir(p"a/b/c", mode: 0o777)
+        try fs.make_dir(p"a/b/c", mode: 0o700)
+        try fs.make_dir(p"private", mode: 0o700)
+        try fs.write(p"fresh", "")
+        for $i in try fs.list(p".") { print($"{$i.name} {$i.mode.to_binary()} {$i.uid} {$i.gid}") }
         "#,
     );
     fs::write(dir.join("there"), "old").unwrap();
@@ -108,20 +108,20 @@ fn changed_modes() {
         "changed_modes",
         r#"
         for ($path, $mode) in [("file", 0o640), ("dir", 0o711), ("to_shared", 0o770), ("none", 0)] {
-          try fs.chmod(Path.new($path), $mode)
+          try fs.chmod(path.new($path), $mode)
         }
         // Next to another task.
-        $other := spawn { fs.chmod(Path.new("run"), 0o700) }
-        try fs.chmod(Path.new("run2"), 0o500)
+        $other := spawn { fs.chmod(p"run", 0o700) }
+        try fs.chmod(p"run2", 0o500)
         try $other.wait()
         for $path in ["lost", "file/a", ""] {
-          print(fs.chmod(Path.new($path), 0o600).map_err(|$e| $"{$e.kind}: {$e.message}"))
+          print(fs.chmod(path.new($path), 0o600).map_err(|$e| $"{$e.kind}: {$e.message}"))
         }
-        print(fs.chown(Path.new("lost"), uid: 1).map_err(|$e| $"{$e.kind}: {$e.message}"))
-        $own := try fs.info(Path.new("file"))
-        try fs.chown(Path.new("file"), uid: $own.uid)
-        try fs.chown(Path.new("file"), gid: $own.gid)
-        try fs.chown(Path.new("file"), uid: $own.uid, gid: $own.gid)
+        print(fs.chown(p"lost", uid: 1).map_err(|$e| $"{$e.kind}: {$e.message}"))
+        $own := try fs.info(p"file")
+        try fs.chown(p"file", uid: $own.uid)
+        try fs.chown(p"file", gid: $own.gid)
+        try fs.chown(p"file", uid: $own.uid, gid: $own.gid)
         "#,
     );
     let all = [
@@ -160,7 +160,7 @@ fn other_owners() {
     let dir = folder(
         "other_owners",
         r#"
-        $file := Path.new("file")
+        $file := p"file"
         try fs.write($file, "")
         match fs.chown($file, uid: 12345) { ok(_) => {}, err($e) => print($"{$e.kind}: {$e.message}") }
         print((try fs.info($file)).uid)
@@ -184,16 +184,16 @@ fn only_one_makes_it() {
     let dir = folder(
         "lock",
         r#"
-        try fs.write(Path.new("ready"), "")
-        while not fs.exists?(Path.new("go")) { time.sleep(1ms) }
+        try fs.write(p"ready", "")
+        while not fs.exists?(p"go") { time.sleep(1ms) }
         $id := $"{uuid.v4()}"
         $made := (0..<20).to_arr().map(|$n| match $n % 3 {
-          0 => fs.write(Path.new($"lock{$n}"), $id, overwrite: false),
-          1 => { try! fs.write(Path.new($id), $id); fs.move(Path.new($id), Path.new($"lock{$n}"), overwrite: false) }
-          _ => { try! fs.make_dir(Path.new($"{$id}d/{$id}")); fs.move(Path.new($"{$id}d"), Path.new($"lock{$n}"), overwrite: false) }
+          0 => fs.write(path.new($"lock{$n}"), $id, overwrite: false),
+          1 => { try! fs.write(path.new($id), $id); fs.move(path.new($id), path.new($"lock{$n}"), overwrite: false) }
+          _ => { try! fs.make_dir(path.new($"{$id}d/{$id}")); fs.move(path.new($"{$id}d"), path.new($"lock{$n}"), overwrite: false) }
         } is ok())
         for ($n, $ok) in $made.enumerate() {
-          if $ok { print($"{$n} {fs.read(Path.new($"lock{$n}")) == ok($id) or fs.exists?(Path.new($"lock{$n}/{$id}"))}") }
+          if $ok { print($"{$n} {fs.read(path.new($"lock{$n}")) == ok($id) or fs.exists?(path.new($"lock{$n}/{$id}"))}") }
         }
         "#,
     );
@@ -217,10 +217,7 @@ fn only_one_makes_it() {
 
 #[test]
 fn a_file_that_must_not_change() {
-    let dir = folder(
-        "read_only",
-        r#"print(fs.write(Path.new("fixed"), "new").map_err(|$e| $e.kind))"#,
-    );
+    let dir = folder("read_only", r#"print(fs.write(p"fixed", "new").map_err(|$e| $e.kind))"#);
     let fixed = dir.join("fixed");
     fs::write(&fixed, "old").unwrap();
     fs::set_permissions(&fixed, Permissions::from_mode(0o444)).unwrap();
@@ -237,22 +234,22 @@ fn links() {
     let dir = folder(
         "links",
         r#"
-        try fs.write(Path.new("to_file"), "new")
-        try fs.write(Path.new("to_nothing"), "made")
-        print(try fs.read(Path.new("to_file")))
-        print((fs.exists?(Path.new("lost")), fs.write(Path.new("circle"), "").map_err(|$e| $e.kind)))
-        print(fs.write(Path.new("lost"), "", overwrite: false).map_err(|$e| $e.kind))
-        try fs.copy(Path.new("dir/file"), Path.new("moving"), overwrite: false)
-        try fs.move(Path.new("to_file"), Path.new("to_file2"), overwrite: false)
-        try fs.move(Path.new("to_file2"), Path.new("to_file"), overwrite: false)
+        try fs.write(p"to_file", "new")
+        try fs.write(p"to_nothing", "made")
+        print(try fs.read(p"to_file"))
+        print((fs.exists?(p"lost"), fs.write(p"circle", "").map_err(|$e| $e.kind)))
+        print(fs.write(p"lost", "", overwrite: false).map_err(|$e| $e.kind))
+        try fs.copy(p"dir/file", p"moving", overwrite: false)
+        try fs.move(p"to_file", p"to_file2", overwrite: false)
+        try fs.move(p"to_file2", p"to_file", overwrite: false)
         print((try fs.glob("**/file")).map(|$i| $i.path))
         print((try fs.glob("*/file")).map(|$i| $i.path))
         print((try fs.glob("to_dir/**")).map(|$i| $i.path))
-        for $i in try fs.list(Path.new(".")) { if $i.link { print($"{$i.name} {$i.kind}") } }
-        print(fs.remove_dir(Path.new("to_dir"), all: true).map_err(|$e| $e.kind))
-        print(fs.remove_dir(Path.new("to_dir/"), all: true).map_err(|$e| $e.kind))
-        try fs.remove_dir(Path.new("holder"), all: true)
-        try fs.remove(Path.new("to_dir"))
+        for $i in try fs.list(p".") { if $i.link { print($"{$i.name} {$i.kind}") } }
+        print(fs.remove_dir(p"to_dir", all: true).map_err(|$e| $e.kind))
+        print(fs.remove_dir(p"to_dir/", all: true).map_err(|$e| $e.kind))
+        try fs.remove_dir(p"holder", all: true)
+        try fs.remove(p"to_dir")
         "#,
     );
     fs::create_dir_all(dir.join("dir/sub")).unwrap();
@@ -287,16 +284,16 @@ fn resolved() {
     let dir = folder(
         "resolved",
         r#"
-        $here := try fs.resolve(Path.new("."))
+        $here := try fs.resolve(p".")
         for $path in ["to_dir/file", "twice/", "to_dir/../file", "to_dir/..", "out"] {
-          print(try fs.resolve(Path.new($path)).map(|$p| $p.relative_to($here)))
+          print(try fs.resolve(path.new($path)).map(|$p| $p.relative_to($here)))
         }
         for $path in ["lost", "no/file", "file/a", "circle", "", "bad", "/.."] {
-          print(match fs.resolve(Path.new($path)) { ok($p) => $"{$p}", err($e) => $"{$e.kind} {$e.path}: {$e.message}" })
+          print(match fs.resolve(path.new($path)) { ok($p) => $"{$p}", err($e) => $"{$e.kind} {$e.path}: {$e.message}" })
         }
         // Only the real places of both tell whether the one is in the other.
-        ($out, $around) := (Path.new("dir/out"), Path.new("around/dir"))
-        print(($out.within?(Path.new("dir")), (try fs.resolve($out)).within?(try fs.resolve(Path.new("dir")))))
+        ($out, $around) := (p"dir/out", p"around/dir")
+        print(($out.within?(p"dir"), (try fs.resolve($out)).within?(try fs.resolve(p"dir"))))
         $file := try fs.resolve($around / "file")
         print(($file.within?($around), $file.within?(try fs.resolve($around))))
         "#,
@@ -352,7 +349,7 @@ fn resolved() {
 #[test]
 fn never_half_a_file() {
     let main = r#"
-        $r := fs.write(Path.new("data"), (0..<200_000).map(|$_| "new ").to_arr().join(""))
+        $r := fs.write(p"data", (0..<200_000).map(|$_| "new ").to_arr().join(""))
         print(match $r { ok() => "written", err($e) => $"{$e.kind}" })
     "#;
     // The system stops the program at the first bytes past the limit. That leaves only the unfinished file.
@@ -382,12 +379,12 @@ fn others_go_on() {
     let dir = folder(
         "tasks",
         r#"
-        $text := spawn fs.read(Path.new("pipe"))
+        $text := spawn fs.read(p"pipe")
         $other := spawn { time.sleep(20ms); print("others go on") }
         $other.wait()
-        try fs.write(Path.new("pipe"), "from the pipe")
+        try fs.write(p"pipe", "from the pipe")
         print($text.wait())
-        print((spawn fs.read(Path.new("pipe"))).wait_for(20ms))
+        print((spawn fs.read(p"pipe")).wait_for(20ms))
         print("the end")
         "#,
     );

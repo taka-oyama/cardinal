@@ -65,6 +65,7 @@ pub enum Ty {
     /// A text that `print` hides.
     Secret,
     Regex,
+    Path,
     #[default]
     Unit,
     /// The type of an expression that never finishes, such as `return`.
@@ -99,6 +100,7 @@ pub enum Head {
     Instant,
     Secret,
     Regex,
+    Path,
     Arr,
     Map,
     Adt(u32),
@@ -118,6 +120,7 @@ impl Ty {
             Ty::Instant => Head::Instant,
             Ty::Secret => Head::Secret,
             Ty::Regex => Head::Regex,
+            Ty::Path => Head::Path,
             Ty::Arr(_) => Head::Arr,
             Ty::Map(..) => Head::Map,
             Ty::Adt(id, _) => Head::Adt(*id),

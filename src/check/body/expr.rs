@@ -653,6 +653,11 @@ impl<'a> Checker<'a> {
                 self.pool.push(Value::bin(bytes.clone()));
                 (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
             }
+            PatKind::Path(text) => {
+                self.coerce(&Ty::Path, ty, p.span)?;
+                self.pool.push(Value::Path(Rc::new(text.clone())));
+                (ir::Pat::Lit(self.pool.len() as u32 - 1), Cover::Literal)
+            }
             PatKind::Instant(nanos) => {
                 self.coerce(&Ty::Instant, ty, p.span)?;
                 self.pool.push(Value::Instant(std::rc::Rc::new(*nanos)));
@@ -951,6 +956,7 @@ impl<'a> Checker<'a> {
                 (E::Interp(out), Ty::Str)
             }
             ExprKind::Bin(bytes) => (self.pooled(Value::bin(bytes.clone())), Ty::Bin),
+            ExprKind::Path(text) => (self.pooled(Value::Path(Rc::new(text.clone()))), Ty::Path),
             ExprKind::Var(_) => {
                 let o = self.operand(e)?;
                 self.by_value(o, span)?
@@ -1364,6 +1370,16 @@ impl<'a> Checker<'a> {
             self.math(&lt);
             return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Dur));
         }
+        if self.shallow(&lt) == Ty::Path {
+            if op == BinOp::Add {
+                let ri = self.right_side(ADD, &lt, Ty::Path, r)?;
+                return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Path));
+            }
+            if op == BinOp::Div {
+                let ri = self.right_side(DIV, &lt, Ty::Str, r)?;
+                return Ok((E::Binary(op, Box::new(li), Box::new(ri), span), Ty::Path));
+            }
+        }
         self.no_math_with_adt(op, &lt, span)?;
         if matches!(op, BinOp::Shl | BinOp::Shr) {
             let (ri, rt) = self.expr(r, &Want::Any)?;
@@ -1489,6 +1505,16 @@ impl<'a> Checker<'a> {
                 let (v, _) = self.expr(value, &Want::Ty(Ty::Int(IntTy::Int)))?;
                 self.math(&p.ty);
                 return Ok((E::AssignOp(p.ir, op, Box::new(v), span), Ty::Unit));
+            }
+            if self.shallow(&p.ty) == Ty::Path {
+                if op == BinOp::Add {
+                    let v = self.right_side(ADD, &p.ty, Ty::Path, value)?;
+                    return Ok((E::AssignOp(p.ir, op, Box::new(v), span), Ty::Unit));
+                }
+                if op == BinOp::Div {
+                    let v = self.right_side(DIV, &p.ty, Ty::Str, value)?;
+                    return Ok((E::AssignOp(p.ir, op, Box::new(v), span), Ty::Unit));
+                }
             }
             if let Some(tid) = operators::of(op)
                 && let Some(right) = self.operator(tid, &p.ty)

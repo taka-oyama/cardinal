@@ -1,8 +1,6 @@
-use fs.Path
-
 fn main() {
-  $path := Path.new("a")
-  print($path / Path.new("b"))
-  //! expected `str`, found `Path`
+  $p := p"a"
+  print($p / p"b")
+  //! expected `str`, found `path`
   //! `+` joins two paths, and `/` adds a `str`
 }

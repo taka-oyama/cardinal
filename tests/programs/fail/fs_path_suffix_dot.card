@@ -1,5 +1,3 @@
-use fs.Path
-
 fn main() {
-  print(Path.new("a.txt").with_suffix(".")) //! a suffix is more than a `.`, as `.jpg` is
+  print(p"a.txt".with_suffix(".")) //! a suffix is more than a `.`, as `.jpg` is
 }

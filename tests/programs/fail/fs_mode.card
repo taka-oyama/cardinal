@@ -1,7 +1,6 @@
 use fs
-use fs.Path
 
 fn main() {
   // It is 0o1274, which nobody means.
-  try! fs.make_dir(Path.new("keys"), mode: 700) //! the mode 700 is above 0o777, write it in octal as in `0o700`
+  try! fs.make_dir(p"keys", mode: 700) //! the mode 700 is above 0o777, write it in octal as in `0o700`
 }

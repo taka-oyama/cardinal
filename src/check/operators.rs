@@ -120,11 +120,13 @@ impl<'a> Checker<'a> {
             let text = (tid == ADD).then_some(Head::Str);
             let bin = (tid == ADD).then_some(Head::Bin);
             let dur = matches!(tid, ADD | SUB).then_some(Head::Dur);
+            let path = (tid == ADD).then_some(Head::Path);
             for head in [Head::Int(IntTy::Int), Head::F64]
                 .into_iter()
                 .chain(text)
                 .chain(bin)
                 .chain(dur)
+                .chain(path)
             {
                 self.impl_fns.insert((tid, head), vec![fid]);
             }
@@ -157,9 +159,9 @@ impl<'a> Checker<'a> {
         tid.is_some_and(|tid| self.operator(tid, t).is_some())
     }
 
-    /// Whether it is an `fs.Path`.
+    /// Whether it is a `path`.
     pub(super) fn is_path(&self, t: &Ty) -> bool {
-        matches!(t, Ty::Adt(id, _) if self.adts[*id as usize].look == ir::Look::Path)
+        matches!(t, Ty::Path)
     }
 
     /// The value on the right side of an operator of `left`, which wants a `want` there.
@@ -248,7 +250,8 @@ impl<'a> Checker<'a> {
             Ok((_, t))
                 if self.operator(tid, &t).is_some()
                     || self.shallow(&t) == Ty::Dur && matches!(tid, ADD | SUB | MUL | DIV)
-                    || self.shallow(&t) == Ty::Instant && tid == ADD =>
+                    || self.shallow(&t) == Ty::Instant && tid == ADD
+                    || self.shallow(&t) == Ty::Path && matches!(tid, ADD | DIV) =>
             {
                 let sign = use_sign(tid).split(' ').nth(2).unwrap_or_default();
                 d.help(format!("the type on the left decides what `{sign}` does"))
@@ -379,6 +382,7 @@ impl<'a> Checker<'a> {
             | Ty::Instant
             | Ty::Secret
             | Ty::Regex
+            | Ty::Path
             | Ty::Unit
             | Ty::Never
             | Ty::Fn(..)

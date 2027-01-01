@@ -21,6 +21,8 @@ pub enum Tok {
     Str(Vec<StrPart>),
     /// A byte literal, as in `b"\x89PNG"`.
     Bin(Vec<u8>),
+    /// A path literal, as in `p"photos/cat.png"`, already canonicalized.
+    Path(String),
     Ident(String),
     /// `$name`.
     Var(String),
@@ -355,6 +357,8 @@ impl Lexer<'_> {
                 self.byte_lit()?
             } else if self.rest().starts_with("h\"") {
                 self.hex_lit()?
+            } else if self.rest().starts_with("p\"") {
+                self.path_lit()?
             } else if c.is_alphabetic() || c == '_' {
                 let name = self.ident();
                 match keyword(&name) {
@@ -1015,6 +1019,37 @@ impl Lexer<'_> {
                     self.pos += c.len_utf8();
                     return Err(Diag::new(self.span(at), "expected a hex digit")
                         .help("a hex literal can only contain 0-9, a-f, A-F, spaces and `_`"));
+                }
+            }
+        }
+    }
+
+    /// A path literal, as in `p"photos/cat.png"`.
+    fn path_lit(&mut self) -> Result<Tok, Diag> {
+        let start = self.pos;
+        self.pos += 2;
+        let open = self.span(start);
+        let mut raw = String::new();
+        loop {
+            match self.peek() {
+                Some('"') => {
+                    self.pos += 1;
+                    return Ok(Tok::Path(crate::path::canonicalize(&raw)));
+                }
+                None | Some('\n') => {
+                    if self.code.is_some() {
+                        return Err(self.unclosed(open));
+                    }
+                    return Err(Diag::new(open, "this path literal is not closed on its line"));
+                }
+                Some('\\') => {
+                    let at = self.pos;
+                    self.pos += 1;
+                    raw.push(self.escape(at)?);
+                }
+                Some(c) => {
+                    self.pos += c.len_utf8();
+                    raw.push(c);
                 }
             }
         }

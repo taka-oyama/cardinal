@@ -18,6 +18,7 @@ pub(super) fn foreign_name(d: Diag, name: &str) -> Diag {
         "JSON" | "json" => d.help("write `Json`"),
         "JsonValue" => d.help("write `Json.Value`"),
         "Regex" | "RegExp" => d.help("write `regex`"),
+        "Path" | "PathBuf" => d.help("write `path`"),
         "isize" | "usize" | "integer" => d.help("write `int`"),
         "double" => d.help("write `float`"),
         "PartialOrd" | "Comparable" => d.help("write `Ord`"),
@@ -61,6 +62,7 @@ pub(super) fn no_type_fn(type_: &str, name: &ast::Ident) -> Option<Diag> {
         "instant" => "make one with `@\"2026-12-27T12:00:00Z\"`, `instant.now()` or `instant.parse($text)`",
         "secret" => "make one with `secret.new($text)`",
         "regex" => "make one with `/pattern/` or `regex.new($pattern)`",
+        "path" => "make one with `p\"..\"` or `path.new($text)`",
         _ => return None,
     };
     let msg = format!("`{type_}` has no function `{}`", name.name);

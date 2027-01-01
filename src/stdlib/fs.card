@@ -23,225 +23,12 @@ native fn __fs_remove($path: str): result<nothing, (int, str, str)>
 native fn __fs_remove_dir($path: str): result<nothing, (int, str, str)>
 native fn __fs_remove_all($path: str): result<nothing, (int, str, str)>
 
-// Where a file or folder is, whether there is one or not. Two paths are equal if they have the same parts, so it
-// never has a `//`, a `/` at the end, or a `.` between others.
-pub struct Path impl Add, Div<str>, Ord<arr<str>>, Codec<str> {
-  text: str
-
-  /// The path in a text.
-  ///
-  /// fs.Path.new("photos/cat.png")     //> photos/cat.png
-  /// fs.Path.new("./photos//2026/")    //> photos/2026
-  pub fn new($text: str): self {
-    $parts := parts_of($text).join("/")
-    self {
-      text: if $text.starts_with?("/") {
-        "/" + $parts
-      } else if $parts.empty?() and not $text.empty?() {
-        "."
-      } else {
-        $parts
-      },
-    }
-  }
-
-  /// This path with more behind it, which never takes the place of the first. A `..` in it leads out.
-  ///
-  /// fs.Path.new("photos") / "2026" / "cat.png"   //> photos/2026/cat.png
-  /// fs.Path.new("photos") / "/etc"               //> photos/etc
-  pub fn div($self, $more: str): self {
-    $own := if $self.text == "." { "" } else { $self.text }
-    $more := parts_of($more).join("/")
-    if $more.empty?() { return $self }
-    self { text: if $own.empty?() or $own == "/" { $own + $more } else { $"{$own}/{$more}" } }
-  }
-
-  /// Two paths in one, where the second goes on from the first. This is so too if that starts with a `/`.
-  ///
-  /// fs.Path.new("backup") + fs.Path.new("photos/cat.png")   //> backup/photos/cat.png
-  /// fs.Path.new("backup") + fs.Path.new("/etc/hosts")       //> backup/etc/hosts
-  pub fn add($self, $other: self): self { $self / $other.text }
-
-  /// As `/`, for a name from someone else. It is an error if that does not lead to something in this path.
-  ///
-  /// try! fs.Path.new("photos").child("cat.png")                       //> photos/cat.png
-  /// fs.Path.new("photos").child("../key.pem").map_err(|$e| $e.kind)   //> err(bad_name)
-  pub fn child($self, $name: str): result<self, Error> {
-    $parts := parts_of($name)
-    $why := if $name.starts_with?("/") or $parts.contains?("..") {
-      "leads out of"
-    } else if $parts.empty?() or $name.contains?("\0") {
-      "is no name for a file in"
-    } else {
-      return ok($self / $name)
-    }
-    err(Error { kind: .bad_name, path: self.new($name), message: $"`{$name}` {$why} `{$self}`" })
-  }
-
-  /// Its last part.
-  ///
-  /// fs.Path.new("photos/cat.png").name()   //> cat.png
-  pub fn name($self): str {
-    if $self.text == "/" { return "/" }
-    $parts := $self.text.split("/")
-    $parts.pop!().unwrap_or("")
-  }
-
-  /// The name without its suffix.
-  ///
-  /// fs.Path.new("photos/cat.png").stem()   //> cat
-  /// fs.Path.new(".env").stem()             //> .env
-  pub fn stem($self): str { split_name($self.name()).0 }
-
-  /// The name from its last `.` on, or `""` if it has none. A `.` at its start does not count.
-  ///
-  /// fs.Path.new("photos/cat.png").suffix()   //> .png
-  /// fs.Path.new("backup.tar.gz").suffix()    //> .gz
-  /// fs.Path.new(".env").suffix()             //>
-  pub fn suffix($self): str { split_name($self.name()).1 }
-
-  /// The folder that it is in. There is `none` for `/`, `.` and what ends in `..`, as the text does not tell.
-  ///
-  /// fs.Path.new("photos/cat.png").parent()   //> some(photos)
-  /// fs.Path.new("cat.png").parent()          //> some(.)
-  pub fn parent($self): option<self> {
-    $parts := $self.text.split("/")
-    if not named?($parts.pop!().unwrap_or("")) { return none }
-    $folder := $parts.join("/")
-    some(self {
-      text: if not $folder.empty?() { $folder } else if $self.absolute?() { "/" } else { "." },
-    })
-  }
-
-  /// All of its names from the first folder on. For a path that starts with a `/`, that comes first.
-  ///
-  /// fs.Path.new("photos/cat.png").parts()   //> ["photos", "cat.png"]
-  /// fs.Path.new("/etc/hosts").parts()       //> ["/", "etc", "hosts"]
-  pub fn parts($self): arr<str> {
-    $parts := parts_of($self.text)
-    if $self.absolute?() { ["/", ..$parts] } else { $parts }
-  }
-
-  /// Whether it is this folder or something in it. A `..` after the folder could lead out, so it gives `false`.
-  /// This goes by the text, so it does not see where a link leads.
-  ///
-  /// $photos := fs.Path.new("photos")
-  /// fs.Path.new("photos/2026/cat.png").within?($photos)   //> true
-  /// fs.Path.new("photos2/cat.png").within?($photos)       //> false
-  /// fs.Path.new("photos/../key.pem").within?($photos)     //> false
-  pub fn within?($self, $folder: Path): bool { $self.relative_to($folder).some?() }
-
-  /// The way from a folder to this path, or `none` if it is not `within?` that. The folder itself gives `.`.
-  ///
-  /// fs.Path.new("photos/2026/cat.png").relative_to(fs.Path.new("photos"))   //> some(2026/cat.png)
-  /// fs.Path.new("cat.png").relative_to(fs.Path.new("photos"))               //> none
-  pub fn relative_to($self, $folder: Path): option<self> {
-    // An empty path is no folder, and `/` is not in `.`.
-    if $self.text.empty?() or $folder.text.empty?() or $self.absolute?() != $folder.absolute?() { return none }
-    ($own, $around) := (parts_of($self.text), parts_of($folder.text))
-    if $own.len() < $around.len() or $own.slice(0, $around.len()) != $around { return none }
-    $rest := $own.slice($around.len(), $own.len())
-    if $rest.contains?("..") { return none }
-    some(self { text: if $rest.empty?() { "." } else { $rest.join("/") } })
-  }
-
-  /// The same with another name at its end.
-  ///
-  /// fs.Path.new("photos/cat.png").with_name("dog.png")   //> photos/dog.png
-  pub fn with_name($self, $name: str): self {
-    $own := $self.name()
-    if not named?($own) { panic($"the path `{$self}` has no name to replace") }
-    if not named?($name) or $name.contains?("/") { panic($"`{$name}` is not one name, as `cat.png` is") }
-    self { text: $self.text.slice(0, $self.text.len() - $own.len()) + $name }
-  }
-
-  /// The same with another suffix, or with none for `""`.
-  ///
-  /// fs.Path.new("photos/cat.png").with_suffix(".jpg")   //> photos/cat.jpg
-  /// fs.Path.new("photos/cat.png").with_suffix("")       //> photos/cat
-  pub fn with_suffix($self, $suffix: str): self {
-    $name := $self.name()
-    if not named?($name) { panic($"the path `{$self}` has no name that could have a suffix") }
-    if $suffix.contains?("/") { panic($"a suffix has no `/`, unlike `{$suffix}`") }
-    if $suffix == "." { panic("a suffix is more than a `.`, as `.jpg` is") }
-    if not $suffix.empty?() and not $suffix.starts_with?(".") {
-      panic($"the suffix `{$suffix}` has no `.` at its start: write `.{$suffix}`")
-    }
-    $folder := $self.text.slice(0, $self.text.len() - $name.len())
-    self { text: $folder + $self.stem() + $suffix }
-  }
-
-  /// The same without each `..` that has a name before it, which goes away with it. This goes by the text, so if
-  /// that name is a link to a folder somewhere else, the new path can lead to another file.
-  ///
-  /// fs.Path.new("photos/2026/../cat.png").normalize()   //> photos/cat.png
-  /// fs.Path.new("photos/../../cat.png").normalize()     //> ../cat.png
-  /// fs.Path.new("/../etc").normalize()                  //> /etc
-  pub fn normalize($self): self {
-    $kept: arr<str> = []
-    for $part in parts_of($self.text) {
-      if $part != ".." {
-        $kept.push!($part)
-      } else if $kept.last().unwrap_or("..") != ".." {
-        $kept.pop!()
-      } else if not $self.absolute?() {
-        $kept.push!($part)
-      }
-    }
-    $text := $kept.join("/")
-    self {
-      text: if $self.absolute?() {
-        "/" + $text
-      } else if $text.empty?() and not $self.text.empty?() {
-        "."
-      } else {
-        $text
-      },
-    }
-  }
-
-  /// Whether it starts with a `/`, so that it does not depend on the current folder.
-  ///
-  /// fs.Path.new("/etc/hosts").absolute?()   //> true
-  pub fn absolute?($self): bool { $self.text.starts_with?("/") }
-
-  /// The path as text, as `print` shows it.
-  ///
-  /// fs.Path.new("a/b").to_str().len()   //> 3
-  pub fn to_str($self): str { $self.text }
-
-  /// What to sort by so that the numbers in its names go by their value. It has the key of each name, so the first
-  /// folder decides first, as in the normal order of paths.
-  ///
-  /// fs.Path.new("day2/10.png").natural() < fs.Path.new("day10/1.png").natural()   //> true
-  /// fs.Path.new("day2/10.png").natural() < fs.Path.new("day2/9.png").natural()    //> false
-  pub fn natural($self): arr<str.NaturalKey> { $self.parts().map(|$p| $p.natural()) }
-
-  // By its names from the first folder on, so that what is in a folder comes right after it.
-  pub fn order($self): arr<str> { $self.parts() }
-  pub fn encode($self): str { $self.text }
-  pub fn decode($text: str): result<self, str> { ok(self.new($text)) }
-}
-
-fn parts_of($text: str): arr<str> { $text.split("/").filter(|$p| $p != "" and $p != ".") }
-
-// Whether the last part of a path is the name of something.
-fn named?($part: str): bool { $part != "" and $part != "/" and $part != "." and $part != ".." }
-
-// The stem and the suffix, which give the name together.
-fn split_name($name: str): (str, str) {
-  $parts := $name.split(".")
-  $last := $parts.pop!().unwrap_or("")
-  if $last.empty?() or $parts.all?(|$p| $p.empty?()) { return ($name, "") }
-  ($parts.join("."), $".{$last}")
-}
-
 // Why something with a file has failed.
 pub struct Error {
   pub kind: ErrorKind
   // As the program gave it. `copy` and `move` have two, and this is the one that is wrong. For `glob`, this is
   // the pattern, or what it could not read.
-  pub path: Path
+  pub path: path
   // Has the path in it.
   pub message: str
 }
@@ -260,16 +47,14 @@ pub enum ErrorKind {
   no_space
   // For `glob`.
   bad_pattern
-  // For `Path.child`.
-  bad_name
   other
 }
 
 // What the system knows of a file or folder.
-pub struct Info impl Ord<Path> {
+pub struct Info impl Ord<path> {
   // The last part of the path.
   pub name: str
-  pub path: Path
+  pub path: path
   // For a symbolic link, this and what follows `link` are about what it leads to.
   pub kind: Kind
   pub link: bool
@@ -287,7 +72,7 @@ pub struct Info impl Ord<Path> {
   pub fn dir?($self): bool { $self.kind is .dir }
 
   // By its path, as `list` and `glob` give them.
-  pub fn order($self): Path { $self.path }
+  pub fn order($self): path { $self.path }
 }
 
 // In the same order as in `src/stdlib/files.rs`. `other` is a device, a pipe, or a link that leads nowhere.
@@ -303,7 +88,6 @@ const ERROR_KINDS: arr<ErrorKind> = [
   .not_text,
   .no_space,
   .bad_pattern,
-  .bad_name,
   .other,
 ]
 const KINDS: arr<Kind> = [.file, .dir, .other]
@@ -324,7 +108,7 @@ fn checked_mode($mode: int): int {
 fn mode_or_default($mode: int): int { if $mode == DEFAULT_MODE { $mode } else { checked_mode($mode) } }
 
 fn failed(($kind, $path, $message): (int, str, str)): Error {
-  Error { kind: ERROR_KINDS[$kind], path: Path.new($path), message: $message }
+  Error { kind: ERROR_KINDS[$kind], path: path.new($path), message: $message }
 }
 
 fn info_of(
@@ -335,7 +119,7 @@ fn info_of(
   Info {
     name: $name,
     // The interpreter gives it without anything to leave out.
-    path: Path { text: $path },
+    path: __path_raw($path),
     kind: KINDS[$kind],
     link: $link,
     size: $size,
@@ -348,101 +132,103 @@ fn info_of(
 
 /// The whole text of a file. One that is not UTF-8 is an error, and only `read_bin` reads it.
 ///
-/// try! fs.write(fs.Path.new("notes.txt"), "Buy milk")
-/// try! fs.read(fs.Path.new("notes.txt"))             //> Buy milk
-/// (try? fs.read(fs.Path.new("other.txt"))) is none   //> true
-pub fn read($path: Path): result<str, Error> { __fs_read($path.text).map_err(failed) }
+/// try! fs.write(p"notes.txt", "Buy milk")
+/// try! fs.read(p"notes.txt")             //> Buy milk
+/// (try? fs.read(p"other.txt")) is none   //> true
+pub fn read($path: path): result<str, Error> { __fs_read(__path_text($path)).map_err(failed) }
 
 /// The whole content of any file.
 ///
-/// try! fs.write(fs.Path.new("notes.txt"), "hi")
-/// try! fs.read_bin(fs.Path.new("notes.txt"))   //> bin(6869)
-pub fn read_bin($path: Path): result<bin, Error> { __fs_read_bin($path.text).map_err(failed) }
+/// try! fs.write(p"notes.txt", "hi")
+/// try! fs.read_bin(p"notes.txt")   //> bin(6869)
+pub fn read_bin($path: path): result<bin, Error> { __fs_read_bin(__path_text($path)).map_err(failed) }
 
 /// Makes a file with this text, in place of the one that was there. If it fails or the program stops, that one
 /// is still there as it was. So it is never there by half.
 ///
-/// try! fs.write(fs.Path.new("notes.txt"), "Buy milk")
-/// try! fs.write(fs.Path.new("notes.txt"), "Buy tea")
-/// try! fs.read(fs.Path.new("notes.txt"))   //> Buy tea
+/// try! fs.write(p"notes.txt", "Buy milk")
+/// try! fs.write(p"notes.txt", "Buy tea")
+/// try! fs.read(p"notes.txt")   //> Buy tea
 ///
 /// With `overwrite: false`, it is an error if there is something with this name.
 ///
-/// try! fs.write(fs.Path.new("a.txt"), "one")
-/// fs.write(fs.Path.new("a.txt"), "two", overwrite: false).map_err(|$e| $e.kind)   //> err(already_exists)
-/// try! fs.read(fs.Path.new("a.txt"))                                              //> one
+/// try! fs.write(p"a.txt", "one")
+/// fs.write(p"a.txt", "two", overwrite: false).map_err(|$e| $e.kind)   //> err(already_exists)
+/// try! fs.read(p"a.txt")                                              //> one
 ///
 /// `mode` says who can do what with it. Without it, the file keeps what it had.
 ///
-/// try! fs.write(fs.Path.new("key"), "abc", mode: 0o600)
-/// try! fs.write(fs.Path.new("key"), "def")
-/// (try! fs.info(fs.Path.new("key"))).mode == 0o600   //> true
+/// try! fs.write(p"key", "abc", mode: 0o600)
+/// try! fs.write(p"key", "def")
+/// (try! fs.info(p"key")).mode == 0o600   //> true
 pub fn write(
-  $path: Path,
+  $path: path,
   $text: str,
   $overwrite: bool = true,
   $mode: int = DEFAULT_MODE,
 ): result<nothing, Error> {
-  __fs_write($path.text, $text, $overwrite, mode_or_default($mode)).map_err(failed)
+  __fs_write(__path_text($path), $text, $overwrite, mode_or_default($mode)).map_err(failed)
 }
 
 /// As `write`, for what is no text.
 ///
-/// try! fs.write_bin(fs.Path.new("dot.gif"), h"474946")
-/// try! fs.info(fs.Path.new("dot.gif")).size   //> 3
+/// try! fs.write_bin(p"dot.gif", h"474946")
+/// try! fs.info(p"dot.gif").size   //> 3
 pub fn write_bin(
-  $path: Path,
+  $path: path,
   $data: bin,
   $overwrite: bool = true,
   $mode: int = DEFAULT_MODE,
 ): result<nothing, Error> {
-  __fs_write_bin($path.text, $data, $overwrite, mode_or_default($mode)).map_err(failed)
+  __fs_write_bin(__path_text($path), $data, $overwrite, mode_or_default($mode)).map_err(failed)
 }
 
 /// Adds text at the end of a file. If there is none, it makes one.
 ///
-/// try! fs.append(fs.Path.new("log.txt"), "one,")
-/// try! fs.append(fs.Path.new("log.txt"), "two")
-/// try! fs.read(fs.Path.new("log.txt"))   //> one,two
-pub fn append($path: Path, $text: str): result<nothing, Error> { __fs_append($path.text, $text).map_err(failed) }
+/// try! fs.append(p"log.txt", "one,")
+/// try! fs.append(p"log.txt", "two")
+/// try! fs.read(p"log.txt")   //> one,two
+pub fn append($path: path, $text: str): result<nothing, Error> {
+  __fs_append(__path_text($path), $text).map_err(failed)
+}
 
 /// Whether there is a file or folder. It is `false` too if the program may not look there.
 ///
-/// fs.exists?(fs.Path.new("notes.txt"))   //> false
-pub fn exists?($path: Path): bool { __fs_exists($path.text) }
+/// fs.exists?(p"notes.txt")   //> false
+pub fn exists?($path: path): bool { __fs_exists(__path_text($path)) }
 
 /// Where a file or folder really is: the path from `/` on, with all links followed, and without any `..`. It is an
 /// error if there is nothing.
 ///
-/// try! fs.write(fs.Path.new("notes.txt"), "Buy milk")
-/// $real := try! fs.resolve(fs.Path.new("notes.txt"))
-/// ($real.absolute?(), $real.name())                             //> (true, "notes.txt")
-/// fs.resolve(fs.Path.new("other.txt")).map_err(|$e| $e.kind)   //> err(not_found)
-pub fn resolve($path: Path): result<Path, Error> {
-  __fs_resolve($path.text).map(|$real| Path.new($real)).map_err(failed)
+/// try! fs.write(p"notes.txt", "Buy milk")
+/// $real := try! fs.resolve(p"notes.txt")
+/// ($real.absolute?(), $real.name())                     //> (true, "notes.txt")
+/// fs.resolve(p"other.txt").map_err(|$e| $e.kind)        //> err(not_found)
+pub fn resolve($path: path): result<path, Error> {
+  __fs_resolve(__path_text($path)).map(|$real| path.new($real)).map_err(failed)
 }
 
 /// What the system knows of a file or folder.
 ///
-/// try! fs.make_dir(fs.Path.new("photos"))
-/// try! fs.info(fs.Path.new("photos")).kind   //> dir
-pub fn info($path: Path): result<Info, Error> { __fs_info($path.text).map(info_of).map_err(failed) }
+/// try! fs.make_dir(p"photos")
+/// try! fs.info(p"photos").kind   //> dir
+pub fn info($path: path): result<Info, Error> { __fs_info(__path_text($path)).map(info_of).map_err(failed) }
 
 /// What is in a folder, by name, but not what is in the folders in it.
 ///
-/// try! fs.write(fs.Path.new("b.txt"), "")
-/// try! fs.write(fs.Path.new("a.txt"), "")
-/// (try! fs.list(fs.Path.new("."))).map(|$f| $f.name)   //> ["a.txt", "b.txt"]
-pub fn list($path: Path): result<arr<Info>, Error> {
-  __fs_list($path.text).map(|$all| $all.map(info_of)).map_err(failed)
+/// try! fs.write(p"b.txt", "")
+/// try! fs.write(p"a.txt", "")
+/// (try! fs.list(p".")).map(|$f| $f.name)   //> ["a.txt", "b.txt"]
+pub fn list($path: path): result<arr<Info>, Error> {
+  __fs_list(__path_text($path)).map(|$all| $all.map(info_of)).map_err(failed)
 }
 
 /// What fits a pattern, by path. `*` is any part of a name, `**` any number of folders, `?` one character,
 /// `[a-z]` one of these, and `{a,b}` either one. Hidden files need a `.` in the pattern.
 ///
-/// try! fs.make_dir(fs.Path.new("photos/2026"))
-/// try! fs.write(fs.Path.new("photos/a.png"), "")
-/// try! fs.write(fs.Path.new("photos/2026/b.jpg"), "")
+/// try! fs.make_dir(p"photos/2026")
+/// try! fs.write(p"photos/a.png", "")
+/// try! fs.write(p"photos/2026/b.jpg", "")
 /// (try! fs.glob("photos/**/*.{png,jpg}")).map(|$f| $f.path)   //> [photos/2026/b.jpg, photos/a.png]
 /// (try! fs.glob("*.gif")).len()                               //> 0
 pub fn glob($pattern: str): result<arr<Info>, Error> {
@@ -461,72 +247,72 @@ pub fn escape_glob($text: str): str {
 
 /// Copies a file, in place of the one that was there, as `write` does.
 ///
-/// try! fs.write(fs.Path.new("a.txt"), "hi")
-/// try! fs.copy(fs.Path.new("a.txt"), fs.Path.new("b.txt"))
-/// try! fs.read(fs.Path.new("b.txt"))   //> hi
-pub fn copy($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error> {
-  __fs_copy($from.text, $to.text, $overwrite).map_err(failed)
+/// try! fs.write(p"a.txt", "hi")
+/// try! fs.copy(p"a.txt", p"b.txt")
+/// try! fs.read(p"b.txt")   //> hi
+pub fn copy($from: path, $to: path, $overwrite: bool = true): result<nothing, Error> {
+  __fs_copy(__path_text($from), __path_text($to), $overwrite).map_err(failed)
 }
 
 /// Gives a file or folder another path. A file that was there is replaced, or an error with `overwrite: false`.
 ///
-/// try! fs.write(fs.Path.new("a.txt"), "hi")
-/// try! fs.move(fs.Path.new("a.txt"), fs.Path.new("b.txt"))
-/// (fs.exists?(fs.Path.new("a.txt")), fs.exists?(fs.Path.new("b.txt")))   //> (false, true)
-pub fn move($from: Path, $to: Path, $overwrite: bool = true): result<nothing, Error> {
-  __fs_move($from.text, $to.text, $overwrite).map_err(failed)
+/// try! fs.write(p"a.txt", "hi")
+/// try! fs.move(p"a.txt", p"b.txt")
+/// (fs.exists?(p"a.txt"), fs.exists?(p"b.txt"))   //> (false, true)
+pub fn move($from: path, $to: path, $overwrite: bool = true): result<nothing, Error> {
+  __fs_move(__path_text($from), __path_text($to), $overwrite).map_err(failed)
 }
 
 /// Makes a folder, and those around it that are missing. If it is there already, that is fine.
 ///
-/// try! fs.make_dir(fs.Path.new("photos/2026"))
-/// try! fs.make_dir(fs.Path.new("photos"))
-/// try! fs.info(fs.Path.new("photos/2026")).dir?()   //> true
+/// try! fs.make_dir(p"photos/2026")
+/// try! fs.make_dir(p"photos")
+/// try! fs.info(p"photos/2026").dir?()   //> true
 ///
 /// `mode` is for this folder, not for those around it, and changes none that is there already.
 ///
-/// try! fs.make_dir(fs.Path.new("keys"), mode: 0o700)
-/// (try! fs.info(fs.Path.new("keys"))).mode == 0o700   //> true
-pub fn make_dir($path: Path, $mode: int = DEFAULT_MODE): result<nothing, Error> {
-  __fs_make_dir($path.text, mode_or_default($mode)).map_err(failed)
+/// try! fs.make_dir(p"keys", mode: 0o700)
+/// (try! fs.info(p"keys")).mode == 0o700   //> true
+pub fn make_dir($path: path, $mode: int = DEFAULT_MODE): result<nothing, Error> {
+  __fs_make_dir(__path_text($path), mode_or_default($mode)).map_err(failed)
 }
 
 /// Changes who can do what with a file or folder. For a symbolic link, this is what it leads to.
 ///
-/// try! fs.write(fs.Path.new("run.sh"), "date", mode: 0o600)
-/// try! fs.chmod(fs.Path.new("run.sh"), 0o755)
-/// (try! fs.info(fs.Path.new("run.sh"))).mode == 0o755   //> true
-pub fn chmod($path: Path, $mode: int): result<nothing, Error> {
-  __fs_chmod($path.text, checked_mode($mode)).map_err(failed)
+/// try! fs.write(p"run.sh", "date", mode: 0o600)
+/// try! fs.chmod(p"run.sh", 0o755)
+/// (try! fs.info(p"run.sh")).mode == 0o755   //> true
+pub fn chmod($path: path, $mode: int): result<nothing, Error> {
+  __fs_chmod(__path_text($path), checked_mode($mode)).map_err(failed)
 }
 
 /// Gives a file or folder to another user, another group, or both, by their numbers. What is left out stays as it
 /// is. Mostly only root may do this. For a symbolic link, this is what it leads to.
 ///
-/// try! fs.write(fs.Path.new("a.txt"), "")
-/// $info := try! fs.info(fs.Path.new("a.txt"))
-/// try! fs.chown(fs.Path.new("a.txt"), gid: $info.gid)
-/// (try! fs.info(fs.Path.new("a.txt"))).uid == $info.uid   //> true
-pub fn chown($path: Path, $uid: int = SAME_ID, $gid: int = SAME_ID): result<nothing, Error> {
+/// try! fs.write(p"a.txt", "")
+/// $info := try! fs.info(p"a.txt")
+/// try! fs.chown(p"a.txt", gid: $info.gid)
+/// (try! fs.info(p"a.txt")).uid == $info.uid   //> true
+pub fn chown($path: path, $uid: int = SAME_ID, $gid: int = SAME_ID): result<nothing, Error> {
   if $uid == SAME_ID and $gid == SAME_ID { panic("`fs.chown` needs a `uid`, a `gid`, or both") }
   if not $uid.between?(0...SAME_ID) { panic($"{$uid} is not the number of a user") }
   if not $gid.between?(0...SAME_ID) { panic($"{$gid} is not the number of a group") }
-  __fs_chown($path.text, $uid, $gid).map_err(failed)
+  __fs_chown(__path_text($path), $uid, $gid).map_err(failed)
 }
 
 /// Removes a file or a symbolic link.
 ///
-/// try! fs.write(fs.Path.new("a.txt"), "")
-/// try! fs.remove(fs.Path.new("a.txt"))
-/// fs.exists?(fs.Path.new("a.txt"))   //> false
-pub fn remove($path: Path): result<nothing, Error> { __fs_remove($path.text).map_err(failed) }
+/// try! fs.write(p"a.txt", "")
+/// try! fs.remove(p"a.txt")
+/// fs.exists?(p"a.txt")   //> false
+pub fn remove($path: path): result<nothing, Error> { __fs_remove(__path_text($path)).map_err(failed) }
 
 /// Removes an empty folder, or with `all: true` also one with files in it.
 ///
-/// try! fs.make_dir(fs.Path.new("photos/2026"))
-/// fs.remove_dir(fs.Path.new("photos")).map_err(|$e| $e.kind)   //> err(not_empty)
-/// try! fs.remove_dir(fs.Path.new("photos"), all: true)
-/// fs.exists?(fs.Path.new("photos"))                            //> false
-pub fn remove_dir($path: Path, $all: bool = false): result<nothing, Error> {
-  (if $all { __fs_remove_all($path.text) } else { __fs_remove_dir($path.text) }).map_err(failed)
+/// try! fs.make_dir(p"photos/2026")
+/// fs.remove_dir(p"photos").map_err(|$e| $e.kind)   //> err(not_empty)
+/// try! fs.remove_dir(p"photos", all: true)
+/// fs.exists?(p"photos")                            //> false
+pub fn remove_dir($path: path, $all: bool = false): result<nothing, Error> {
+  (if $all { __fs_remove_all(__path_text($path)) } else { __fs_remove_dir(__path_text($path)) }).map_err(failed)
 }

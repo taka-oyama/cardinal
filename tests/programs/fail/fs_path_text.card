@@ -2,6 +2,6 @@ use fs
 
 fn main() {
   print(fs.exists?("notes.txt"))
-  //! expected `Path`, found `str`
-  //! make one with `Path.new(..)`, with `use fs.Path` at the top of the file
+  //! expected `path`, found `str`
+  //! make one with `p".."` or `path.new(..)`
 }

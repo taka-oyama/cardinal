@@ -1,5 +1,3 @@
-use fs.Path
-
 fn main() {
-  print(Path.new("..").with_name("c")) //! the path `..` has no name to replace
+  print(p"..".with_name("c")) //! the path `..` has no name to replace
 }
