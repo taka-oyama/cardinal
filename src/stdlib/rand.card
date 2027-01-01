@@ -1,3 +1,5 @@
+/// Random numbers. The functions use those of the operating system, which nobody can guess, so they are good for
+/// passwords and keys. A `Generator` with a seed gives the same ones again.
 mod rand
 
 native fn __seeded($seed: int): arr<int>
@@ -19,10 +21,14 @@ pub fn sample!<T>(&$items: arr<T>): option<T> {
   if $items.empty?() { none } else { some($items.remove!(pick(0..<$items.len()))) }
 }
 
+/// The same items in a random order, as a new list.
+///
+/// rand.shuffle([1, 2, 3]).sort()   //> [1, 2, 3]
 pub fn shuffle<T>($items: arr<T>): arr<T> {
   $items.__shuffle!()
   $items
 }
+/// Mixes the list itself. All orders are equally likely.
 pub fn shuffle!<T>(&$items: arr<T>) { $items.__shuffle!() }
 
 /// This many random bytes as hex text, so twice as many letters.
@@ -32,8 +38,14 @@ pub fn token($bytes: int): str { __token($bytes) }
 // the three must use the same numbers in the same order.
 /// Makes random numbers. All it needs is `next!`, for which any `int` must be equally likely.
 pub trait Generator {
+  /// Any `int`, so half of them are negative. For a number in a range, use `pick!`.
   fn next!(&$self): int
 
+  /// Any number or `char` in the range. All are equally likely. It stops the program if nothing is in the range, or
+  /// if it has no end.
+  ///
+  /// $rng := rand.Xoshiro.new(seed: 42)
+  /// $rng.pick!(1...6)   //> 2
   fn pick!<T>(&$self, $range: range<T>): T {
     $numbers: arr<int> = []
     loop {
@@ -46,19 +58,26 @@ pub trait Generator {
     }
   }
 
+  /// Any item, or `none` if there is none. The list stays as it is.
   fn sample!<T>(&$self, $items: arr<T>): option<T> {
     if $items.empty?() { none } else { some($items[$self.pick!(0..<$items.len())]) }
   }
 
+  /// Takes any item out of the list, or gives `none` if there is none. The others keep their order.
   fn draw!<T>(&$self, &$items: arr<T>): option<T> {
     if $items.empty?() { none } else { some($items.remove!($self.pick!(0..<$items.len()))) }
   }
 
+  /// The same items in a random order, as a new list.
+  ///
+  /// $rng := rand.Xoshiro.new(seed: 42)
+  /// $rng.shuffled!(["a", "b", "c"])   //> ["b", "a", "c"]
   fn shuffled!<T>(&$self, $items: arr<T>): arr<T> {
     $self.shuffle!(&$items)
     $items
   }
 
+  /// Mixes the list itself. All orders are equally likely.
   fn shuffle!<T>(&$self, &$items: arr<T>) {
     $last := $items.len()
     while $last > 1 {
@@ -73,10 +92,12 @@ pub trait Generator {
 
 /// Nobody can guess its numbers.
 pub struct Secure impl Generator {
+  /// One that uses the random numbers of the operating system, as the functions of the module do.
   pub fn new(): self { self {} }
   pub fn next!(&$self): int { pick(ANY) }
   pub over fn pick!<T>(&$self, $range: range<T>): T { pick($range) }
   pub over fn shuffle!<T>(&$self, &$items: arr<T>) { shuffle!(&$items) }
+  /// This many random bytes as hex text, as the function `token` does.
   pub fn token($self, $bytes: int): str { token($bytes) }
 }
 
@@ -85,6 +106,7 @@ pub struct Secure impl Generator {
 pub struct Xoshiro impl Generator {
   mut state: arr<int>
 
+  /// One that starts from this seed. A copy of it gives the same numbers from there on.
   pub fn new($seed: int): self { self { state: __seeded($seed) } }
   // `__pick!` adds its number to `int.MIN`, which only turns the first bit around.
   pub fn next!(&$self): int { $self.state.__pick!(ANY) ^ int.MIN }

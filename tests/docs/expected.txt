@@ -86,6 +86,8 @@ player.card:16: player.Player.heal!
 player.card:32: player.End.from
   pub fn from($value: int): option<End>
 
+  The variant with this value, or `none` if there is none.
+
 player.card:8: player.Player.health
   pub mut health: int
 
@@ -156,6 +158,11 @@ built-in: str.pad_start
 
 built-in: arr.map
   fn map<U>($self, $f: fn(T): U): arr<U>
+
+  What the function makes of each item, as a list. A `map` gives its keys with their values.
+
+  [1, 2].map(|$n| $n * 10)                     //> [10, 20]
+  ["Ana": 31].map(|($name, $age)| $age + 1)    //> [32]
 
 built-in: http.Request.with_body
   fn with_body<T>($self, $value: T): self

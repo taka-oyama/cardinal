@@ -1,3 +1,5 @@
+/// Makes short values from data of any length, always the same ones for the same data. None of them is for storing
+/// passwords, as all are fast, so that likely passwords can be tried.
 mod hash
 
 native fn __sha256($data: bin): bin
@@ -8,7 +10,15 @@ native fn __xxh3_128($data: bin): bin
 native fn __hmac_sha256($data: bin, $key: bin): bin
 native fn __verify_hmac_sha256($data: bin, $signature: bin, $key: bin): bool
 
+/// SHA-256, with 32 bytes. Nobody knows how to find other data with the same one, so it can check files and
+/// downloads.
+///
+/// hash.sha256(b"abc").to_hex().slice(0, 16)   //> ba7816bf8f01cfea
 pub fn sha256($data: bin): bin { __sha256($data) }
+
+/// SHA-512, with 64 bytes, for the same uses as `sha256`.
+///
+/// hash.sha512(b"abc").len()   //> 64
 pub fn sha512($data: bin): bin { __sha512($data) }
 
 /// The CRC-32 of gzip, zip and PNG.
@@ -18,14 +28,27 @@ pub fn crc32($data: bin): int { __crc32($data) }
 /// The 64 bits of XXH3 as an `int`, so the upper half of what other languages show is negative here. It is the
 /// same on every machine and in every version of the interpreter, so programs can store it.
 pub fn xxh3($data: bin, $seed: int = 0): int { __xxh3($data, $seed) }
+
+/// XXH3 with 128 bits, as 16 bytes, for so many values that 64 bits might clash by chance. As with `xxh3`, somebody
+/// can make two inputs with the same one on purpose.
+///
+/// hash.xxh3_128(b"abc").len()   //> 16
 pub fn xxh3_128($data: bin): bin { __xxh3_128($data) }
 
 /// What can be the key of an HMAC. The method has a name of its own, as it gives out what is in a `secret`.
-pub trait HmacKey { fn to_hmac_key($self): bin }
+pub trait HmacKey {
+  /// The bytes of the key. They are a normal `bin`, which `print` shows, also for a `secret`.
+  fn to_hmac_key($self): bin
+}
 extend bin impl HmacKey { pub fn to_hmac_key($self): bin { $self } }
 extend str impl HmacKey { pub fn to_hmac_key($self): bin { $self.to_bin() } }
 extend secret impl HmacKey { pub fn to_hmac_key($self): bin { $self.reveal().to_bin() } }
 
+/// A signature of the data with 32 bytes, which only those with the key can make, as for webhooks and cookies. Check
+/// one with `verify_hmac_sha256?`, and not with `==`.
+///
+/// $signature := hash.hmac_sha256(b"Hello", key: secret.new("k7Qx"))
+/// hash.verify_hmac_sha256?(b"Hello", $signature, key: secret.new("k7Qx"))   //> true
 pub fn hmac_sha256($data: bin, $key: HmacKey): bin { __hmac_sha256($data, $key.to_hmac_key()) }
 
 /// Takes equally long wherever the signature is wrong, so that nobody can work it out byte by byte.

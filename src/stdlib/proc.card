@@ -1,3 +1,4 @@
+/// The arguments of the program, its exit codes, and the signals that it gets.
 mod proc
 
 native fn __args(): arr<str>

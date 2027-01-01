@@ -1,3 +1,4 @@
+/// Reads, writes, lists and changes files and folders. While one of these waits for the disk, other tasks run.
 mod fs
 
 // All of these let other tasks run until the disk is done. For what fails they give a number for `ErrorKind`,
@@ -25,6 +26,7 @@ native fn __fs_remove_all($path: str): result<nothing, (int, str, str)>
 
 /// Why something with a file has failed.
 pub struct Error {
+  /// To compare, as in `$e.kind is .not_found`.
   pub kind: ErrorKind
   /// As the program gave it. `copy` and `move` have two, and this is the one that is wrong. For `glob`, this is
   /// the pattern, or what it could not read.
@@ -55,9 +57,11 @@ pub enum ErrorKind {
 pub struct Info impl Ord<path> {
   /// The last part of the path.
   pub name: str
+  /// The path as it was given, and for `list` that of the folder with the name.
   pub path: path
   /// For a symbolic link, this is about what it leads to, as are the fields after `link`.
   pub kind: Kind
+  /// Whether it is a symbolic link itself.
   pub link: bool
   /// In bytes, and 0 for all but a file.
   pub size: int
@@ -67,9 +71,12 @@ pub struct Info impl Ord<path> {
   pub mode: int
   /// The number of the user that owns it.
   pub uid: int
+  /// The number of the group that owns it.
   pub gid: int
 
+  /// Whether it is a file, or a link to one.
   pub fn file?($self): bool { $self.kind is .file }
+  /// Whether it is a folder, or a link to one.
   pub fn dir?($self): bool { $self.kind is .dir }
 
   /// By its path, as `list` and `glob` give them.

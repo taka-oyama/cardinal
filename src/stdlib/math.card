@@ -1,11 +1,18 @@
+/// Constants and functions for math. Most of the functions are methods of numbers too, as in `2.0.sqrt()`.
 mod math
 
 // Mathematical constants as `float`.
+/// Half of a circle in radians.
 pub const PI: float = 3.14159265358979323846264338327950288
+/// A whole circle in radians, which is twice `PI`.
 pub const TAU: float = 6.28318530717958647692528676655900577
+/// The base of `ln` and `exp`.
 pub const E: float = 2.71828182845904523536028747135266250
+/// The square root of 2.
 pub const SQRT_2: float = 1.41421356237309504880168872420969808
+/// The logarithm of 2 to the base `E`.
 pub const LN_2: float = 0.693147180559945309417232121458176568
+/// The logarithm of 10 to the base `E`.
 pub const LN_10: float = 2.30258509299404568401799145468436421
 
 /// Greatest common divisor, always non-negative.
@@ -40,33 +47,64 @@ pub fn lcm($a: int, $b: int): int {
 pub fn lerp($a: float, $b: float, $t: float): float { $a + ($b - $a) * $t }
 
 // Function forms of float and numeric methods.
+/// The square root, or NaN for a negative number.
 pub fn sqrt($x: float): float { $x.sqrt() }
+/// The cube root.
 pub fn cbrt($x: float): float { $x.cbrt() }
+/// `E` raised to this power.
 pub fn exp($x: float): float { $x.exp() }
+/// 2 raised to this power.
 pub fn exp2($x: float): float { $x.exp2() }
+/// The logarithm to the base `E`.
 pub fn ln($x: float): float { $x.ln() }
+/// The logarithm to the base `$base`.
 pub fn log($x: float, $base: float): float { $x.log($base) }
+/// The logarithm to the base 2, more exact than `log`.
 pub fn log2($x: float): float { $x.log2() }
+/// The logarithm to the base 10, more exact than `log`.
 pub fn log10($x: float): float { $x.log10() }
+/// The sine of an angle in radians.
 pub fn sin($x: float): float { $x.sin() }
+/// The cosine of an angle in radians.
 pub fn cos($x: float): float { $x.cos() }
+/// The tangent of an angle in radians.
 pub fn tan($x: float): float { $x.tan() }
+/// The angle in radians with this sine, or NaN if `$x` is not from -1 to 1.
 pub fn asin($x: float): float { $x.asin() }
+/// The angle in radians with this cosine, or NaN if `$x` is not from -1 to 1.
 pub fn acos($x: float): float { $x.acos() }
+/// The angle in radians with this tangent.
 pub fn atan($x: float): float { $x.atan() }
+/// The angle in radians of the point with this `$y` and `$x`. Unlike `atan`, it covers the whole circle.
 pub fn atan2($y: float, $x: float): float { $y.atan2($x) }
+/// The hyperbolic sine.
 pub fn sinh($x: float): float { $x.sinh() }
+/// The hyperbolic cosine.
 pub fn cosh($x: float): float { $x.cosh() }
+/// The hyperbolic tangent.
 pub fn tanh($x: float): float { $x.tanh() }
+/// The longest side of a right triangle whose others are `$a` and `$b`.
 pub fn hypot($a: float, $b: float): float { $a.hypot($b) }
+/// The largest whole number that is not above `$x`.
 pub fn floor($x: float): float { $x.floor() }
+/// The smallest whole number that is not below `$x`.
 pub fn ceil($x: float): float { $x.ceil() }
+/// The nearest whole number. Halves go away from zero.
 pub fn round($x: float): float { $x.round() }
+/// The number without the digits after its point.
 pub fn trunc($x: float): float { $x.trunc() }
+/// Only what is after the point, with the sign of the number.
 pub fn fract($x: float): float { $x.fract() }
+/// An angle in degrees as radians.
 pub fn to_radians($degrees: float): float { $degrees.to_radians() }
+/// An angle in radians as degrees.
 pub fn to_degrees($radians: float): float { $radians.to_degrees() }
+/// The smaller of the two. Of a decimal number and NaN, it is the number.
 pub fn min<T: Num>($a: T, $b: T): T { $a.min($b) }
+/// The larger of the two. Of a decimal number and NaN, it is the number.
 pub fn max<T: Num>($a: T, $b: T): T { $a.max($b) }
+/// The number itself, or the nearer end if it is outside of `$lo` and `$hi`. It stops the program if the ends are the
+/// wrong way round, or NaN.
 pub fn clamp<T: Num>($x: T, $lo: T, $hi: T): T { $x.clamp($lo, $hi) }
+/// `$base` raised to this power, as with `**`. A negative `$exp` stops the program for an `int`.
 pub fn pow<T: Num>($base: T, $exp: T): T { $base ** $exp }

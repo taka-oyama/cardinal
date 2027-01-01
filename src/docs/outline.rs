@@ -88,6 +88,9 @@ impl Index {
             for line in &comment {
                 indented(line, out)?;
             }
+            if self.plain(d).is_some() {
+                return Ok(());
+            }
             if !comment.is_empty() {
                 writeln!(out)?;
             }

@@ -88,8 +88,18 @@ struct Matches {
     partly: Vec<usize>,
 }
 
-/// The types that the checker knows without any declaration, other than those the prelude extends.
-const PLAIN_TYPES: [&str; 2] = ["bool", "nothing"];
+/// The types that the checker knows without any declaration, other than those the prelude extends, and what
+/// they are.
+const PLAIN_TYPES: [(&str, &str); 2] = [
+    (
+        "bool",
+        "`true` or `false`. `and`, `or` and `not` work with it, and a condition must be one.",
+    ),
+    (
+        "nothing",
+        "The type of what gives no value, as in `result<nothing, str>`. Its only value is `nothing`.",
+    ),
+];
 
 /// What the bounds mean that only the built-in modules can write.
 const HIDDEN_BOUNDS: [(&str, &str); 6] = [
@@ -250,12 +260,20 @@ impl Index {
             index.decls.extend(decls);
             index.impls.extend(impls);
         }
-        // Each `extend` of the prelude declares its type, so there can be several.
+        // Each `extend` of the prelude declares its type, so there can be several. The one that says what the
+        // type is goes before the others.
+        let bare = |d: &Decl| d.kind == Kind::Type && d.head == Span::default();
+        let explained = |d: &Decl| !index.texts[d.file].comment(d.start).is_empty();
+        let with: HashSet<String> = index
+            .decls
+            .iter()
+            .filter(|d| bare(d) && explained(d))
+            .map(|d| d.full.clone())
+            .collect();
         let mut seen = HashSet::new();
-        index.decls.retain(|d| {
-            let bare = d.kind == Kind::Type && d.head == Span::default();
-            !bare || seen.insert(d.full.clone())
-        });
+        index
+            .decls
+            .retain(|d| !bare(d) || (explained(d) || !with.contains(&d.full)) && seen.insert(d.full.clone()));
         index
     }
 
@@ -342,10 +360,26 @@ impl Index {
         })
     }
 
+    /// What one of the `PLAIN_TYPES` is.
+    fn plain(&self, d: &Decl) -> Option<&'static str> {
+        let (_, what) = PLAIN_TYPES.iter().find(|(name, _)| d.full == *name)?;
+        self.texts[d.file].built_in.then_some(what)
+    }
+
     /// The `///` of something, or of the method in a trait that it is a version of.
     fn comment(&self, d: &Decl) -> Vec<&str> {
+        // What no file writes out.
+        if d.kind == Kind::Fn && d.head == Span::default() {
+            return match d.name.as_str() {
+                "value" => vec!["The value that stands behind the variant."],
+                _ => vec!["The variant with this value, or `none` if there is none."],
+            };
+        }
+        if let Some(what) = self.plain(d) {
+            return vec![what];
+        }
         let own = self.texts[d.file].comment(d.start);
-        if !own.is_empty() || d.kind != Kind::Fn || d.head == Span::default() {
+        if !own.is_empty() || d.kind != Kind::Fn {
             return own;
         }
         let here = self.impls.iter().filter(|i| (i.file, i.item) == (d.file, d.item));
@@ -548,7 +582,8 @@ impl Reader<'_> {
                         };
                         let prefix = self.t.prefix.is_empty();
                         if prefix {
-                            self.add(Kind::Type, &name, None, 0, Span::default(), true);
+                            let start = self.t.line_start(target.span.start) as u32;
+                            self.add(Kind::Type, &name, None, start, Span::default(), true);
                         }
                     }
                     self.members(&owner, members);
@@ -562,7 +597,7 @@ impl Reader<'_> {
             }
         }
         if self.t.built_in && self.t.prefix.is_empty() {
-            for name in PLAIN_TYPES {
+            for (name, _) in PLAIN_TYPES {
                 let name = ast::Ident {
                     name: name.into(),
                     span: Span::default(),
@@ -597,4 +632,27 @@ fn by_place(index: &Index) -> HashMap<(&str, u32, &str), usize> {
     decls
         .map(|(i, d)| ((index.texts[d.file].name.as_str(), d.at, d.name.as_str()), i))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// All that is built in has a `///`, or is a version of a method in a trait that has one. The names of
+    /// variants, headers and status codes say enough.
+    #[test]
+    fn every_built_in_is_explained() {
+        let index = Index::new(&[]);
+        let names = |d: &Decl| {
+            let owner = d.owner.as_deref().unwrap_or("");
+            d.kind == Kind::Variant || d.kind == Kind::Const && matches!(owner, "http.Header" | "http.Status")
+        };
+        let bare = index.decls.iter().filter(|d| !names(d) && index.comment(d).is_empty());
+        let bare: Vec<&str> = bare.map(|d| d.full.as_str()).collect();
+        assert!(
+            bare.is_empty(),
+            "these need a `///` in `src/stdlib`:\n{}",
+            bare.join("\n")
+        );
+    }
 }

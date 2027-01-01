@@ -3,6 +3,9 @@
 // All methods here can be used everywhere. Those with a `pub` also have names for their arguments. Of the
 // others, only an argument that has a default has one.
 //
+// All that programs can use here and in the modules needs a `///` in front of it, which `cardinal doc` shows. A
+// method of a trait has it there, and its versions only if they differ.
+//
 // The code of a `native` function is in Rust, and the checker takes from here what it needs and gives. The
 // file `src/check/natives.rs` names the code for each, and says how to add one. In the `///` in front of it, a
 // paragraph with `//>` or `//!` is an example, which `cargo test` runs. A line with `//>` prints its value.
@@ -105,48 +108,153 @@ fn __how_many($n: int, $what: str): int {
   $n
 }
 
+/// A value that can be missing: `some(value)` or `none`.
 enum option<T> {
   some(T)
   none
 
+  /// Whether there is a value.
+  ///
+  /// some(1).some?()   //> true
   fn some?($self): bool { match $self { some(_) => true, none => false } }
+
+  /// Whether it is `none`.
+  ///
+  /// some(1).none?()   //> false
   fn none?($self): bool { not $self.some?() }
+
+  /// The value. It stops the program on `none`.
+  ///
+  /// some(1).unwrap()   //> 1
+  /// [1].get(5).unwrap()   //! unwrap on none
   fn unwrap($self): T { match $self { some($v) => $v, none => panic("unwrap on none") } }
+
+  /// The value. It stops the program with this message on `none`.
+  ///
+  /// [1].get(5).expect("no such item")   //! no such item
   fn expect($self, $msg: str): T { match $self { some($v) => $v, none => panic($msg) } }
+
+  /// The value, or this one for `none`.
+  ///
+  /// [1].get(5).unwrap_or(0)   //> 0
   fn unwrap_or($self, $default: T): T { match $self { some($v) => $v, none => $default } }
+
+  /// Itself, or the other `option` if it is `none`.
+  ///
+  /// [1].get(5).or([2].get(0))   //> some(2)
   fn or($self, $other: option<T>): option<T> { match $self { some(_) => $self, none => $other } }
+
+  /// The value, or what the function gives, which is only called for `none`.
+  ///
+  /// [1].get(5).unwrap_or_else(|| 2 * 3)   //> 6
   fn unwrap_or_else($self, $f: fn(): T): T { match $self { some($v) => $v, none => $f() } }
+
+  /// Puts the value through the function. `none` stays `none`.
+  ///
+  /// [1, 2].get(1).map(|$n| $n * 10)   //> some(20)
+  /// [1, 2].get(5).map(|$n| $n * 10)   //> none
   fn map<U>($self, $f: fn(T): U): option<U> { match $self { some($v) => some($f($v)), none => none } }
+
+  /// Puts the value through a function that can give `none` itself, so that there is only one `option` in the end.
+  ///
+  /// $rows := [[1, 2], []]
+  /// $rows.get(0).and_then(|$r| $r.get(1))   //> some(2)
+  /// $rows.get(1).and_then(|$r| $r.get(1))   //> none
   fn and_then<U>($self, $f: fn(T): option<U>): option<U> { match $self { some($v) => $f($v), none => none } }
+
+  /// The value as `ok`, or this error for `none`.
+  ///
+  /// [1].get(0).ok_or("empty")   //> ok(1)
+  /// [1].get(5).ok_or("empty")   //> err("empty")
   fn ok_or<E>($self, $err: E): result<T, E> { match $self { some($v) => ok($v), none => err($err) } }
 }
 
+/// What can go wrong gives one: `ok(value)`, or `err(error)` that says why not.
 enum result<T, E> {
   ok(T)
   err(E)
 
+  /// Whether it is `ok`.
+  ///
+  /// "5".parse<int>().ok?()   //> true
   fn ok?($self): bool { match $self { ok(_) => true, err(_) => false } }
+
+  /// Whether it is `err`.
+  ///
+  /// "5".parse<int>().err?()   //> false
   fn err?($self): bool { not $self.ok?() }
+
+  /// The value. It stops the program on `err`, and shows the error.
+  ///
+  /// "5".parse<int>().unwrap()   //> 5
   fn unwrap($self): T { match $self { ok($v) => $v, err($e) => panic($"unwrap on err({$e})") } }
+
+  /// The value. It stops the program on `err`, with this message and the error.
+  ///
+  /// $age: result<int, str> = err("too young")
+  /// $age.expect("no age")   //! no age: too young
   fn expect($self, $msg: str): T { match $self { ok($v) => $v, err($e) => panic($"{$msg}: {$e}") } }
+
+  /// The value, or this one for an `err`.
+  ///
+  /// "five".parse<int>().unwrap_or(0)   //> 0
   fn unwrap_or($self, $default: T): T { match $self { ok($v) => $v, err(_) => $default } }
+
+  /// The value, or what the function makes of the error.
+  ///
+  /// $age: result<int, str> = err("too young")
+  /// $age.unwrap_or_else(|$why| $why.len())   //> 9
   fn unwrap_or_else($self, $f: fn(E): T): T { match $self { ok($v) => $v, err($e) => $f($e) } }
+
+  /// Puts the value through the function. An `err` stays as it is.
+  ///
+  /// "5".parse<int>().map(|$n| $n * 2)   //> ok(10)
   fn map<U>($self, $f: fn(T): U): result<U, E> { match $self { ok($v) => ok($f($v)), err($e) => err($e) } }
+
+  /// Puts the error through the function, such as to make it the error of another type. An `ok` stays as it is.
+  ///
+  /// "five".parse<int>().map_err(|_| "not a number")   //> err("not a number")
   fn map_err<F>($self, $f: fn(E): F): result<T, F> { match $self { ok($v) => ok($v), err($e) => err($f($e)) } }
+
+  /// Puts the value through a function that can fail itself, so that there is only one `result` in the end.
+  ///
+  /// fn half($n: int): result<int, str> { if $n % 2 == 0 { ok($n / 2) } else { err("odd") } }
+  /// fn main() {
+  ///   print("8".parse<int>().and_then(half))   //> ok(4)
+  ///   print("5".parse<int>().and_then(half))   //> err("odd")
+  /// }
   fn and_then<U>($self, $f: fn(T): result<U, E>): result<U, E> {
     match $self { ok($v) => $f($v), err($e) => err($e) }
   }
+
+  /// The value as an `option`, without the error.
+  ///
+  /// "5".parse<int>().ok()      //> some(5)
+  /// "five".parse<int>().ok()   //> none
   fn ok($self): option<T> { match $self { ok($v) => some($v), err(_) => none } }
+
+  /// The error as an `option`, without the value.
+  ///
+  /// "5".parse<int>().err()   //> none
   fn err($self): option<E> { match $self { ok(_) => none, err($e) => some($e) } }
 }
 
 /// Only a function that uses `yield`, or `to_seq`, makes one.
+/// Items that are only made when they are asked for. A function that uses `yield`, and `to_seq`, give one. Each loop
+/// over it starts again from the beginning.
 enum seq<T> {
+  /// All items as a list.
+  ///
+  /// (1...3).to_arr()   //> [1, 2, 3]
   fn to_arr($self): arr<T> {
     $out: arr<T> = []
     for $x in $self { $out.push!($x) }
     $out
   }
+
+  /// Only the first `$n` items, or fewer if there are not as many. A negative `$n` stops the program.
+  ///
+  /// (1...).take(3).to_arr()   //> [1, 2, 3]
   fn take($self, $n: int): seq<T> {
     if __how_many($n, "take") == 0 { return }
     $left := $n
@@ -156,21 +264,37 @@ enum seq<T> {
       if $left == 0 { return }
     }
   }
+
+  /// All but the first `$n` items. A negative `$n` stops the program.
+  ///
+  /// (1...5).skip(3).to_arr()   //> [4, 5]
   fn skip($self, $n: int): seq<T> {
     $left := __how_many($n, "skip")
     for $x in $self {
       if $left == 0 { yield $x } else { $left -= 1 }
     }
   }
+
+  /// The first item, or `none` if there are none. It makes no others.
+  ///
+  /// (5...).first()   //> some(5)
   fn first($self): option<T> {
     for $x in $self { return some($x) }
     none
   }
+
+  /// How many items there are. It goes through all of them.
+  ///
+  /// (1...10).filter(|$n| $n % 3 == 0).count()   //> 3
   fn count($self): int {
     $n: int = 0
     for $x in $self { $n += 1 }
     $n
   }
+
+  /// Each item with its position, counted from 0.
+  ///
+  /// ('a'...'b').enumerate().to_arr()   //> [(0, 'a'), (1, 'b')]
   fn enumerate($self): seq<(int, T)> {
     $i: int = 0
     for $x in $self {
@@ -178,29 +302,62 @@ enum seq<T> {
       $i += 1
     }
   }
+
+  /// What the function makes of each item. It is called once an item is asked for.
+  ///
+  /// (1...).map(|$n| $n * $n).take(3).to_arr()   //> [1, 4, 9]
   fn map<U>($self, $f: deferred fn(T): U): seq<U> { for $x in $self { yield $f($x) } }
+
+  /// Only the items for which the function gives `true`.
+  ///
+  /// (1...).filter(|$n| $n % 2 == 0).take(3).to_arr()   //> [2, 4, 6]
   fn filter($self, $f: deferred fn(T): bool): seq<T> {
     for $x in $self { if $f($x) { yield $x } }
   }
+
+  /// The function makes a `seq` of each item, and all of them follow each other.
+  ///
+  /// (1...3).flat_map(|$n| (1...$n).to_seq()).to_arr()   //> [1, 1, 2, 1, 2, 3]
   fn flat_map<U>($self, $f: deferred fn(T): seq<U>): seq<U> {
     for $x in $self { for $y in $f($x) { yield $y } }
   }
+
+  /// The items before the first for which the function gives `false`.
+  ///
+  /// (1...).take_while(|$n| $n * $n < 20).to_arr()   //> [1, 2, 3, 4]
   fn take_while($self, $f: deferred fn(T): bool): seq<T> {
     for $x in $self {
       if not $f($x) { return }
       yield $x
     }
   }
+
+  /// Goes through all items with a value that starts as `$start`. The function gets the value so far and an item, and
+  /// gives the next value.
+  ///
+  /// (1...4).fold(0, |$sum, $n| $sum + $n)   //> 10
   fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
     $acc := $start
     for $x in $self { $acc = $f($acc, $x) }
     $acc
   }
+
+  /// The first item for which the function gives `true`, or `none`. It makes none after that.
+  ///
+  /// (1...).find(|$n| $n * $n > 50)   //> some(8)
   fn find($self, $f: fn(T): bool): option<T> {
     for $x in $self { if $f($x) { return some($x) } }
     none
   }
+
+  /// Whether the function gives `true` for at least one item. It stops at the first.
+  ///
+  /// (1...).any?(|$n| $n > 100)   //> true
   fn any?($self, $f: fn(T): bool): bool { $self.find($f).some?() }
+
+  /// Whether the function gives `true` for all items, as for none at all. It stops at the first that does not fit.
+  ///
+  /// (1...5).all?(|$n| $n > 0)   //> true
   fn all?($self, $f: fn(T): bool): bool {
     for $x in $self { if not $f($x) { return false } }
     true
@@ -211,6 +368,7 @@ enum seq<T> {
 // same numbers.
 /// The numbers or `char`s from `start` to `end`, as `1...5` and `1..<5` make it.
 struct range<T> {
+  /// Where it begins, as it is written. If that is above `end`, nothing is in the range.
   pub start: T
   /// As it is written. There is none in `5...`.
   pub end: option<T>
@@ -240,9 +398,12 @@ extend<T: __Count> range<T> {
 // interpreter can read the fields without `pub`. `attributes` holds values of any type.
 /// What `Type.of` tells about a type.
 pub struct Type {
+  /// Without what is between `<` and `>`, so `arr` for an `arr<int>`. `Type.of<..>().args()` has that.
   pub name: str
   attributes: arr<fn()>
+  /// Those of a struct, in their order. Other types have none.
   pub fields: arr<Type.Field>
+  /// Those of an enum, in their order. Other types have none.
   pub variants: arr<Type.Variant>
   place: int
 
@@ -292,9 +453,12 @@ pub struct Type {
 // `place` is the type, the variant and the place in it.
 /// A field of a struct.
 pub struct Type.Field {
+  /// For a field of a variant without a name, this is its position: `"0"`, `"1"` and so on.
   pub name: str
   attributes: arr<fn()>
+  /// The type as it is written, as in `arr<str>`.
   pub type_name: str
+  /// Whether it is `pub`.
   pub public: bool
   place: (int, int, int)
 
@@ -335,10 +499,12 @@ pub struct Type.Field {
   native fn attributes<T>($self): arr<T>
 }
 
-/// A variant of an enum. The names of its fields are "0", "1" and so on.
+/// A variant of an enum.
 pub struct Type.Variant {
+  /// Without the name of the enum.
   pub name: str
   attributes: arr<fn()>
+  /// What the variant holds, in its order.
   pub fields: arr<Type.Field>
 
   /// The first attribute of the type `T`, which a call always names.
@@ -418,6 +584,9 @@ pub enum Json.Value {
   arr(arr<Json.Value>)
   obj(map<str, Json.Value>)
 
+  /// Any value that JSON can hold, in the form it has there.
+  ///
+  /// Json.Value.from([1, 2]).at(0)   //> some(int(1))
   pub fn from<T: Codec>($value: T): self {
     match Json.decode<self>(Json.encode($value)) {
       ok($v) => $v,
@@ -425,33 +594,76 @@ pub enum Json.Value {
     }
   }
 
+  /// Whether it is `null`.
+  ///
+  /// Json.decode<Json.Value>("null").unwrap().null?()   //> true
   pub fn null?($self): bool {
     match $self { .null => true, _ => false }
   }
+
+  /// The `bool`, or `none` if it is something else.
+  ///
+  /// Json.Value.from(true).as_bool()   //> some(true)
   pub fn as_bool($self): option<bool> {
     match $self { .bool($b) => some($b), _ => none }
   }
+
+  /// The whole number, or `none` if it is something else, as for `1.5`.
+  ///
+  /// Json.Value.from(5).as_int()     //> some(5)
+  /// Json.Value.from(1.5).as_int()   //> none
   pub fn as_int($self): option<int> {
     match $self { .int($n) => some($n), _ => none }
   }
+
+  /// The number as a `float`, also if it is a whole one, or `none` if it is something else.
+  ///
+  /// Json.Value.from(5).as_float()   //> some(5.0)
   pub fn as_float($self): option<float> {
     match $self { .float($f) => some($f), .int($n) => some($n as float), _ => none }
   }
+
+  /// The text, or `none` if it is something else.
+  ///
+  /// Json.Value.from("a").as_str()   //> some("a")
+  /// Json.Value.from(5).as_str()     //> none
   pub fn as_str($self): option<str> {
     match $self { .str($s) => some($s), _ => none }
   }
+
+  /// The list, or `none` if it is something else.
+  ///
+  /// Json.Value.from([1, 2]).as_arr().unwrap().len()   //> 2
   pub fn as_arr($self): option<arr<Json.Value>> {
     match $self { .arr($xs) => some($xs), _ => none }
   }
+
+  /// The object with its keys, or `none` if it is something else.
+  ///
+  /// Json.Value.from(["a": 1]).as_obj()   //> some(["a": int(1)])
   pub fn as_obj($self): option<map<str, Json.Value>> {
     match $self { .obj($m) => some($m), _ => none }
   }
+
+  /// What an object has for this key. It is `none` if there is no such key, or if this is no object.
+  ///
+  /// Json.Value.from(["a": 1]).get("a")   //> some(int(1))
+  /// Json.Value.from(["a": 1]).get("b")   //> none
   pub fn get($self, $key: str): option<Json.Value> {
     match $self { .obj($m) => $m.get($key), _ => none }
   }
+
+  /// What a list has at this position, counted from 0. It is `none` if there is no such position, or if this is no
+  /// list.
+  ///
+  /// Json.Value.from([1, 2]).at(1)   //> some(int(2))
   pub fn at($self, $index: int): option<Json.Value> {
     match $self { .arr($xs) => $xs.get($index), _ => none }
   }
+
+  /// Reads it as a value of the type `T`, as `Json.decode` does with a text.
+  ///
+  /// Json.Value.from([1, 2]).decode<arr<int>>()   //> ok([1, 2])
   pub fn decode<T: Codec>($self): result<T, str> {
     Json.decode<T>(Json.encode($self))
   }
@@ -462,12 +674,19 @@ pub enum Json.Case { camel, pascal, snake, upper_snake, kebab }
 
 /// A match found by a `regex`. `start` and `end` count `char`s.
 pub struct regex.Match {
+  /// What the whole pattern has matched.
   pub text: str
+  /// Where it begins in the text that was searched, for `slice`.
   pub start: int
+  /// Where the text goes on after it, for `slice`.
   pub end: int
   all_groups: arr<option<str>>
   named_groups: map<str, str>
 
+  /// What the `$n`th pair of parentheses has matched, or the whole pattern for 0. It is `none` if that pair has no
+  /// part in the match, or does not exist.
+  ///
+  /// /(\d+)-(\d+)/.find("10-20").unwrap().group(2)   //> some("20")
   pub fn group($self, $n: int): option<str> {
     match $self.all_groups.get($n) {
       some($v) => $v,
@@ -475,10 +694,16 @@ pub struct regex.Match {
     }
   }
 
+  /// What each pair of parentheses has matched, without the whole match. One that has no part in it is `none`.
+  ///
+  /// /(a)|(b)/.find("b").unwrap().groups()   //> [none, some("b")]
   pub fn groups($self): arr<option<str>> {
     $self.all_groups.slice(1, $self.all_groups.len())
   }
 
+  /// What the parentheses with this name have matched, written as `(?<name>..)`.
+  ///
+  /// /(?<year>\d{4})/.find("in 2026").unwrap().named("year")   //> some("2026")
   pub fn named($self, $name: str): option<str> {
     $self.named_groups.get($name)
   }
@@ -505,8 +730,23 @@ pub enum once<T> {
   native fn __once_set($self, $value: T)
   native fn __once_abort($self)
 
+  /// An empty one. It can only stand where the struct with the field is made.
   pub fn new(): self { __once_new() }
+
+  /// The value, or `none` if nothing has worked it out yet.
   pub fn get($self): option<T> { $self.__once_get() }
+
+  /// The value. The first call works it out with the function, and other tasks that ask meanwhile wait for it. If
+  /// that stops with an error, a later call tries again.
+  ///
+  /// struct Page {
+  ///   title: str
+  ///   heading: once<str>
+  ///   fn heading($self): str { $self.heading.get_or_init(|| $self.title.to_upper()) }
+  /// }
+  /// fn main() {
+  ///   print(Page { title: "news", heading: once.new() }.heading())   //> NEWS
+  /// }
   pub fn get_or_init($self, $init: fn(): T): T {
     match $self.__once_acquire() {
       some($v) => $v
@@ -517,6 +757,8 @@ pub enum once<T> {
       }
     }
   }
+
+  /// As `get_or_init`, for a function that can fail. An `err` is not kept, so a later call tries again.
   pub fn get_or_try_init<E>($self, $init: fn(): result<T, E>): result<T, E> {
     match $self.__once_acquire() {
       some($v) => ok($v)
@@ -539,8 +781,18 @@ pub struct lazy<T> {
   cell: once<T>
   init: fn(): T
 
+  /// Keeps the function for the first `get`, and does not call it yet.
   pub fn new($init: deferred fn(): T): self { self { cell: once.new(), init: $init } }
+
+  /// The value. The first call works it out, also for all copies, and other tasks that ask meanwhile wait for it.
+  ///
+  /// $answer := lazy.new(|| 6 * 7)
+  /// $answer.get()   //> 42
   pub fn get($self): T { $self.cell.get_or_init($self.init) }
+
+  /// Whether the value has been worked out.
+  ///
+  /// lazy.new(|| 6 * 7).loaded?()   //> false
   pub fn loaded?($self): bool { $self.cell.get().some?() }
 }
 
@@ -548,6 +800,7 @@ pub struct lazy<T> {
 pub struct str.NaturalKey impl Ord<(bin, bin)> {
   text: str
 
+  /// What `<` and `sort!` go by. It is only good to compare with that of another text.
   pub fn order($self): (bin, bin) { __natural_keys($self.text) }
 }
 
@@ -563,10 +816,15 @@ trait Ord {}
 /// `pub fn decode($value: str): result<Color, str>`.
 trait Codec {}
 
+/// A decimal number of 64 bits, as in `1.5` or `2e9`. It is not exact: `0.1 + 0.2` is not quite `0.3`.
 extend float {
+  /// Infinity, which is above all other numbers. The one below all others is `-float.INF`.
   const INF: self = __float_inf
+  /// The result of math that has none, as in `0.0 / 0.0`. It is not equal to anything, itself included.
   const NAN: self = __float_nan
+  /// The smallest one that is not infinite, so a negative number, about -1.8e308.
   const MIN: self = __float_min
+  /// The largest one that is not infinite, about 1.8e308.
   const MAX: self = __float_max
 
   /// The square root, or NaN for a negative number.
@@ -797,10 +1055,16 @@ trait Eq {}
 /// The operator `+`. `struct Vec2 impl Add, Mul<float>` needs `pub fn add($self, $other: self): self` and
 /// `pub fn mul($self, $other: float): self`, and so with `Sub`, `Div`, `Rem` and `Pow`.
 trait Add {}
+/// The operator `-` between two values: `pub fn sub($self, $other: self): self`. See `Add` for another type on its
+/// right.
 trait Sub {}
+/// The operator `*`: `pub fn mul($self, $other: self): self`. See `Add` for another type on its right.
 trait Mul {}
+/// The operator `/`: `pub fn div($self, $other: self): self`. See `Add` for another type on its right.
 trait Div {}
+/// The operator `%`: `pub fn rem($self, $other: self): self`. See `Add` for another type on its right.
 trait Rem {}
+/// The operator `**`: `pub fn pow($self, $other: self): self`. See `Add` for another type on its right.
 trait Pow {}
 
 /// `-$x`: `pub fn neg($self): self`.
@@ -810,25 +1074,59 @@ trait Neg {}
 /// What a `for` can go through, one item after the other. A type only says how, with `to_seq`, and gets the rest.
 /// `seq` and ranges have lazy methods of their own with these names.
 trait Iter<T> {
+  /// The items one after the other. This is the only method that a type has to write itself.
+  ///
+  /// [1, 2, 3].to_seq().map(|$n| $n * 2).first()   //> some(2)
   fn to_seq($self): seq<T>
+
+  /// Each item with its position, counted from 0.
+  ///
+  /// for ($i, $name) in ["Ana", "Bo"].enumerate() { print($"{$i}: {$name}") }
+  /// //> 0: Ana
+  /// //> 1: Bo
   fn enumerate($self): seq<(int, T)> { $self.to_seq().enumerate() }
+
+  /// What the function makes of each item, as a list. A `map` gives its keys with their values.
+  ///
+  /// [1, 2].map(|$n| $n * 10)                     //> [10, 20]
+  /// ["Ana": 31].map(|($name, $age)| $age + 1)    //> [32]
   fn map<U>($self, $f: fn(T): U): arr<U> {
     $out: arr<U> = []
     for $x in $self { $out.push!($f($x)) }
     $out
   }
+
+  /// Only the items for which the function gives `true`, as a list.
+  ///
+  /// [1, 2, 3].filter(|$n| $n > 1)   //> [2, 3]
   fn filter($self, $f: fn(T): bool): arr<T> {
     $out: arr<T> = []
     for $x in $self { if $f($x) { $out.push!($x) } }
     $out
   }
+
+  /// The function makes a list of each item, and all of them are joined into one.
+  ///
+  /// ["a b", "c"].flat_map(|$s| $s.split(" "))   //> ["a", "b", "c"]
   fn flat_map<U>($self, $f: fn(T): arr<U>): arr<U> {
     $out: arr<U> = []
     for $x in $self { for $y in $f($x) { $out.push!($y) } }
     $out
   }
+
+  /// The first `$n` items as a list, or all if there are not as many. A negative `$n` stops the program.
+  ///
+  /// [1, 2, 3].take(2)   //> [1, 2]
   fn take($self, $n: int): arr<T> { $self.to_seq().take($n).to_arr() }
+
+  /// All but the first `$n` items, as a list. A negative `$n` stops the program.
+  ///
+  /// [1, 2, 3].skip(2)   //> [3]
   fn skip($self, $n: int): arr<T> { $self.to_seq().skip($n).to_arr() }
+
+  /// The items before the first for which the function gives `false`, as a list.
+  ///
+  /// [1, 2, 5, 1].take_while(|$n| $n < 3)   //> [1, 2]
   fn take_while($self, $f: fn(T): bool): arr<T> {
     $out: arr<T> = []
     for $x in $self {
@@ -837,18 +1135,43 @@ trait Iter<T> {
     }
     $out
   }
+
+  /// The first item, or `none` if there are none.
+  ///
+  /// [1, 2].first()   //> some(1)
   fn first($self): option<T> { $self.to_seq().first() }
+
+  /// How many items there are.
+  ///
+  /// ["a": 1, "b": 2].count()   //> 2
   fn count($self): int { $self.to_seq().count() }
+
+  /// Goes through all items with a value that starts as `$start`. The function gets the value so far and an item, and
+  /// gives the next value.
+  ///
+  /// [1, 2, 3].fold(0, |$sum, $n| $sum + $n)   //> 6
   fn fold<A>($self, $start: A, $f: fn(A, T): A): A {
     $acc := $start
     for $x in $self { $acc = $f($acc, $x) }
     $acc
   }
+
+  /// The first item for which the function gives `true`, or `none`.
+  ///
+  /// [1, 2, 3].find(|$n| $n > 1)   //> some(2)
   fn find($self, $f: fn(T): bool): option<T> {
     for $x in $self { if $f($x) { return some($x) } }
     none
   }
+
+  /// Whether the function gives `true` for at least one item. It stops at the first.
+  ///
+  /// [1, 2].any?(|$n| $n > 1)   //> true
   fn any?($self, $f: fn(T): bool): bool { $self.find($f).some?() }
+
+  /// Whether the function gives `true` for all items, as for none at all. It stops at the first that does not fit.
+  ///
+  /// [1, 2].all?(|$n| $n > 1)   //> false
   fn all?($self, $f: fn(T): bool): bool {
     for $x in $self { if not $f($x) { return false } }
     true
@@ -953,8 +1276,12 @@ extend bin impl Iter<int> {
 }
 
 // Only here can an `extend` stand without a trait, as nothing declares these types.
+/// A whole number of 64 bits with a sign. Math whose result does not fit stops the program, see `checked` and
+/// `unchecked` for other ways.
 extend int {
+  /// The smallest one, -2^63.
   const MIN: self = -9_223_372_036_854_775_808
+  /// The largest one, 2^63 - 1.
   const MAX: self = 9_223_372_036_854_775_807
 
   /// Adds without the bits that do not fit, so that it goes on at the other end.
@@ -1003,6 +1330,8 @@ extend int {
   native fn to_binary($self): str
 }
 
+/// One Unicode character, as in `'a'`. `as int` gives its number. What a reader sees as one letter can be several of
+/// them, see `str.graphemes`.
 extend char {
   /// Whether it is a letter of any script.
   ///
@@ -1056,6 +1385,7 @@ extend char {
   native fn to_lower($self): char
 }
 
+/// Text in UTF-8, as in `"Ana"`, or `$"Hello {$name}"` with values in it. Lengths and positions count `char`s.
 extend str {
   /// The number of `char`s.
   ///
@@ -1187,6 +1517,7 @@ extend str {
   native fn push!(&$self, $char: char)
 }
 
+/// Raw bytes, as in `b"\x89PNG"` or `h"89504e47"`. Each is an `int` from 0 to 255.
 extend bin {
   /// One without any bytes, as `b""` is.
   ///
@@ -1299,8 +1630,12 @@ extend bin {
   native fn clear!(&$self)
 }
 
+/// A UUID. `uuid.v4()` makes a random one, and `uuid.v7()` one that starts with the time, so that later ones sort
+/// after earlier ones.
 extend uuid {
+  /// The one with only zeros.
   const NIL: uuid = __uuid_nil
+  /// The one with only the digit `f`.
   const MAX: uuid = __uuid_max
 
   /// A random one.
@@ -1350,6 +1685,8 @@ extend uuid {
   native fn timestamp($self): option<instant>
 }
 
+/// A text that must not get into a log, such as a password. `print`, strings and JSON show it as `***`, and `reveal`
+/// gives the text.
 extend secret {
   /// Hides a text from `print` and JSON.
   ///
@@ -1401,7 +1738,15 @@ extend secret {
   native fn append!(&$self, $suffix: str)
 }
 
+/// A regular expression, as in `/\d+/i`, which is checked before the program runs. It can also be a pattern, as in
+/// `$text is /^\d+$/`. Matching never takes more than linear time. The flags are `i` (in capitals or not), `m` (`^`
+/// and `$` for each line), `s` (`.` also for a newline) and `x` (leaves out spaces and comments).
 extend regex {
+  /// Makes one from a text that is only known when the program runs, or says what is wrong with it. The options are
+  /// the flags `i`, `m`, `s` and `x`.
+  ///
+  /// regex.new("\\d+").unwrap().find("a12").unwrap().text   //> 12
+  /// regex.new("(")   //> err("invalid regex: unclosed group")
   pub fn new(
     $pattern: str,
     $ignore_case: bool = false,
@@ -1412,17 +1757,55 @@ extend regex {
     __regex_new($pattern, $ignore_case, $multiline, $dot_all, $ignore_whitespace)
   }
 
+  /// A pattern for exactly this text, to put into a larger one.
+  ///
+  /// regex.escape("1+1")   //> 1\+1
   pub fn escape($text: str): str { __regex_escape($text) }
 
+  /// The pattern as a text, without its flags.
+  ///
+  /// /\d+/i.pattern()   //> \d+
   pub fn pattern($self): str { __regex_pattern($self) }
+
+  /// Whether it matches anywhere in the text.
+  ///
+  /// /\d/.matches?("a1")   //> true
   pub fn matches?($self, $text: str): bool { __regex_is_match($self, $text) }
+
+  /// Whether it matches the whole text.
+  ///
+  /// /\d/.full_match?("a1")   //> false
   pub fn full_match?($self, $text: str): bool { __regex_is_full_match($self, $text) }
+
+  /// The first match, or `none`.
+  ///
+  /// /\d+/.find("a12 b3").unwrap().text   //> 12
   pub fn find($self, $text: str): option<regex.Match> { __regex_find($self, $text) }
+
+  /// All matches that do not overlap, in their order.
+  ///
+  /// /\d+/.find_all("a12 b3").map(|$m| $m.text)   //> ["12", "3"]
   pub fn find_all($self, $text: str): arr<regex.Match> { __regex_find_all($self, $text) }
+
+  /// The parts of the text between the matches.
+  ///
+  /// /\s*,\s*/.split("a , b,c")   //> ["a", "b", "c"]
   pub fn split($self, $text: str): arr<str> { __regex_split($self, $text) }
+
+  /// The text with `$with` in place of each match. A `$1` in it has no special meaning. `replace_with` can use the
+  /// match.
+  ///
+  /// /\d+/.replace("a12 b3", "#")   //> a# b#
   pub fn replace($self, $text: str, $with: str): str { __regex_replace_all($self, $text, $with) }
+
+  /// The text with `$with` in place of the first match.
+  ///
+  /// /\d+/.replace_first("a12 b3", "#")   //> a# b3
   pub fn replace_first($self, $text: str, $with: str): str { __regex_replace_first($self, $text, $with) }
 
+  /// The text with what the function makes of each match in its place.
+  ///
+  /// /\d+/.replace_with("a12 b3", |$m| $"<{$m.text}>")   //> a<12> b<3>
   pub fn replace_with($self, $text: str, $f: fn(regex.Match): str): str {
     $matches := $self.find_all($text)
     if $matches.empty?() {
@@ -1439,6 +1822,9 @@ extend regex {
     $parts.join("")
   }
 
+  /// The text with what the function makes of the first match in its place.
+  ///
+  /// /\d+/.replace_first_with("a12 b3", |$m| $"<{$m.text}>")   //> a<12> b3
   pub fn replace_first_with($self, $text: str, $f: fn(regex.Match): str): str {
     match $self.find($text) {
       some($m) => $text.slice(0, $m.start) + $f($m) + $text.slice($m.end, $text.len()),
@@ -1447,31 +1833,109 @@ extend regex {
   }
 }
 
+/// A length of time, as in `250ms`, `5s` or `1h + 30m`, with the units `ns`, `us`, `ms`, `s`, `m` and `h`. It can be
+/// negative. `+`, `-`, `<` and the like work with it, and `5s * 2` and `5s / 2` take an `int`.
 extend dur {
+  /// No time at all, `0s`.
   const ZERO: self = __dur_zero
 
+  /// That many days of 24 hours each.
+  ///
+  /// dur.from_days(2)   //> 2d
   pub fn from_days($n: int): self { __dur_from_nanos($n as __i128 * 86_400_000_000_000) }
+
+  /// That many hours.
+  ///
+  /// dur.from_hours(36)   //> 1d 12h
   pub fn from_hours($n: int): self { __dur_from_nanos($n as __i128 * 3_600_000_000_000) }
+
+  /// That many minutes.
+  ///
+  /// dur.from_mins(90)   //> 1h 30m
   pub fn from_mins($n: int): self { __dur_from_nanos($n as __i128 * 60_000_000_000) }
+
+  /// That many seconds.
+  ///
+  /// dur.from_secs(90)   //> 1m 30s
   pub fn from_secs($n: int): self { __dur_from_nanos($n as __i128 * 1_000_000_000) }
+
+  /// That many milliseconds.
+  ///
+  /// dur.from_millis(1500)   //> 1.5s
   pub fn from_millis($n: int): self { __dur_from_nanos($n as __i128 * 1_000_000) }
+
+  /// That many microseconds, a million of which are a second.
+  ///
+  /// dur.from_micros(1500)   //> 1.5ms
   pub fn from_micros($n: int): self { __dur_from_nanos($n as __i128 * 1_000) }
+
+  /// That many nanoseconds, a billion of which are a second.
+  ///
+  /// dur.from_nanos(1500)   //> 1.5us
   pub fn from_nanos($n: int): self { __dur_from_nanos($n as __i128) }
+
+  /// Reads a duration in the form of ISO 8601, which JSON has too. Years, months and weeks are an error.
+  ///
+  /// dur.parse("PT1H30M")   //> ok(1h 30m)
+  /// dur.parse("P1DT2H")    //> ok(1d 2h)
   pub fn parse($text: str): result<self, str> { __dur_parse($text) }
 
   /// The whole days in it. What is less than one of them is left out, as in the other units.
   pub fn to_days($self): int { (__dur_nanos($self) / 86_400_000_000_000) as int }
+
+  /// The whole hours in it, without what is left over.
+  ///
+  /// 90m.to_hours()   //> 1
   pub fn to_hours($self): int { (__dur_nanos($self) / 3_600_000_000_000) as int }
+
+  /// The whole minutes in it, without what is left over.
+  ///
+  /// 90s.to_mins()   //> 1
   pub fn to_mins($self): int { (__dur_nanos($self) / 60_000_000_000) as int }
+
+  /// The whole seconds in it, without what is left over.
+  ///
+  /// 1500ms.to_secs()   //> 1
   pub fn to_secs($self): int { (__dur_nanos($self) / 1_000_000_000) as int }
+
+  /// The whole milliseconds in it, without what is left over.
+  ///
+  /// 2s.to_millis()   //> 2000
   pub fn to_millis($self): int { (__dur_nanos($self) / 1_000_000) as int }
+
+  /// The whole microseconds in it, without what is left over.
+  ///
+  /// 2ms.to_micros()   //> 2000
   pub fn to_micros($self): int { (__dur_nanos($self) / 1_000) as int }
+
+  /// The nanoseconds in it. Above about 292 years, they do not fit in an `int`, which stops the program.
+  ///
+  /// 2us.to_nanos()   //> 2000
   pub fn to_nanos($self): int { __dur_nanos($self) as int }
+
+  /// The seconds in it with their decimals.
+  ///
+  /// 1500ms.to_secs_float()   //> 1.5
   pub fn to_secs_float($self): float { __dur_nanos($self) as float / 1e9 }
 
+  /// The sum of the two, as with `+`.
+  ///
+  /// 5s.add(500ms)   //> 5.5s
   pub fn add($self, $duration: self): self { $self + $duration }
+
+  /// The difference of the two, as with `-`.
+  ///
+  /// 5s.sub(6s)   //> -1s
   pub fn sub($self, $duration: self): self { $self - $duration }
+
+  /// The duration that many times, as with `*`.
+  ///
+  /// 5s.mul(3)   //> 15s
   pub fn mul($self, $n: int): self { $self * $n }
+
+  /// One of `$n` equal parts of it, as with `/`.
+  ///
+  /// 5s.div(2)   //> 2.5s
   pub fn div($self, $n: int): self { $self / $n }
 }
 
@@ -1509,33 +1973,85 @@ fn __instant_floor_div($a: __i128, $b: __i128): int {
   ($a / $b - $down) as int
 }
 
+/// A point in time, the same everywhere, as in `@"2026-12-27 12:00Z"`. `$t + 5m` is another one, and `$a - $b` the
+/// `dur` between two. What the clocks show then depends on the time zone, see `time.DateTime`.
 extend instant {
+  /// The start of 1970 in UTC.
   const EPOCH: self = @"1970-01-01T00:00:00Z"
+  /// The first one there is, 292 billion years ago.
   const MIN: self = @"-292277022657-01-27T08:29:52Z"
+  /// The last one there is, in 292 billion years.
   const MAX: self = @"+292277026596-12-04T15:30:07.999999999Z"
+  /// The start of the year 1000, for what has no start. Unlike `MIN`, most databases and languages can hold it.
   const FAR_PAST: self = @"1000-01-01T00:00:00Z"
+  /// The end of the year 9999, for what never ends. Unlike `MAX`, most databases and languages can hold it.
   const FAR_FUTURE: self = @"9999-12-31T23:59:59.999999Z"
 
+  /// The time by the clock of the system. That can be set back, so measure with a `time.Stopwatch`.
+  ///
+  /// instant.now() > @"2026-12-27 12:00Z"   //> true
   pub fn now(): self { __instant_from_nanos(__now()) }
+
+  /// Reads a time with its offset, as RFC 3339 and ISO 8601 write it.
+  ///
+  /// instant.parse("2026-12-27T21:00:00+09:00")   //> ok(2026-12-27T12:00:00Z)
+  /// instant.parse("2026-12-27 12:00Z")           //> ok(2026-12-27T12:00:00Z)
   pub fn parse($text: str): result<self, str> { __parse_instant($text).map(|$n| __instant_from_nanos($n)) }
+
+  /// That many seconds after the start of 1970 in UTC, or before it if `$n` is negative.
+  ///
+  /// instant.from_epoch_secs(86_400)   //> 1970-01-02T00:00:00Z
   pub fn from_epoch_secs($n: int): self { __instant_at($n as __i128 * 1_000_000_000) }
+
+  /// That many milliseconds after the start of 1970 in UTC, or before it if `$n` is negative.
+  ///
+  /// instant.from_epoch_millis(1500)   //> 1970-01-01T00:00:01.500Z
   pub fn from_epoch_millis($n: int): self { __instant_at($n as __i128 * 1_000_000) }
+
+  /// That many microseconds after the start of 1970 in UTC, or before it if `$n` is negative.
+  ///
+  /// instant.from_epoch_micros(2_000_000)   //> 1970-01-01T00:00:02Z
   pub fn from_epoch_micros($n: int): self { __instant_at($n as __i128 * 1_000) }
+
+  /// That many nanoseconds after the start of 1970 in UTC, or before it if `$n` is negative. They reach from 1677 to
+  /// 2262.
+  ///
+  /// instant.from_epoch_nanos(3_000_000_000)   //> 1970-01-01T00:00:03Z
   pub fn from_epoch_nanos($n: int): self { __instant_from_nanos($n as __i128) }
 
   /// The whole seconds since 1970 began. It rounds down, also before 1970.
   pub fn to_epoch_secs($self): int { __instant_floor_div(__instant_nanos($self), 1_000_000_000) }
+
+  /// The milliseconds since the start of 1970 in UTC, rounded down.
+  ///
+  /// @"1970-01-01 00:00:02Z".to_epoch_millis()   //> 2000
   pub fn to_epoch_millis($self): int { __instant_floor_div(__instant_nanos($self), 1_000_000) }
+
+  /// The microseconds since the start of 1970 in UTC, rounded down.
+  ///
+  /// @"1970-01-01 00:00:02Z".to_epoch_micros()   //> 2000000
   pub fn to_epoch_micros($self): int { __instant_floor_div(__instant_nanos($self), 1_000) }
   /// The nanoseconds since 1970 began. They fit in an `int` only from 1677 to 2262.
   pub fn to_epoch_nanos($self): int { __nanos_in_int(__instant_nanos($self)) }
 
+  /// The time that much later, or `none` beyond `MIN` or `MAX`.
+  ///
+  /// @"2026-12-27 12:00Z".checked_add(90m)   //> some(2026-12-27T13:30:00Z)
+  /// instant.MAX.checked_add(1s)             //> none
   pub fn checked_add($self, $duration: dur): option<self> {
     __instant_checked(__instant_nanos($self) + __instant_limited($duration))
   }
+
+  /// The time that much earlier, or `none` beyond `MIN` or `MAX`.
+  ///
+  /// @"2026-12-27 12:00Z".checked_sub(90m)   //> some(2026-12-27T10:30:00Z)
   pub fn checked_sub($self, $duration: dur): option<self> {
     __instant_checked(__instant_nanos($self) - __instant_limited($duration))
   }
+
+  /// The time that much later, or `MIN` or `MAX` if it would go beyond.
+  ///
+  /// instant.MAX.saturating_add(1s) == instant.MAX   //> true
   pub fn saturating_add($self, $duration: dur): self {
     __instant_from_nanos(
       (__instant_nanos($self) + __instant_limited($duration))
@@ -1543,6 +2059,10 @@ extend instant {
         .min(9_223_372_036_854_775_807_999_999_999),
     )
   }
+
+  /// The time that much earlier, or `MIN` or `MAX` if it would go beyond.
+  ///
+  /// instant.MIN.saturating_sub(1s) == instant.MIN   //> true
   pub fn saturating_sub($self, $duration: dur): self {
     __instant_from_nanos(
       (__instant_nanos($self) - __instant_limited($duration))
@@ -1550,7 +2070,15 @@ extend instant {
         .min(9_223_372_036_854_775_807_999_999_999),
     )
   }
+
+  /// The time that much later, as with `+`. It stops the program beyond `MIN` or `MAX`.
+  ///
+  /// @"2026-12-27 12:00Z".add(90m)   //> 2026-12-27T13:30:00Z
   pub fn add($self, $duration: dur): self { $self + $duration }
+
+  /// The time that much earlier. It stops the program beyond `MIN` or `MAX`. A `-` only takes another `instant`.
+  ///
+  /// @"2026-12-27 12:00Z".sub(90m)   //> 2026-12-27T10:30:00Z
   pub fn sub($self, $duration: dur): self { __instant_at(__instant_nanos($self) - __instant_limited($duration)) }
   /// Negative if `$other` is the later one.
   pub fn since($self, $other: self): dur { $self - $other }
@@ -1577,6 +2105,8 @@ fn __path_split_name($name: str): (str, str) {
   ($parts.join("."), $".{$last}")
 }
 
+/// Where a file or folder is, as in `p"photos/cat.png"`. `$folder / "cat.png"` goes on from there. Only the functions
+/// of `fs` look at the disk, so nothing has to be there.
 extend path {
   /// The path in a text.
   ///
@@ -1744,6 +2274,8 @@ extend path {
   pub fn natural($self): arr<str.NaturalKey> { $self.parts().map(|$p| $p.natural()) }
 }
 
+/// A list of items of one type, as in `[1, 2, 3]`. `$xs[0]` is the first, `$xs[1..<3]` a part of it, and `[..$xs, 4]`
+/// a new list with one more. A copy is a value of its own.
 extend<T> arr<T> {
   /// The number of items.
   ///
@@ -1815,15 +2347,32 @@ extend<T> arr<T> {
   /// $xs   //> [3, 2, 1]
   native fn reverse!(&$self)
 
+  /// The last item, or `none` if there are none.
+  ///
+  /// [1, 2].last()   //> some(2)
   fn last($self): option<T> { if $self.empty?() { none } else { $self.get($self.len() - 1) } }
+
+  /// Sorts the items by what the function gives for each, the lowest first. Equal ones keep their order.
+  ///
+  /// $names := ["Cleo", "Bo", "Ana"]
+  /// $names.sort_by!(|$n| $n.len())
+  /// $names   //> ["Bo", "Ana", "Cleo"]
   fn sort_by!<K: Ord>(&$self, $key: fn(T): K) {
     $keys := $self.map($key)
     $self.__sort_by_keys!($keys)
   }
+
+  /// A copy, sorted by what the function gives for each item, the lowest first. Equal ones keep their order.
+  ///
+  /// ["Cleo", "Bo", "Ana"].sort_by(|$n| $n.len())   //> ["Bo", "Ana", "Cleo"]
   fn sort_by<K: Ord>($self, $key: fn(T): K): arr<T> {
     $self.sort_by!($key)
     $self
   }
+
+  /// A copy with the last item first.
+  ///
+  /// [1, 2, 3].reverse()   //> [3, 2, 1]
   fn reverse($self): arr<T> {
     $self.reverse!()
     $self
@@ -1862,12 +2411,18 @@ extend<T: Ord> arr<T> {
   /// $xs   //> [1, 2, 3]
   native fn sort!(&$self)
 
+  /// A sorted copy, the lowest first. Equal items keep their order.
+  ///
+  /// [3, 1, 2].sort()   //> [1, 2, 3]
   fn sort($self): arr<T> {
     $self.sort!()
     $self
   }
 }
 
+/// Keys with their values, as in `["Ana": 31, "Bo": 25]`, in the order in which the keys were added. `[:]` is an
+/// empty one. `$ages["Ana"] = 32` sets a value, and `$ages["Ana"]` stops the program if there is no such key, unlike
+/// `get`.
 extend<K: Hash, V> map<K, V> {
   /// The number of keys.
   ///
@@ -1920,6 +2475,10 @@ extend<K: Hash, V> map<K, V> {
     for ($k, $v) in $self { if $f(($k, $v)) { $out[$k] = $v } }
     $out
   }
+
+  /// The same keys, each with what the function makes of its value.
+  ///
+  /// ["a": 1, "b": 2].map_values(|$n| $n * 10)   //> ["a": 10, "b": 20]
   fn map_values<U>($self, $f: fn(V): U): map<K, U> {
     $out: map<K, U> = [:]
     for ($k, $v) in $self { $out[$k] = $f($v) }
