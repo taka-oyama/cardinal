@@ -66,6 +66,23 @@ fn number($state: State): int {
   }
 }
 
+// The patterns of a `match` show each name once.
+fn since($state: State, $low: int): int {
+  $n := match $state {
+    .waiting(3) => 1 //? `waiting`: use `.open`
+    .waiting($x) if $x < $low => match $state {
+      .waiting(4) => 2          //? `waiting`: use `.open`
+      .waiting(_) | .ready => 3 //? `ready`: use `.open`
+      .open => 4
+    }
+    .waiting(TWO) => TWO //? `TWO`: use 3
+    //? `TWO`: use 3
+    .ready | .open => 5 //? `ready`: use `.open`
+    .waiting(_) => 6
+  }
+  match $state { .waiting(_) => 0, _ => $n } //? `waiting`: use `.open`
+}
+
 fn of_any($x: any Draws): str { $x.draw() }   //? `draw`: use `paint`
 fn of_all<T: Draws>($x: T): str { $x.draw() } //? `draw`: use `paint`
 fn takes($_x: option<Old>) {}                 //? `Old`: use `Player`

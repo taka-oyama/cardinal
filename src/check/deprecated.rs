@@ -46,16 +46,25 @@ impl Checker<'_> {
         let mut out = Vec::new();
         for (span, target) in &*found.borrow() {
             let Target::Declared(at, name) = target else { continue };
-            let excused = |code: &Span| code.start <= span.start && span.end <= code.end;
             if let Some(message) = self.deprecated.get(&(*at, name.clone()))
-                && !self.deprecated_code.iter().any(excused)
+                && !self.deprecated_code.iter().any(|code| holds(code, span))
             {
-                out.push(Diag::new(*span, format!("`{name}`: {message}")));
+                out.push((*at, Diag::new(*span, format!("`{name}`: {message}"))));
             }
         }
         // A name can be noted more than once.
-        out.sort_by_key(|d| (d.span.start, d.span.end));
-        out.dedup_by(|a, b| a.span == b.span && a.msg == b.msg);
-        out
+        out.sort_by_key(|(at, d)| (d.span.start, d.span.end, *at));
+        out.dedup_by(|(_, a), (_, b)| a.span == b.span && a.msg == b.msg);
+        // Several arms of a `match` can name the same thing, and the first one is enough to show it.
+        let mut in_patterns = HashSet::new();
+        out.retain(|(at, d)| {
+            let arm = self.arm_patterns.iter().find(|(pat, _)| holds(pat, &d.span));
+            arm.is_none_or(|(_, of_match)| in_patterns.insert((*of_match, *at, d.msg.clone())))
+        });
+        out.into_iter().map(|(_, d)| d).collect()
     }
+}
+
+fn holds(code: &Span, span: &Span) -> bool {
+    code.start <= span.start && span.end <= code.end
 }

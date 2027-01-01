@@ -542,6 +542,10 @@ impl<'a> Checker<'a> {
         let mut out = Vec::new();
         let mut covers = Vec::new();
         let mut ty = Ty::Never;
+        if self.found.is_some() {
+            self.arm_patterns
+                .extend(arms.iter().map(|arm| (arm.pat.span, span.start)));
+        }
         for arm in arms {
             self.cx.f.scopes.push(HashMap::new());
             let (pat, cover) = self.pattern(&arm.pat, &vt, false)?;

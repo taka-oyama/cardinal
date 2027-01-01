@@ -358,6 +358,8 @@ pub struct Checker<'a> {
     deprecated: HashMap<(u32, String), String>,
     /// Where the code is that is deprecated itself.
     deprecated_code: Vec<Span>,
+    /// Where the patterns of each `match` are, with the place of that `match`. Only noted together with `found`.
+    arm_patterns: Vec<(Span, u32)>,
     /// Whether the program names `http.Client` or `http.Session`.
     sessions: Cell<bool>,
     /// Gets what each name stands for, for `cardinal find`.
@@ -568,6 +570,7 @@ impl<'a> Checker<'a> {
             warnings: vec![],
             deprecated: HashMap::new(),
             deprecated_code: vec![],
+            arm_patterns: vec![],
         }
     }
 

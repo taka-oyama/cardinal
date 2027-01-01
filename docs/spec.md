@@ -123,6 +123,7 @@ fn main() {
 - `use` lines are left out, as the places where the name is used show.
 - If a method of a trait is deprecated, so is the version that each type has of it.
 - An operator counts as a use of the method behind it, such as `order` for `<`.
+- The patterns of one `match` show each name once, where it first stands, even if several arms have it.
 
 ### Formatting
 
