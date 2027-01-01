@@ -1,0 +1,6 @@
+fn main() {
+  if 1 > 2
+    || 2 > 1 {     //! `||` is not an operator
+    print(1)
+  }
+}

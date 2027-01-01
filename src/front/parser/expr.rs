@@ -104,8 +104,21 @@ impl Parser {
                 span,
             };
         }
+        self.no_foreign_op()?;
         self.depth -= 1;
         Ok(lhs)
+    }
+
+    /// Checks that the value just read is not joined to another one as in other languages.
+    fn no_foreign_op(&self) -> R<()> {
+        // On a line of its own, `||` can also start a closure.
+        let joins = self.in_parens || self.in_head || !self.toks[self.pos].nl;
+        let (symbol, own) = match self.peek() {
+            Tok::Punct("&&") => ("&&", "and"),
+            Tok::Punct("||") if joins => ("||", "or"),
+            _ => return Ok(()),
+        };
+        Err(Diag::new(self.span(), format!("`{symbol}` is not an operator")).help(format!("write `{own}`")))
     }
 
     /// Checks that no other comparison follows one.
@@ -654,6 +667,7 @@ impl Parser {
                     "`&` is only allowed on a call argument, a parameter or a loop",
                 ));
             }
+            Tok::Punct("!") => return Err(Diag::new(start, "`!` is not an operator").help("write `not`")),
             tok => {
                 return Err(Diag::new(
                     start,

@@ -1,0 +1,4 @@
+fn main() {
+  $x := some(1)
+  if $x is none || 2 > 1 { print(1) }     //! `||` is not an operator
+}

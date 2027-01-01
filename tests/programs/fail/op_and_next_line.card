@@ -1,0 +1,5 @@
+fn main() {
+  $ok := true
+    && false     //! `&&` is not an operator
+  print($ok)
+}

@@ -1,0 +1,4 @@
+fn main() {
+  $done := false
+  if 2 > 1 and !$done { print(1) }     //! `!` is not an operator
+}
