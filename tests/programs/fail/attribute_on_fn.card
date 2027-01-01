@@ -1,3 +1,0 @@
-enum A { x }
-#[A.x] fn f() {} //! only an `http.Route` does something on a function
-fn main() {}

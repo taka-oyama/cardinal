@@ -1,0 +1,5 @@
+use http.Route
+struct S {
+  #[Route.get("/")] fn all() {} //! a method cannot answer requests
+}
+fn main() {}

@@ -30,6 +30,7 @@ const USAGE: &str = "Usage:
   cardinal run <file.card> [arg ..]   the same
   cardinal check [path ..]            check files and folders, or this folder, without running anything
     --deny-warnings                   fail if there are warnings
+    --deny-deprecations               fail if something deprecated is used
   cardinal test [path ..]             run the tests in files and folders, or in this folder
     --only <text>                     only those with the text in their name
     --quiet                           show only the tests that fail
@@ -42,14 +43,11 @@ const USAGE: &str = "Usage:
     --check                           change nothing, and list the files that would change
   cardinal --version                  show the version";
 
-const DENY_WARNINGS: &str = "--deny-warnings";
-
 /// What to do with the files.
 enum Task {
     /// The file, and the arguments for the program.
     Run(String, Vec<OsString>),
-    /// The files and folders, and whether a warning makes it fail.
-    Check(Vec<String>, bool),
+    Check(Check),
     Test(Tests),
     Doc(Doc),
     /// The name, and the files and folders.
@@ -82,6 +80,35 @@ impl Doc {
             doc.paths.push(".".into());
         }
         Some(doc)
+    }
+}
+
+/// Which files to check.
+#[derive(Default)]
+struct Check {
+    paths: Vec<String>,
+    /// Whether warnings make it fail.
+    deny_warnings: bool,
+    /// The same for the uses of what is deprecated.
+    deny_deprecations: bool,
+}
+
+impl Check {
+    /// Reads what follows `cardinal check`. Gives nothing if it makes no sense.
+    fn parse(words: &[&str]) -> Option<Check> {
+        let mut check = Check::default();
+        for &word in words {
+            match word {
+                "--deny-warnings" => check.deny_warnings = true,
+                "--deny-deprecations" => check.deny_deprecations = true,
+                _ if word.starts_with('-') => return None,
+                _ => check.paths.push(word.into()),
+            }
+        }
+        if check.paths.is_empty() {
+            check.paths.push(".".into());
+        }
+        Some(check)
     }
 }
 
@@ -159,14 +186,10 @@ pub fn cli() -> ExitCode {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        ["check", rest @ ..] if rest.iter().all(|a| !a.starts_with('-') || *a == DENY_WARNINGS) => {
-            let paths = rest.iter().filter(|a| **a != DENY_WARNINGS);
-            let mut paths: Vec<String> = paths.map(|p| p.to_string()).collect();
-            if paths.is_empty() {
-                paths.push(".".into());
-            }
-            Task::Check(paths, rest.contains(&DENY_WARNINGS))
-        }
+        ["check", rest @ ..] => match Check::parse(rest) {
+            Some(check) => Task::Check(check),
+            None => return usage(),
+        },
         ["test", rest @ ..] => match Tests::parse(rest) {
             Some(tests) => Task::Test(tests),
             None => return usage(),
@@ -188,7 +211,7 @@ pub fn cli() -> ExitCode {
             Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
         }
         // A command that is not complete is not a file.
-        ["run" | "check" | "find", ..] => return usage(),
+        ["run" | "find", ..] => return usage(),
         [path, rest @ ..] if !path.starts_with('-') => {
             Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
         }
@@ -202,7 +225,7 @@ pub fn cli() -> ExitCode {
                 report(Err(errors));
                 vm::EXIT_FAILURE
             }),
-            Task::Check(paths, deny) => u8::from(!check_all(&paths, deny)),
+            Task::Check(task) => u8::from(!check_all(&task)),
             Task::Test(tests) => u8::from(!test(&tests)),
             Task::Doc(task) => u8::from(!doc(&task)),
             Task::Find(name, paths) => u8::from(!find(&name, &paths)),
@@ -222,7 +245,7 @@ pub fn compile_errors(path: &str) -> Option<String> {
         Err(errors) => return Some(errors.join("\n")),
     };
     let mut prog = match check(&program, true) {
-        Ok((p, _)) => p,
+        Ok(p) => p,
         Err(errors) => return Some(errors.join("\n")),
     };
     scopes::close(&mut prog);
@@ -264,48 +287,64 @@ fn has_tests(program: &Program, tests: &Tests) -> bool {
         .any(|i| matches!(i, Item::Test(f) if tests.include(&f.name.name)))
 }
 
-/// Checks a program. Gives it with its warnings, or what is wrong with it.
-fn check(program: &Program, needs_main: bool) -> Result<(ir::Program, Vec<Diag>), Vec<String>> {
+/// Checks a program. Gives it, or what is wrong with it.
+fn check(program: &Program, needs_main: bool) -> Result<ir::Program, Vec<String>> {
+    check_with(program, needs_main, None).map(|(prog, _)| prog)
+}
+
+fn check_with(
+    program: &Program,
+    needs_main: bool,
+    found: Option<&check::Found>,
+) -> Result<(ir::Program, check::Notices), Vec<String>> {
     let Span { start, end } = program.entry;
-    check::check(&program.files, start, Span { start: end, end }, needs_main, None)
+    check::check(&program.files, start, Span { start: end, end }, needs_main, found)
         .map_err(|diags| diags.iter().map(|d| program.sources.render("error", d)).collect())
 }
 
-/// Checks a file and those it uses, and gives their warnings.
-fn only_check(path: &str, needs_main: bool) -> Result<Vec<String>, Vec<String>> {
+/// Checks a file and those it uses, and gives their warnings and the uses of what is deprecated.
+fn only_check(path: &str, needs_main: bool) -> Result<[Vec<String>; 2], Vec<String>> {
     let Some(program) = load(path, None)? else {
-        return Ok(vec![]);
+        return Ok([vec![], vec![]]);
     };
     // A file with a module or tests is a part of a program.
     let part = has_tests(&program, &Tests::default()) || program.files[check::ENTRY].module.is_some();
-    let (_, warnings) = check(&program, needs_main && !part)?;
-    Ok(warnings.iter().map(|d| program.sources.render("warning", d)).collect())
+    let (_, notices) = check_with(&program, needs_main && !part, Some(&check::Found::default()))?;
+    let shown = |kind: &str, all: Vec<Diag>| all.iter().map(|d| program.sources.render(kind, d)).collect();
+    Ok([
+        shown("warning", notices.warnings),
+        shown("deprecated", notices.deprecations),
+    ])
 }
 
 /// Checks all these files and folders, and tells whether nothing is wrong. Only a file that is
 /// checked alone needs a `main`, as others may not be there to run.
-fn check_all(paths: &[String], deny_warnings: bool) -> bool {
-    let (files, unread) = find_shown(paths);
-    let alone = matches!(paths, [path] if !Path::new(path).is_dir());
-    let (mut errors, mut warnings) = (unread, 0);
+fn check_all(task: &Check) -> bool {
+    let (files, unread) = find_shown(&task.paths);
+    let alone = matches!(&task.paths[..], [path] if !Path::new(path).is_dir());
+    // The errors, the warnings and the uses of what is deprecated.
+    let mut counts = [unread, 0, 0];
     // A file that several others use would show the same each time.
     let mut seen = HashSet::new();
     for path in &files {
-        let (found, count) = match only_check(path, alone) {
-            Ok(found) => (found, &mut warnings),
-            Err(found) => (found, &mut errors),
+        let found = match only_check(path, alone) {
+            Ok([warnings, deprecations]) => [vec![], warnings, deprecations],
+            Err(errors) => [errors, vec![], vec![]],
         };
-        for text in found {
-            if !seen.contains(&text) {
-                if !seen.is_empty() {
-                    eprintln!();
+        for (count, texts) in counts.iter_mut().zip(found) {
+            for text in texts {
+                if !seen.contains(&text) {
+                    if !seen.is_empty() {
+                        eprintln!();
+                    }
+                    eprint!("{text}");
+                    *count += 1;
+                    seen.insert(text);
                 }
-                eprint!("{text}");
-                *count += 1;
-                seen.insert(text);
             }
         }
     }
+    let [errors, warnings, deprecations] = counts;
     let mut shown = true;
     if !alone {
         let counted = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
@@ -313,14 +352,15 @@ fn check_all(paths: &[String], deny_warnings: bool) -> bool {
             0 => "no files found".to_string(),
             n => format!("{} checked", counted(n, "file")),
         };
-        let problems = [(errors, "error"), (warnings, "warning")];
+        let problems = [(errors, "error"), (warnings, "warning"), (deprecations, "deprecation")];
         for (i, (n, what)) in problems.into_iter().filter(|(n, _)| *n > 0).enumerate() {
             summary += if i == 0 { ": " } else { ", " };
             summary += &counted(n, what);
         }
         shown = writeln!(io::stdout(), "{summary}").is_ok();
     }
-    errors == 0 && (warnings == 0 || !deny_warnings) && shown
+    let denied = warnings > 0 && task.deny_warnings || deprecations > 0 && task.deny_deprecations;
+    errors == 0 && !denied && shown
 }
 
 /// Runs a program and shows the error that it stops with. Gives its exit code, or what is wrong
@@ -329,7 +369,7 @@ fn run(path: &str, args: &[OsString]) -> Result<u8, Vec<String>> {
     let Some(program) = load(path, None)? else {
         return Ok(vm::EXIT_OK);
     };
-    let (mut prog, _) = check(&program, true)?;
+    let mut prog = check(&program, true)?;
     scopes::close(&mut prog);
     inline::inline(&mut prog);
     let sources = program.sources;
@@ -367,7 +407,7 @@ fn test(tests: &Tests) -> bool {
         let path = path.strip_prefix(".").unwrap_or(&path).display().to_string();
         let checked = match load(&path, Some(tests)) {
             Ok(None) => continue,
-            Ok(Some(program)) => check(&program, false).map(|(prog, _)| (program.sources, prog)),
+            Ok(Some(program)) => check(&program, false).map(|prog| (program.sources, prog)),
             Err(errors) => Err(errors),
         };
         let (sources, mut prog) = match checked {

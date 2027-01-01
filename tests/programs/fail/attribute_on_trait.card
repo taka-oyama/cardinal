@@ -1,3 +1,0 @@
-enum A { x }
-#[A.x] trait T {} //! an attribute goes on a struct, an enum, a field, a variant or a function
-fn main() {}

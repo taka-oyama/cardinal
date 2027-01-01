@@ -1,3 +1,0 @@
-enum A { x }
-struct S { #[A.x] fn f() {} }  //! a method or a constant cannot have attributes
-fn main() {}

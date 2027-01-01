@@ -1,5 +1,6 @@
 mod checks
 
+#[Attribute { on: [.field] }]
 pub enum Check { min(int), max(int) }
 
 pub const ADULT: Check = Check.min(18)

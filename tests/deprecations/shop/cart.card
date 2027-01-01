@@ -1,0 +1,10 @@
+mod shop.cart
+
+#[Deprecated { message: "use `Basket`" }]
+pub struct Cart {}
+
+pub struct Basket {}
+
+#[Deprecated { message: "use `cart.sum`" }]
+pub fn total(): int { 1 }
+pub fn sum(): int { 1 }

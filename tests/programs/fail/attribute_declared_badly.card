@@ -1,0 +1,8 @@
+const WORDS: bool = true
+#[Attribute { on: [] }] struct A {}                                   //! `A` could not stand anywhere
+#[Attribute { on: if WORDS { [.fn] } else { [.field] } }] struct B {} //! this has to be known before the program runs
+#[Attribute { on: [.fn] }] struct C<T> { it: T }                      //! `C` has type parameters, so it cannot be an attribute
+#[Attribute { on: [.fn] }, Attribute { on: [.field] }] struct D {}    //! `D` has two `Attribute`
+#[Attribute] struct E {}                                              //! `Attribute` is missing `on`
+#[Attribute { on: [.method] }] struct F {}                            //! `Attribute.Place` has no variant `method`
+fn main() {}

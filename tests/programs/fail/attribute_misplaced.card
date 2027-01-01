@@ -1,0 +1,3 @@
+#[Json.skip] extend str impl T //! an attribute cannot go on this
+trait T {}
+fn main() {}

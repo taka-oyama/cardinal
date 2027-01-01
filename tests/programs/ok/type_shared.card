@@ -1,4 +1,5 @@
 // What `Type.of` gives is made once and shared, and `get` with `unwrap` makes no `option`.
+#[Attribute { on: [.struct, .field] }]
 enum Tag { a, b(int) }
 #[Tag.a, Other { n: 1 }]
 struct P {
@@ -6,6 +7,7 @@ struct P {
   #[Tag.a, Other { n: 2 }] y: str,
   z: arr<int>,
 }
+#[Attribute { on: [.struct, .field] }]
 struct Other { n: int }
 enum Shape { dot, circle(int), label(str, int) }
 

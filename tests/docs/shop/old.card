@@ -1,0 +1,26 @@
+// What is deprecated, and attributes on all that can have some.
+#[Attribute { on: [.fn, .const, .trait] }]
+struct Since { year: int }
+
+/// Something that swings.
+#[Since { year: 2026 }]
+trait Swings {
+  /// How far.
+  #[Deprecated { message: "use `length`" }]
+  fn reach($self): int { 1 }
+}
+
+struct Bat impl Swings {
+  /// The heaviest one.
+  #[Deprecated { message: "use `LIMIT`" }]
+  const MAX: int = 5
+
+  /// Swings once.
+  #[Deprecated { message: "use `swing!`" }, Since { year: 2025 }]
+  fn swing_once!(&$self) { $self.swing!() }
+  fn swing!(&$self) {}
+}
+
+/// The heaviest of all.
+#[Since { year: 2027 }]
+const LIMIT: int = 5

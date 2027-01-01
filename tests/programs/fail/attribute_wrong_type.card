@@ -1,3 +1,3 @@
-struct Max { n: int }
+#[Attribute { on: [.variant] }] struct Max { n: int }
 enum E { #[Max { n: "a" }] a } //! expected `int`, found `str`
 fn main() {}

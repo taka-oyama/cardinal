@@ -1,3 +1,4 @@
+#[Attribute { on: [.struct] }]
 struct Tag { name: str }
 
 #[Tag { name: "addr" }]

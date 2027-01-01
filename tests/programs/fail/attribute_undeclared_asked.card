@@ -1,0 +1,3 @@
+struct Label { text: str }
+fn main() { print(Type.of(1).attribute<Label>()) } //! `Label` is not an attribute, so nothing has it
+//! write `#[Attribute { on: [.struct] }]` in front of `struct Label`

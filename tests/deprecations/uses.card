@@ -1,0 +1,93 @@
+// Each marked line uses something deprecated.
+const HEAL: str = "use `heal!`"
+
+#[Deprecated { message: "use `Draws`" }]
+trait Shows { fn shown($self): str }
+
+trait Draws {
+  #[Deprecated { message: "use `paint`" }]
+  fn draw($self): str { "drawn" }
+  fn paint($self): str
+}
+
+struct Player impl Draws {
+  #[Deprecated { message: "use `hp`" }]
+  health: int
+  mut hp: int
+
+  #[Deprecated { message: "use `MAX`" }]
+  const FULL: int = 10
+  const MAX: int = self.FULL //? `FULL`: use `MAX`
+
+  // What is deprecated can use other things that are so.
+  #[Deprecated { message: HEAL }]
+  fn add_health!(&$self, $n: int) { $self.hp += $n + $self.health - self.FULL }
+
+  fn heal!(&$self, $n: int) { $self.hp += $n }
+  // A version of a deprecated method is one itself, but has to be there.
+  over fn draw($self): str { "mine" }
+  fn paint($self): str { $self.draw() } //? `draw`: use `paint`
+}
+
+#[Deprecated { message: "use `Player`" }]
+struct Old impl Shows {
+  p: Player
+  next: option<Old>
+  fn shown($self): str { self.make().p.draw() }
+  fn make(): Old { Old { p: Player { health: 1, hp: 2 }, next: none } }
+}
+
+struct New impl Shows { fn shown($self): str { "new" } } //? `Shows`: use `Draws`
+
+struct Cents impl Ord<int> {
+  n: int
+  #[Deprecated { message: "compare `n`" }]
+  pub fn order($self): int { $self.n }
+}
+
+enum State {
+  open
+  #[Deprecated { message: "use `.open`" }] ready
+  #[Deprecated { message: "use `.open`" }] waiting(since: int)
+}
+
+#[Deprecated { message: "use 3" }]
+const TWO: int = 2
+
+#[Deprecated { message: "use `.open`" }]
+fn start(): State { .ready }
+
+fn number($state: State): int {
+  match $state {
+    .open => 1
+    .ready => TWO //? `ready`: use `.open`
+    //? `TWO`: use 3
+    State.waiting($x) => $x //? `waiting`: use `.open`
+  }
+}
+
+fn of_any($x: any Draws): str { $x.draw() }   //? `draw`: use `paint`
+fn of_all<T: Draws>($x: T): str { $x.draw() } //? `draw`: use `paint`
+fn takes($_x: option<Old>) {}                 //? `Old`: use `Player`
+
+fn main() {
+  $p := Player { health: 1, hp: Player.FULL }
+  //? `health`: use `hp`
+  //? `FULL`: use `MAX`
+  $p.add_health!(5) //? `add_health!`: use `heal!`
+  $p.heal!(5)
+  print($p.health)                           //? `health`: use `hp`
+  print($p.draw() + of_any($p) + of_all($p)) //? `draw`: use `paint`
+  print(Draws.draw($p))                      //? `draw`: use `paint`
+  print(number(start()))                     //? `start`: use `.open`
+  takes(none)
+  print(New {}.shown())
+  print(Cents { n: 1 } < Cents { n: 2 }) //? `order`: compare `n`
+  $begin := start                        //? `start`: use `.open`
+  print($begin())
+  print(Type.of<State>().variants.map(|$v| $v.attribute<Deprecated>().some?()))
+}
+
+test("counts too") {
+  assert(number(start()) == 2) //? `start`: use `.open`
+}

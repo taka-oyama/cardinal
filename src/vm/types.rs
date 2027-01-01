@@ -146,6 +146,9 @@ pub const REGEX_MATCH: u32 = 11;
 pub const TYPE_KIND: u32 = 12;
 pub const ONCE: u32 = 13;
 pub const LAZY: u32 = 14;
+/// What marks a type as an attribute, and the attribute for what should not be used anymore.
+pub const ATTRIBUTE: u32 = 15;
+pub const DEPRECATED: u32 = 17;
 /// Variants of `option`, `result`, and `Json.Value`.
 pub const SOME: u32 = 0;
 pub const NONE: u32 = 1;

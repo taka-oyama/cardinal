@@ -1,0 +1,7 @@
+const YEAR: int = 2027
+#[Deprecated] fn a() {}                                               //! `Deprecated` is missing `message`
+#[Deprecated { message: "" }] fn b() {}                               //! the message is one line of text
+#[Deprecated { message: "one\ntwo" }] fn c() {}                       //! the message is one line of text
+#[Deprecated { message: $"since {YEAR}" }] fn d() {}                  //! this has to be known before the program runs
+#[Deprecated { message: "x" }, Deprecated { message: "y" }] fn e() {} //! `e` has two `Deprecated`
+fn main() {}

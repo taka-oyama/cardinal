@@ -562,15 +562,18 @@ impl Reader<'_> {
                 }
                 Item::Trait {
                     head,
+                    attributes,
                     public,
                     name,
                     fns,
                     ..
                 } => {
-                    self.add(Kind::Trait, name, None, head.start, *head, *public);
+                    let start = self.t.start(attributes, *head);
+                    self.add(Kind::Trait, name, None, start, *head, *public);
                     let owner = format!("{}{}", self.t.prefix, name.name);
                     for f in fns {
-                        self.add(Kind::Fn, &f.name, Some(&owner), f.head.start, f.head, *public);
+                        let start = self.t.start(&f.attributes, f.head);
+                        self.add(Kind::Fn, &f.name, Some(&owner), start, f.head, *public);
                     }
                 }
                 Item::Extend { target, members, .. } => {
@@ -592,7 +595,10 @@ impl Reader<'_> {
                     let start = self.t.start(&f.attributes, f.head);
                     self.add(Kind::Fn, &f.name, None, start, f.head, f.public);
                 }
-                Item::Const(c) => self.add(Kind::Const, &c.name, None, c.head.start, c.head, c.public),
+                Item::Const(c) => {
+                    let start = self.t.start(&c.attributes, c.head);
+                    self.add(Kind::Const, &c.name, None, start, c.head, c.public);
+                }
                 Item::Test(_) => {}
             }
         }
@@ -618,10 +624,12 @@ impl Reader<'_> {
             });
         }
         for c in &members.consts {
-            self.add(Kind::Const, &c.name, Some(owner), c.head.start, c.head, c.public);
+            let start = self.t.start(&c.attributes, c.head);
+            self.add(Kind::Const, &c.name, Some(owner), start, c.head, c.public);
         }
         for f in &members.fns {
-            self.add(Kind::Fn, &f.name, Some(owner), f.head.start, f.head, f.public);
+            let start = self.t.start(&f.attributes, f.head);
+            self.add(Kind::Fn, &f.name, Some(owner), start, f.head, f.public);
         }
     }
 }

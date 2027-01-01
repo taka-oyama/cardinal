@@ -1,0 +1,4 @@
+// Only the mistake itself is an error, and not each use.
+#[Attribute { on: [.method] }] struct A {} //! error: `Attribute.Place` has no variant `method`
+#[A] fn f() {}
+fn main() { print(5 + "a") } //! expected `int`, found `str`

@@ -1,0 +1,24 @@
+#[Attribute { on: [.variant, .field] }] struct Part {}
+#[Attribute { on: [.struct, .enum, .trait] }] struct Whole {}
+#[Attribute { on: [.fn] }] struct Runs {}
+
+#[Part] //! `Part` goes on a field or a variant, not on a struct
+struct S {
+  #[Whole] n: int            //! `Whole` goes on a struct, an enum or a trait, not on a field
+  #[Part] const MAX: int = 1 //! `Part` goes on a field or a variant, not on a constant
+  #[Whole] fn f() {}         //! `Whole` goes on a struct, an enum or a trait, not on a function
+}
+#[Runs] //! `Runs` goes on a function, not on an enum
+enum E {
+  #[Runs] a //! `Runs` goes on a function, not on a variant
+}
+#[Runs] //! `Runs` goes on a function, not on a trait
+trait T {
+  #[Part] fn t($self) //! not on a function
+}
+extend str impl T {
+  #[Part] fn t($self) {} //! not on a function
+}
+#[Json.skip] fn f() {}               //! `Json` goes on a struct, an enum, a field or a variant, not on a function
+#[Attribute { on: [.fn] }] fn g() {} //! `Attribute` goes on a struct or an enum, not on a function
+fn main() {}

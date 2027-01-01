@@ -277,6 +277,15 @@ impl<'a> Checker<'a> {
                 format!("`{}` has type arguments, so it cannot be an attribute", self.show(&t)),
             );
         }
+        if self.adts[adt as usize].places.is_none() {
+            let msg = format!("`{}` is not an attribute, so nothing has it", self.show(&t));
+            let place = match id {
+                FIELD => Place::Field,
+                VARIANT => Place::Variant,
+                _ => Place::Struct,
+            };
+            return Err(self.how_to_declare(adt, place, Diag::new(at, msg)));
+        }
         let (builtin, ret) = match name.name.as_str() {
             "attribute" => (B::Attribute(adt), builtins::option(t)),
             _ => (B::Attributes(adt), Ty::Arr(t.into())),

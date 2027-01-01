@@ -405,7 +405,7 @@ impl<'a> Checker<'a> {
         }
         // A trait or a route says which parameters these have, and the others are not read here.
         let of_trait = !job.methods.is_empty() || self.serves.get(&job.fid).is_some_and(|t| !t.is_empty());
-        if of_trait || !job.func.attributes.is_empty() || job.default_of.is_some() || job.func.body.is_none() {
+        if of_trait || self.has_route(job.func) || job.default_of.is_some() || job.func.body.is_none() {
             self.cx.decls.iter_mut().for_each(|d| d.read = true);
         }
         let mut parts = Vec::new();

@@ -106,7 +106,7 @@ impl Index {
             };
         }
         match d.kind {
-            Kind::Const => indented(&t.constant_at(d.head), out)?,
+            Kind::Const => indented(&t.with_attributes(d.start, t.constant_at(d.head)), out)?,
             _ => indented(&t.with_attributes(d.start, self.code(d)), out)?,
         }
         let code = if d.head == Span::default() {
@@ -266,10 +266,12 @@ impl Text {
                 if hidden(c.public, &c.name.name) {
                     return vec![];
                 }
-                return vec![self.row(c.head.start, 0, self.constant_at(c.head))];
+                let text = attributed(&c.attributes, c.head, self.constant_at(c.head));
+                return vec![self.row(c.head.start, 0, text)];
             }
             Item::Trait {
                 head,
+                attributes,
                 public: is_public,
                 name,
                 fns,
@@ -281,9 +283,10 @@ impl Text {
                 let rows = fns.iter().filter(|f| !f.name.name.starts_with("__")).map(|f| {
                     // A type only has to have those without a body.
                     let given = if f.body.is_some() { " { .. }" } else { "" };
-                    self.row(f.head.start, 1, self.code(f.head) + given)
+                    let text = attributed(&f.attributes, f.head, self.code(f.head) + given);
+                    self.row(f.head.start, 1, text)
                 });
-                return self.braced(*head, &[], rows.collect());
+                return self.braced(*head, attributes, rows.collect());
             }
             Item::Struct {
                 head,
@@ -335,12 +338,13 @@ impl Text {
         let mut rest = Vec::new();
         for c in &members.consts {
             if !hidden(c.public, &c.name.name) {
-                rest.push((c.head.start, self.constant_at(c.head)));
+                let text = attributed(&c.attributes, c.head, self.constant_at(c.head));
+                rest.push((c.head.start, text));
             }
         }
         for f in members.fns.iter().filter(|f| f.head != Span::default()) {
             if !hidden(f.public, &f.name.name) {
-                rest.push((f.head.start, self.code(f.head)));
+                rest.push((f.head.start, attributed(&f.attributes, f.head, self.code(f.head))));
             }
         }
         rest.sort();

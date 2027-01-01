@@ -60,8 +60,9 @@ The module [`proc`](#proc) has names for these numbers.
 | Command | What it does |
 | --- | --- |
 | `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#proc) |
-| `cardinal check [path ..]` | Only checks files and folders, by default the current folder, and shows [warnings](#warnings) |
+| `cardinal check [path ..]` | Only checks files and folders, by default the current folder, and shows [warnings](#warnings) and uses of what is [deprecated](#deprecated-code) |
 | `cardinal check --deny-warnings` | The same, and the exit code is 1 if there are warnings |
+| `cardinal check --deny-deprecations` | The same, and the exit code is 1 if something deprecated is used |
 | `cardinal test [path ..]` | Runs the [tests](#20-tests) in files and folders, by default in the current folder |
 | `cardinal test --only "text"` | Runs only the tests with that text in their name |
 | `cardinal test --quiet` | Shows only the tests that fail, and the totals |
@@ -95,6 +96,33 @@ There is a warning for:
 - a name from a `use` that the file does not need. A module that has a route or an `extend`, or uses one that does, is left out if this `use` is the only one for it in the file, as reading it has an effect.
 
 `_ = value` drops a value without a warning. A name that starts with `_`, such as `$_x`, turns off the one for a variable or an import, and `_` can stand in the place of a parameter or in a pattern.
+
+### Deprecated code
+
+The attribute `Deprecated` marks what still works but should not be used anymore. Its message says what to use instead, and is one line of text. It can be on everything that [attributes](#18-attributes-and-reflection) can be on.
+
+```
+struct Player {
+  mut health: int
+
+  #[Deprecated { message: "use `heal!`" }]
+  fn add_health!(&$self, $n: int) { $self.heal!($n) }
+  fn heal!(&$self, $n: int) { $self.health += $n }
+}
+
+fn main() {
+  $ana := Player { health: 50 }
+  $ana.add_health!(5)  // deprecated: `add_health!`: use `heal!`
+  print($ana.health)   //> 55
+}
+```
+
+`cardinal check` shows each use. These are not warnings, as such code is not wrong: they have a count of their own, and `--deny-warnings` does not make them fail, but `--deny-deprecations` does. As with warnings, they only show for a program without errors, and not in `cardinal run` or `cardinal test`. [`cardinal doc`](#looking-things-up) shows the attribute with what it is on.
+
+- Code that is deprecated itself can use other things that are so. That goes for everything inside a deprecated type or trait.
+- `use` lines are left out, as the places where the name is used show.
+- If a method of a trait is deprecated, so is the version that each type has of it.
+- An operator counts as a use of the method behind it, such as `order` for `<`.
 
 ### Formatting
 
@@ -2189,12 +2217,14 @@ Everything is private to its module unless it has `pub` in front. That goes for 
 
 ## 18. Attributes and reflection
 
-An attribute is a value attached to a struct, an enum, a field, a variant or a function. Any struct or enum can be one, and it is written like a constant value. A struct without fields can stand there by its name.
+An attribute is a value attached to a struct, an enum, a field, a variant, a function, a constant or a trait. Its type is a struct or an enum that is marked with the built-in attribute `Attribute`, which says where it can stand. The value is written like that of a constant. A struct without fields can stand there by its name.
 
 `Type.of($value)` or `Type.of<User>()` reads them, along with names and fields:
 
 ```
+#[Attribute { on: [.struct, .field] }]
 struct Label { text: str }
+#[Attribute { on: [.field] }]
 struct Secret {}
 
 #[Label { text: "people" }]
@@ -2221,7 +2251,34 @@ fn main() {
 
 Several attributes go in one `#[A, B]` or in several `#[..]`.
 
-On a function, only [`http.Route`](#http) can stand so far, and only on one outside of types and traits.
+The places in `on` are `.struct`, `.enum`, `.field`, `.variant`, `.fn`, `.const` and `.trait`. Methods count as `.fn`, also in a trait or an `extend`, and the constants of a type as `.const`. Anywhere else, the attribute is an error:
+
+```
+#[Attribute { on: [.field, .variant] }]
+struct Label { text: str }
+
+#[Label { text: "people" }]  //! `Label` goes on a field or a variant, not on a struct
+struct Team { name: str }
+
+struct Note { text: str }
+#[Note { text: "slow" }]     //! `Note` is not an attribute
+fn load() {}
+
+fn main() {}
+```
+
+A type with type parameters cannot be an attribute. The value of an `Attribute` has to be known before the program runs, and names at least one place.
+
+These attributes are built in:
+
+| Attribute | On | Use |
+| --- | --- | --- |
+| `Attribute { on: arr<Attribute.Place> }` | Structs and enums | Makes the type an attribute |
+| `Deprecated { message: str }` | Everything | `cardinal check` shows [where it is used](#deprecated-code) |
+| `Json` | Structs, enums, fields and variants | Changes the [names in JSON](#keys) |
+| `http.Route` | Functions outside of types and traits | Says which [requests](#routes) it answers |
+
+`Type.of` only covers types, so a program cannot read the attributes of functions, constants and traits yet.
 
 | Type | Fields | Methods |
 | --- | --- | --- |
@@ -2229,7 +2286,7 @@ On a function, only [`http.Route`](#http) can stand so far, and only on one outs
 | `Type.Field` | `name: str`, `type_name: str`, `public: bool` | `attribute<A>()`, `attributes<A>()`, `type(): Type`, `get<T>($value): option<T>` |
 | `Type.Variant` | `name: str`, `fields: arr<Type.Field>` | `attribute<A>()`, `attributes<A>()` |
 
-- `attribute<A>()` gives the first attribute of the type `A` as an `option`, and `attributes<A>()` gives all as an `arr`.
+- `attribute<A>()` gives the first attribute of the type `A` as an `option`, and `attributes<A>()` gives all as an `arr`. It is an error if `A` is not an attribute.
 - `get<T>` gives `none` if the field is not a `T`, or belongs to another variant than the value's.
 - `$field.type()` gives the `Type` of the field (lazily, so recursive types work), and `$type.args()` gives the `Type` of each type argument (such as `[T]` for `arr<T>` or `option<T>`, `[K, V]` for `map<K, V>`, or the element types of a tuple).
 - `$type.kind()` gives a `Type.Kind`: `.primitive`, `.struct`, `.enum`, `.arr(Type)`, `.map(Type, Type)`, `.tuple(arr<Type>)`, `.fn(params: arr<Type>, returns: Type)`, or `.trait`.
@@ -4563,18 +4620,18 @@ path        = NAME { "." NAME } ;
 name        = NAME [ "!" | "?" ] ;
 
 item        = attributes [ "pub" ] struct | attributes [ "pub" ] enum
-            | attributes [ "pub" ] function | [ "pub" ] trait | [ "pub" ] const
+            | attributes [ "pub" ] function | attributes [ "pub" ] trait | attributes [ "pub" ] const
             | extend | test ;
 attributes  = { "#[" expr % "," "]" } ;
 struct      = "struct" NAME [ generics ] [ traits ] "{" { field ( "," | NL ) } { member } "}" ;
 field       = attributes [ "pub" ] [ "mut" ] NAME ":" type ;
 enum        = "enum" NAME [ generics ] [ ":" type ] [ traits ] "{" { variant ( "," | NL ) } { member } "}" ;
 variant     = attributes NAME [ "(" ( type % "," | ( NAME ":" type [ "=" expr ] ) % "," ) ")" | "=" expr ] ;
-member      = [ "pub" ] ( method | const ) ;
+member      = attributes [ "pub" ] ( method | const ) ;
 method      = [ "over" ] function ;
 traits      = "impl" trait_name { "," trait_name } ;
-trait       = "trait" NAME "{" { signature [ block ] } "}" ;
-extend      = "extend" [ generics ] type traits ( "{" { [ "pub" ] method | const } "}" | NL ) ;
+trait       = "trait" NAME "{" { attributes signature [ block ] } "}" ;
+extend      = "extend" [ generics ] type traits ( "{" { attributes ( [ "pub" ] method | const ) } "}" | NL ) ;
 trait_name  = path [ "<" type ">" ] ;
 const       = "const" NAME ":" type "=" expr NL ;
 test        = "test" "(" STRING ")" block ;

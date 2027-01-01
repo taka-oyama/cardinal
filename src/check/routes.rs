@@ -13,8 +13,10 @@ use crate::ir::{Builtin as B, Expr as E, Pat, Place};
 
 /// What the checker knows of the module `http`.
 #[derive(Default)]
-pub(super) struct Routes {
+pub(super) struct Routes<'a> {
     all: Vec<Found>,
+    /// The attributes that say so, with the function and the file they are in.
+    marked: Vec<(usize, &'a ast::Fn, Attribute)>,
     /// What the functions take as a reference, and the first one that does.
     state: Option<(Ty, String)>,
     /// Whether an attribute of a function has an error.
@@ -63,21 +65,33 @@ impl<'a> Checker<'a> {
         matches!(t, Ty::Adt(id, _) if self.http_type(name) == Some(*id))
     }
 
-    /// Checks the attributes of functions.
-    pub(super) fn check_routes(&mut self, files: &'a [Rc<ast::File>]) {
+    /// Remembers the routes among the attributes of a function outside of types. `broken` tells whether some of
+    /// these have an error.
+    pub(super) fn note_routes(&mut self, f: &'a ast::Fn, attributes: &[Attribute], broken: bool) {
+        if attributes.is_empty() && !broken {
+            return;
+        }
+        let route = self.http_type("Route");
+        let routes = attributes.iter().filter(|a| Some(a.adt) == route);
+        self.routes.marked.extend(routes.map(|a| (self.file, f, *a)));
+        self.routes.broken |= broken;
+    }
+
+    /// Whether a function answers requests.
+    pub(super) fn has_route(&self, f: &ast::Fn) -> bool {
+        self.routes.all.iter().any(|r| r.at == f.name.span)
+    }
+
+    /// Checks all functions with a route.
+    pub(super) fn check_routes(&mut self) {
         let errors = self.diags.len();
-        for (file, f) in files.iter().enumerate() {
+        for (file, f, a) in take(&mut self.routes.marked) {
             self.file = file;
-            for item in &f.items {
-                let Item::Fn(f) = item else { continue };
-                for a in self.attributes(&f.attributes) {
-                    if let Err(d) = self.check_route(f, &a) {
-                        self.diags.push(d);
-                    }
-                }
+            if let Err(d) = self.check_route(f, &a) {
+                self.diags.push(d);
             }
         }
-        self.routes.broken = self.diags.len() > errors;
+        self.routes.broken |= self.diags.len() > errors;
         // `/users/me` goes before `/users/{id}`, wherever it is written.
         let is_param = |s: &Segment| matches!(s, Segment::Param);
         self.routes
@@ -86,13 +100,6 @@ impl<'a> Checker<'a> {
     }
 
     fn check_route(&mut self, f: &'a ast::Fn, a: &Attribute) -> R<()> {
-        if self.http_type("Route") != Some(a.adt) {
-            return Err(
-                Diag::new(a.span(), "only an `http.Route` does something on a function").help(
-                    "write `use http.Route` at the top of the file, and `#[Route.get(\"/\")]` in front of the function",
-                ),
-            );
-        }
         let Some((variant, path)) = self.known_variant(a) else {
             return Err(Diag::new(a.span(), "this has to be known before the program runs")
                 .help("write it out, as in `Route.get(\"/users\")`, or use a constant that does"));

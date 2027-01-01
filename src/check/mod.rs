@@ -8,6 +8,7 @@ mod attributes;
 mod body;
 mod builtins;
 mod codable;
+mod deprecated;
 mod exhaustive;
 mod forms;
 mod found;
@@ -26,7 +27,7 @@ use crate::ir;
 use crate::source::{Diag, Span};
 use crate::types::*;
 use crate::value::Value;
-use attributes::Attribute;
+use attributes::{Attribute, Place};
 use body::FnCx;
 pub use found::{Found, Target};
 use names::Names;
@@ -161,6 +162,8 @@ struct Adt {
     /// Whether each struct field is marked `mut`.
     mutable_fields: Vec<bool>,
     attributes: Vec<Attribute>,
+    /// Where it can stand if it is an attribute itself.
+    places: Option<Vec<Place>>,
     /// Those of each field or variant.
     member_attributes: Vec<Vec<Attribute>>,
     /// What each field or variant is called in JSON, unless it is left out.
@@ -342,7 +345,7 @@ pub struct Checker<'a> {
     once_inits: HashMap<(u32, u32), Span>,
     /// The type parameters for each trait in the type that is being lowered, if it can have some.
     unnamed: Option<Vec<u32>>,
-    routes: routes::Routes,
+    routes: routes::Routes<'a>,
     cx: FnCx,
     tests: Vec<ir::Test>,
     /// Bodies of closures, numbered after `fns`.
@@ -351,22 +354,33 @@ pub struct Checker<'a> {
     diags: Vec<Diag>,
     /// What is not wrong, but has no effect.
     warnings: Vec<Diag>,
+    /// The messages for what is deprecated, by where its name is and the name.
+    deprecated: HashMap<(u32, String), String>,
+    /// Where the code is that is deprecated itself.
+    deprecated_code: Vec<Span>,
     /// Whether the program names `http.Client` or `http.Session`.
     sessions: Cell<bool>,
     /// Gets what each name stands for, for `cardinal find`.
     found: Option<&'a Found>,
 }
 
+/// What `cardinal check` shows for a program without errors, each in the order of the files.
+pub struct Notices {
+    pub warnings: Vec<Diag>,
+    /// The uses of what is marked as `Deprecated`.
+    pub deprecations: Vec<Diag>,
+}
+
 /// Checks the prelude, the file a program starts with and those it uses. Only a program that will
-/// run needs a `main`. Gives the program and its warnings, or what is wrong with it, and adds what each
-/// name stands for to `found`.
+/// run needs a `main`. Gives the program and what else there is to say about it, or what is wrong with it, and
+/// adds what each name stands for to `found`. Only then does it look for uses of what is deprecated.
 pub fn check<'a>(
     files: &'a [Rc<ast::File>],
     user_start: u32,
     end: Span,
     needs_main: bool,
     found: Option<&'a Found>,
-) -> Result<(ir::Program, Vec<Diag>), Vec<Diag>> {
+) -> Result<(ir::Program, Notices), Vec<Diag>> {
     let mut c = Checker::new(files, user_start);
     c.found = found;
     if let Err(d) = c.resolve_uses(files).and_then(|()| c.declare(files)) {
@@ -384,7 +398,7 @@ pub fn check<'a>(
         c.diags.sort_by_key(|d| d.span.start);
         return Err(c.diags);
     }
-    c.check_routes(files);
+    c.check_routes();
     let mut bodies: Vec<Option<ir::Func>> = c.fns.iter().map(|_| None).collect();
     for job in take(&mut c.jobs) {
         match c.check_fn(&job) {
@@ -404,6 +418,7 @@ pub fn check<'a>(
     warnings.sort_by_key(|d| d.span.start);
     // The default of a field is checked again for each constant that leaves it out.
     warnings.dedup_by(|a, b| a.span == b.span && a.msg == b.msg);
+    let deprecations = c.deprecations();
     let http = c.finish_routes(&mut bodies);
     let fns = bodies.into_iter().map(|b| b.expect("every function has a body"));
     let fns = fns.chain(take(&mut c.closures)).collect();
@@ -430,7 +445,8 @@ pub fn check<'a>(
         tests: c.tests,
         user_start,
     };
-    Ok((program, warnings))
+    let notices = Notices { warnings, deprecations };
+    Ok((program, notices))
 }
 
 /// What the method is called that gives the default of a parameter of a trait's method.
@@ -550,6 +566,8 @@ impl<'a> Checker<'a> {
             user_start,
             diags: vec![],
             warnings: vec![],
+            deprecated: HashMap::new(),
+            deprecated_code: vec![],
         }
     }
 
@@ -574,6 +592,8 @@ impl<'a> Checker<'a> {
             (TYPE_KIND, "Type.Kind"),
             (ONCE, "once"),
             (LAZY, "lazy"),
+            (ATTRIBUTE, "Attribute"),
+            (DEPRECATED, "Deprecated"),
         ];
         for (id, name) in expected_adts {
             debug_assert_eq!(
@@ -652,6 +672,7 @@ impl<'a> Checker<'a> {
                         private: vec![],
                         mutable_fields: vec![],
                         attributes: vec![],
+                        places: None,
                         member_attributes: vec![],
                         keys: vec![],
                         fields: vec![],

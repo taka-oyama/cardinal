@@ -194,12 +194,12 @@ fn main() {
 | Hashes | `hash.sha256($file)`, `hash.xxh3($url.to_bin())` for cache keys, and `hash.hmac_sha256($body.to_bin(), key: $key)` with `hash.verify_hmac_sha256?` for signatures |
 | Secrets | `secret.new($password)` is a text that `print` and JSON show as `***`. Only `reveal()` gives it back |
 | Ids | `uuid.v4()`, and `uuid.v7()` for ids that sort by time |
-| Checks | `cardinal check` finds errors in all files of a project without running them, and warns about dropped results, as in `$xs.sort()` where `$xs.sort!()` was meant, and about variables and imports that nothing uses |
+| Checks | `cardinal check` finds errors in all files of a project without running them, and warns about dropped results, as in `$xs.sort()` where `$xs.sort!()` was meant, and about variables and imports that nothing uses. It also shows where code still uses what is marked as `Deprecated` |
 | Looking things up | `cardinal doc src/` shows the types and functions of a project without their code, `cardinal doc str.trim` explains one thing, and `cardinal find Player.heal!` lists the places that use it, by meaning and not by text. [`AGENTS.md`](AGENTS.md) tells an AI how to work with them |
 | Tests | `test("name") { .. }` next to the code, `cardinal test` to run them, and an `assert` that shows both sides |
 | Larger programs | Modules with `mod`, `use` and `pub`. All names are private unless they say otherwise |
 | Calls | Default parameters and named arguments, as in `get("/users", retries: 5)` |
-| Reflection | Attributes made of your own structs, and `Type.of($user)` to read them along with fields and names |
+| Reflection | Attributes made of your own structs and enums, and `Type.of($user)` to read them along with fields and names |
 
 [`docs/spec.md`](docs/spec.md) describes the whole language, and [`examples`](examples) holds short programs to start from.
 

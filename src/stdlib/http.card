@@ -4,6 +4,7 @@ mod http
 // The checker looks at the function and works out what its parameters are, see `check/routes.rs`.
 /// Which requests a function answers, as in `#[Route.get("/users/{id}")]`. The names in the path and the
 /// parameters of the function belong together.
+#[Attribute { on: [.fn] }]
 pub enum Route { get(str), query(str), post(str), put(str), patch(str), delete(str) }
 
 // The interpreter has them in the same order in `src/http.rs`.

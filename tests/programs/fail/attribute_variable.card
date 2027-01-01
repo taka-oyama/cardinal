@@ -1,3 +1,3 @@
-struct Max { n: int }
+#[Attribute { on: [.field] }] struct Max { n: int }
 struct P { #[Max { n: $x }] n: int } //! unknown variable `$x`
 fn main() {}

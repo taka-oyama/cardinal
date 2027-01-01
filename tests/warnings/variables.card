@@ -20,6 +20,11 @@ struct Loud impl Greets {
 #[Route.get("/users/{id}")]
 fn user($id: int, $page: int = 1): str { "user" }
 
+// Other attributes say nothing about them.
+#[Attribute { on: [.fn] }]
+struct Slow {}
+#[Slow] fn slow($n: int) {} //? `$n` is never used
+
 fn first($a: int, $b: int): int { $a }           //? `$b` is never used
 fn one(_: int, ($a, $b): (int, int)): int { $a } //? `$b` is never used
 fn twice($a: int, $b: int = $a * 2): int { $b }

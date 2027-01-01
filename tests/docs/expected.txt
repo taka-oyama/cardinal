@@ -6,6 +6,18 @@ game.card
    9  fn any<T: P>($x: T): str
   11  fn main()
 
+old.card
+   3  #[Attribute { on: [.fn, .const, .trait] }] struct Since { year: int }
+   7  #[Since { year: 2026 }] trait Swings {
+  10    #[Deprecated { message: "use `length`" }] fn reach($self): int { .. }
+      }
+  13  struct Bat impl Swings {
+  16    #[Deprecated { message: "use `LIMIT`" }] const MAX: int = 5
+  20    #[Deprecated { message: "use `swing!`" }, Since { year: 2025 }] fn swing_once!(&$self)
+  21    fn swing!(&$self)
+      }
+  26  #[Since { year: 2027 }] const LIMIT: int = 5
+
 player.card
    2  mod player
    5  pub struct Player impl Prints, Ord<int> {
@@ -201,7 +213,7 @@ built-in: path.parts
 error: nothing is called `pad_end_`
  = help: there is `str.pad_end`
 error: nothing is called `Plaier`
- = help: there is `player`, `player.Player`
+ = help: there is `player`, `player.Player`, `Attribute.Place`
 -- exit code 1
 
 shop$ cardinal doc web.card LIMIT
@@ -212,6 +224,11 @@ web.card
   12  #[Route.get("/tasks")] fn tasks($limit: int = LIMIT): arr<Task>
   14  #[Route.post("/tasks")] fn add($task: Task): Task
 
+old.card:26: LIMIT
+  #[Since { year: 2027 }] const LIMIT: int = 5
+
+  The heaviest of all.
+
 web.card:3: LIMIT
   const LIMIT: int = 20
 
@@ -219,6 +236,34 @@ shop$ cardinal doc nowhere.card
 -- errors
 error: cannot read nowhere.card: No such file or directory (os error 2)
 -- exit code 1
+
+shop$ cardinal doc Swings Bat.MAX swing_once! LIMIT
+old.card:7: Swings
+  Something that swings.
+
+   7  #[Since { year: 2026 }] trait Swings {
+  10    #[Deprecated { message: "use `length`" }] fn reach($self): int { .. }
+      }
+
+  Types that name it: `Bat`
+
+old.card:16: Bat.MAX
+  #[Deprecated { message: "use `LIMIT`" }] const MAX: int = 5
+
+  The heaviest one.
+
+old.card:20: Bat.swing_once!
+  #[Deprecated { message: "use `swing!`" }, Since { year: 2025 }] fn swing_once!(&$self)
+
+  Swings once.
+
+old.card:26: LIMIT
+  #[Since { year: 2027 }] const LIMIT: int = 5
+
+  The heaviest of all.
+
+web.card:3: LIMIT
+  const LIMIT: int = 20
 
 shop$ cardinal find Player
 player.card:5:12: definition: pub struct Player impl Prints, Ord<int>
@@ -290,7 +335,7 @@ nothing here uses the built-in `str.trim`
 shop$ cardinal find Plaier
 -- errors
 error: nothing is called `Plaier`
- = help: there is `player`, `player.Player`
+ = help: there is `player`, `player.Player`, `Attribute.Place`
 -- exit code 1
 
 shop$ cardinal find Json.encode

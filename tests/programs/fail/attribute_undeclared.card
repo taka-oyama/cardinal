@@ -1,0 +1,9 @@
+struct Label { text: str }
+struct P {
+  #[Label { text: "a" }] n: int //! `Label` is not an attribute
+  //! write `#[Attribute { on: [.field] }]` in front of `struct Label`
+}
+enum Check { low }
+#[Check.low] fn f() {}              //! write `#[Attribute { on: [.fn] }]` in front of `enum Check`
+#[Json.Value.null] const N: int = 1 //! `Json.Value` is not an attribute
+fn main() {}

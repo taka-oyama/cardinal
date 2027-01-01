@@ -318,8 +318,8 @@ impl Checker<'_> {
                     let found = table.get(&full).filter(|_| !hidden);
                     found.inspect(|_| names.see(space)).cloned()
                 }
-                // `Type.Field`, `Type.Variant`, `Json.Value`, `regex.Match` and `str.NaturalKey`
-                _ if matches!(space, "Type" | "Json" | "regex" | "str") => table.get(name).cloned(),
+                // `Type.Field`, `Type.Variant`, `Json.Value`, `Attribute.Place`, `regex.Match` and `str.NaturalKey`
+                _ if matches!(space, "Type" | "Json" | "Attribute" | "regex" | "str") => table.get(name).cloned(),
                 _ => None,
             };
         }
@@ -365,7 +365,7 @@ impl Checker<'_> {
             return match used.get(space) {
                 Some(Used::Module(full)) => hidden_for(&format!("{full}.{item}"))
                     .unwrap_or_else(|| Diag::new(span, format!("the module `{full}` has no {what} `{item}`"))),
-                _ if matches!(space, "Type" | "Json" | "regex" | "str") => {
+                _ if matches!(space, "Type" | "Json" | "Attribute" | "regex" | "str") => {
                     Diag::new(span, format!("unknown {what} `{name}`"))
                 }
                 _ => self.not_used(Diag::new(span, format!("unknown module `{space}`")), space),

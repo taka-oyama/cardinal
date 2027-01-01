@@ -25,6 +25,7 @@ pub fn parse(text: &str, base: u32) -> R<File> {
     let mut p = Parser::new(lex(text, base)?);
     let mut file = p.file()?;
     file.dot_lines = p.dot_lines;
+    file.attributed = p.attributed;
     Ok(file)
 }
 
@@ -88,6 +89,8 @@ struct Parser {
     stmt_start: usize,
     /// See `File::dot_lines`.
     dot_lines: Vec<u32>,
+    /// See `File::attributed`.
+    attributed: Vec<Span>,
     /// Which tokens have which `mark`, for the formatter.
     marks: Vec<(usize, u8)>,
 }
@@ -159,11 +162,6 @@ fn trait_name(mut t: TypeExpr) -> R<TraitName> {
     Ok(TraitName { name, form })
 }
 
-fn no_attributes(span: Span) -> Diag {
-    Diag::new(span, "a method or a constant cannot have attributes")
-        .help("only a function outside of types and traits can")
-}
-
 /// The error for `$lo...$hi` as a pattern.
 fn no_limit(span: Span) -> Diag {
     Diag::new(span, "the ends of a range in a pattern must be written out")
@@ -202,6 +200,7 @@ impl Parser {
             depth: 0,
             stmt_start: usize::MAX,
             dot_lines: vec![],
+            attributed: vec![],
             marks: vec![],
         }
     }

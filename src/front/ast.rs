@@ -31,6 +31,8 @@ pub struct File {
     /// Where the names are that follow a `.` at the start of a line, other than in an arm. The
     /// checker uses them to explain what such a line belongs to.
     pub dot_lines: Vec<u32>,
+    /// Where each thing with attributes is, from the first of these to its end.
+    pub attributed: Vec<Span>,
 }
 
 /// `use path`, one for each name in `use path.{..}`.
@@ -128,7 +130,7 @@ pub struct Fn {
     /// From its first word after the attributes to the end of its signature, as in the other items that have
     /// this. Empty for a function that no file writes out.
     pub head: Span,
-    /// As in `Item::Struct`. Only a function at the top level of a file can have them.
+    /// As in `Item::Struct`.
     pub attributes: Vec<Expr>,
     /// Marked `pub`, as in the other items that have this.
     pub public: bool,
@@ -150,7 +152,7 @@ pub struct Fn {
 pub enum Item {
     Struct {
         head: Span,
-        /// The values in `#[..]` in front of it, as in the fields and variants that have this.
+        /// The values in `#[..]` in front of it, as in all others that have this.
         attributes: Vec<Expr>,
         public: bool,
         name: Ident,
@@ -172,6 +174,7 @@ pub enum Item {
     },
     Trait {
         head: Span,
+        attributes: Vec<Expr>,
         public: bool,
         name: Ident,
         /// Only the prelude has a trait with some, `Iter<T>`.
@@ -267,6 +270,7 @@ pub struct Variant {
 pub struct Const {
     /// Without the value.
     pub head: Span,
+    pub attributes: Vec<Expr>,
     pub public: bool,
     pub name: Ident,
     pub ty: TypeExpr,

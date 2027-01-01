@@ -10,6 +10,7 @@ enum Block impl Codec {
 
 enum Page<T: Codec + Num> impl Codec { of(items: arr<T>, last: T = 7) }
 
+#[Attribute { on: [.enum, .variant] }]
 enum Label { text(value: str, size: int = 12) }
 
 #[Label.text(value: "A shape")]

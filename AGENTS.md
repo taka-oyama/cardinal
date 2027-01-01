@@ -9,7 +9,7 @@ Cardinal is a programming language with a Rust interpreter in `src`. Its program
 | See what a folder or file declares, without the code | `cardinal doc src/`, `cardinal doc src/player.card` |
 | Know one type or function, also a built-in one | `cardinal doc Player.heal!`, `cardinal doc str`, `cardinal doc http.Client.get` |
 | Find the definition and all uses, by meaning and not by text | `cardinal find Player.heal!`, `cardinal find heal src/` |
-| Check everything, with warnings, without running it | `cardinal check` |
+| Check everything, with warnings and uses of deprecated code, without running it | `cardinal check` |
 | Run a program, or the tests | `cardinal file.card`, `cardinal test --quiet`, `cardinal test --only "text"` |
 | Lay out the files you changed | `cardinal fmt file.card` |
 

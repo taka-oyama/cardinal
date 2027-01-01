@@ -1,4 +1,4 @@
-struct Max { n: int }
+#[Attribute { on: [.field] }] struct Max { n: int }
 fn f(): int { 1 }
 struct P { #[Max { n: f() }] n: int } //! an attribute cannot call functions
 fn main() {}

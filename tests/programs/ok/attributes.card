@@ -1,12 +1,16 @@
 // Attributes are values of any struct or enum. `Type.of` reads them, and the names of fields and variants.
+#[Attribute { on: [.field] }]
 enum Check { min(int), max(int), filled }
 
+#[Attribute { on: [.struct, .field, .variant] }]
 struct Column { name: str, unique: bool }
 
 // Without fields, its name is enough.
+#[Attribute { on: [.enum, .field] }]
 struct Secret {}
 
 // An attribute can hold a function.
+#[Attribute { on: [.field] }]
 struct Rule { test: fn(str): bool, hint: str }
 fn has_at($s: str): bool { $s.contains?("@") }
 
@@ -113,7 +117,7 @@ fn main() {
 
   print($type.fields[3])
   //> Type.Field { name: "email", attributes: [Rule { test: fn(..), hint: "an email has an `@`" }], type_name: "str", public: false }
-  print(Type.of<Secret>()) //> Type { name: "Secret", attributes: [], fields: [], variants: [] }
+  print(Type.of<Secret>()) //> Type { name: "Secret", attributes: [Attribute { on: [enum, field] }], fields: [], variants: [] }
 
   // Other types only have a name.
   print([Type.of(5).name, Type.of(2.5).name, Type.of([1]).name, Type.of((1, 2)).name, Type.of("a").name])

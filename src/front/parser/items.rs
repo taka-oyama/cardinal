@@ -1,4 +1,5 @@
 use super::*;
+use std::mem::take;
 
 impl Parser {
     // ---- items ----
@@ -111,7 +112,6 @@ impl Parser {
     }
 
     pub(super) fn item(&mut self) -> R<Item> {
-        const ITEMS: &str = "`fn`, `struct`, `enum`, `trait`, `extend`, `const` or `test`";
         if self.is_word("test") {
             return Ok(Item::Test(self.test()?));
         }
@@ -119,6 +119,15 @@ impl Parser {
             return Err(d);
         }
         let attributes = self.attributes()?;
+        let first = attributes.first().map(|a| a.span);
+        let item = self.item_with(attributes)?;
+        self.covers(first);
+        Ok(item)
+    }
+
+    /// An item after its attributes.
+    fn item_with(&mut self, attributes: Vec<Expr>) -> R<Item> {
+        const ITEMS: &str = "`fn`, `struct`, `enum`, `trait`, `extend`, `const` or `test`";
         let start = self.span();
         let public = self.public()?;
         if self.marks_over(0) && self.peek_at(1) == &Tok::Kw("fn") {
@@ -130,14 +139,10 @@ impl Parser {
             self.after_pub()?;
         }
         if let Some(first) = attributes.first()
-            && !self.is("struct")
-            && !self.is("enum")
-            && !self.is("fn")
+            && !matches!(self.peek(), Tok::Kw("struct" | "enum" | "fn" | "trait" | "const"))
         {
-            return Err(Diag::new(
-                first.span,
-                "an attribute goes on a struct, an enum, a field, a variant or a function",
-            ));
+            return Err(Diag::new(first.span, "an attribute cannot go on this")
+                .help("it goes on a struct, an enum, a field, a variant, a function, a constant or a trait"));
         }
         if self.is_word("extend") {
             return self.extend(start);
@@ -250,13 +255,14 @@ impl Parser {
                 let generics = self.generics()?;
                 Ok(Item::Trait {
                     head: start.to(self.prev_span()),
+                    attributes,
                     public,
                     name,
                     generics,
                     fns: self.members(&Owner::Trait)?.fns,
                 })
             }
-            "const" => Ok(Item::Const(self.constant(start, public)?)),
+            "const" => Ok(Item::Const(self.constant(start, attributes, public)?)),
             _ => Err(self.unexpected(ITEMS)),
         }
     }
@@ -324,6 +330,12 @@ impl Parser {
         Ok(out)
     }
 
+    /// Notes that what has just ended belongs to the attributes that start with this one, if it has some.
+    fn covers(&mut self, first: Option<Span>) {
+        let end = self.prev_span();
+        self.attributed.extend(first.map(|first| first.to(end)));
+    }
+
     /// Takes a `pub`, if it is next.
     pub(super) fn public(&mut self) -> R<bool> {
         if !self.is_word("pub") {
@@ -353,7 +365,7 @@ impl Parser {
         Err(Diag::new(self.prev_span(), msg).help(help))
     }
 
-    pub(super) fn constant(&mut self, start: Span, public: bool) -> R<Const> {
+    pub(super) fn constant(&mut self, start: Span, attributes: Vec<Expr>, public: bool) -> R<Const> {
         self.bump();
         let name = self.ident("a constant name")?;
         if self.is("=") || self.is(":=") {
@@ -371,6 +383,7 @@ impl Parser {
         self.end_of_stmt()?;
         Ok(Const {
             head,
+            attributes,
             public,
             name,
             ty,
@@ -548,13 +561,18 @@ impl Parser {
         self.note(mark::BLOCK);
         self.expect("{")?;
         let mut parts = Vec::new();
+        // Those of the first method or constant.
+        let mut left = Vec::new();
         while !self.is("}") && !self.at_member() {
             self.starts();
             let attributes = self.attributes()?;
-            if let Some(first) = attributes.first().filter(|_| self.at_member()) {
-                return Err(no_attributes(first.span));
+            if self.at_member() {
+                left = attributes;
+                break;
             }
+            let first = attributes.first().map(|a| a.span);
             parts.push(part(self, attributes)?);
+            self.covers(first);
             if !self.eat(",") && !self.toks[self.pos].nl && !self.is("}") && !self.at_member() {
                 return Err(self.unexpected("`,`, a new line or `}`"));
             }
@@ -562,7 +580,7 @@ impl Parser {
         if self.is("}") {
             self.note(mark::PARTS_END);
         }
-        let members = self.rest_of_members(&Owner::Type { parts: what })?;
+        let members = self.rest_of_members(&Owner::Type { parts: what }, left)?;
         Ok((parts, Members { traits, ..members }, end))
     }
 
@@ -643,15 +661,19 @@ impl Parser {
     pub(super) fn members(&mut self, of: &Owner) -> R<Members> {
         self.note(mark::BLOCK);
         self.expect("{")?;
-        self.rest_of_members(of)
+        self.rest_of_members(of, vec![])
     }
 
-    /// Constants and methods up to the `}`, which it consumes.
-    pub(super) fn rest_of_members(&mut self, of: &Owner) -> R<Members> {
+    /// Constants and methods up to the `}`, which it consumes. `left` holds the attributes of the first one,
+    /// if they are read already.
+    pub(super) fn rest_of_members(&mut self, of: &Owner, mut left: Vec<Expr>) -> R<Members> {
         let mut out = Members::default();
         while !self.eat("}") {
             self.starts();
-            let attributes = self.attributes()?;
+            let attributes = match left.is_empty() {
+                true => self.attributes()?,
+                false => take(&mut left),
+            };
             if !self.at_member() && matches!(self.peek(), Tok::Ident(_)) {
                 match of {
                     Owner::Type { parts } => {
@@ -665,9 +687,7 @@ impl Parser {
                     Owner::Trait => {}
                 }
             }
-            if let Some(first) = attributes.first() {
-                return Err(no_attributes(first.span));
-            }
+            let first = attributes.first().map(|a| a.span);
             let start = self.span();
             let public = self.public()?;
             let over = self.over(of)?;
@@ -690,7 +710,8 @@ impl Parser {
                     return Err(Diag::new(self.span(), "a trait has no constants")
                         .help("declare a method that gives the value, or put this in a type"));
                 }
-                out.consts.push(self.constant(start, public)?);
+                out.consts.push(self.constant(start, attributes, public)?);
+                self.covers(first);
                 continue;
             }
             if !self.is("fn") {
@@ -705,10 +726,12 @@ impl Parser {
             }
             out.fns.push(Fn {
                 head: start.to(func.head),
+                attributes,
                 over,
                 native,
                 ..func
             });
+            self.covers(first);
             self.no_comma("a method")?;
         }
         Ok(out)

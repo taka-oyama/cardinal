@@ -474,19 +474,52 @@ fn run_check(args: &[&str]) -> (String, String, Option<i32>) {
 /// Each `//? text` in `tests/warnings` is a warning for its line, and there are no others.
 #[test]
 fn warnings() {
-    let (out, errors, code) = run_check(&["warnings"]);
+    check_marked("warnings", "warning", "warnings");
+}
+
+/// The same for the uses of what is deprecated, in `tests/deprecations`.
+#[test]
+fn deprecations() {
+    check_marked("deprecations", "deprecated", "deprecations");
+
+    // They only fail if they are asked to, and do not count as warnings.
+    let of = |args: &[&str]| run_check(&[args, &["deprecations"]].concat()).2;
+    assert_eq!(of(&["--deny-warnings"]), Some(0));
+    assert_eq!(of(&["--deny-deprecations"]), Some(1));
+    assert_eq!(of(&["--deny-warnings", "--deny-deprecations"]), Some(1));
+    assert_eq!(run_check(&["--deny-deprecations", "checks/warns.card"]).2, Some(0));
+    let (out, errors, code) = run_check(&["warnings/variables.card", "deprecations/main.card"]);
+    assert!(
+        out.starts_with("2 files checked: ") && out.ends_with(" warnings, 4 deprecations\n"),
+        "{out}{errors}"
+    );
+    assert_eq!(code, Some(0));
+
+    // Only `cardinal check` shows them.
+    let out = Command::new(env!("CARGO_BIN_EXE_cardinal"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["run", "tests/deprecations/main.card"])
+        .output()
+        .unwrap();
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+}
+
+/// Checks the files in a folder of `tests`. Each `//? text` in them has to show as this `kind` of problem for its
+/// line, or for the one above if it stands alone, and there are no others.
+fn check_marked(folder: &str, kind: &str, kinds: &str) {
+    let (out, errors, code) = run_check(&[folder]);
     let mut found = Vec::new();
     let mut lines = errors.lines();
     while let Some(line) = lines.next() {
-        if let Some(msg) = line.strip_prefix("warning: ") {
+        if let Some((found_kind, msg)) = line.split_once(": ").filter(|_| line.starts_with(char::is_alphabetic)) {
+            assert_eq!(found_kind, kind, "{errors}");
             let place = lines.next().unwrap().split_once("--> ").unwrap().1;
             found.push(format!("{}: {msg}", place.rsplit_once(':').unwrap().0));
         }
-        assert!(!line.starts_with("error: "), "{errors}");
     }
     let mut want = Vec::new();
     let mut files = 0;
-    let mut folders = vec![PathBuf::from("warnings")];
+    let mut folders = vec![PathBuf::from(folder)];
     while let Some(folder) = folders.pop() {
         for e in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(&folder)).unwrap() {
             let path = folder.join(e.unwrap().file_name());
@@ -496,9 +529,13 @@ fn warnings() {
                 continue;
             }
             files += 1;
+            let mut at = 0;
             for (i, line) in std::fs::read_to_string(full).unwrap().lines().enumerate() {
+                if !line.trim_start().starts_with("//? ") {
+                    at = i + 1;
+                }
                 if let Some((_, msg)) = line.split_once("//? ") {
-                    want.push(format!("{}:{}: {msg}", path.display(), i + 1));
+                    want.push(format!("{}:{at}: {msg}", path.display()));
                 }
             }
         }
@@ -506,7 +543,7 @@ fn warnings() {
     found.sort();
     want.sort();
     assert_eq!(found, want);
-    assert_eq!(out, format!("{files} files checked: {} warnings\n", want.len()));
+    assert_eq!(out, format!("{files} files checked: {} {kinds}\n", want.len()));
     assert_eq!(code, Some(0));
 }
 

@@ -237,7 +237,7 @@ impl Checker<'_> {
                 }
                 let acts = |i: &Item| match i {
                     Item::Extend { .. } => true,
-                    Item::Fn(f) => !f.attributes.is_empty(),
+                    Item::Fn(f) => self.has_route(f),
                     _ => false,
                 };
                 if f.items.iter().any(acts) {

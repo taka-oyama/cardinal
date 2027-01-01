@@ -17,6 +17,7 @@ struct SignUp impl Codec {
   invited_by: option<int>
 }
 
+#[Attribute { on: [.field] }]
 enum Check { filled, min(int), max(int) }
 
 // Checks a value of any struct.

@@ -1,0 +1,54 @@
+// An attribute says where it can stand, and can be on everything that has a name.
+const PARTS: arr<Attribute.Place> = [.field, .variant]
+
+#[Attribute { on: PARTS }]
+struct Label { text: str }
+
+#[Attribute { on: [.struct, .enum, .field, .variant, .fn, .const, .trait] }]
+enum Mark { slow, since(int) }
+
+#[Mark.slow]
+const LIMIT: int = 10
+
+#[Mark.slow, Mark.since(LIMIT)]
+trait Draws {
+  #[Mark.slow] fn draw($self): str
+  #[Mark.slow]
+  fn twice($self): str { $self.draw() + $self.draw() }
+}
+
+#[Mark.since(2)]
+pub struct Card impl Draws {
+  #[Label { text: "the name" }]
+  pub name: str
+  #[Mark.slow] #[Mark.since(1)]
+  pub const MAX: int = 13
+  #[Mark.slow]
+  pub fn new($name: str): self { self { name: $name } }
+  #[Mark.slow] over fn twice($self): str { $"{$self.name}, twice" }
+  // Those without any can stand between them.
+  fn draw($self): str { $self.name }
+}
+
+// The first method or constant can have some too, also without any field or variant in front of it.
+struct Empty { #[Mark.slow] const ZERO: int = 0 }
+enum Size { #[Label { text: "S" }] small, #[Mark.slow] fn one(): int { 1 } }
+
+extend int impl Draws {
+  #[Mark.slow]
+  const SIGN: str = "#"
+  #[Mark.slow]
+  fn draw($self): str { $"{self.SIGN}{$self}" }
+}
+
+#[Mark.slow]
+pub fn cards(): arr<Card> { [Card.new("Ace")] }
+
+fn main() {
+  for $card in cards() { print($"{$card.draw()} {$card.twice()} {Card.MAX}") } //> Ace Ace, twice 13
+  print($"{5.twice()} {Empty.ZERO} {Size.one()} {LIMIT}")                      //> #5#5 0 1 10
+  print(Type.of<Card>().attributes<Mark>())                                    //> [since(2)]
+  print(Type.of<Card>().fields[0].attribute<Label>())                          //> some(Label { text: "the name" })
+  print(Type.of<Size>().variants[0].attribute<Label>())                        //> some(Label { text: "S" })
+  print(Type.of<Label>().attribute<Attribute>())                               //> some(Attribute { on: [field, variant] })
+}

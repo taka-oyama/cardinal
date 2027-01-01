@@ -1,0 +1,10 @@
+// The `use` lines are left out, as the uses below them show.
+use shop.cart
+use shop.cart.{Cart, total as all}
+
+fn main() {
+  print($"{all()} {cart.total()} {cart.sum()}") //? `total`: use `cart.sum`
+  //? `total`: use `cart.sum`
+  print(Cart {})      //? `Cart`: use `Basket`
+  print(cart.Cart {}) //? `Cart`: use `Basket`
+}

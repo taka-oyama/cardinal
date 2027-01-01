@@ -433,7 +433,7 @@ pub struct Type {
 
   /// The first attribute of the type `T`, which a call always names.
   ///
-  /// struct Table { name: str }
+  /// #[Attribute { on: [.struct] }] struct Table { name: str }
   /// #[Table { name: "users" }] struct User { id: int }
   /// fn main() {
   ///   print(Type.of<User>().attribute<Table>())   //> some(Table { name: "users" })
@@ -442,7 +442,7 @@ pub struct Type {
 
   /// All attributes of the type `T`, which a call always names.
   ///
-  /// struct Tag { name: str }
+  /// #[Attribute { on: [.struct] }] struct Tag { name: str }
   /// #[Tag { name: "a" }, Tag { name: "b" }] struct User { id: int }
   /// fn main() {
   ///   print(Type.of<User>().attributes<Tag>().map(|$t| $t.name))   //> ["a", "b"]
@@ -482,7 +482,7 @@ pub struct Type.Field {
 
   /// The first attribute of the type `T`, which a call always names.
   ///
-  /// struct Label { text: str }
+  /// #[Attribute { on: [.field] }] struct Label { text: str }
   /// struct User { #[Label { text: "ID" }] id: int }
   /// fn main() {
   ///   print(Type.of<User>().fields[0].attribute<Label>())   //> some(Label { text: "ID" })
@@ -491,7 +491,7 @@ pub struct Type.Field {
 
   /// All attributes of the type `T`, which a call always names.
   ///
-  /// struct Label { text: str }
+  /// #[Attribute { on: [.field] }] struct Label { text: str }
   /// struct User { #[Label { text: "ID" }] id: int }
   /// fn main() {
   ///   print(Type.of<User>().fields[0].attributes<Label>())   //> [Label { text: "ID" }]
@@ -509,7 +509,7 @@ pub struct Type.Variant {
 
   /// The first attribute of the type `T`, which a call always names.
   ///
-  /// struct Label { text: str }
+  /// #[Attribute { on: [.variant] }] struct Label { text: str }
   /// enum Size { #[Label { text: "S" }] small, large }
   /// fn main() {
   ///   print(Type.of<Size>().variants.map(|$v| $v.attribute<Label>()))   //> [some(Label { text: "S" }), none]
@@ -518,7 +518,7 @@ pub struct Type.Variant {
 
   /// All attributes of the type `T`, which a call always names.
   ///
-  /// struct Label { text: str }
+  /// #[Attribute { on: [.variant] }] struct Label { text: str }
   /// enum Size { #[Label { text: "S" }] small, large }
   /// fn main() {
   ///   print(Type.of<Size>().variants.map(|$v| $v.attributes<Label>().len()))   //> [1, 0]
@@ -555,6 +555,7 @@ enum task<T> {
 
 /// Reads and writes JSON. As attributes, `key` goes on a field or a variant, `skip` on a field, and `case` on the
 /// whole type.
+#[Attribute { on: [.struct, .enum, .field, .variant] }]
 pub enum Json {
   key(str)
   skip
@@ -794,6 +795,37 @@ pub struct lazy<T> {
   ///
   /// lazy.new(|| 6 * 7).loaded?()   //> false
   pub fn loaded?($self): bool { $self.cell.get().some?() }
+}
+
+// The checker looks at the values of the next three, which must follow in this order.
+/// Marks a struct or an enum as an attribute, and says where it can stand.
+///
+/// #[Attribute { on: [.field] }]
+/// struct Label { text: str }
+/// struct User { #[Label { text: "ID" }] id: int }
+/// fn main() {
+///   print(Type.of<User>().fields[0].attribute<Label>())   //> some(Label { text: "ID" })
+/// }
+#[Attribute { on: [.struct, .enum] }]
+pub struct Attribute {
+  /// All the places where it can stand.
+  pub on: arr<Attribute.Place>
+}
+
+/// A place for an attribute. Methods count as `fn`.
+pub enum Attribute.Place { struct, enum, field, variant, fn, const, trait }
+
+/// Marks what should not be used anymore. `cardinal check` shows where it still is, with the message.
+///
+/// #[Deprecated { message: "use `Player`" }]
+/// struct User { name: str }
+/// fn main() {
+///   print(Type.of<User>().attribute<Deprecated>().unwrap().message)   //> use `Player`
+/// }
+#[Attribute { on: [.struct, .enum, .field, .variant, .fn, .const, .trait] }]
+pub struct Deprecated {
+  /// One line that says what to use instead.
+  pub message: str
 }
 
 /// What `str.natural` gives.
