@@ -59,7 +59,7 @@ pub(super) fn no_type_fn(type_: &str, name: &ast::Ident) -> Option<Diag> {
             "make one with `b\"..\"`, `bin.new()`, `bin.from_arr(..)`, `bin.from_str(..)`, `bin.from_hex(..)` or `bin.from_base64(..)`"
         }
         "dur" => "make one with `5s`, `dur.from_secs($n)` or `dur.parse($text)`",
-        "instant" => "make one with `@\"2026-12-27T12:00:00Z\"`, `instant.now()` or `instant.parse($text)`",
+        "instant" => "make one with `i\"2026-12-27T12:00:00Z\"`, `instant.now()` or `instant.parse($text)`",
         "secret" => "make one with `secret.new($text)`",
         "regex" => "make one with `/pattern/` or `regex.new($pattern)`",
         "path" => "make one with `p\"..\"` or `path.new($text)`",

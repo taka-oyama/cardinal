@@ -7,5 +7,5 @@ pub struct Instant {
 }
 
 pub fn prelude_consts(): (uuid, dur, instant, instant) {
-  (uuid.NIL, dur.ZERO, instant.EPOCH, @"2026-12-27 12:00Z")
+  (uuid.NIL, dur.ZERO, instant.EPOCH, i"2026-12-27 12:00Z")
 }

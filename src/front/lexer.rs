@@ -13,7 +13,7 @@ pub enum Tok {
     Float(f64),
     /// A number and a unit of time, as in `250ms`, in nanoseconds.
     Duration(i128),
-    /// A point in time, as in `@"2026-12-27T12:00:00Z"`, in nanoseconds since 1970.
+    /// A point in time, as in `i"2026-12-27T12:00:00Z"`, in nanoseconds since 1970.
     Instant(i128),
     /// A compiled-and-checked regex literal, as in `/\d+/i`.
     Regex(Rc<crate::regex::Regex>),
@@ -349,14 +349,14 @@ impl Lexer<'_> {
                 }
             } else if c == '\'' {
                 self.char_or_label()?
-            } else if self.rest().starts_with("@\"") {
-                self.instant()?
             } else if c == '/' && can_start_regex(out.last(), nl, parens) {
                 self.regex()?
             } else if self.rest().starts_with("b\"") {
                 self.byte_lit()?
             } else if self.rest().starts_with("h\"") {
                 self.hex_lit()?
+            } else if self.rest().starts_with("i\"") {
+                self.instant()?
             } else if self.rest().starts_with("p\"") {
                 self.path_lit()?
             } else if c.is_alphabetic() || c == '_' {
@@ -407,7 +407,7 @@ impl Lexer<'_> {
         }
     }
 
-    /// `@"2026-12-27T12:00:00Z"` or `@"2026-12-27 21:00+09:00"`.
+    /// `i"2026-12-27T12:00:00Z"` or `i"2026-12-27 21:00+09:00"`.
     fn instant(&mut self) -> Result<Tok, Diag> {
         let start = self.pos;
         self.pos += 2;
@@ -429,7 +429,7 @@ impl Lexer<'_> {
             let span = self.span(start);
             match crate::time::parse_local(text) {
                 Ok(_) => Diag::new(span, "an instant needs its offset from UTC").help(format!(
-                    "write `@\"{text}Z\"` for UTC, or an offset such as `+09:00` in place of the `Z`"
+                    "write `i\"{text}Z\"` for UTC, or an offset such as `+09:00` in place of the `Z`"
                 )),
                 Err(_) => Diag::new(span, msg),
             }

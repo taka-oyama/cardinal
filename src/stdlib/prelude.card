@@ -2007,23 +2007,23 @@ fn __instant_floor_div($a: __i128, $b: __i128): int {
   ($a / $b - $down) as int
 }
 
-/// A point in time, the same everywhere, as in `@"2026-12-27 12:00Z"`. `$t + 5m` is another one, and `$a - $b` the
+/// A point in time, the same everywhere, as in `i"2026-12-27 12:00Z"`. `$t + 5m` is another one, and `$a - $b` the
 /// `dur` between two. What the clocks show then depends on the time zone, see `time.DateTime`.
 extend instant {
   /// The start of 1970 in UTC.
-  const EPOCH: self = @"1970-01-01T00:00:00Z"
+  const EPOCH: self = i"1970-01-01T00:00:00Z"
   /// The first one there is, 292 billion years ago.
-  const MIN: self = @"-292277022657-01-27T08:29:52Z"
+  const MIN: self = i"-292277022657-01-27T08:29:52Z"
   /// The last one there is, in 292 billion years.
-  const MAX: self = @"+292277026596-12-04T15:30:07.999999999Z"
+  const MAX: self = i"+292277026596-12-04T15:30:07.999999999Z"
   /// The start of the year 1000, for what has no start. Unlike `MIN`, most databases and languages can hold it.
-  const FAR_PAST: self = @"1000-01-01T00:00:00Z"
+  const FAR_PAST: self = i"1000-01-01T00:00:00Z"
   /// The end of the year 9999, for what never ends. Unlike `MAX`, most databases and languages can hold it.
-  const FAR_FUTURE: self = @"9999-12-31T23:59:59.999999Z"
+  const FAR_FUTURE: self = i"9999-12-31T23:59:59.999999Z"
 
   /// The time by the clock of the system. That can be set back, so measure with a `time.Stopwatch`.
   ///
-  /// instant.now() > @"2026-12-27 12:00Z"   //> true
+  /// instant.now() > i"2026-12-27 12:00Z"   //> true
   pub fn now(): self { __instant_from_nanos(__now()) }
 
   /// Reads a time with its offset, as RFC 3339 and ISO 8601 write it.
@@ -2058,19 +2058,19 @@ extend instant {
 
   /// The milliseconds since the start of 1970 in UTC, rounded down.
   ///
-  /// @"1970-01-01 00:00:02Z".to_epoch_millis()   //> 2000
+  /// i"1970-01-01 00:00:02Z".to_epoch_millis()   //> 2000
   pub fn to_epoch_millis($self): int { __instant_floor_div(__instant_nanos($self), 1_000_000) }
 
   /// The microseconds since the start of 1970 in UTC, rounded down.
   ///
-  /// @"1970-01-01 00:00:02Z".to_epoch_micros()   //> 2000000
+  /// i"1970-01-01 00:00:02Z".to_epoch_micros()   //> 2000000
   pub fn to_epoch_micros($self): int { __instant_floor_div(__instant_nanos($self), 1_000) }
   /// The nanoseconds since 1970 began. They fit in an `int` only from 1677 to 2262.
   pub fn to_epoch_nanos($self): int { __nanos_in_int(__instant_nanos($self)) }
 
   /// The time that much later, or `none` beyond `MIN` or `MAX`.
   ///
-  /// @"2026-12-27 12:00Z".checked_add(90m)   //> some(2026-12-27T13:30:00Z)
+  /// i"2026-12-27 12:00Z".checked_add(90m)   //> some(2026-12-27T13:30:00Z)
   /// instant.MAX.checked_add(1s)             //> none
   pub fn checked_add($self, $duration: dur): option<self> {
     __instant_checked(__instant_nanos($self) + __instant_limited($duration))
@@ -2078,7 +2078,7 @@ extend instant {
 
   /// The time that much earlier, or `none` beyond `MIN` or `MAX`.
   ///
-  /// @"2026-12-27 12:00Z".checked_sub(90m)   //> some(2026-12-27T10:30:00Z)
+  /// i"2026-12-27 12:00Z".checked_sub(90m)   //> some(2026-12-27T10:30:00Z)
   pub fn checked_sub($self, $duration: dur): option<self> {
     __instant_checked(__instant_nanos($self) - __instant_limited($duration))
   }
@@ -2107,12 +2107,12 @@ extend instant {
 
   /// The time that much later, as with `+`. It stops the program beyond `MIN` or `MAX`.
   ///
-  /// @"2026-12-27 12:00Z".add(90m)   //> 2026-12-27T13:30:00Z
+  /// i"2026-12-27 12:00Z".add(90m)   //> 2026-12-27T13:30:00Z
   pub fn add($self, $duration: dur): self { $self + $duration }
 
   /// The time that much earlier. It stops the program beyond `MIN` or `MAX`. A `-` only takes another `instant`.
   ///
-  /// @"2026-12-27 12:00Z".sub(90m)   //> 2026-12-27T10:30:00Z
+  /// i"2026-12-27 12:00Z".sub(90m)   //> 2026-12-27T10:30:00Z
   pub fn sub($self, $duration: dur): self { __instant_at(__instant_nanos($self) - __instant_limited($duration)) }
   /// Negative if `$other` is the later one.
   pub fn since($self, $other: self): dur { $self - $other }

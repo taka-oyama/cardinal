@@ -279,7 +279,7 @@ fn local_time_zone() {
 use time.TimeZone
 fn main() {
   $zone := TimeZone.local()
-  print($"{$zone.name()} {$zone.at(@"2026-07-01T12:00:00Z")}")
+  print($"{$zone.name()} {$zone.at(i"2026-07-01T12:00:00Z")}")
 }
 "#,
     );

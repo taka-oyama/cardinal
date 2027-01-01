@@ -65,7 +65,7 @@ pub struct FixedClock impl Clock {
 
   /// One that stands still at this point in time.
   ///
-  /// time.FixedClock.new(@"2026-12-27 12:00Z").now()   //> 2026-12-27T12:00:00Z
+  /// time.FixedClock.new(i"2026-12-27 12:00Z").now()   //> 2026-12-27T12:00:00Z
   pub fn new($at: instant, $zone: TimeZone = TimeZone.UTC): self { self { at: $at, zone: $zone } }
   pub fn now($self): instant { $self.at }
   pub over fn zone($self): TimeZone { $self.zone }
@@ -83,7 +83,7 @@ pub struct VirtualClock impl Clock {
 
   /// Moves it on by this duration, or back by a negative one.
   ///
-  /// $clock := time.VirtualClock.new(@"2026-12-27 12:00Z")
+  /// $clock := time.VirtualClock.new(i"2026-12-27 12:00Z")
   /// $clock.advance!(1h)
   /// $clock.now()   //> 2026-12-27T13:00:00Z
   pub fn advance!(&$self, $duration: dur) { $self.at = $self.at.add($duration) }
@@ -406,7 +406,7 @@ pub struct DateTime impl Ord<instant>, Codec<str> {
   /// This point in time as the clocks of `$zone` show it.
   ///
   /// $tokyo := time.TimeZone.new("Asia/Tokyo").unwrap()
-  /// time.DateTime.from_instant(@"2026-12-27 12:00Z", $tokyo).hour()   //> 21
+  /// time.DateTime.from_instant(i"2026-12-27 12:00Z", $tokyo).hour()   //> 21
   pub fn from_instant($instant: instant, $zone: TimeZone = TimeZone.UTC): self {
     match __zoned($zone.name, __instant_nanos($instant)) {
       ok($t) => self.from($t),

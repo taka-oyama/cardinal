@@ -339,14 +339,14 @@ A decimal is worked out exactly. What is no whole number of nanoseconds, such as
 
 ### Instants
 
-An [`instant`](#instant) is written in quotes with `@` in front, in RFC 3339 / ISO 8601 form with `Z` for UTC or an offset. Seconds may be left out, and a single space may stand in place of `T`:
+An [`instant`](#instant) is written in quotes with `i` in front, in RFC 3339 / ISO 8601 form with `Z` for UTC or an offset. Seconds may be left out, and a single space may stand in place of `T`:
 
 ```
-const LAUNCH: instant = @"2026-12-27 12:00Z"
+const LAUNCH: instant = i"2026-12-27 12:00Z"
 
 fn main() {
   print(LAUNCH)                                  //> 2026-12-27T12:00:00Z
-  print(@"2026-12-27T21:00:00.25+09:00" == LAUNCH + 250ms)   //> true
+  print(i"2026-12-27T21:00:00.25+09:00" == LAUNCH + 250ms)   //> true
   print((LAUNCH + 90m) - LAUNCH)                 //> 1h 30m
 }
 ```
@@ -433,7 +433,7 @@ It is canonicalized before the program runs and works in constants and patterns.
 | `regex` | A compiled regular expression, as in `/\d+/i`. See [`regex`](#regex) |
 | `path` | A file system path, as in `p"photos/cat.png"`. See [`path`](#paths-1) |
 | `dur` | A length of time, as in `5s` |
-| `instant` | A point in time, as in `@"2026-12-27T12:00:00Z"`. See [`instant`](#instant) |
+| `instant` | A point in time, as in `i"2026-12-27T12:00:00Z"`. See [`instant`](#instant) |
 | `arr<T>` | A list of items of one type |
 | `map<K, V>` | Keys with values, in the order in which the keys were added |
 | `(A, B)`, `(A, B, C)`, .. | A tuple of two or more parts |
@@ -834,7 +834,7 @@ Patterns stand in `match`, after `is`, on the left of `:=`, in `for` and in para
 | `_` | Everything |
 | `$x` | Everything, and declares the variable with a copy |
 | `5`, `-5`, `'a'`, `"text"`, `true` | That value |
-| `b"GIF"`, `h"4749"`, `@"2026-12-27 12:00Z"` | That [`bin`](#bytes) or [`instant`](#instants) |
+| `b"GIF"`, `h"4749"`, `i"2026-12-27 12:00Z"` | That [`bin`](#bytes) or [`instant`](#instants) |
 | `/\d+/`, `/hi/i` | A `str` that matches that [`regex`](#regex) (or a `regex` equal to it) |
 | `LIMIT`, `Status.NOT_FOUND` | What equals that [constant](#16-constants) (a `regex` constant also matches a `str`) |
 | `1...5`, `1..<5` | A range of `int`s, `char`s or `float`s |
@@ -2898,7 +2898,7 @@ It is shown as in `1d 2h 30m 4.5s`, `250ms` or `-(1h 30m)`. In JSON, routes and 
 
 ### `instant`
 
-A point in time, the same everywhere, in nanoseconds since 1970 UTC. It can be [written out](#instants) as `@"2026-12-27T12:00:00Z"` or `@"2026-12-27 12:00Z"`, compared, sorted, used as a key of a `map`, written to JSON (with subseconds when present), and taken in a route, query or form.
+A point in time, the same everywhere, in nanoseconds since 1970 UTC. It can be [written out](#instants) as `i"2026-12-27T12:00:00Z"` or `i"2026-12-27 12:00Z"`, compared, sorted, used as a key of a `map`, written to JSON (with subseconds when present), and taken in a route, query or form.
 
 | Constant, function or method | |
 | --- | --- |
@@ -2940,7 +2940,7 @@ use time.{Date, DateTime, Stopwatch, TimeZone}
 struct Order impl Codec { id: int, created_at: instant }
 
 fn main() {
-  $t := @"2026-12-27T21:00:00+09:00"
+  $t := i"2026-12-27T21:00:00+09:00"
   print($t)                                      //> 2026-12-27T12:00:00Z
   print($t + 90m)                                //> 2026-12-27T13:30:00Z
   print(Json.encode(Order { id: 1, created_at: $t }))
@@ -2975,7 +2975,7 @@ use time.{DateTime, TimeZone}
 
 fn main() {
   $long := dur.from_days(200_000_000_000_000)
-  $t := @"2026-12-27T12:00:00Z"
+  $t := i"2026-12-27T12:00:00Z"
   print($t.checked_add($long))                   //> none
   print($t.saturating_add($long))                //> +292277026596-12-04T15:30:07.999999999Z
   print($t.saturating_add($long) == instant.MAX)   //> true
@@ -2983,7 +2983,7 @@ fn main() {
   $tokyo := try! TimeZone.new("Asia/Tokyo")
   print(DateTime.max($tokyo).instant() == instant.MAX)   //> true
 
-  $end := @"2026-12-31T00:00:00Z"
+  $end := i"2026-12-31T00:00:00Z"
   print($t.add(dur.from_days(30)).clamp(latest: $end))   //> 2026-12-31T00:00:00Z
 }
 ```
@@ -3054,7 +3054,7 @@ fn main() {
   $leap := try! Date.new(2028, 2, 29)
   print($leap.add_years(1))                      //> 2029-02-28
 
-  $t := @"2026-01-31T20:00:00Z"
+  $t := i"2026-01-31T20:00:00Z"
   $tokyo := try! TimeZone.new("Asia/Tokyo")
   print($tokyo.at($t).add_months(1))             //> 2026-03-01T05:00:00+09:00[Asia/Tokyo]
 }
@@ -3140,13 +3140,13 @@ use time.{Clock, FixedClock, TimeZone, VirtualClock}
 fn expired?($clock: Clock, $until: instant): bool { $clock.now() >= $until }
 
 fn main() {
-  $clock := VirtualClock.new(@"2026-12-27T12:00:00Z")
-  $deadline := @"2026-12-27T13:00:00Z"
+  $clock := VirtualClock.new(i"2026-12-27T12:00:00Z")
+  $deadline := i"2026-12-27T13:00:00Z"
   print(expired?($clock, $deadline))             //> false
   $clock.advance!(1h)
   print(expired?($clock, $deadline))             //> true
   $tokyo := try! TimeZone.new("Asia/Tokyo")
-  print(FixedClock.new(@"2026-12-27T20:00:00Z", $tokyo).now_local().date())   //> 2026-12-28
+  print(FixedClock.new(i"2026-12-27T20:00:00Z", $tokyo).now_local().date())   //> 2026-12-28
 }
 ```
 
@@ -3168,7 +3168,7 @@ fn main() {
   print($watch.elapsed() >= 20ms)                //> true
 
   // Until a point in time. This one has passed, so there is no wait.
-  $start := @"2026-12-27T12:00:00Z"
+  $start := i"2026-12-27T12:00:00Z"
   time.sleep($start - instant.now())
   print("started")                               //> started
 }
@@ -4676,7 +4676,7 @@ fn main() {
 
 ## 22. Grammar
 
-`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name`, `NL` a newline or `;`, `LABEL` a name after a `'`, `DURATION` a number with a unit of time, `INSTANT` a [time](#instants) such as `@"2026-12-27 12:00Z"`, `BIN` [bytes](#bytes) such as `b"GIF"`, and `PATH` a [path](#paths) such as `p"photos/cat.png"`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
+`{ x }` is any number of `x`, `[ x ]` an optional one, and `x % ","` is a list with commas between the items and optionally after the last. `VAR` is `$name`, `NL` a newline or `;`, `LABEL` a name after a `'`, `DURATION` a number with a unit of time, `INSTANT` a [time](#instants) such as `i"2026-12-27 12:00Z"`, `BIN` [bytes](#bytes) such as `b"GIF"`, and `PATH` a [path](#paths) such as `p"photos/cat.png"`. Newlines are otherwise left out here, and follow [the rules above](#newlines).
 
 ```ebnf
 file        = [ "mod" path NL ] { use NL } { item } ;
