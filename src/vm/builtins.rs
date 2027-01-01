@@ -1361,6 +1361,7 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
             let a = &mut **Rc::make_mut(a);
             match b {
                 Push => a.push(take(&mut args[0])),
+                ArrAppend => a.extend_from_slice(items(&args[0])),
                 Pop => return Ok(option(a.pop())),
                 Insert => {
                     let i = index(&args[0], a.len() + 1, span)?;

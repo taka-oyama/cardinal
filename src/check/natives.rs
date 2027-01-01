@@ -137,6 +137,7 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("arr.__shuffle!", Some(B::Shuffle)),
     ("arr.__shuffle_by!", Some(B::ShuffleBy)),
     ("arr.__sort_by_keys!", Some(B::SortByKeys)),
+    ("arr.append!", Some(B::ArrAppend)),
     ("arr.clear!", Some(B::Clear)),
     ("arr.contains?", Some(B::ArrContains(None))),
     ("arr.empty?", Some(B::IsEmpty)),

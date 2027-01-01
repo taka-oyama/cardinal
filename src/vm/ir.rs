@@ -628,6 +628,7 @@ pub enum Builtin {
     SortByKeys,
     Join,
     Push,
+    ArrAppend,
     Pop,
     Insert,
     RemoveAt,

@@ -2345,6 +2345,13 @@ extend<T> arr<T> {
   /// @xs   //> [1, 2, 3]
   native fn push!(&@self, $item: T)
 
+  /// Adds all items of another `arr` at the end.
+  ///
+  /// @xs := [1, 2]
+  /// @xs.append!([3, 4])
+  /// @xs   //> [1, 2, 3, 4]
+  native fn append!(&@self, $other: arr<T>)
+
   /// Takes out the last item, or gives `none` if there is none.
   ///
   /// @xs := [1, 2]

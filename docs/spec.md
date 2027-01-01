@@ -2790,6 +2790,7 @@ fn main() {
 | All methods of [`Iter`](#iter) | `map`, `filter`, `take`, `first` and more |
 | `last(): option<T>` | |
 | `push!($x)`, `pop!(): option<T>` | At the end |
+| `append!($other: arr<T>)` | Adds all items of `$other` at the end |
 | `insert!($i, $x)`, `remove!($i): T` | A bad position stops the program |
 | `sort(): arr<T>`, `sort_by($key): arr<T>` | A sorted copy, the lowest first. Equal items keep their order |
 | `reverse(): arr<T>` | A copy with the last item first |
