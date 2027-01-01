@@ -389,6 +389,10 @@ pub enum Builtin {
     Args,
     /// The id of this process.
     Pid,
+    /// The file that the program was started with.
+    ProgramPath,
+    /// When the interpreter started, in nanoseconds since 1970.
+    StartTime,
     /// How many cores the program can use.
     Cores,
     /// The time since 1970, in nanoseconds.
@@ -429,7 +433,7 @@ pub enum Builtin {
     /// A point in time in a time zone, given in UTC or as the clocks there show it.
     ZonedAt,
     ZonedShown,
-    /// A clock that never goes back, in nanoseconds since the program started.
+    /// A clock that never goes back, in nanoseconds since the interpreter started.
     Clock,
     /// `Once<T>` operations, used by `prelude.card`.
     OnceNew,

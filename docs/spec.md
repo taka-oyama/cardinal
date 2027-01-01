@@ -3823,7 +3823,7 @@ A variable that is not valid UTF-8 stops the program once it asks for that varia
 
 ### `proc`
 
-This module comes with the interpreter. It has what a program is started with, its arguments, what it ends with, its exit code, and its id. It also tells whether somebody has [asked the program to stop](#stopping-cleanly), and which [other signals](#other-signals) it got.
+This module comes with the interpreter. It has what a program is started with, its arguments and its file, what it ends with, its exit code, its id, and how long it has been running. It also tells whether somebody has [asked the program to stop](#stopping-cleanly), and which [other signals](#other-signals) it got.
 
 ```
 use proc
@@ -3842,6 +3842,9 @@ fn main(): int {
 | --- | --- |
 | `proc.args(): arr<str>` | The arguments for the program, without the name of its file |
 | `proc.pid(): int` | The id of the process, as `ps` shows it and `kill` takes it |
+| `proc.path(): path` | The [file that the program was started with](#the-file-and-the-start-of-a-program), as an absolute path |
+| `proc.start_time(): instant` | When the program started |
+| `proc.uptime(): dur` | How long it has been running since then |
 | `proc.stop_requested?($wait: dur = 0s): bool` | Whether Ctrl+C or a `SIGTERM` has asked the program to [stop](#stopping-cleanly) |
 | `proc.next_signal($signals: arr<Signal>, $wait: dur = 0s): option<Signal>` | One of these [other signals](#other-signals), if it has arrived |
 
@@ -3855,6 +3858,28 @@ Everything after the file on the command line is for the program, also what star
 | `proc.EXIT_PANIC` | 101 | What the interpreter gives if [an error stops the program](#errors-that-stop-the-program), such as a `panic` or an overflow |
 
 They are `int`s, and [`main`](#1-programs) can return any other number from 0 to 255 as well.
+
+#### The file and the start of a program
+
+`proc.path()` finds what is next to the program, from whichever folder it is started:
+
+```
+use proc
+
+fn main() {
+  $config := proc.path().with_name("config.json")   // such as /srv/app/config.json
+  print($config.absolute?())                        //> true
+  print($config.name())                             //> config.json
+
+  print(proc.start_time() <= instant.now())         //> true
+  print(proc.uptime() > 0s)                         //> true
+}
+```
+
+- The path is that of the `.card` file, and not of the `cardinal` command. It is the same in all [modules](#17-modules), and does not change while the program runs. In a [test](#20-tests), it is the file that is tested.
+- Links are not followed, and a `..` on the command line stays. [`fs.resolve`](#fs) gives the real path. A path that is not valid UTF-8 stops the program when it calls `proc.path()`.
+- The program starts with the interpreter, before its code is read and checked. In a test, this is when `cardinal test` started.
+- `proc.uptime()` uses a clock that never goes back, as a [`Stopwatch`](#time) does. `instant.now() - proc.start_time()` is wrong once somebody sets the clock of the system, so it is not the way to measure this.
 
 #### Stopping cleanly
 

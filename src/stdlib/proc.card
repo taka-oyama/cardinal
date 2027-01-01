@@ -1,8 +1,11 @@
-/// The arguments of the program, its id, its exit codes, and the signals that it gets.
+/// The arguments of the program, its file, its id, when it started, its exit codes, and the signals that it gets.
 mod proc
 
 native fn __args(): arr<str>
 native fn __pid(): int
+native fn __program_path(): path
+// In nanoseconds since 1970.
+native fn __start_time(): __i128
 // This waits at most for that many nanoseconds, as `__stop_requested` in the prelude does.
 native fn __next_signal($signals: arr<Signal>, $wait: __i128): option<Signal>
 
@@ -21,6 +24,18 @@ pub fn args(): arr<str> { __args() }
 
 /// The number that the system gave to this process, as `ps` shows it and `kill` takes it.
 pub fn pid(): int { __pid() }
+
+/// The file that the program was started with, as an absolute path. It is the same in all modules, and in a test
+/// it is the file that is tested. This finds what is next to the program, from whichever folder it is started:
+/// `proc.path().with_name("config.json")`. Links are not followed, which `fs.resolve` does.
+pub fn path(): path { __program_path() }
+
+/// When the program started, before its code was read. For how long it has been running, take `uptime`.
+pub fn start_time(): instant { __instant_from_nanos(__start_time()) }
+
+/// How long the program has been running, since `start_time`. It stays right if somebody sets the clock of the
+/// system, as it uses one that never goes back.
+pub fn uptime(): dur { dur.from_nanos(__clock()) }
 
 // The interpreter has them in the same order in `src/signals.rs`.
 /// What `next_signal` can give.

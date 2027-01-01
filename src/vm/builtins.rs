@@ -589,8 +589,13 @@ impl Vm<'_> {
             }
             (Panic, [m]) => return panic(span, text(m)),
             (EnvVar, [name]) => env_var(text(name)).or_else(|m| panic(span, m))?,
-            (Args, _) => arguments(self.args).or_else(|m| panic(span, m))?,
+            (Args, _) => arguments(self.launch.args.unwrap_or_default()).or_else(|m| panic(span, m))?,
             (Pid, _) => int(i64::from(std::process::id())),
+            (ProgramPath, _) => match self.launch.path.to_str() {
+                Some(p) => Value::Path(Rc::new(crate::path::canonicalize(p))),
+                None => return panic(span, format!("the path {:?} is not valid UTF-8", self.launch.path)),
+            },
+            (StartTime, _) => wide(self.launch.start.time),
             // It always runs on one, also if the system does not tell.
             (Cores, _) => int(std::thread::available_parallelism().map_or(1, |n| n.get() as i64)),
 
@@ -600,7 +605,7 @@ impl Vm<'_> {
                 let (tasks, code) = (tasks.clone(), code.clone());
                 self.spawn(&tasks, &code, span)?
             }
-            (Clock, _) => int(self.started.elapsed().as_nanos() as i64),
+            (Clock, _) => int(self.launch.start.clock.elapsed().as_nanos() as i64),
             (OnceNew, _) => Value::Once(share(RefCell::new(OnceCell::Empty))),
             (OnceGet, [Value::Once(cell)]) => match &*cell.borrow() {
                 OnceCell::Ready(v) => option(Some(v.clone())),

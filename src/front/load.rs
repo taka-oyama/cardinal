@@ -69,7 +69,8 @@ pub struct Program {
     pub files: Vec<Rc<File>>,
     /// Where the text of the file it starts with is.
     pub entry: Span,
-    path: PathBuf,
+    /// The file it starts with, as an absolute path.
+    pub path: PathBuf,
     /// Canonical path of the entry file (for case-insensitive filesystems).
     canonical: Option<PathBuf>,
     /// The folder that all modules start from.

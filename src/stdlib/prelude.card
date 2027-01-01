@@ -65,6 +65,8 @@ native fn unchecked<T>($math: T): T
 native fn __token($bytes: int): str
 native fn __env($name: str): option<str>
 native fn __now(): __i128
+// A clock that never goes back, in nanoseconds since the interpreter started.
+native fn __clock(): int
 
 // Whether the program is asked to stop. It waits for that for at most this many nanoseconds.
 native fn __stop_requested($wait: __i128): bool

@@ -174,6 +174,7 @@ impl Tests {
 
 /// Entry point for the `cardinal` CLI binary.
 pub fn cli() -> ExitCode {
+    let start = vm::Start::now();
     let mut args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let words: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -221,12 +222,12 @@ pub fn cli() -> ExitCode {
     let thread = std::thread::Builder::new()
         .stack_size(vm::STACK_SIZE)
         .spawn(move || match task {
-            Task::Run(path, args) => run(&path, &args).unwrap_or_else(|errors| {
+            Task::Run(path, args) => run(&path, &args, start).unwrap_or_else(|errors| {
                 report(Err(errors));
                 vm::EXIT_FAILURE
             }),
             Task::Check(task) => u8::from(!check_all(&task)),
-            Task::Test(tests) => u8::from(!test(&tests)),
+            Task::Test(tests) => u8::from(!test(&tests, start)),
             Task::Doc(task) => u8::from(!doc(&task)),
             Task::Find(name, paths) => u8::from(!find(&name, &paths)),
             Task::Format(format) => u8::from(!format_files(&format)),
@@ -365,7 +366,7 @@ fn check_all(task: &Check) -> bool {
 
 /// Runs a program and shows the error that it stops with. Gives its exit code, or what is wrong
 /// with it if it cannot run.
-fn run(path: &str, args: &[OsString]) -> Result<u8, Vec<String>> {
+fn run(path: &str, args: &[OsString], start: vm::Start) -> Result<u8, Vec<String>> {
     let Some(program) = load(path, None)? else {
         return Ok(vm::EXIT_OK);
     };
@@ -375,8 +376,13 @@ fn run(path: &str, args: &[OsString]) -> Result<u8, Vec<String>> {
     let sources = program.sources;
     drop(program.files);
     let code = compile::compile(&prog).map_err(|d| vec![sources.render("error", &d)])?;
+    let launch = vm::Launch {
+        path: &program.path,
+        args: Some(args),
+        start,
+    };
     let mut out = BufWriter::new(io::stdout());
-    let (code, error) = vm::run(&code, args, &sources, &mut out);
+    let (code, error) = vm::run(&code, launch, &sources, &mut out);
     let flushed = out.flush();
     if let Some(p) = error {
         eprint!("{}", sources.render("runtime error", &p.diag()));
@@ -397,7 +403,7 @@ fn report(result: Result<(), Vec<String>>) -> bool {
 }
 
 /// Runs the tests in files and folders. Files without any to run are left out.
-fn test(tests: &Tests) -> bool {
+fn test(tests: &Tests, start: vm::Start) -> bool {
     let (files, mut broken) = find_all(&tests.paths);
     let mut out = BufWriter::new(io::stdout());
     let (mut passed, mut failed) = (0, 0);
@@ -407,10 +413,10 @@ fn test(tests: &Tests) -> bool {
         let path = path.strip_prefix(".").unwrap_or(&path).display().to_string();
         let checked = match load(&path, Some(tests)) {
             Ok(None) => continue,
-            Ok(Some(program)) => check(&program, false).map(|prog| (program.sources, prog)),
+            Ok(Some(program)) => check(&program, false).map(|prog| (program.sources, program.path, prog)),
             Err(errors) => Err(errors),
         };
-        let (sources, mut prog) = match checked {
+        let (sources, file, mut prog) = match checked {
             Ok(p) => p,
             Err(mut errors) => {
                 broken += 1;
@@ -434,12 +440,17 @@ fn test(tests: &Tests) -> bool {
         if named {
             let _ = writeln!(out, "{path}");
         }
+        let launch = vm::Launch {
+            path: &file,
+            args: None,
+            start,
+        };
         let all = prog.tests.iter().zip(&code.tests);
         for (test, call) in all.filter(|(t, _)| t.file == check::ENTRY && tests.include(&t.name)) {
             // What a test prints only matters then if it fails.
             let mut printed = Vec::new();
             let to: &mut dyn Write = if tests.quiet { &mut printed } else { &mut out };
-            match vm::run_test(&code, call, &sources, to) {
+            match vm::run_test(&code, call, launch, &sources, to) {
                 Ok(()) => {
                     passed += 1;
                     if !tests.quiet {

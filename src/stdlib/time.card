@@ -3,8 +3,6 @@
 mod time
 
 native fn __sleep($nanos: __i128)
-// A clock that never goes back, in nanoseconds since the program started.
-native fn __clock(): int
 
 // A date is a number of days since 1970, and a time of the day a number of nanoseconds.
 native fn __parse_date($text: str): result<int, str>

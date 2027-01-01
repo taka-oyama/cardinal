@@ -55,6 +55,85 @@ fn process_id() {
     assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{id}\n"));
 }
 
+/// A folder with a program and a module that both ask for the path, with a `..` and a link that lead there.
+#[test]
+fn program_path() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("program_path");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("app")).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join("app").join(name), text).unwrap();
+    write(
+        "part.card",
+        "mod part\nuse proc\npub fn asked(): path { proc.path() }\n",
+    );
+    write(
+        "main.card",
+        "use part\nuse proc\nfn main() {\n  print(proc.path())\n  print(part.asked() == proc.path())\n}\n\
+         test(\"path\") {\n  print(proc.path())\n  assert(proc.args().empty?())\n}\n",
+    );
+    std::os::unix::fs::symlink("main.card", dir.join("app/link.card")).unwrap();
+
+    let want = |name: &str| format!("{}\ntrue\n", dir.join(name).display());
+    let main = want("app/main.card");
+    prints(cardinal().arg(dir.join("app/main.card")), &main);
+    prints(cardinal().arg("app/main.card").current_dir(&dir), &main);
+    prints(cardinal().arg("./main.card").current_dir(dir.join("app")), &main);
+    // What is on the disk does not matter, so a link stays one.
+    prints(
+        cardinal().arg("link.card").current_dir(dir.join("app")),
+        &want("app/link.card"),
+    );
+    let up = want("app/../app/main.card");
+    prints(cardinal().arg("../app/main.card").current_dir(dir.join("app")), &up);
+
+    let (out, errors, ok) = run(cardinal().arg("test").current_dir(&dir));
+    let path = dir.join("app/main.card");
+    assert!(ok && out.contains(&format!("{}\n", path.display())), "{out}{errors}");
+}
+
+/// Only a program that asks for its path needs one in UTF-8.
+#[test]
+fn program_path_not_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(OsStr::from_bytes(b"path_\xff"));
+    // Some file systems have no such names.
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    std::fs::write(dir.join("no.card"), "fn main() { print(1) }\n").unwrap();
+    std::fs::write(dir.join("yes.card"), "use proc\nfn main() { print(proc.path()) }\n").unwrap();
+    prints(cardinal().arg("no.card").current_dir(&dir), "1\n");
+    fails(cardinal().arg("yes.card").current_dir(&dir), "is not valid UTF-8");
+}
+
+#[test]
+fn start_time() {
+    let text = r#"
+use proc
+use time
+fn main() {
+  $start := proc.start_time()
+  $before := proc.uptime()
+  print($start.to_epoch_nanos())
+  time.sleep(20ms)
+  print(proc.start_time() == $start)
+  print(proc.uptime() - $before >= 20ms)
+  print(proc.uptime() < 1m)
+  print($start + $before <= instant.now() + 1s)
+}
+"#;
+    let path = file("start_time.card", text);
+    let now = || std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+    let before = now();
+    let (out, errors, ok) = run(cardinal().arg(&path));
+    let after = now();
+    assert!(ok, "{errors}");
+    let (start, rest) = out.split_once('\n').unwrap();
+    let start = start.parse().unwrap();
+    assert!((before..=after).contains(&start), "{before} {start} {after}");
+    assert_eq!(rest, "true\ntrue\ntrue\ntrue\n");
+}
+
 #[test]
 fn cores() {
     let path = file("cores.card", "use os\nfn main() { print(os.cores()) }\n");

@@ -88,11 +88,38 @@ pub const EXIT_OK: u8 = 0;
 pub const EXIT_FAILURE: u8 = 1;
 pub const EXIT_PANIC: u8 = 101;
 
-/// Runs `main`. The program can ask for `args`. Gives its exit code, and the error to show if it
-/// stopped with one or `main` returned an `err`.
-pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn Write) -> (u8, Option<Panic>) {
+/// When the interpreter started, by both clocks.
+#[derive(Clone, Copy)]
+pub struct Start {
+    /// In nanoseconds since 1970.
+    pub time: i128,
+    /// It never goes back.
+    pub clock: Instant,
+}
+
+impl Start {
+    pub fn now() -> Self {
+        Start {
+            time: crate::time::now(),
+            clock: Instant::now(),
+        }
+    }
+}
+
+/// What a program can ask about how it was started.
+#[derive(Clone, Copy)]
+pub struct Launch<'a> {
+    /// Its file, as an absolute path.
+    pub path: &'a std::path::Path,
+    /// There are none if it is a test.
+    pub args: Option<&'a [OsString]>,
+    pub start: Start,
+}
+
+/// Runs `main`. Gives its exit code, and the error to show if it stopped with one or `main` returned an `err`.
+pub fn run(module: &Module, launch: Launch, sources: &Sources, out: &mut dyn Write) -> (u8, Option<Panic>) {
     let (main, span) = module.main.as_ref().expect("checked: there is a `main` to run");
-    let v = match start(module, main, Some(args), sources, out) {
+    let v = match start(module, main, launch, sources, out) {
         Ok(v) => v,
         Err(p) => return (EXIT_PANIC, Some(*p)),
     };
@@ -119,18 +146,24 @@ pub fn run(module: &Module, args: &[OsString], sources: &Sources, out: &mut dyn 
 }
 
 /// Runs the call of one test. It shares nothing with the others.
-pub fn run_test(module: &Module, call: &Code, sources: &Sources, out: &mut dyn Write) -> Result<(), Panic> {
-    start(module, call, None, sources, out).map(|_| ()).map_err(|p| *p)
+pub fn run_test(
+    module: &Module,
+    call: &Code,
+    launch: Launch,
+    sources: &Sources,
+    out: &mut dyn Write,
+) -> Result<(), Panic> {
+    start(module, call, launch, sources, out).map(|_| ()).map_err(|p| *p)
 }
 
-/// Runs code that nothing has called. There are no `args` if it is a test.
-fn start(module: &Module, code: &Code, args: Option<&[OsString]>, sources: &Sources, out: &mut dyn Write) -> R<Value> {
+/// Runs code that nothing has called.
+fn start(module: &Module, code: &Code, launch: Launch, sources: &Sources, out: &mut dyn Write) -> R<Value> {
     deep::start();
     let mut vm = Vm {
         module,
         prog: module.prog,
-        args: args.unwrap_or_default(),
-        in_test: args.is_none(),
+        launch,
+        in_test: launch.args.is_none(),
         out,
         in_terminal: std::io::stdout().is_terminal(),
         stack: vec![],
@@ -141,7 +174,6 @@ fn start(module: &Module, code: &Code, args: Option<&[OsString]>, sources: &Sour
         impls: [None; IMPLS],
         uuids: uuid::V7::default(),
         regexes: regex::Cache::default(),
-        started: Instant::now(),
         known_types: vec![None; module.prog.types.len()],
         known_fields: vec![],
         no_items: Value::arr(vec![]),
@@ -229,8 +261,8 @@ const IMPLS: usize = 64;
 pub struct Vm<'m> {
     module: &'m Module<'m>,
     pub prog: &'m Program,
-    /// What follows the program on the command line.
-    pub args: &'m [OsString],
+    /// How the program was started.
+    pub launch: Launch<'m>,
     in_test: bool,
     pub out: &'m mut dyn Write,
     /// Whether someone may be watching the output, so that it should not wait.
@@ -245,8 +277,6 @@ pub struct Vm<'m> {
     pub uuids: uuid::V7,
     /// Bounded cache for dynamic `regex.new(...)` calls.
     pub regexes: regex::Cache,
-    /// When the program started.
-    pub started: Instant,
     /// What `Type.of` has given, by its place in the types of the program.
     pub known_types: Vec<Option<Value>>,
     /// The fields in it. A `Type.Field` holds its place here.
