@@ -1,8 +1,14 @@
-/// The computer that the program runs on.
+/// The computer that the program runs on, and its users.
 mod os
 
 native fn __cores(): int
 native fn __hostname(): str
+// All of these let other tasks run until the system has answered. They give the name, the number, and for a user
+// the number of the main group and the home folder.
+native fn __user_by_name($name: str): option<(str, int, int, str)>
+native fn __user_by_id($uid: int): option<(str, int, int, str)>
+native fn __group_by_name($name: str): option<(str, int)>
+native fn __group_by_id($gid: int): option<(str, int)>
 
 /// How many cores the program can use, at least 1. A core that runs two threads at once counts as two, and
 /// limits count too, such as that of a container. All tasks of a program share one core, so this helps to
@@ -12,3 +18,55 @@ pub fn cores(): int { __cores() }
 /// The name of the computer in its network, as the command `hostname` shows it. In a container it is the name
 /// of the container, which is often its id.
 pub fn hostname(): str { __hostname() }
+
+/// A user of the system, whom files and processes belong to.
+pub struct User {
+  /// The name to log in with, such as `www-data`.
+  pub name: str
+  /// The number that the system knows the user by, as in `fs.Info`.
+  pub uid: int
+  /// The number of the user's main group.
+  pub gid: int
+  /// The home folder, which need not exist.
+  pub home: path
+
+  /// Looks for the user with this name, and gives `none` if there is no such user. It asks the system, as the
+  /// command `id` does, so it also finds users that are not in `/etc/passwd`, such as those from LDAP. This can
+  /// take a moment if the system has to ask a server. Other tasks run meanwhile.
+  ///
+  /// os.User.by_name("root").map(|$u| $u.uid)   //> some(0)
+  /// os.User.by_name("no such user") is none    //> true
+  pub fn by_name($name: str): option<self> { __user_by_name($name).map(user_of) }
+
+  /// Looks for the user with this number, for example the owner of a file, and gives `none` if there is no such
+  /// user. As with `by_name`, this can take a moment if the system has to ask a server.
+  ///
+  /// os.User.by_id(0).map(|$u| $u.name)   //> some("root")
+  pub fn by_id($uid: int): option<self> { __user_by_id($uid).map(user_of) }
+}
+
+/// A group of users.
+pub struct Group {
+  /// Such as `docker`.
+  pub name: str
+  /// The number that the system knows the group by, as in `fs.Info`.
+  pub gid: int
+
+  /// Looks for the group with this name, and gives `none` if there is no such group. It asks the system, as
+  /// `User.by_name` does, which can take a moment if that has to ask a server.
+  ///
+  /// os.Group.by_name("no such group") is none   //> true
+  pub fn by_name($name: str): option<self> { __group_by_name($name).map(group_of) }
+
+  /// Looks for the group with this number, for example that of a file, and gives `none` if there is no such
+  /// group. As with `by_name`, this can take a moment if the system has to ask a server.
+  ///
+  /// os.Group.by_id(0).map(|$g| $g.gid)   //> some(0)
+  pub fn by_id($gid: int): option<self> { __group_by_id($gid).map(group_of) }
+}
+
+fn user_of(($name, $uid, $gid, $home): (str, int, int, str)): User {
+  User { name: $name, uid: $uid, gid: $gid, home: path.new($home) }
+}
+
+fn group_of(($name, $gid): (str, int)): Group { Group { name: $name, gid: $gid } }

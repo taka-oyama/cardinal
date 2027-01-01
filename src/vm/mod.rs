@@ -1286,6 +1286,7 @@ impl<'m> Vm<'m> {
                         | Builtin::HttpLock
                         | Builtin::HttpSend
                         | Builtin::Files(_)
+                        | Builtin::Account { .. }
                         | Builtin::HttpRoute
                         | Builtin::HttpReply
                         | Builtin::HttpBody

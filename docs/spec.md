@@ -4150,7 +4150,7 @@ Such a task cannot change the state that the routes share as `&@app`, since a [t
 
 ### `os`
 
-This module comes with the interpreter and is about the computer that the program runs on.
+This module comes with the interpreter and is about the computer that the program runs on, and its users.
 
 ```
 use os
@@ -4178,6 +4178,59 @@ About `os.hostname()`:
 - It may have a domain behind it, such as `atlas.local` on a Mac.
 - The system is asked at each call, so a new name shows up while the program runs.
 - It is a panic if the name is not valid UTF-8.
+
+#### Users and groups
+
+The system knows users and groups by numbers, and so do [`fs.info` and `fs.chown`](#modes-and-owners). These functions find the number for a name, and the name for a number:
+
+```
+use fs
+use os
+
+fn main() {
+  print(os.User.by_name("root").map(|$u| $u.uid))   //> some(0)
+  print(os.User.by_id(0).map(|$u| $u.name))         //> some("root")
+  print(os.User.by_name("no such user") is none)    //> true
+
+  try! fs.write(p"a.txt", "")
+  $info := try! fs.info(p"a.txt")
+  if os.User.by_id($info.uid) is some($owner) {
+    print($owner.uid == $info.uid)                         //> true
+  }
+}
+```
+
+| Function | |
+| --- | --- |
+| `os.User.by_name($name: str): option<User>` | Looks for a user by name |
+| `os.User.by_id($uid: int): option<User>` | Looks for a user by number |
+| `os.Group.by_name($name: str): option<Group>` | Looks for a group by name |
+| `os.Group.by_id($gid: int): option<Group>` | Looks for a group by number |
+
+An `os.User` has these fields:
+
+| Field | |
+| --- | --- |
+| `name: str` | |
+| `uid: int` | The user's number |
+| `gid: int` | The number of the user's main group |
+| `home: path` | The home folder, which need not exist |
+
+An `os.Group` has a `name: str` and a `gid: int`.
+
+This gives a file to the user of a web server:
+
+```text
+fn give_to_server($file: path): result<nothing, str> {
+  $www := try os.User.by_name("www-data").ok_or("there is no user www-data")
+  fs.chown($file, uid: $www.uid, gid: $www.gid).map_err(|$e| $e.message)
+}
+```
+
+- The system is asked at each call, as the command `id` does it. So users and groups that are not in `/etc/passwd` and `/etc/group` are found too, such as those from LDAP.
+- This can take a moment if the system has to ask a server. Other [tasks](#15-tasks) run meanwhile. With `spawn` and [`wait_for`](#cancelling-a-task), a program waits only so long. To show the owners of many files, look up each number once and keep the names in a `map`.
+- `none` means that there is no such user or group, which is so for a number too that none can have, such as `-1`. If the system cannot tell, for example because of an error while it reads its list, the program stops, so that this is not mistaken for a missing user.
+- It is a panic if the name or the home folder is not valid UTF-8.
 
 ### `fs`
 
@@ -4555,6 +4608,7 @@ fn main(): result<nothing, fs.Error> {
 - Both follow a symbolic link, so they change what it leads to, which can be outside of the folder. This is why the loop leaves links out.
 - `site/**` has all that is in the folder, but not the folder itself, and no [hidden](#patterns) files. Those need another pattern, such as `site/**/.*`.
 - Only the owner of a file and root can change its mode, and mostly only root can give it to another user. The owner can give it to a group that they are in. For anyone else, the error has the kind `not_allowed`.
+- `fs.chown` takes only numbers. [`os.User.by_name`](#users-and-groups) finds the one for a name, and `by_id` the name of an owner.
 - A `uid` or `gid` that is left out, which is the same as `fs.SAME_ID`, stays as it is. A `chown` with neither stops the program.
 - With `chmod`, a folder keeps the bits beyond `0o777`, and a file loses them, as with the command of that name.
 

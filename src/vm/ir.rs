@@ -400,6 +400,11 @@ pub enum Builtin {
     Cores,
     /// The name of the computer.
     Hostname,
+    /// Looks up a user, or a group, and lets others run until the system has answered. The argument is a name or
+    /// a number.
+    Account {
+        group: bool,
+    },
     /// The time since 1970, in nanoseconds.
     Now,
     /// Waits for at least that many nanoseconds.
@@ -741,6 +746,7 @@ impl Builtin {
                 | HttpLock
                 | HttpSend
                 | Files(_)
+                | Account { .. }
         )
     }
 }

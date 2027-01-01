@@ -151,6 +151,38 @@ fn hostname() {
     prints(cardinal().arg(&path), &want);
 }
 
+/// Compares with the command `id`, for the user and the group of this test.
+#[cfg(unix)]
+#[test]
+fn users_and_groups() {
+    let id = |what: &str| {
+        let (out, errors, ok) = run(Command::new("id").arg(what));
+        assert!(ok, "{errors}");
+        out.trim().to_string()
+    };
+    let (user, uid) = (id("-un"), id("-u"));
+    let (group, gid) = (id("-gn"), id("-g"));
+    let text = format!(
+        r#"
+use os
+fn main() {{
+  $user := os.User.by_name("{user}").expect("the user")
+  print($"{{$user.name}} {{$user.uid}} {{$user.gid}}")
+  print(os.User.by_id({uid}) == some($user))
+  $group := os.Group.by_name("{group}").expect("the group")
+  print($"{{$group.name}} {{$group.gid}}")
+  print(os.Group.by_id({gid}) == some($group))
+  // Beside other tasks, and more than there are threads.
+  $tasks := (1...200).to_arr().map(|$n| spawn {{ ($n, os.User.by_id({uid})) }})
+  print($tasks.map(|$t| $t.wait()).all?(|$r| $r.1 == some($user)))
+}}
+"#
+    );
+    let path = file("users.card", &text);
+    let want = format!("{user} {uid} {gid}\ntrue\n{group} {gid}\ntrue\ntrue\n");
+    prints(cardinal().arg(&path), &want);
+}
+
 #[test]
 fn incomplete_commands() {
     let path = file("args_check.card", ARGS);

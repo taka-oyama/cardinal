@@ -692,7 +692,7 @@ pub fn value(outcome: Outcome) -> Value {
 
 // ---- threads ----
 
-/// Works for the tasks of a program.
+/// Works for the tasks of a program. Other work that can only block a thread goes here too.
 #[derive(Default)]
 pub struct Files {
     /// Those whose work is done. All work that is not has it too.
@@ -700,14 +700,21 @@ pub struct Files {
 }
 
 /// Work that a thread does. Dropping it gives it up, unless it has begun.
-pub struct Pending {
-    outcome: oneshot::Receiver<Outcome>,
+pub struct Pending<T = Outcome> {
+    outcome: oneshot::Receiver<T>,
     work: AbortHandle,
+}
+
+impl<T> Pending<T> {
+    /// What came out of it, or nothing if it was given up.
+    pub fn take(&mut self) -> Option<T> {
+        self.outcome.try_recv().ok()
+    }
 }
 
 impl Pending {
     pub fn outcome(&mut self) -> Outcome {
-        self.outcome.try_recv().unwrap_or_else(|_| {
+        self.take().unwrap_or_else(|| {
             Err(Failure {
                 kind: Kind::Other,
                 path: String::new(),
@@ -717,7 +724,7 @@ impl Pending {
     }
 }
 
-impl Drop for Pending {
+impl<T> Drop for Pending<T> {
     fn drop(&mut self) {
         self.work.abort();
     }
@@ -748,7 +755,6 @@ fn threads() -> Option<&'static Runtime> {
 impl Files {
     /// Has a thread do it, and then that task can go on. Gives nothing if there can be no threads.
     pub fn start(&self, job: &Job, waiter: Waiter) -> Option<Pending> {
-        let threads = threads()?;
         let job = Job {
             op: job.op,
             path: job.path.to_string().into(),
@@ -758,18 +764,28 @@ impl Files {
             mode: job.mode,
             ids: job.ids,
         };
+        self.start_other(waiter, move || run(&job))
+    }
+
+    /// The same for work of any kind.
+    pub fn start_other<T: Send + 'static>(
+        &self,
+        waiter: Waiter,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<Pending<T>> {
+        let threads = threads()?;
         let (sender, outcome) = oneshot::channel();
         let wake = Wake {
             done: Arc::clone(&self.done),
             waiter,
         };
-        let work = threads.spawn_blocking(move || {
+        let handle = threads.spawn_blocking(move || {
             let _wake = wake;
-            let _ = sender.send(run(&job));
+            let _ = sender.send(work());
         });
         Some(Pending {
             outcome,
-            work: work.abort_handle(),
+            work: handle.abort_handle(),
         })
     }
 

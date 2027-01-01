@@ -16,6 +16,7 @@
 //! What happens on other threads rings a bell, see `bell.rs`.
 
 use super::*;
+use crate::accounts::{self, Who};
 use crate::bell::{self, bell};
 use crate::client::Pending;
 use crate::files::{self, Files, Job};
@@ -74,6 +75,8 @@ struct Own {
     request: Option<Pending>,
     /// The work on a file that it waits for.
     file: Option<files::Pending>,
+    /// The look at the users or groups of the system that it waits for.
+    account: Option<files::Pending<accounts::Outcome>>,
     /// Whether it has the state of the routes, and if so, whether it can change it.
     lock: Option<bool>,
     /// Where the answer to the request goes that it was started for.
@@ -522,7 +525,8 @@ impl<'m> Vm<'m> {
         let t = &mut self.tasks;
         t.groups.iter_mut().for_each(|g| g.waiting = None);
         let own = &mut t.own;
-        (own.request, own.file, own.woken, own.cancels) = (None, None, false, false);
+        (own.request, own.file, own.account) = (None, None, None);
+        (own.woken, own.cancels) = (false, false);
         if t.listening.is_some_and(|w| w.task == t.current) {
             t.listening = None;
         }
@@ -1069,6 +1073,32 @@ impl<'m> Vm<'m> {
                 if self.tasks.own.file.is_none() {
                     return Ok(Some(files::value(files::run(&job))));
                 }
+            }
+            Builtin::Account { group } => {
+                let outcome = if let Some(mut p) = self.tasks.own.account.take() {
+                    p.take()
+                        .unwrap_or_else(|| Err("the look at the users was given up".into()))
+                } else {
+                    let who = match &self.stack[args] {
+                        Value::Int(id) => Who::Id(*id),
+                        name => Who::Name(builtins::text(name).into()),
+                    };
+                    let job = accounts::Job { group, who };
+                    if self.inside == 0 && !self.alone() {
+                        self.hear();
+                        let w = self.tasks.wait();
+                        let job = job.clone();
+                        self.tasks.own.account = self.tasks.files.start_other(w, move || accounts::run(&job));
+                        if self.tasks.own.account.is_some() {
+                            return Ok(None);
+                        }
+                    }
+                    accounts::run(&job)
+                };
+                return match outcome {
+                    Ok(found) => Ok(Some(accounts::value(found))),
+                    Err(e) => panic(span, e),
+                };
             }
             _ => unreachable!("only these wait"),
         }
