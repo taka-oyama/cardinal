@@ -1,0 +1,334 @@
+// Runtime benchmarks for the Cardinal virtual machine.
+//
+// Run with a release build:
+//   cargo build --release
+//   target/release/cardinal benchmarks/vm.card
+//   target/release/cardinal benchmarks/vm.card --runs 3
+//   target/release/cardinal benchmarks/vm.card --only sieve
+
+use ds.Heap
+use proc
+
+const STEP: int = 3
+
+// ---- Micro-benchmarks ----
+
+fn bench_range_arith(): int {
+  @sum := 0
+  for $i in 0..<4_000_000 {
+    if 0 <= $i {
+      @sum = 1 + @sum + STEP
+    }
+  }
+  @sum
+}
+
+fn bench_bitwise_neg(): int {
+  @x := 0x1234_5678
+  for $i in 0..<3_000_000 {
+    @x = (@x ^ ($i << 3)) + ((@x >> 5) & 0xff)
+    @x = -@x
+    @x = -@x
+  }
+  @x
+}
+
+fn bench_arr_update_iter(): int {
+  @a := []
+  for $i in 0..<1000 { @a.push!($i) }
+  for $_ in 0..<2000 {
+    for $i in 0..<1000 { @a[$i] += 1 }
+  }
+  @s := 0
+  for $x in @a { @s += $x }
+  @s
+}
+
+fn fib($n: int): int {
+  if $n < 2 { return $n }
+  fib($n - 1) + fib($n - 2)
+}
+
+struct Counter {
+  val: int
+
+  pub fn bump_deep!(&@self, $n: int) {
+    if $n <= 0 { return }
+    @self.val += 1
+    @self.bump_deep!($n - 1)
+  }
+}
+
+fn bench_calls_retunit(): int {
+  $f := fib(30)
+  @c := Counter { val: 0 }
+  for $_ in 0..<5000 { @c.bump_deep!(40) }
+  $f + @c.val
+}
+
+fn bench_builtins_math(): int {
+  @acc := 0
+  @facc := 0.0
+  for $i in 1..<1_500_000 {
+    @acc += ($i - 750_000).abs().min(400_000).max(10)
+    @facc += ($i as float).sqrt()
+  }
+  @acc + (@facc as int)
+}
+
+fn bench_clone_sort_join(): int {
+  @nums := []
+  for $i in 0..<2000 { @nums.push!(($i * 17 % 997) as float + 0.5) }
+  @total := 0
+  for $_ in 0..<40 {
+    @copy := @nums
+    @copy.sort!()
+    @total += @copy[0] as int
+  }
+  @words := []
+  for $i in 0..<1000 { @words.push!($"item_{$i}_long_enough_to_heap_alloc") }
+  for $_ in 0..<40 {
+    @wcopy := @words
+    @wcopy.sort!()
+    $joined := @wcopy.join(", ")
+    @total += $joined.len()
+  }
+  @total
+}
+
+// ---- Whole-program workloads ----
+
+fn bench_sieve(): int {
+  $limit := 200_000
+  @prime := []
+  for $_ in 0...$limit { @prime.push!(true) }
+  @prime[0] = false
+  @prime[1] = false
+  @p := 2
+  while @p * @p <= $limit {
+    if @prime[@p] {
+      @m := @p * @p
+      while @m <= $limit {
+        @prime[@m] = false
+        @m += @p
+      }
+    }
+    @p += 1
+  }
+  @count := 0
+  for $is_p in @prime {
+    if $is_p { @count += 1 }
+  }
+  @count
+}
+
+enum Tree { leaf(int), node(Tree, Tree) }
+
+fn make_tree($depth: int, $val: int): Tree {
+  if $depth <= 0 { return .leaf($val) }
+  .node(make_tree($depth - 1, $val * 2 - 1), make_tree($depth - 1, $val * 2))
+}
+
+fn sum_tree($t: Tree): int {
+  match $t {
+    .leaf($v) => $v
+    .node($l, $r) => sum_tree($l) + sum_tree($r)
+  }
+}
+
+fn bench_trees(): int {
+  @total := 0
+  for $i in 0..<8 {
+    $t := make_tree(14, $i)
+    @total += sum_tree($t)
+  }
+  @total
+}
+
+fn bench_map_words(): int {
+  $sample := "The quick brown fox jumps over the lazy dog while the fox and the dog run past the old brown gate"
+  @counts: map<str, int> = [:]
+  for $_ in 0..<1500 {
+    for $w in $sample.split(" ") {
+      $k := $w.to_lower()
+      @counts[$k] = @counts.get($k).unwrap_or(0) + 1
+    }
+  }
+  @keys := @counts.keys()
+  @keys.sort_by!(|$k| -@counts[$k])
+  @counts[@keys[0]] * 1000 + @counts.len()
+}
+
+enum Status impl Codec { open, shipped(str), closed }
+
+struct Record impl Codec {
+  id: int
+  name: str
+  score: float
+  status: Status
+  tags: arr<str>
+}
+
+fn bench_json_roundtrip(): int {
+  @records := []
+  for $i in 0..<200 {
+    $status := match $i % 3 {
+      0 => Status.open
+      1 => Status.shipped($"city_{$i % 10}")
+      _ => Status.closed
+    }
+    @records.push!(Record {
+      id: $i,
+      name: $"user_{$i}",
+      score: ($i as float) * 1.25,
+      status: $status,
+      tags: ["alpha", $"g{$i % 5}"],
+    })
+  }
+  @total := 0
+  for $_ in 0..<40 {
+    $encoded := Json.encode(@records)
+    $decoded := try! Json.decode<arr<Record>>($encoded)
+    @total += $decoded.len()
+  }
+  @total
+}
+
+fn bench_closures(): int {
+  @xs := []
+  for $i in 0..<20_000 { @xs.push!($i) }
+  @total := 0
+  for $_ in 0..<15 {
+    @total += @xs
+      .filter(|$x| $x % 3 != 0)
+      .map(|$x| $x * 2 + 1)
+      .fold(0, |$acc, $x| $acc + $x)
+  }
+  @total
+}
+
+struct Body {
+  x: float
+  y: float
+  vx: float
+  vy: float
+  mass: float
+}
+
+fn bench_nbody(): int {
+  @bodies := [
+    Body { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, mass: 10.0 },
+    Body { x: 1.0, y: 0.0, vx: 0.0, vy: 3.1, mass: 0.1 },
+    Body { x: 0.0, y: 2.0, vx: -2.2, vy: 0.0, mass: 0.2 },
+    Body { x: -3.0, y: 1.0, vx: 0.5, vy: -1.7, mass: 0.15 },
+    Body { x: 2.5, y: -2.5, vx: 1.2, vy: 1.1, mass: 0.05 },
+  ]
+  $dt := 0.001
+  $n := @bodies.len()
+  for $_ in 0..<40_000 {
+    for $i in 0..<$n {
+      for $j in ($i + 1)..<$n {
+        $dx := @bodies[$i].x - @bodies[$j].x
+        $dy := @bodies[$i].y - @bodies[$j].y
+        $d2 := $dx * $dx + $dy * $dy + 0.01
+        $mag := $dt / ($d2 * $d2.sqrt())
+        $mi := @bodies[$i].mass * $mag
+        $mj := @bodies[$j].mass * $mag
+        @bodies[$i].vx -= $dx * $mj
+        @bodies[$i].vy -= $dy * $mj
+        @bodies[$j].vx += $dx * $mi
+        @bodies[$j].vy += $dy * $mi
+      }
+    }
+    for $i in 0..<$n {
+      @bodies[$i].x += $dt * @bodies[$i].vx
+      @bodies[$i].y += $dt * @bodies[$i].vy
+    }
+  }
+  ((@bodies[0].x + @bodies[1].x + @bodies[2].y) * 1000.0) as int
+}
+
+fn bench_heap_ops(): int {
+  @h: Heap<int> = Heap.new()
+  @sum := 0
+  for $_ in 0..<20 {
+    for $i in 0..<2000 { @h.push!(($i * 7919 + 17) % 10_000) }
+    while @h.pop!() is some($v) { @sum += $v }
+  }
+  @sum
+}
+
+// ---- Runner ----
+
+struct Case {
+  name: str
+  expected: int
+  run: fn(): int
+}
+
+fn pad_right($s: str, $width: int): str {
+  if $s.len() >= $width { $s } else { $s.pad_end($width) }
+}
+
+fn pad_left($s: str, $width: int): str {
+  if $s.len() >= $width { $s } else { $s.pad_start($width) }
+}
+
+fn format_ms($us: int): str {
+  $ms := $us / 1000
+  $frac := ($us % 1000) / 10
+  $frac_s := if $frac < 10 { $"0{$frac}" } else { $"{$frac}" }
+  $"{$ms}.{$frac_s}"
+}
+
+fn main() {
+  $args := proc.args()
+  @only: option<str> = none
+  @runs := 1
+  @i := 0
+  while @i < $args.len() {
+    match $args[@i] {
+      "--only" if @i + 1 < $args.len() => {
+        @only = some($args[@i + 1])
+        @i += 2
+      }
+      "--runs" if @i + 1 < $args.len() => {
+        @runs = try! $args[@i + 1].parse<int>()
+        assert(@runs >= 1, "--runs must be at least 1")
+        @i += 2
+      }
+      $arg => panic($"unknown argument: {$arg} (usage: vm.card [--only <text>] [--runs <n>])")
+    }
+  }
+
+  $cases := [
+    Case { name: "range_arith", expected: 16_000_000, run: || bench_range_arith() },
+    Case { name: "bitwise_neg", expected: 391_660_434, run: || bench_bitwise_neg() },
+    Case { name: "arr_update_iter", expected: 2_499_500, run: || bench_arr_update_iter() },
+    Case { name: "calls_retunit", expected: 1_032_040, run: || bench_calls_retunit() },
+    Case { name: "builtins_math", expected: 441_224_344_358, run: || bench_builtins_math() },
+    Case { name: "clone_sort_join", expected: 1_435_520, run: || bench_clone_sort_join() },
+    Case { name: "sieve", expected: 17_984, run: || bench_sieve() },
+    Case { name: "trees", expected: 6_442_516_480, run: || bench_trees() },
+    Case { name: "map_words", expected: 7_500_014, run: || bench_map_words() },
+    Case { name: "json_roundtrip", expected: 8_000, run: || bench_json_roundtrip() },
+    Case { name: "closures", expected: 4_000_000_005, run: || bench_closures() },
+    Case { name: "nbody", expected: -3345, run: || bench_nbody() },
+    Case { name: "heap_ops", expected: 199_900_000, run: || bench_heap_ops() },
+  ]
+
+  for $c in $cases {
+    if @only is some($filter) and not $c.name.contains?($filter) { continue }
+    @times: arr<int> = []
+    for $_ in 0..<@runs {
+      $t0 := proc.uptime().to_micros()
+      $res := ($c.run)()
+      $dt := proc.uptime().to_micros() - $t0
+      assert($res == $c.expected, $"{$c.name}: expected {$c.expected}, got {$res}")
+      @times.push!($dt)
+    }
+    @times.sort!()
+    $med := @times[@times.len() / 2]
+    print($"{pad_right($c.name, 16)} {pad_left(format_ms($med), 8)} ms  ({$med} us)")
+  }
+}
