@@ -1777,7 +1777,7 @@ print($ages.first())                                     //> some(("Ana", 31))
 print($ages.filter(|($_name, $age)| $age > 30))          //> ["Ana": 31]
 ```
 
-Three types have methods of their own with these names, which go first. `filter` on a `map` gives a `map`. A [`seq`](#seqt) and a [range](#ranget) stay lazy, so their `map`, `filter`, `take` and the like give a `seq`. For an `arr`, `to_seq()` makes a chain lazy too, which saves work if only a few of many items are needed: `$xs.to_seq().filter($f).first()` stops at the first that fits.
+Some types have methods of their own with these names, which go first. `filter` on a `map` gives a `map`, and on a [`Set`](#sett) a `Set`. A [`seq`](#seqt) and a [range](#ranget) stay lazy, so their `map`, `filter`, `take` and the like give a `seq`. For an `arr`, `to_seq()` makes a chain lazy too, which saves work if only a few of many items are needed: `$xs.to_seq().filter($f).first()` stops at the first that fits.
 
 As the [type of a parameter](#traits-as-the-type-of-a-parameter) or as a bound, the trait names its items. In such a function all methods do what the table says, whatever the value is:
 
@@ -4000,6 +4000,7 @@ Each item only once, in the order in which the items were added. An item can be 
 | `union($other)` | The items of this set, then those that only `$other` has |
 | `intersect($other)` | The items that are in both, in the order of this set |
 | `minus($other)` | The items that are not in `$other`, in the order of this set |
+| `filter($f): Set<T>` | The items for which `$f` gives `true`, in the order of this set |
 | `subset?($other)` | Whether `$other` has all items of this set |
 | `to_arr(): arr<T>` | |
 | All methods of [`Iter`](#iter) | |
@@ -4021,7 +4022,8 @@ fn main() {
   @set.remove!(3)
   @set.add!(3)
   print(@set)                               //> Set[1, 2, 3]
-  print(@set.filter(|$n| $n > 1))           //> [2, 3]
+  print(@set.filter(|$n| $n > 1))           //> Set[2, 3]
+  print(@set.map(|$n| $n * 10))             //> [10, 20, 30]
 }
 ```
 
