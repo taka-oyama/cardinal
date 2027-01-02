@@ -364,12 +364,7 @@ pub fn shown(prog: &Program, v: &Value) -> String {
 /// Copies a value. The usual ones are just bits.
 #[inline(always)]
 fn copy(v: &Value) -> Value {
-    if v.is_plain() {
-        // SAFETY: a plain value owns nothing, so there can be two of it.
-        unsafe { std::ptr::read(v) }
-    } else {
-        v.clone()
-    }
+    v.clone()
 }
 
 /// Overwrites a register.
@@ -384,6 +379,20 @@ unsafe fn put(r: *mut Value, v: Value) {
             r.write(v);
         } else {
             *r = v;
+        }
+    }
+}
+
+/// Drops any heap value in a register without touching plain ones.
+///
+/// # Safety
+/// `r` must point to a register of the running function, or one it has room for.
+#[inline(always)]
+unsafe fn clear(r: *mut Value) {
+    // SAFETY: the caller guarantees that `r` points to a value.
+    unsafe {
+        if !(*r).is_plain() {
+            *r = Value::Unit;
         }
     }
 }
@@ -751,11 +760,18 @@ impl<'m> Vm<'m> {
                 }
             };
         }
+        macro_rules! clear {
+            ($r:expr) => {{
+                let r = at!($r);
+                // SAFETY: as in `at`.
+                unsafe { clear(r) }
+            }};
+        }
         /// Empties a register that was read, unless it is a variable.
         macro_rules! done {
             ($r:expr) => {
                 if $r >= code.slots {
-                    set!($r, Value::Unit);
+                    clear!($r);
                 }
             };
         }
@@ -911,12 +927,13 @@ impl<'m> Vm<'m> {
             match *op {
                 Op::Copy { dst, src } => set!(dst, copy(get!(src))),
                 Op::Take { dst, src } => set!(dst, take!(src)),
-                Op::Clear { reg } => set!(reg, Value::Unit),
+                Op::Clear { reg } => clear!(reg),
                 Op::Unit { dst } => set!(dst, Value::Unit),
                 Op::Missing { dst } => set!(dst, Value::Missing),
                 Op::Bool { dst, value } => set!(dst, Value::Bool(value)),
+                Op::Int { dst, n } => set!(dst, Value::Int(n as i64)),
                 Op::Lit { dst, lit } => set!(dst, copy(&self.prog.pool[lit as usize])),
-                Op::Const { dst, id } => set!(dst, self.consts[id as usize].clone()),
+                Op::Const { dst, id } => set!(dst, copy(&self.consts[id as usize])),
 
                 Op::Add { dst, a, b } => arith!(Add, dst, a, b, x, y, x.checked_add(*y), +),
                 Op::Sub { dst, a, b } => arith!(Sub, dst, a, b, x, y, x.checked_sub(*y), -),
@@ -949,24 +966,60 @@ impl<'m> Vm<'m> {
                 Op::WrapAddInt { dst, a, n } => wrap_int!(Add, dst, a, n, x, y, x.wrapping_add(*y)),
                 Op::WrapSubInt { dst, a, n } => wrap_int!(Sub, dst, a, n, x, y, x.wrapping_sub(*y)),
                 Op::WrapMulInt { dst, a, n } => wrap_int!(Mul, dst, a, n, x, y, x.wrapping_mul(*y)),
-                Op::WrapNeg { dst, a } => {
-                    let v = builtins::wrapping_negate(get!(a)).or_else(|m| panic(span!(), m))?;
-                    set!(dst, v);
-                }
+                Op::WrapNeg { dst, a } => match get!(a) {
+                    Value::Int(x) => set!(dst, Value::Int(x.wrapping_neg())),
+                    Value::F64(x) => set!(dst, Value::F64(-*x)),
+                    _ => {
+                        let v = builtins::wrapping_negate(get!(a)).or_else(|m| panic(span!(), m))?;
+                        set!(dst, v);
+                    }
+                },
                 Op::Binary { op, dst, a, b } => {
-                    let v = builtins::binary(op, get!(a), get!(b)).or_else(|m| panic(span!(), m))?;
-                    done!(a);
-                    done!(b);
+                    let v = match (get!(a), get!(b)) {
+                        (Value::Int(x), Value::Int(y)) => match op {
+                            BinOp::BitAnd => Value::Int(*x & *y),
+                            BinOp::BitOr => Value::Int(*x | *y),
+                            BinOp::BitXor => Value::Int(*x ^ *y),
+                            BinOp::Shl if (*y as u64) < 64 => Value::Int(x.wrapping_shl(*y as u32)),
+                            BinOp::Shr if (*y as u64) < 64 => Value::Int(x.wrapping_shr(*y as u32)),
+                            BinOp::Eq => Value::Bool(x == y),
+                            BinOp::Ne => Value::Bool(x != y),
+                            BinOp::Lt => Value::Bool(x < y),
+                            BinOp::Le => Value::Bool(x <= y),
+                            BinOp::Gt => Value::Bool(x > y),
+                            BinOp::Ge => Value::Bool(x >= y),
+                            _ => builtins::binary(op, get!(a), get!(b)).or_else(|m| panic(span!(), m))?,
+                        },
+                        (Value::F64(x), Value::F64(y)) => match op {
+                            BinOp::Eq => Value::Bool(x == y),
+                            BinOp::Ne => Value::Bool(x != y),
+                            BinOp::Lt => Value::Bool(x < y),
+                            BinOp::Le => Value::Bool(x <= y),
+                            BinOp::Gt => Value::Bool(x > y),
+                            BinOp::Ge => Value::Bool(x >= y),
+                            _ => builtins::binary(op, get!(a), get!(b)).or_else(|m| panic(span!(), m))?,
+                        },
+                        (x, y) => {
+                            let v = builtins::binary(op, x, y).or_else(|m| panic(span!(), m))?;
+                            done!(a);
+                            done!(b);
+                            v
+                        }
+                    };
                     set!(dst, v);
                 }
                 Op::Compare { op, dst, a, b } => {
                     self.compare_at(op, base, code, [dst, a, b], span!())?;
                     refresh!();
                 }
-                Op::Neg { dst, a } => {
-                    let v = fits!(builtins::negate(get!(a)).or_else(|m| panic(span!(), m)));
-                    set!(dst, v);
-                }
+                Op::Neg { dst, a } => match get!(a) {
+                    Value::Int(x) if *x != i64::MIN => set!(dst, Value::Int(-*x)),
+                    Value::F64(x) => set!(dst, Value::F64(-*x)),
+                    _ => {
+                        let v = fits!(builtins::negate(get!(a)).or_else(|m| panic(span!(), m)));
+                        set!(dst, v);
+                    }
+                },
                 Op::Cast { dst, a, to } => {
                     let to = &self.prog.pool[to as usize];
                     let v = match (get!(a), to) {
@@ -1087,21 +1140,49 @@ impl<'m> Vm<'m> {
                     let by = copy(get!(val));
                     let v = self.place(base, &code.paths[path as usize])?;
                     match (&mut *v, &by) {
+                        (Value::Int(a), Value::Int(b)) => {
+                            let r = match op {
+                                BinOp::Add if wraps => Some(a.wrapping_add(*b)),
+                                BinOp::Sub if wraps => Some(a.wrapping_sub(*b)),
+                                BinOp::Mul if wraps => Some(a.wrapping_mul(*b)),
+                                BinOp::Add => a.checked_add(*b),
+                                BinOp::Sub => a.checked_sub(*b),
+                                BinOp::Mul => a.checked_mul(*b),
+                                BinOp::BitAnd => Some(*a & *b),
+                                BinOp::BitOr => Some(*a | *b),
+                                BinOp::BitXor => Some(*a ^ *b),
+                                BinOp::Shl if (*b as u64) < 64 => Some(a.wrapping_shl(*b as u32)),
+                                BinOp::Shr if (*b as u64) < 64 => Some(a.wrapping_shr(*b as u32)),
+                                _ => None,
+                            };
+                            if let Some(n) = r {
+                                *a = n;
+                            } else if !wraps
+                                && matches!(
+                                    op,
+                                    BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Pow
+                                )
+                            {
+                                fits!(update_slow(op, wraps, v, &by, span!()));
+                            } else {
+                                update_slow(op, wraps, v, &by, span!())?;
+                            }
+                        }
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Add => *a += b,
                         (Value::F64(a), Value::F64(b)) if op == BinOp::Sub => *a -= b,
+                        (Value::F64(a), Value::F64(b)) if op == BinOp::Mul => *a *= b,
+                        (Value::F64(a), Value::F64(b)) if op == BinOp::Div => *a /= b,
                         (Value::Short(_) | Value::Str(_), b) => v.append(builtins::text(b), b.is_ascii()),
                         (Value::Bin(a), Value::Bin(b)) => Rc::make_mut(a).extend_from_slice(b),
-                        _ if matches!(op, BinOp::Shl | BinOp::Shr) => {
-                            *v = builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))?;
+                        _ if !wraps
+                            && matches!(
+                                op,
+                                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Pow
+                            ) =>
+                        {
+                            fits!(update_slow(op, wraps, v, &by, span!()));
                         }
-                        _ if wraps && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow) => {
-                            *v = match (v.num(), by.num()) {
-                                (Some((t, x)), Some((_, y))) => builtins::wrapping(op, t, x, y),
-                                _ => builtins::binary(op, v, &by),
-                            }
-                            .or_else(|m| panic(span!(), m))?;
-                        }
-                        _ => *v = fits!(builtins::binary(op, v, &by).or_else(|m| panic(span!(), m))),
+                        _ => update_slow(op, wraps, v, &by, span!())?,
                     }
                 }
 
@@ -1113,14 +1194,7 @@ impl<'m> Vm<'m> {
                     let v = Value::Tuple(share(window!(args, count).iter_mut().map(take).collect()));
                     set!(dst, v);
                 }
-                Op::Map { dst, args, count } => {
-                    let mut m = OrdMap::default();
-                    for pair in window!(args, count).chunks_exact_mut(2) {
-                        m.insert(take(&mut pair[0]), take(&mut pair[1]));
-                    }
-                    builtins::check_depth(span!())?;
-                    set!(dst, Value::Map(share(m)));
-                }
+                Op::Map { dst, args, count } => self.map_op(base, dst, args, count, span!())?,
                 Op::Insert { map, key, val } => {
                     let (k, v) = (take!(key), take!(val));
                     match window!(map, 1) {
@@ -1142,39 +1216,14 @@ impl<'m> Vm<'m> {
                     let parts = (count > 0).then(|| share(window!(args, count).iter_mut().map(take).collect()));
                     set!(dst, Value::Enum(id, variant, parts));
                 }
-                Op::Format { dst, args, format } => {
-                    let mut s = take(&mut self.text);
-                    s.clear();
-                    let mut r = args;
-                    for p in &code.formats[format as usize] {
-                        match p {
-                            Piece::Lit(l) => s.push_str(l),
-                            Piece::Value => {
-                                get!(r).show(self.prog, true, &mut s);
-                                done!(r);
-                                r += 1;
-                            }
-                        }
-                    }
-                    builtins::check_depth(span!())?;
-                    set!(dst, Value::str(s.as_str()));
-                    // Its memory is used again, unless that is a lot.
-                    if s.capacity() <= 1 << 16 {
-                        self.text = s;
-                    }
-                }
+                Op::Format { dst, args, format } => self.format_op(base, code, dst, args, format, span!())?,
                 Op::Range { inclusive, dst, lo, hi } => {
                     let r = Range::new(get!(lo), (hi != NO_REG).then(|| get!(hi)), inclusive);
                     set!(dst, Value::Seq(share(Seq::Range(r))));
                 }
                 Op::Closure { dst, closure } => {
-                    let c = &code.closures[closure as usize];
-                    let v = FnVal {
-                        func: c.func,
-                        captures: c.copies.iter().map(|(from, to)| (*to, copy(get!(*from)))).collect(),
-                        refs: c.refs.iter().map(|(from, to)| (*to, base + *from as usize)).collect(),
-                    };
-                    set!(dst, Value::Fn(share(v)));
+                    let v = self.closure_op(base, &code.closures[closure as usize]);
+                    set!(dst, v);
                 }
 
                 Op::Call { keep, dst, args, func } => {
@@ -1182,13 +1231,16 @@ impl<'m> Vm<'m> {
                     let new = base + args as usize;
                     reserve!(new + f.regs);
                     wait!();
-                    if f.generator {
-                        let v = self.seq(func, new);
-                        resume!();
-                        set!(dst, v);
-                    } else {
-                        enter!(f, new, 0, dst, keep, Link::None);
-                    }
+                    enter!(f, new, 0, dst, keep, Link::None);
+                }
+                Op::CallGen { dst, args, func } => {
+                    let f = &module.fns[func as usize];
+                    let new = base + args as usize;
+                    reserve!(new + f.regs);
+                    wait!();
+                    let v = self.seq(func, new);
+                    resume!();
+                    set!(dst, v);
                 }
                 Op::CallTrait {
                     keep,
@@ -1240,22 +1292,7 @@ impl<'m> Vm<'m> {
                         enter!(f, new, 0, dst, keep, link);
                     }
                 }
-                Op::Overlap { refs } => {
-                    let refs = &code.overlaps[refs as usize];
-                    for (n, (a, m1)) in refs.iter().enumerate() {
-                        for (b, m2) in &refs[..n] {
-                            let same = |(x, y): (&Step, &Step)| match (x, y) {
-                                (Step::Field(x), Step::Field(y)) => x == y,
-                                (Step::Index(x, _), Step::Index(y, _)) => get!(*x) == get!(*y),
-                                _ => false,
-                            };
-                            if (*m1 || *m2) && a.root == b.root && a.steps.iter().zip(&b.steps).all(same) {
-                                return panic(span!(), "this call takes two references to the same value");
-                            }
-                        }
-                    }
-                    builtins::check_depth(span!())?;
-                }
+                Op::Overlap { refs } => self.overlap_op(base, &code.overlaps[refs as usize], span!())?,
                 Op::Size { what, dst, src } => set!(dst, builtins::size(what, get!(src))),
                 Op::Builtin {
                     count,
@@ -1312,38 +1349,14 @@ impl<'m> Vm<'m> {
                     };
                     if args >= code.slots {
                         for r in args..args + count as Reg {
-                            set!(r, Value::Unit);
+                            clear!(r);
                         }
                     }
                     set!(dst, v);
                 }
                 Op::Change { dst, change } => {
-                    let c = &code.changes[change as usize];
-                    if let Builtin::Sort | Builtin::SortByKeys = c.builtin {
-                        let sorted = self.sort_own(base, c, span!())?;
-                        refresh!();
-                        if sorted {
-                            for r in c.args..c.args + c.count {
-                                set!(r, Value::Unit);
-                            }
-                            set!(dst, Value::Unit);
-                            continue;
-                        }
-                    }
-                    let mut count = c.count as usize;
-                    let mut args = [const { Value::Unit }; 2];
-                    if let Builtin::HeapPush = c.builtin {
-                        args[1] = self.heap_key(base + c.args as usize, span!())?;
-                        count = 2;
-                    }
-                    for (slot, arg) in (base + c.args as usize..).zip(&mut args[..c.count as usize]) {
-                        *arg = take(&mut self.stack[slot]);
-                    }
-                    let prog = self.prog;
-                    let recv = self.place(base, &c.path)?;
-                    let v = builtins::change(prog, c.builtin, recv, &mut args[..count], span!())?;
+                    self.change_op(base, code, dst, change, span!())?;
                     refresh!();
-                    set!(dst, v);
                 }
                 Op::Push { arr, val } => {
                     let v = grab!(val);
@@ -1363,7 +1376,7 @@ impl<'m> Vm<'m> {
                         let (keep, dst) = (f.keep as Reg, f.dst);
                         let v = if src < keep { copy(get!(src)) } else { take!(src) };
                         for r in keep..top {
-                            set!(r, Value::Unit);
+                            clear!(r);
                         }
                         // SAFETY: there is one, and without a link it owns nothing that must be dropped.
                         unsafe { self.frames.set_len(self.frames.len() - 1) };
@@ -1380,7 +1393,7 @@ impl<'m> Vm<'m> {
                     };
                     self.unlink(&f);
                     for r in f.keep as Reg..top {
-                        set!(r, Value::Unit);
+                        clear!(r);
                     }
                     if let Link::Own = f.link {
                         return Ok(Some(v));
@@ -1392,12 +1405,22 @@ impl<'m> Vm<'m> {
                     set!(f.dst, v);
                 }
                 Op::ReturnUnit { top } => {
-                    let f = self.frames.pop().expect("a function runs");
-                    if !matches!(f.link, Link::None) {
-                        self.unlink(&f);
+                    let f = self.frames.last().expect("a function runs");
+                    if let Link::None = f.link {
+                        let (keep, dst) = (f.keep as Reg, f.dst);
+                        for r in keep..top {
+                            clear!(r);
+                        }
+                        // SAFETY: there is one, and without a link it owns nothing that must be dropped.
+                        unsafe { self.frames.set_len(self.frames.len() - 1) };
+                        resume!();
+                        set!(dst, Value::Unit);
+                        continue;
                     }
+                    let f = self.frames.pop().expect("a function runs");
+                    self.unlink(&f);
                     for r in f.keep as Reg..top {
-                        set!(r, Value::Unit);
+                        clear!(r);
                     }
                     if let Link::Own = f.link {
                         return Ok(Some(Value::Unit));
@@ -1436,36 +1459,50 @@ impl<'m> Vm<'m> {
                     }
                 }
 
-                Op::RangeStart { inclusive, at, var, to } => {
-                    let state = match (get!(at), get!(at + 1)) {
-                        (Value::Int(lo), Value::Int(hi)) => (*lo < *hi || inclusive && lo == hi)
-                            .then(|| (Value::Int(*lo), Value::Int(*hi - !inclusive as i64))),
-                        (lo, hi) => {
-                            let r = Range::new(lo, Some(hi), inclusive);
-                            r.last().map(|last| (r.item(r.lo), r.item(last)))
+                Op::RangeStart { inclusive, at, var, to } => match (get!(at), get!(at + 1)) {
+                    (Value::Int(lo), Value::Int(hi)) => {
+                        let (lo, hi) = (*lo, *hi);
+                        if lo < hi || inclusive && lo == hi {
+                            set!(var, Value::Int(lo));
+                            set!(at + 1, Value::Int(hi - !inclusive as i64));
+                        } else {
+                            ip = op_at!(to);
                         }
-                    };
-                    match state {
+                    }
+                    (lo, hi) => match range_start_slow(lo, hi, inclusive) {
                         Some((first, last)) => {
                             set!(var, copy(&first));
                             set!(at, first);
                             set!(at + 1, last);
                         }
                         None => ip = op_at!(to),
-                    }
-                }
+                    },
+                },
                 Op::RangeNext { at, var, to } => {
-                    let next = match (get!(at), get!(at + 1)) {
-                        (Value::Int(i), Value::Int(last)) => (i != last).then(|| Value::Int(i.wrapping_add(1))),
-                        (i, last) if i == last => None,
-                        (i, last) => {
-                            let r = Range::new(i, Some(last), true);
-                            Some(r.item(r.next(r.lo)))
+                    let next = {
+                        let [cur, last] = window!(at, 2) else { unreachable!() };
+                        match (cur, last) {
+                            (Value::Int(i), Value::Int(last)) => {
+                                if *i != *last {
+                                    let n = i.wrapping_add(1);
+                                    *i = n;
+                                    Some(Value::Int(n))
+                                } else {
+                                    None
+                                }
+                            }
+                            (cur, last) => {
+                                if let Some(n) = range_next_slow(cur, last) {
+                                    *cur = n.clone();
+                                    Some(n)
+                                } else {
+                                    None
+                                }
+                            }
                         }
                     };
                     if let Some(i) = next {
-                        set!(var, copy(&i));
-                        set!(at, i);
+                        set!(var, i);
                         ip = op_at!(to);
                     }
                 }
@@ -1475,79 +1512,56 @@ impl<'m> Vm<'m> {
                     set!(at + 1, Value::Int(0));
                 }
                 Op::Next { at, key, var, to } => {
-                    let Value::Int(i) = *get!(at + 1) else {
-                        unreachable!("this is the position of the loop")
-                    };
-                    let i = i as usize;
-                    // Most loops are over an arr.
-                    if let Value::Arr(a) = get!(at) {
-                        if let Some(v) = a.get(i) {
-                            let v = copy(v);
-                            set!(at + 1, Value::Int(i as i64 + 1));
-                            set!(var, v);
-                            ip = op_at!(to);
-                        } else {
-                            set!(at, Value::Unit);
-                        }
-                        continue;
-                    }
-                    if let Value::Bin(b) = get!(at) {
-                        if let Some(&byte) = b.get(i) {
-                            set!(at + 1, Value::Int(i as i64 + 1));
-                            set!(var, Value::Int(byte as i64));
-                            ip = op_at!(to);
-                        } else {
-                            set!(at, Value::Unit);
-                        }
-                        continue;
-                    }
-                    let next = match get!(at) {
-                        Value::Map(m) => m.entry_from(i).map(|(i, k, v)| {
-                            if key != NO_REG {
-                                set!(key, copy(k));
-                            }
-                            (copy(v), i + 1)
-                        }),
-                        Value::Queue(q) => q.get(i).map(|v| (copy(v), i + 1)),
-                        s @ (Value::Short(_) | Value::Str(_)) => {
-                            let bytes = builtins::text(s).as_bytes();
-                            if i < bytes.len() {
-                                let b = bytes[i];
-                                if b < 0x80 {
-                                    Some((Value::Char(b as char), i + 1))
-                                } else {
-                                    builtins::text(s)[i..]
-                                        .chars()
-                                        .next()
-                                        .map(|c| (Value::Char(c), i + c.len_utf8()))
-                                }
+                    let i = {
+                        let [over, idx] = window!(at, 2) else { unreachable!() };
+                        let Value::Int(i_ref) = idx else {
+                            unreachable!("this is the position of the loop")
+                        };
+                        let i = *i_ref as usize;
+                        // Most loops are over an arr.
+                        if let Value::Arr(a) = over {
+                            let found = a.get(i).cloned();
+                            if let Some(v) = found {
+                                *i_ref += 1;
+                                set!(var, v);
+                                ip = op_at!(to);
                             } else {
-                                None
+                                *over = Value::Unit;
                             }
+                            continue;
                         }
-                        Value::Iter(it) => {
-                            if let Iter::Call { func, at, regs: saved } = &mut *it.borrow_mut() {
-                                let f = &module.fns[*func as usize];
-                                let new = base + code.regs;
-                                // Before `reserve`, which may move the register that `it` is in.
-                                let link = Link::Seq(Rc::clone(it));
-                                reserve!(new + f.regs);
-                                wait!();
-                                self.stack[new..new + f.regs].swap_with_slice(saved);
-                                enter!(f, new, *at, 0, 0, link);
-                                continue;
+                        if let Value::Bin(b) = over {
+                            if let Some(&byte) = b.get(i) {
+                                *i_ref += 1;
+                                set!(var, Value::Int(byte as i64));
+                                ip = op_at!(to);
+                            } else {
+                                *over = Value::Unit;
                             }
-                            self.advance(&mut it.borrow_mut(), span!())?.map(|v| (v, 0))
+                            continue;
                         }
-                        _ => unreachable!("checked: this can be looped over"),
+                        i
                     };
-                    match next {
-                        Some((v, i)) => {
-                            set!(at + 1, Value::Int(i as i64));
+                    if let Value::Iter(it) = get!(at)
+                        && let Iter::Call { func, at, regs: saved } = &mut *it.borrow_mut()
+                    {
+                        let f = &module.fns[*func as usize];
+                        let new = base + code.regs;
+                        // Before `reserve`, which may move the register that `it` is in.
+                        let link = Link::Seq(Rc::clone(it));
+                        reserve!(new + f.regs);
+                        wait!();
+                        self.stack[new..new + f.regs].swap_with_slice(saved);
+                        enter!(f, new, *at, 0, 0, link);
+                        continue;
+                    }
+                    match self.next_slow(base, at, key, i, span!())? {
+                        Some((v, next_i)) => {
+                            set!(at + 1, Value::Int(next_i as i64));
                             set!(var, v);
                             ip = op_at!(to);
                         }
-                        None => set!(at, Value::Unit),
+                        None => clear!(at),
                     }
                 }
                 Op::RefNext { at, key, var, to } => {
@@ -1580,46 +1594,14 @@ impl<'m> Vm<'m> {
                     put_item(over, n, v);
                 }
 
-                Op::Fail { why, a, b, msg } => {
-                    let notes = match why {
-                        Why::Plain => vec![],
-                        Why::Compare => vec![
-                            format!("left:  {}", self.show(get!(a))),
-                            format!("right: {}", self.show(get!(b))),
-                        ],
-                        Why::Is => vec![format!("found: {}", self.show(get!(a)))],
-                        Why::Panics => match get!(a) {
-                            Value::Arr(notes) => notes.iter().map(|n| builtins::text(n).to_string()).collect(),
-                            _ => unreachable!("`Catch` leaves notes"),
-                        },
-                    };
-                    let msg = match msg {
-                        NO_REG => "assertion failed".into(),
-                        r => format!("assertion failed: {}", builtins::text(get!(r))),
-                    };
-                    let mut p = Panic::new(span!(), msg);
-                    p.notes = notes;
-                    return Err(Box::new(p));
-                }
+                Op::Fail { why, a, b, msg } => return Err(self.fail_op(why, base, a, b, msg, span!())),
                 Op::Reach { path } => {
                     self.place(base, &code.paths[path as usize])?;
                 }
                 Op::Lend { at, var, path } => self.lend(at, var, path),
                 Op::Unlend => self.unlend(),
-                Op::Catch { dst, keeps, to } => {
-                    let text = take!(dst + 1);
-                    let stack = (!keeps).then(|| self.stack[..base + code.regs].to_vec());
-                    self.handle(Handles::Catch { stack, dst, text }, to);
-                }
-                Op::EndCatch { dst, src } => {
-                    self.handlers.pop();
-                    let note = match take!(src) {
-                        Value::Unit => "it did not stop with an error".into(),
-                        v => format!("it did not stop with an error, and gave {}", self.show(&v)),
-                    };
-                    set!(dst, Value::Bool(false));
-                    set!(dst + 1, Value::arr(vec![Value::str(note)]));
-                }
+                Op::Catch { dst, keeps, to } => self.catch_op(base, code, dst, keeps, to),
+                Op::EndCatch { dst, src } => self.end_catch_op(base, dst, src),
                 Op::Handle { step, top, to } => self.handle_step(step, top, to)?,
                 // The math before it has a result.
                 Op::OnOverflow { .. } => {}

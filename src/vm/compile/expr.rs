@@ -67,7 +67,10 @@ impl<'p> Compiler<'p> {
         match e {
             Expr::Unit => self.op(Op::Unit { dst }),
             Expr::Missing => self.op(Op::Missing { dst }),
-            Expr::Lit(i) => self.op(Op::Lit { dst, lit: *i }),
+            Expr::Lit(i) => match self.small_int(e) {
+                Some(n) => self.op(Op::Int { dst, n }),
+                None => self.op(Op::Lit { dst, lit: *i }),
+            },
             Expr::Const(i) => self.op(Op::Const { dst, id: *i }),
             Expr::Load(p) if p.steps.is_empty() && p.slot == dst as u32 => {}
             Expr::Load(p) => self.load(p, dst),
@@ -94,8 +97,13 @@ impl<'p> Compiler<'p> {
             }
             Expr::TraitCall(t, m, call) => self.call(Callee::Trait(*t, *m), call, dst),
             Expr::Binary(op, l, r, span) => {
-                let a = self.operand(l, &[r]);
-                self.operator(*op, dst, a, r, *span);
+                if matches!(op, BinOp::Add | BinOp::Mul) && self.small_int(r).is_none() && self.small_int(l).is_some() {
+                    let a = self.operand(r, &[]);
+                    self.operator(*op, dst, a, l, *span);
+                } else {
+                    let a = self.operand(l, &[r]);
+                    self.operator(*op, dst, a, r, *span);
+                }
             }
             Expr::Compare(op, l, r, _, span) if !self.in_full(e) => {
                 let a = self.operand(l, &[r]);

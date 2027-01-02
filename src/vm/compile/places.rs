@@ -219,6 +219,11 @@ impl<'p> Compiler<'p> {
         }
         let keep = if mutable { self.small(call.args.len()) } else { 0 };
         let op = match callee {
+            Callee::Func(func) if self.prog.fns[func as usize].generator => Op::CallGen {
+                dst: result,
+                args,
+                func,
+            },
             Callee::Func(func) => Op::Call {
                 keep,
                 dst: result,

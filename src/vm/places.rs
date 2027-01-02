@@ -279,6 +279,246 @@ impl<'m> Vm<'m> {
             Iter::Call { .. } => unreachable!("`Next` runs the function"),
         })
     }
+
+    // ---- outlined cold / heavy operations ----
+
+    #[inline(never)]
+    pub(super) fn format_op(
+        &mut self,
+        base: usize,
+        code: &Code,
+        dst: Reg,
+        args: Reg,
+        format: u32,
+        span: Span,
+    ) -> R<()> {
+        let mut s = take(&mut self.text);
+        s.clear();
+        let mut r = args;
+        for p in &code.formats[format as usize] {
+            match p {
+                Piece::Lit(l) => s.push_str(l),
+                Piece::Value => {
+                    self.stack[base + r as usize].show(self.prog, true, &mut s);
+                    if r >= code.slots && !self.stack[base + r as usize].is_plain() {
+                        self.stack[base + r as usize] = Value::Unit;
+                    }
+                    r += 1;
+                }
+            }
+        }
+        builtins::check_depth(span)?;
+        let v = if s.len() > crate::value::Short::MAX && s.capacity() <= s.len().saturating_mul(2) + 64 {
+            // Move the buffer directly into `Value::Str` instead of copying it.
+            Value::str(s)
+        } else {
+            let v = Value::str(s.as_str());
+            if s.capacity() <= 1 << 16 {
+                self.text = s;
+            }
+            v
+        };
+        self.stack[base + dst as usize] = v;
+        Ok(())
+    }
+
+    #[inline(never)]
+    pub(super) fn map_op(&mut self, base: usize, dst: Reg, args: Reg, count: Reg, span: Span) -> R<()> {
+        let mut m = OrdMap::default();
+        let start = base + args as usize;
+        for pair in self.stack[start..start + count as usize].chunks_exact_mut(2) {
+            m.insert(take(&mut pair[0]), take(&mut pair[1]));
+        }
+        builtins::check_depth(span)?;
+        self.stack[base + dst as usize] = Value::Map(share(m));
+        Ok(())
+    }
+
+    #[inline(never)]
+    pub(super) fn closure_op(&self, base: usize, c: &Closure) -> Value {
+        let v = FnVal {
+            func: c.func,
+            captures: c
+                .copies
+                .iter()
+                .map(|(from, to)| (*to, self.stack[base + *from as usize].clone()))
+                .collect(),
+            refs: c.refs.iter().map(|(from, to)| (*to, base + *from as usize)).collect(),
+        };
+        Value::Fn(share(v))
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn overlap_op(&self, base: usize, refs: &[(Path, bool)], span: Span) -> R<()> {
+        for (n, (a, m1)) in refs.iter().enumerate() {
+            for (b, m2) in &refs[..n] {
+                let same = |(x, y): (&Step, &Step)| match (x, y) {
+                    (Step::Field(x), Step::Field(y)) => x == y,
+                    (Step::Index(x, _), Step::Index(y, _)) => {
+                        self.stack[base + *x as usize] == self.stack[base + *y as usize]
+                    }
+                    _ => false,
+                };
+                if (*m1 || *m2) && a.root == b.root && a.steps.iter().zip(&b.steps).all(same) {
+                    return panic(span, "this call takes two references to the same value");
+                }
+            }
+        }
+        builtins::check_depth(span)
+    }
+
+    #[inline(never)]
+    pub(super) fn change_op(&mut self, base: usize, code: &Code, dst: Reg, change: u32, span: Span) -> R<()> {
+        let c = &code.changes[change as usize];
+        if let Builtin::Sort | Builtin::SortByKeys = c.builtin {
+            let sorted = self.sort_own(base, c, span)?;
+            if sorted {
+                for r in c.args..c.args + c.count {
+                    let slot = &mut self.stack[base + r as usize];
+                    if !slot.is_plain() {
+                        *slot = Value::Unit;
+                    }
+                }
+                self.stack[base + dst as usize] = Value::Unit;
+                return Ok(());
+            }
+        }
+        let mut count = c.count as usize;
+        let mut args = [const { Value::Unit }; 2];
+        if let Builtin::HeapPush = c.builtin {
+            args[1] = self.heap_key(base + c.args as usize, span)?;
+            count = 2;
+        }
+        for (slot, arg) in (base + c.args as usize..).zip(&mut args[..c.count as usize]) {
+            *arg = take(&mut self.stack[slot]);
+        }
+        let prog = self.prog;
+        let recv = self.place(base, &c.path)?;
+        let v = builtins::change(prog, c.builtin, recv, &mut args[..count], span)?;
+        self.stack[base + dst as usize] = v;
+        Ok(())
+    }
+
+    #[inline(never)]
+    pub(super) fn next_slow(
+        &mut self,
+        base: usize,
+        at: Reg,
+        key: Reg,
+        i: usize,
+        span: Span,
+    ) -> R<Option<(Value, usize)>> {
+        let over = &self.stack[base + at as usize];
+        Ok(match over {
+            Value::Map(m) => {
+                let found = m.entry_from(i).map(|(i, k, v)| (k.clone(), v.clone(), i + 1));
+                found.map(|(k, v, next_i)| {
+                    if key != NO_REG {
+                        self.stack[base + key as usize] = k;
+                    }
+                    (v, next_i)
+                })
+            }
+            Value::Queue(q) => q.get(i).map(|v| (v.clone(), i + 1)),
+            s @ (Value::Short(_) | Value::Str(_)) => {
+                let bytes = builtins::text(s).as_bytes();
+                if i < bytes.len() {
+                    let b = bytes[i];
+                    if b < 0x80 {
+                        Some((Value::Char(b as char), i + 1))
+                    } else {
+                        builtins::text(s)[i..]
+                            .chars()
+                            .next()
+                            .map(|c| (Value::Char(c), i + c.len_utf8()))
+                    }
+                } else {
+                    None
+                }
+            }
+            Value::Iter(it) => self.advance(&mut it.borrow_mut(), span)?.map(|v| (v, 0)),
+            _ => unreachable!("checked: this can be looped over"),
+        })
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fail_op(&self, why: Why, base: usize, a: Reg, b: Reg, msg: Reg, span: Span) -> Fail {
+        let notes = match why {
+            Why::Plain => vec![],
+            Why::Compare => vec![
+                format!("left:  {}", self.show(&self.stack[base + a as usize])),
+                format!("right: {}", self.show(&self.stack[base + b as usize])),
+            ],
+            Why::Is => vec![format!("found: {}", self.show(&self.stack[base + a as usize]))],
+            Why::Panics => match &self.stack[base + a as usize] {
+                Value::Arr(notes) => notes.iter().map(|n| builtins::text(n).to_string()).collect(),
+                _ => unreachable!("`Catch` leaves notes"),
+            },
+        };
+        let msg = match msg {
+            NO_REG => "assertion failed".into(),
+            r => format!("assertion failed: {}", builtins::text(&self.stack[base + r as usize])),
+        };
+        let mut p = Panic::new(span, msg);
+        p.notes = notes;
+        Box::new(p)
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn catch_op(&mut self, base: usize, code: &Code, dst: Reg, keeps: bool, to: u32) {
+        let text = take(&mut self.stack[base + dst as usize + 1]);
+        let stack = (!keeps).then(|| self.stack[..base + code.regs].to_vec());
+        self.handle(Handles::Catch { stack, dst, text }, to);
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn end_catch_op(&mut self, base: usize, dst: Reg, src: Reg) {
+        self.handlers.pop();
+        let note = match take(&mut self.stack[base + src as usize]) {
+            Value::Unit => "it did not stop with an error".into(),
+            v => format!("it did not stop with an error, and gave {}", self.show(&v)),
+        };
+        self.stack[base + dst as usize] = Value::Bool(false);
+        self.stack[base + dst as usize + 1] = Value::arr(vec![Value::str(note)]);
+    }
+}
+
+#[cold]
+#[inline(never)]
+pub(super) fn update_slow(op: BinOp, wraps: bool, v: &mut Value, by: &Value, span: Span) -> R<()> {
+    if matches!(op, BinOp::Shl | BinOp::Shr) {
+        *v = builtins::binary(op, v, by).or_else(|m| panic(span, m))?;
+    } else if wraps && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow) {
+        *v = match (v.num(), by.num()) {
+            (Some((t, x)), Some((_, y))) => builtins::wrapping(op, t, x, y),
+            _ => builtins::binary(op, v, by),
+        }
+        .or_else(|m| panic(span, m))?;
+    } else {
+        *v = builtins::binary(op, v, by).or_else(|m| panic(span, m))?;
+    }
+    Ok(())
+}
+
+#[cold]
+#[inline(never)]
+pub(super) fn range_start_slow(lo: &Value, hi: &Value, inclusive: bool) -> Option<(Value, Value)> {
+    let r = Range::new(lo, Some(hi), inclusive);
+    r.last().map(|last| (r.item(r.lo), r.item(last)))
+}
+
+#[cold]
+#[inline(never)]
+pub(super) fn range_next_slow(cur: &Value, last: &Value) -> Option<Value> {
+    if cur == last {
+        return None;
+    }
+    let r = Range::new(cur, Some(last), true);
+    Some(r.item(r.next(r.lo)))
 }
 
 /// Where to go on after an error of math, if it is an overflow in a `checked`. `next` is the

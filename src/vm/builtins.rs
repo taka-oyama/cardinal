@@ -50,6 +50,11 @@ pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, String> {
                 BinOp::Add => $x.checked_add($y),
                 BinOp::Sub => $x.checked_sub($y),
                 BinOp::Mul => $x.checked_mul($y),
+                BinOp::BitAnd => Some($x & $y),
+                BinOp::BitOr => Some($x | $y),
+                BinOp::BitXor => Some($x ^ $y),
+                BinOp::Shl if ($y as u64) < 64 => Some($x.wrapping_shl($y as u32)),
+                BinOp::Shr if ($y as u64) < 64 => Some($x.wrapping_shr($y as u32)),
                 BinOp::Eq => return Ok(Value::Bool($x == $y)),
                 BinOp::Ne => return Ok(Value::Bool($x != $y)),
                 BinOp::Lt => return Ok(Value::Bool($x < $y)),
@@ -478,6 +483,41 @@ fn one(mut chars: impl Iterator<Item = char>) -> Option<char> {
     chars.next().filter(|_| chars.next().is_none())
 }
 
+/// Runs a method on a regular 64-bit `int` without widening to `i128`.
+#[inline]
+fn int64_method(b: Builtin, x: i64, arg1: Option<&Value>) -> Option<Result<Value, String>> {
+    use Builtin::*;
+    let y = || match arg1 {
+        Some(Value::Int(y)) => *y,
+        _ => unreachable!("checked: second argument is an int"),
+    };
+    Some(Ok(match b {
+        Abs => {
+            return Some(
+                x.checked_abs()
+                    .map(Value::Int)
+                    .ok_or_else(|| "the result does not fit in `int`".into()),
+            );
+        }
+        WrappingAbs => Value::Int(x.wrapping_abs()),
+        Signum => Value::Int(x.signum()),
+        IsZero => Value::Bool(x == 0),
+        IsPositive => Value::Bool(x > 0),
+        IsNegative => Value::Bool(x < 0),
+        Min => Value::Int(x.min(y())),
+        Max => Value::Int(x.max(y())),
+        WrappingAdd => Value::Int(x.wrapping_add(y())),
+        WrappingSub => Value::Int(x.wrapping_sub(y())),
+        WrappingMul => Value::Int(x.wrapping_mul(y())),
+        CheckedAdd => option(x.checked_add(y()).map(Value::Int)),
+        CheckedSub => option(x.checked_sub(y()).map(Value::Int)),
+        CheckedMul => option(x.checked_mul(y()).map(Value::Int)),
+        ToHex => Value::str(format!("{x:x}")),
+        ToBinary => Value::str(format!("{x:b}")),
+        _ => return None,
+    }))
+}
+
 /// Runs a method that only integers have, or that works differently for them.
 fn integer(b: Builtin, t: IntTy, x: i128, y: i128) -> Option<Result<Value, String>> {
     use Builtin::*;
@@ -588,6 +628,11 @@ impl Vm<'_> {
     pub fn builtin(&mut self, b: Builtin, start: usize, count: usize, span: Span) -> Result<Value, Fail> {
         use Builtin::*;
         let args = &self.stack[start..start + count];
+        if let Some(Value::Int(x)) = args.first()
+            && let Some(v) = int64_method(b, *x, args.get(1))
+        {
+            return v.or_else(|m| panic(span, m));
+        }
         if let Some((t, x)) = args.first().and_then(Value::num)
             && let Some(v) = integer(b, t, x, args.get(1).and_then(Value::num).map_or(0, |(_, y)| y))
         {
@@ -595,26 +640,38 @@ impl Vm<'_> {
         }
         let v = match (b, args) {
             (Print | EPrint, [v, newline @ ..]) => {
-                let mut s = String::new();
+                let mut s = take(&mut self.text);
+                s.clear();
                 v.show(self.prog, true, &mut s);
-                check_depth(span)?;
+                let stopped = deep::stopped();
+                if stopped {
+                    if s.capacity() <= 1 << 16 {
+                        self.text = s;
+                    }
+                    return panic(span, TOO_DEEP);
+                }
                 if !matches!(newline, [Value::Bool(false)]) {
                     s.push('\n');
                 }
-                if b == Print {
+                let err = if b == Print {
                     let mut written = self.out.write_all(s.as_bytes());
                     if self.in_terminal {
                         written = written.and_then(|()| self.out.flush());
                     }
-                    if written.is_err() {
-                        return panic(span, "cannot write to standard output");
-                    }
+                    written.is_err().then_some("cannot write to standard output")
                 } else {
                     // What was printed before comes first, if both go to the same place.
                     let _ = self.out.flush();
-                    if std::io::stderr().write_all(s.as_bytes()).is_err() {
-                        return panic(span, "cannot write to standard error");
-                    }
+                    std::io::stderr()
+                        .write_all(s.as_bytes())
+                        .is_err()
+                        .then_some("cannot write to standard error")
+                };
+                if s.capacity() <= 1 << 16 {
+                    self.text = s;
+                }
+                if let Some(msg) = err {
+                    return panic(span, msg);
                 }
                 Value::Unit
             }
@@ -1102,7 +1159,11 @@ impl Vm<'_> {
                 Value::arr(heap::sorted(items(v), *highest_first).into_iter().cloned().collect())
             }
             (QueueToArr, [v]) => part(v, 0..seq_len(v)),
-            (ArrContains(_), [Value::Arr(a), v]) => Value::Bool(a.contains(v)),
+            (ArrContains(_), [Value::Arr(a), v]) => {
+                let found = a.contains(v);
+                check_depth(span)?;
+                Value::Bool(found)
+            }
             (ArrSlice, [v, a, b]) => {
                 let (a, b) = range(a, b, seq_len(v), span)?;
                 part(v, a..b)
@@ -1138,7 +1199,11 @@ impl Vm<'_> {
                 self.type_kind(&t)
             }
             (ValueOf(id), [Value::Enum(_, i, _)]) => self.prog.adts[id as usize].values[*i as usize].clone(),
-            (FromValue(id), [v]) => option(self.prog.adts[id as usize].by_value.get(v).cloned()),
+            (FromValue(id), [v]) => {
+                let found = self.prog.adts[id as usize].by_value.get(v).cloned();
+                check_depth(span)?;
+                option(found)
+            }
             (VariantOf, [t, v]) => self.variant_of(t, v, span)?,
 
             (Merge, arrs) => {
@@ -1147,24 +1212,51 @@ impl Vm<'_> {
                 Value::arr(out)
             }
             (Join, [Value::Arr(a), sep, ends @ ..]) => {
-                let mut s = ends.first().map_or_else(String::new, |prefix| text(prefix).into());
+                let sep_text = text(sep);
+                let (prefix, prefix_ascii) = ends.first().map_or(("", true), |p| (text(p), p.is_ascii()));
+                let (suffix, suffix_ascii) = match ends {
+                    [_, s] => (text(s), s.is_ascii()),
+                    _ => ("", true),
+                };
+                let mut total = prefix.len() + suffix.len() + sep_text.len() * a.len().saturating_sub(1);
+                let mut ascii = prefix_ascii && suffix_ascii && (a.len() <= 1 || sep.is_ascii());
+                for v in a.iter() {
+                    match v {
+                        Value::Char(c) => {
+                            total += c.len_utf8();
+                            ascii &= c.is_ascii();
+                        }
+                        v => {
+                            total += text(v).len();
+                            ascii &= v.is_ascii();
+                        }
+                    }
+                }
+                let mut s = String::with_capacity(total);
+                s.push_str(prefix);
                 for (i, v) in a.iter().enumerate() {
                     if i > 0 {
-                        s.push_str(text(sep));
+                        s.push_str(sep_text);
                     }
                     match v {
                         Value::Char(c) => s.push(*c),
                         v => s.push_str(text(v)),
                     }
                 }
-                if let [_, suffix] = ends {
-                    s.push_str(text(suffix));
-                }
-                Value::str(s)
+                s.push_str(suffix);
+                Value::str_known(s, ascii)
             }
 
-            (MapGet, [Value::Map(m), k]) => option(m.get(k).cloned()),
-            (ContainsKey, [Value::Map(m), k]) => Value::Bool(m.get(k).is_some()),
+            (MapGet, [Value::Map(m), k]) => {
+                let found = m.get(k).cloned();
+                check_depth(span)?;
+                option(found)
+            }
+            (ContainsKey, [Value::Map(m), k]) => {
+                let found = m.get(k).is_some();
+                check_depth(span)?;
+                Value::Bool(found)
+            }
             (Keys, [Value::Map(m)]) => Value::arr(m.iter().map(|(k, _)| k.clone()).collect()),
             (Values, [Value::Map(m)]) => Value::arr(m.iter().map(|(_, v)| v.clone()).collect()),
 
@@ -1241,7 +1333,6 @@ impl Vm<'_> {
             (ToDegrees, [v]) => float_fn!(v, to_degrees),
             _ => unreachable!("checked: arguments fit {b:?}"),
         };
-        check_depth(span)?;
         Ok(v)
     }
 }
@@ -1256,12 +1347,17 @@ pub fn check_depth(span: Span) -> Result<(), Fail> {
 }
 
 fn sort(a: &mut [Value]) {
-    // The items have one type, and the usual ones are sorted by the plain numbers.
+    // The items have one type, and the usual ones are sorted without generic dispatch.
     match a.first() {
         Some(Value::Int(..)) => a.sort_by_key(|v| match v {
             Value::Int(n) => *n,
             _ => unreachable!("checked: all items are integers"),
         }),
+        Some(Value::F64(..)) => a.sort_by(|x, y| match (x, y) {
+            (Value::F64(x), Value::F64(y)) => x.partial_cmp(y).unwrap_or_else(|| x.is_nan().cmp(&y.is_nan())),
+            _ => unreachable!("checked: all items are floats"),
+        }),
+        Some(Value::Short(_) | Value::Str(_)) => a.sort_by(|x, y| text(x).cmp(text(y))),
         _ => a.sort_by(Value::sort_order),
     }
 }

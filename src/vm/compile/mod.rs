@@ -162,6 +162,23 @@ impl<'p> Compiler<'p> {
                 assert!((*to as usize) < self.code.spans.len(), "every label has a place");
             }
         }
+        // Collapse chains of unconditional jumps (`Jump -> Jump`).
+        for i in 0..self.code.ops.len() {
+            let Some(mut target) = self.code.ops[i].target().copied() else {
+                continue;
+            };
+            let mut steps = 0;
+            while let Op::Jump { to: next } = self.code.ops[target as usize] {
+                if next == target || steps >= 16 {
+                    break;
+                }
+                target = next;
+                steps += 1;
+            }
+            if let Some(to) = self.code.ops[i].target() {
+                *to = target;
+            }
+        }
         self.code.slots = self.slots as Reg;
         Ok(self.code)
     }
@@ -294,10 +311,14 @@ impl<'p> Compiler<'p> {
             | Expr::Compare(op, l, r, _, span)
                 if !self.in_full(e) =>
             {
-                let a = self.operand(l, &[r]);
                 if let Some(n) = self.small_int(r) {
+                    let a = self.operand(l, &[]);
                     self.emit(compare_int(*op, when, a, n, to.0 as u32), *span);
+                } else if let Some(n) = self.small_int(l) {
+                    let b = self.operand(r, &[]);
+                    self.emit(compare_int(flip_compare(*op), when, b, n, to.0 as u32), *span);
                 } else {
+                    let a = self.operand(l, &[r]);
                     let b = self.operand(r, &[]);
                     self.emit(compare(*op, when, a, b, to.0 as u32), *span);
                 }
@@ -483,6 +504,18 @@ fn compare_int(op: BinOp, when: bool, a: Reg, n: i32, to: u32) -> Op {
         BinOp::Le => Op::JumpLeInt { when, a, n, to },
         BinOp::Gt => Op::JumpGtInt { when, a, n, to },
         BinOp::Ge => Op::JumpGeInt { when, a, n, to },
+        _ => unreachable!("this is not a comparison"),
+    }
+}
+
+fn flip_compare(op: BinOp) -> BinOp {
+    match op {
+        BinOp::Eq => BinOp::Eq,
+        BinOp::Ne => BinOp::Ne,
+        BinOp::Lt => BinOp::Gt,
+        BinOp::Le => BinOp::Ge,
+        BinOp::Gt => BinOp::Lt,
+        BinOp::Ge => BinOp::Le,
         _ => unreachable!("this is not a comparison"),
     }
 }

@@ -126,6 +126,11 @@ pub enum Op {
         dst: Reg,
         value: bool,
     },
+    /// A small integer literal, kept right in the operation.
+    Int {
+        dst: Reg,
+        n: i32,
+    },
     Lit {
         dst: Reg,
         lit: u32,
@@ -495,6 +500,12 @@ pub enum Op {
     // it changes some of them, `keep` is their number, and they are there afterwards.
     Call {
         keep: u8,
+        dst: Reg,
+        args: Reg,
+        func: u32,
+    },
+    /// A direct call of a function that uses `yield`.
+    CallGen {
         dst: Reg,
         args: Reg,
         func: u32,

@@ -23,7 +23,7 @@ use std::hash::{Hash, Hasher};
 use std::mem::take;
 use std::rc::Rc;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub enum Value {
     #[default]
     Unit,
@@ -87,7 +87,7 @@ pub struct Short {
 
 impl Short {
     /// What fits in a `Value`, next to its tag and the length.
-    const MAX: usize = 14;
+    pub(crate) const MAX: usize = 14;
     const ASCII_BIT: u8 = 0x80;
     const LEN_MASK: u8 = 0x7f;
 
@@ -368,6 +368,18 @@ impl Range {
     }
 }
 
+impl Clone for Value {
+    #[inline(always)]
+    fn clone(&self) -> Value {
+        if self.is_plain() {
+            // SAFETY: a plain value owns nothing, so there can be two of it.
+            unsafe { std::ptr::read(self) }
+        } else {
+            self.clone_heap()
+        }
+    }
+}
+
 impl Value {
     /// The start of a `range`, its end if it has one, and whether that belongs to it.
     pub fn as_range(&self) -> Option<(&Value, Option<&Value>, bool)> {
@@ -385,6 +397,38 @@ impl Value {
     pub fn is_plain(&self) -> bool {
         use Value::*;
         matches!(self, Unit | Missing | Bool(_) | Int(..) | F64(_) | Char(_) | Short(_))
+    }
+
+    /// Clones a heap-backed value by bumping its reference count.
+    #[inline(never)]
+    fn clone_heap(&self) -> Value {
+        use Value::*;
+        match self {
+            Wide(v) => Wide(Rc::clone(v)),
+            Str(v) => Str(Rc::clone(v)),
+            Bin(v) => Bin(Rc::clone(v)),
+            Uuid(v) => Uuid(Rc::clone(v)),
+            Dur(v) => Dur(Rc::clone(v)),
+            Instant(v) => Instant(Rc::clone(v)),
+            Secret(v) => Secret(Rc::clone(v)),
+            Regex(v) => Regex(Rc::clone(v)),
+            Path(v) => Path(Rc::clone(v)),
+            Arr(v) => Arr(Rc::clone(v)),
+            Tuple(v) => Tuple(Rc::clone(v)),
+            Map(v) => Map(Rc::clone(v)),
+            Queue(v) => Queue(Rc::clone(v)),
+            Struct(id, v) => Struct(*id, Rc::clone(v)),
+            Enum(id, var, v) => Enum(*id, *var, v.as_ref().map(Rc::clone)),
+            Seq(v) => Seq(Rc::clone(v)),
+            Fn(v) => Fn(Rc::clone(v)),
+            Task(v) => Task(Rc::clone(v)),
+            Once(v) => Once(Rc::clone(v)),
+            Session(v) => Session(Rc::clone(v)),
+            Iter(v) => Iter(Rc::clone(v)),
+            Unit | Missing | Bool(_) | Int(_) | F64(_) | Char(_) | Short(_) => {
+                unreachable!("plain values are copied inline in `Clone::clone`")
+            }
+        }
     }
 
     #[inline]

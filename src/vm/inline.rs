@@ -121,11 +121,71 @@ impl<'a> Inliner<'a> {
     }
 
     fn expr(&mut self, e: &mut Expr) {
-        children(e, &mut |e| self.expr(e));
+        self.expr_inner(e, true);
+    }
+
+    fn expr_inner(&mut self, e: &mut Expr, fold_cmp: bool) {
+        if let Expr::Assert(cond, msg, _) = e {
+            self.expr_inner(cond, false);
+            if let Some(m) = msg {
+                self.expr_inner(m, true);
+            }
+            return;
+        }
+        children(e, &mut |e| self.expr_inner(e, true));
         if let Expr::Call(id, call) = e
             && let Some(new) = self.call(*id, call)
         {
             *e = new;
+        }
+        self.fold(e, fold_cmp);
+    }
+
+    /// Folds pure operations on plain literals when they cannot fail or overflow.
+    fn fold(&mut self, e: &mut Expr, fold_cmp: bool) {
+        let folded = match e {
+            Expr::Binary(op, l, r, _)
+                if fold_cmp
+                    || !matches!(
+                        op,
+                        crate::ast::BinOp::Eq
+                            | crate::ast::BinOp::Ne
+                            | crate::ast::BinOp::Lt
+                            | crate::ast::BinOp::Le
+                            | crate::ast::BinOp::Gt
+                            | crate::ast::BinOp::Ge
+                    ) =>
+            {
+                match (&**l, &**r) {
+                    (Expr::Lit(a), Expr::Lit(b)) => {
+                        match crate::builtins::binary(*op, &self.prog.pool[*a as usize], &self.prog.pool[*b as usize]) {
+                            Ok(v @ (Value::Int(_) | Value::F64(_) | Value::Bool(_))) => Some(v),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                }
+            }
+            Expr::Neg(x, _) => match &**x {
+                Expr::Lit(a) => match crate::builtins::negate(&self.prog.pool[*a as usize]) {
+                    Ok(v @ (Value::Int(_) | Value::F64(_))) => Some(v),
+                    _ => None,
+                },
+                _ => None,
+            },
+            Expr::Not(x) => match &**x {
+                Expr::Lit(a) => match self.prog.pool[*a as usize] {
+                    Value::Bool(b) => Some(Value::Bool(!b)),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(v) = folded {
+            let id = self.prog.pool.len() as u32;
+            self.prog.pool.push(v);
+            *e = Expr::Lit(id);
         }
     }
 
@@ -248,6 +308,20 @@ impl<'a> Inliner<'a> {
 
     /// Makes the code of a function use the variables of the caller.
     fn rename(&mut self, e: &mut Expr, own: &mut Own) {
+        self.rename_inner(e, own, true);
+    }
+
+    fn rename_inner(&mut self, e: &mut Expr, own: &mut Own, fold_cmp: bool) {
+        if let Expr::Assert(cond, msg, at) = e {
+            if let Some(span) = own.span {
+                *at = span;
+            }
+            self.rename_inner(cond, own, false);
+            if let Some(m) = msg {
+                self.rename_inner(m, own, true);
+            }
+            return;
+        }
         // A call of a closure that is known.
         if let Expr::CallValue(f, call) = e
             && let Expr::Load(p) = &**f
@@ -323,6 +397,7 @@ impl<'a> Inliner<'a> {
             Expr::AssignParts(d, _) => self.dest(d, own),
             _ => {}
         }
+        self.fold(e, fold_cmp);
     }
 
     /// The code of a closure at a place where it is called. The arguments already are the caller's.
