@@ -272,6 +272,7 @@ impl<'a> Checker<'a> {
         let frame = std::mem::replace(&mut self.cx.f, outer);
         frame.math.iter().flatten().for_each(|t| self.math(t));
         self.closures.push(ir::Func {
+            name: Some("closure".into()),
             generator: c.yields,
             wraps: frame.wraps,
             user: span.start >= self.user_start,

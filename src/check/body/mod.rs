@@ -450,6 +450,7 @@ impl<'a> Checker<'a> {
             let value = self.default_value(job.func, i, value, &sig.ret)?;
             self.finish()?;
             return Ok(ir::Func {
+                name: job.name.clone(),
                 generator: false,
                 wraps: false,
                 user: job.func.name.span.start >= self.user_start,
@@ -487,6 +488,7 @@ impl<'a> Checker<'a> {
         let body = with_tasks(self.cx.f.tasks, after(parts, body));
         self.finish()?;
         Ok(ir::Func {
+            name: job.name.clone(),
             generator: job.func.yields,
             wraps: false,
             user: job.func.name.span.start >= self.user_start,

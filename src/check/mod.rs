@@ -259,6 +259,7 @@ type Fns<'a> = HashMap<&'a str, (u32, &'a ast::Fn)>;
 struct Job<'a> {
     file: usize,
     fid: u32,
+    name: Option<String>,
     func: &'a ast::Fn,
     scope: Scope,
     /// The traits it is a method of, and which one it is in each.
@@ -848,7 +849,7 @@ impl<'a> Checker<'a> {
                         return err(span, "only functions in a type, a `trait` or an `extend` take `self`");
                     }
                     let (sig, scope) = self.sig(f, &[], &Scope::new())?;
-                    let fid = self.add_fn(sig, f, scope);
+                    let fid = self.add_fn(sig, f, scope, Some(full.clone()));
                     self.fn_names.insert(full, fid);
                 }
                 Item::Test(f) => {
@@ -867,7 +868,7 @@ impl<'a> Checker<'a> {
                         ret: Ty::Unit,
                         named: vec![],
                     };
-                    let func = self.add_fn(sig, f, Scope::new());
+                    let func = self.add_fn(sig, f, Scope::new(), Some(format!("test({name:?})")));
                     let call = call_of(f.name.span);
                     let file = self.file;
                     self.tests.push(ir::Test { file, name, func, call });
@@ -929,14 +930,16 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn add_fn(&mut self, sig: Sig, func: &'a ast::Fn, scope: Scope) -> u32 {
+    fn add_fn(&mut self, sig: Sig, func: &'a ast::Fn, scope: Scope, name: Option<String>) -> u32 {
         let fid = self.fns.len() as u32;
         self.fns.push(sig);
         self.built_in_fns.push(func.name.span.start < self.user_start);
         let file = self.file;
+        let name = name.map(|n| n.strip_prefix('.').unwrap_or(&n).to_string());
         self.jobs.push(Job {
             file,
             fid,
+            name,
             func,
             scope,
             methods: vec![],
@@ -948,7 +951,9 @@ impl<'a> Checker<'a> {
 
     /// Adds the function that makes a variant from its fields, which have these types.
     fn add_maker(&mut self, f: &'a ast::Fn, of: (u32, u32), tys: &[Ty], scope: &Scope) -> u32 {
-        let params = self.adts[of.0 as usize].params.clone();
+        let adt = &self.adts[of.0 as usize];
+        let params = adt.params.clone();
+        let owner = format!("{}{}", adt.module, adt.name);
         let sig = Sig {
             name: f.name.name.clone(),
             at: f.name.span.start,
@@ -964,7 +969,7 @@ impl<'a> Checker<'a> {
                 .map(|p| (p.name.name.clone(), p.default.is_some()))
                 .collect(),
         };
-        let fid = self.add_fn(sig, f, scope.clone());
+        let fid = self.add_fn(sig, f, scope.clone(), Some(format!("{owner}.{}", f.name.name)));
         self.jobs.last_mut().expect("just added").makes = Some(of);
         fid
     }
@@ -1348,6 +1353,7 @@ impl<'a> Checker<'a> {
             }
             let (sig, scope) = self.sig(f, &outer, &scope)?;
             let m = self.traits[id].methods.len() as u32;
+            let trait_name = self.traits[id].full_name();
             // Every type gets the defaults of the parameters from the trait, as methods of their own.
             for (i, _) in f.params.iter().enumerate().filter(|(_, p)| p.default.is_some()) {
                 let value = Sig {
@@ -1356,11 +1362,15 @@ impl<'a> Checker<'a> {
                     ret: sig.inputs[i + 1].1.clone(),
                     ..sig.clone()
                 };
-                let fid = self.add_fn(value.clone(), f, scope.clone());
+                let label = Some(format!("{trait_name}.{}", sig.name));
+                let fid = self.add_fn(value.clone(), f, scope.clone(), label);
                 self.jobs.last_mut().expect("just added").default_of = Some(i);
                 defaults.push((value, Some(fid)));
             }
-            let default = f.body.is_some().then(|| self.add_fn(sig.clone(), f, scope));
+            let default = f.body.is_some().then(|| {
+                let label = Some(format!("{trait_name}.{}", sig.name));
+                self.add_fn(sig.clone(), f, scope, label)
+            });
             if default.is_some() {
                 self.jobs.last_mut().expect("just added").methods = vec![(id as u32, m)];
             }
@@ -1702,7 +1712,14 @@ impl<'a> Checker<'a> {
             if taken || is_variant && !sig.has_self {
                 return err(n.span, format!("`{}` already exists on `{name}`", key.1));
             }
-            let fid = self.add_fn(sig, f, scope);
+            let owner_name = match owner.head {
+                Head::Adt(id) => {
+                    let adt = &self.adts[id as usize];
+                    format!("{}{}", adt.module, adt.name)
+                }
+                _ => owner.name.to_string(),
+            };
+            let fid = self.add_fn(sig, f, scope, Some(format!("{owner_name}.{}", n.name)));
             fns.insert(&n.name, (fid, f));
             // A method of a trait can be used wherever the trait can, and shows it.
             let open = of.iter().find(|t| self.traits[**t as usize].public);

@@ -27,6 +27,7 @@ pub fn compile(prog: &Program) -> Result<Module<'_>, Diag> {
             .iter()
             .map(|(e, slots)| {
                 let mut c = Compiler::new(prog, *slots);
+                c.code.name = Some("const");
                 c.tail(e);
                 c.finish()
             })
@@ -54,6 +55,7 @@ fn entry<'p>(prog: &'p Program, func: u32, call: &'p Call) -> Result<Code<'p>, D
 
 fn function<'p>(prog: &'p Program, f: &'p ir::Func) -> Result<Code<'p>, Diag> {
     let mut c = Compiler::new(prog, f.slots);
+    c.code.name = f.name.as_deref();
     c.code.generator = f.generator;
     if f.wraps {
         c.overflow = Overflow::Wraps;

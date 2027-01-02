@@ -60,12 +60,15 @@ The module [`proc`](#proc) has names for these numbers.
 | Command | What it does |
 | --- | --- |
 | `cardinal file.card [arg ..]`, `cardinal run file.card [arg ..]` | Checks and runs a program, which can ask for the [arguments](#proc) |
+| `cardinal --stacktrace file.card`, `cardinal run --stacktrace file.card` | The same, and shows a stack trace when an [error stops the program](#errors-that-stop-the-program) (also `CARDINAL_STACKTRACE=1`). Turns function inlining off by default so small helpers stay in the trace; `--no-stacktrace` turns it off |
+| `cardinal --inline` / `--no-inline file.card` | Turns function inlining on or off for `run` and `test` (also `CARDINAL_INLINE=1` or `0`) |
 | `cardinal check [path ..]` | Only checks files and folders, by default the current folder, and shows [warnings](#warnings) and uses of what is [deprecated](#deprecated-code) |
 | `cardinal check --deny-warnings` | The same, and the exit code is 1 if there are warnings |
 | `cardinal check --deny-deprecations` | The same, and the exit code is 1 if something deprecated is used |
 | `cardinal test [path ..]` | Runs the [tests](#20-tests) in files and folders, by default in the current folder |
 | `cardinal test --only "text"` | Runs only the tests with that text in their name |
 | `cardinal test --quiet` | Shows only the tests that fail, and the totals |
+| `cardinal test --stacktrace` | Shows a stack trace when a test stops with an error (also accepts `--no-stacktrace`, `--inline` and `--no-inline`) |
 | `cardinal doc [path ..]` | Shows [files and folders without the code in them](#looking-things-up), by default the current folder |
 | `cardinal doc name ..` | Shows what a name stands for, such as `Player.heal!` or `str.trim` |
 | `cardinal doc --pub` | Leaves out what is not `pub` |
@@ -2011,7 +2014,7 @@ fn main() { print(load().len()) }   //! put `try` in front to go on with the `st
 
 ### Errors that stop the program
 
-A mistake in the program stops it, with all its tasks, a message, the line that caused it and the exit code 101. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. Before that, the code of each [`defer`](#defer) runs whose block it leaves. A program cannot catch these. Only a [test](#20-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on.
+A mistake in the program stops it, with all its tasks, a message, the line that caused it and the exit code 101. Examples are integer overflow, a bad index, a missing key, `unwrap` on `none`, a failed `assert`, or a call of `panic("message")`. Before that, the code of each [`defer`](#defer) runs whose block it leaves. A program cannot catch these. Only a [test](#20-tests) can check for them, and an [HTTP server](#many-requests-at-once) answers with a 500 and goes on. Running with `--stacktrace` (or `CARDINAL_STACKTRACE=1`) also shows the call stack that led to the error, with function inlining turned off by default unless `--inline` or `CARDINAL_INLINE=1` is set.
 
 ## 14. Sequences
 

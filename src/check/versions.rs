@@ -547,6 +547,7 @@ impl Versions<'_, '_> {
         self.made.entry(of).or_default().push((list, id));
         let f = &self.fns[of as usize];
         self.fns.push(Func {
+            name: f.name.clone(),
             body: E::Unit,
             held: f.held.clone(),
             ..*f

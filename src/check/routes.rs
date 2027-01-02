@@ -422,6 +422,7 @@ impl<'a> Checker<'a> {
         let at = found[0].at;
         let find = E::Try(E::Builtin(B::HttpRoute, vec![load(request)], at).into());
         ir::Func {
+            name: None,
             generator: false,
             wraps: false,
             user: true,

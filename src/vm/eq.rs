@@ -72,7 +72,14 @@ impl<'m> Vm<'m> {
         let code = &self.module.fns[func as usize];
         self.reserve(new + code.regs, span)?;
         self.stack[new..new + args.len()].clone_from_slice(args);
-        self.run_at(code, new)
+        let result = self.run_at(code, new);
+        if let Err(mut p) = result {
+            if self.launch.stacktrace && !p.cancels {
+                p.resume_span = Some(span);
+            }
+            return Err(p);
+        }
+        result
     }
 
     /// The value with its `order` in place of everything that has one. What is left has a built-in

@@ -171,6 +171,8 @@ pub enum TypeInfo {
 
 #[derive(Clone)]
 pub struct Func {
+    /// Shown in stack traces, or none for compiler-generated wrappers.
+    pub name: Option<String>,
     /// Whether a call gives a `seq` that runs the body when looped over.
     pub generator: bool,
     /// A closure in an `unchecked`.

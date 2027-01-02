@@ -65,8 +65,14 @@ pub struct Panic {
     pub msg: String,
     /// More about what happened, a line each.
     pub notes: Vec<String>,
+    /// Call frames when stack traces are enabled.
+    pub trace: Vec<String>,
     /// Whether this is no error, but ends a task that was cancelled.
     cancels: bool,
+    /// Whether the current call level's frames have already been captured.
+    traced: bool,
+    /// The caller's span when a nested `run_at` call returns an error.
+    resume_span: Option<Span>,
 }
 
 impl Panic {
@@ -75,7 +81,10 @@ impl Panic {
             span,
             msg: msg.into(),
             notes: vec![],
+            trace: vec![],
             cancels: false,
+            traced: false,
+            resume_span: None,
         }
     }
 
@@ -96,6 +105,7 @@ impl Panic {
     pub fn diag(self) -> Diag {
         let mut d = Diag::new(self.span, self.msg);
         d.notes = self.notes;
+        d.trace = self.trace;
         d
     }
 }
@@ -139,6 +149,8 @@ pub struct Launch<'a> {
     /// There are none if it is a test.
     pub args: Option<&'a [OsString]>,
     pub start: Start,
+    /// Whether to attach a stack trace to runtime errors.
+    pub stacktrace: bool,
 }
 
 /// Runs `main`. Gives its exit code, and the error to show if it stopped with one or `main` returned an `err`.
@@ -462,10 +474,82 @@ impl<'m> Vm<'m> {
         grown
     }
 
+    /// Records the user call stack on `p` before unwinding pops or redirects frames.
+    #[cold]
+    #[inline(never)]
+    fn capture_trace(&self, p: &mut Panic, outer: usize) {
+        if p.cancels || self.frames.len() <= outer {
+            return;
+        }
+        let first_span = if let Some(span) = p.resume_span.take() {
+            span
+        } else if p.traced {
+            return;
+        } else {
+            p.traced = true;
+            p.span
+        };
+        let mut collapsed: Vec<(&str, Span, usize)> = Vec::new();
+        let top = self.frames.len() - 1;
+        for i in (outer..=top).rev() {
+            let frame = &self.frames[i];
+            let span = if i == top {
+                first_span
+            } else if frame.pc > 0 {
+                frame.code.spans[frame.pc - 1]
+            } else {
+                continue;
+            };
+            let Some(name) = frame.code.name else {
+                continue;
+            };
+            if span.start < self.prog.user_start {
+                continue;
+            }
+            if let Some(last) = collapsed.last_mut()
+                && last.0 == name
+                && last.1 == span
+            {
+                last.2 += 1;
+            } else {
+                collapsed.push((name, span, 1));
+            }
+        }
+        const MAX_HEAD: usize = 40;
+        const MAX_TAIL: usize = 10;
+        let push_entry = |trace: &mut Vec<String>, name: &str, span: Span, count: usize| {
+            let place = self.sources.line(span);
+            trace.push(format!("at {name} ({place})"));
+            if count > 1 {
+                trace.push(format!("... repeated {} more times", count - 1));
+            }
+        };
+        if collapsed.len() <= MAX_HEAD + MAX_TAIL {
+            for (name, span, count) in collapsed {
+                push_entry(&mut p.trace, name, span, count);
+            }
+        } else {
+            for &(name, span, count) in &collapsed[..MAX_HEAD] {
+                push_entry(&mut p.trace, name, span, count);
+            }
+            let omitted: usize = collapsed[MAX_HEAD..collapsed.len() - MAX_TAIL]
+                .iter()
+                .map(|&(_, _, c)| c)
+                .sum();
+            p.trace.push(format!("... ({omitted} more frames omitted)"));
+            for &(name, span, count) in &collapsed[collapsed.len() - MAX_TAIL..] {
+                push_entry(&mut p.trace, name, span, count);
+            }
+        }
+    }
+
     /// Leaves functions until one can handle the error, or only `outer` ones are left. If this has to wait for other
     /// tasks, it goes on with the same error once they have ended.
     #[cold]
     fn unwind(&mut self, mut p: Fail, outer: usize) -> Unwound {
+        if self.launch.stacktrace {
+            self.capture_trace(&mut p, outer);
+        }
         let cancelled = self.tasks.cancelled();
         // Whether what the code had changed must get back to where it was taken from.
         let keeps = match self.handlers.last() {

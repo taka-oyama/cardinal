@@ -27,6 +27,8 @@ pub struct Module<'p> {
 /// below `regs`, that its jumps stay inside, and that it ends with a return.
 #[derive(Default)]
 pub struct Code<'p> {
+    /// Shown in stack traces, or none for synthetic wrappers.
+    pub name: Option<&'p str>,
     pub ops: Vec<Op>,
     /// The place in the source of each operation, for errors.
     pub spans: Vec<Span>,

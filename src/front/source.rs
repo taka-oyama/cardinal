@@ -23,6 +23,8 @@ pub struct Diag {
     /// More about what happened, a line each.
     pub notes: Vec<String>,
     pub help: Option<String>,
+    /// Call frames to show when stack traces are enabled.
+    pub trace: Vec<String>,
 }
 
 impl Diag {
@@ -32,6 +34,7 @@ impl Diag {
             msg: msg.into(),
             notes: vec![],
             help: None,
+            trace: vec![],
         }
     }
 
@@ -144,6 +147,12 @@ impl Sources {
         }
         if let Some(h) = &d.help {
             out += &format!("{gutter} = help: {h}\n");
+        }
+        if !d.trace.is_empty() {
+            out += "stack trace:\n";
+            for frame in &d.trace {
+                out += &format!("  {frame}\n");
+            }
         }
         out
     }

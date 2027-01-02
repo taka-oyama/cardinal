@@ -26,29 +26,101 @@ use std::process::ExitCode;
 pub const STACK_SIZE: usize = vm::STACK_SIZE;
 
 const USAGE: &str = "Usage:
-  cardinal <file.card> [arg ..]       check and run a program, which gets the arguments
-  cardinal run <file.card> [arg ..]   the same
-  cardinal check [path ..]            check files and folders, or this folder, without running anything
-    --deny-warnings                   fail if there are warnings
-    --deny-deprecations               fail if something deprecated is used
-  cardinal test [path ..]             run the tests in files and folders, or in this folder
-    --only <text>                     only those with the text in their name
-    --quiet                           show only the tests that fail
-  cardinal doc [path|name ..]         show files and folders, or this folder, without the code in them, or
-                                      what a name such as Player.heal! or str.trim stands for
-    --pub                             leave out what is not pub
-  cardinal find <name> [path ..]      show where a name is declared, and where files and folders, or this
-                                      folder, use it
-  cardinal fmt [path ..]              lay out files and folders, or this folder, in the one style
-    --check                           change nothing, and list the files that would change
-  cardinal --version                  show the version";
+  cardinal [option ..] <file.card> [arg ..]       check and run a program, which gets the arguments
+  cardinal run [option ..] <file.card> [arg ..]   the same
+    --stacktrace                                  show a stack trace on runtime errors (also CARDINAL_STACKTRACE)
+    --no-stacktrace                               do not show a stack trace on runtime errors
+    --inline, --no-inline                         turn function inlining on or off (also CARDINAL_INLINE; off with --stacktrace)
+  cardinal check [path ..]                        check files and folders, or this folder, without running anything
+    --deny-warnings                               fail if there are warnings
+    --deny-deprecations                           fail if something deprecated is used
+  cardinal test [path ..]                         run the tests in files and folders, or in this folder
+    --only <text>                                 only those with the text in their name
+    --quiet                                       show only the tests that fail
+    --stacktrace                                  show a stack trace on test errors (also CARDINAL_STACKTRACE)
+    --no-stacktrace                               do not show a stack trace on test errors
+    --inline, --no-inline                         turn function inlining on or off (also CARDINAL_INLINE; off with --stacktrace)
+  cardinal doc [path|name ..]                     show files and folders, or this folder, without the code in them, or
+                                                  what a name such as Player.heal! or str.trim stands for
+    --pub                                         leave out what is not pub
+  cardinal find <name> [path ..]                  show where a name is declared, and where files and folders, or this
+                                                  folder, use it
+  cardinal fmt [path ..]                          lay out files and folders, or this folder, in the one style
+    --check                                       change nothing, and list the files that would change
+  cardinal --version                              show the version";
+
+/// Options for running programs and tests.
+#[derive(Clone, Copy, Default)]
+struct RunOpts {
+    stacktrace: Option<bool>,
+    inline: Option<bool>,
+}
+
+/// Resolved options for running programs and tests.
+#[derive(Clone, Copy)]
+struct RuntimeOpts {
+    stacktrace: bool,
+    inline: bool,
+}
+
+impl RunOpts {
+    fn take_flag(&mut self, word: &str) -> bool {
+        match word {
+            "--stacktrace" => self.stacktrace = Some(true),
+            "--no-stacktrace" => self.stacktrace = Some(false),
+            "--inline" => self.inline = Some(true),
+            "--no-inline" => self.inline = Some(false),
+            _ => return false,
+        }
+        true
+    }
+
+    fn resolve(self) -> Result<RuntimeOpts, String> {
+        let stacktrace = match self.stacktrace {
+            Some(v) => v,
+            None => env_bool("CARDINAL_STACKTRACE")?.unwrap_or(false),
+        };
+        let inline = match self.inline {
+            Some(v) => v,
+            None => env_bool("CARDINAL_INLINE")?.unwrap_or(!stacktrace),
+        };
+        Ok(RuntimeOpts { stacktrace, inline })
+    }
+}
+
+fn env_bool(name: &str) -> Result<Option<bool>, String> {
+    match std::env::var(name) {
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotUnicode(_)) => Err(format!("error: `{name}` is not valid UTF-8\n")),
+        Ok(s) if s.is_empty() => Ok(None),
+        Ok(s) if s.eq_ignore_ascii_case("1") || s.eq_ignore_ascii_case("true") => Ok(Some(true)),
+        Ok(s) if s.eq_ignore_ascii_case("0") || s.eq_ignore_ascii_case("false") => Ok(Some(false)),
+        Ok(s) => Err(format!("error: `{name}` must be 0, 1, false or true, not {s:?}\n")),
+    }
+}
+
+fn parse_run(words: &[&str], args: &mut Vec<OsString>) -> Option<(String, Vec<OsString>, RunOpts)> {
+    let mut opts = RunOpts::default();
+    for (i, &word) in words.iter().enumerate() {
+        if opts.take_flag(word) {
+            continue;
+        }
+        if word.starts_with('-') {
+            return None;
+        }
+        let rest_len = words.len() - i - 1;
+        let prog_args = args.split_off(args.len() - rest_len);
+        return Some((word.to_string(), prog_args, opts));
+    }
+    None
+}
 
 /// What to do with the files.
 enum Task {
-    /// The file, and the arguments for the program.
-    Run(String, Vec<OsString>),
+    /// The file, the arguments for the program, and runtime options.
+    Run(String, Vec<OsString>, RuntimeOpts),
     Check(Check),
-    Test(Tests),
+    Test(Tests, RuntimeOpts),
     Doc(Doc),
     /// The name, and the files and folders.
     Find(String, Vec<String>),
@@ -146,6 +218,7 @@ struct Tests {
     only: Option<String>,
     /// Shows only those that fail.
     quiet: bool,
+    opts: RunOpts,
 }
 
 impl Tests {
@@ -157,6 +230,7 @@ impl Tests {
             match word {
                 "--only" if tests.only.is_none() => tests.only = Some(words.next()?.to_string()),
                 "--quiet" => tests.quiet = true,
+                _ if tests.opts.take_flag(word) => {}
                 _ if word.starts_with('-') => return None,
                 _ => tests.paths.push(word.into()),
             }
@@ -192,7 +266,13 @@ pub fn cli() -> ExitCode {
             None => return usage(),
         },
         ["test", rest @ ..] => match Tests::parse(rest) {
-            Some(tests) => Task::Test(tests),
+            Some(tests) => match tests.opts.resolve() {
+                Ok(opts) => Task::Test(tests, opts),
+                Err(e) => {
+                    eprint!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            },
             None => return usage(),
         },
         ["doc", rest @ ..] => match Doc::parse(rest) {
@@ -208,26 +288,39 @@ pub fn cli() -> ExitCode {
             None => return usage(),
         },
         // All that follows the file is for the program, also what looks like an option of this command.
-        ["run", path, rest @ ..] if !path.starts_with('-') => {
-            Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
-        }
+        ["run", rest @ ..] => match parse_run(rest, &mut args) {
+            Some((path, prog_args, opts)) => match opts.resolve() {
+                Ok(opts) => Task::Run(path, prog_args, opts),
+                Err(e) => {
+                    eprint!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            },
+            None => return usage(),
+        },
         // A command that is not complete is not a file.
-        ["run" | "find", ..] => return usage(),
-        [path, rest @ ..] if !path.starts_with('-') => {
-            Task::Run(path.to_string(), args.split_off(args.len() - rest.len()))
-        }
-        _ => return usage(),
+        ["find", ..] => return usage(),
+        rest => match parse_run(rest, &mut args) {
+            Some((path, prog_args, opts)) => match opts.resolve() {
+                Ok(opts) => Task::Run(path, prog_args, opts),
+                Err(e) => {
+                    eprint!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            },
+            None => return usage(),
+        },
     };
     // Deeply nested programs recurse in Rust too, so they get a large stack.
     let thread = std::thread::Builder::new()
         .stack_size(vm::STACK_SIZE)
         .spawn(move || match task {
-            Task::Run(path, args) => run(&path, &args, start).unwrap_or_else(|errors| {
+            Task::Run(path, args, opts) => run(&path, &args, start, opts).unwrap_or_else(|errors| {
                 report(Err(errors));
                 vm::EXIT_FAILURE
             }),
             Task::Check(task) => u8::from(!check_all(&task)),
-            Task::Test(tests) => u8::from(!test(&tests, start)),
+            Task::Test(tests, opts) => u8::from(!test(&tests, start, opts)),
             Task::Doc(task) => u8::from(!doc(&task)),
             Task::Find(name, paths) => u8::from(!find(&name, &paths)),
             Task::Format(format) => u8::from(!format_files(&format)),
@@ -366,13 +459,15 @@ fn check_all(task: &Check) -> bool {
 
 /// Runs a program and shows the error that it stops with. Gives its exit code, or what is wrong
 /// with it if it cannot run.
-fn run(path: &str, args: &[OsString], start: vm::Start) -> Result<u8, Vec<String>> {
+fn run(path: &str, args: &[OsString], start: vm::Start, opts: RuntimeOpts) -> Result<u8, Vec<String>> {
     let Some(program) = load(path, None)? else {
         return Ok(vm::EXIT_OK);
     };
     let mut prog = check(&program, true)?;
     scopes::close(&mut prog);
-    inline::inline(&mut prog);
+    if opts.inline {
+        inline::inline(&mut prog);
+    }
     let sources = program.sources;
     drop(program.files);
     let code = compile::compile(&prog).map_err(|d| vec![sources.render("error", &d)])?;
@@ -380,6 +475,7 @@ fn run(path: &str, args: &[OsString], start: vm::Start) -> Result<u8, Vec<String
         path: &program.path,
         args: Some(args),
         start,
+        stacktrace: opts.stacktrace,
     };
     let mut out = BufWriter::new(io::stdout());
     let (code, error) = vm::run(&code, launch, &sources, &mut out);
@@ -403,7 +499,7 @@ fn report(result: Result<(), Vec<String>>) -> bool {
 }
 
 /// Runs the tests in files and folders. Files without any to run are left out.
-fn test(tests: &Tests, start: vm::Start) -> bool {
+fn test(tests: &Tests, start: vm::Start, opts: RuntimeOpts) -> bool {
     let (files, mut broken) = find_all(&tests.paths);
     let mut out = BufWriter::new(io::stdout());
     let (mut passed, mut failed) = (0, 0);
@@ -426,7 +522,9 @@ fn test(tests: &Tests, start: vm::Start) -> bool {
             }
         };
         scopes::close(&mut prog);
-        inline::inline(&mut prog);
+        if opts.inline {
+            inline::inline(&mut prog);
+        }
         let code = match compile::compile(&prog) {
             Ok(code) => code,
             Err(d) => {
@@ -444,6 +542,7 @@ fn test(tests: &Tests, start: vm::Start) -> bool {
             path: &file,
             args: None,
             start,
+            stacktrace: opts.stacktrace,
         };
         let all = prog.tests.iter().zip(&code.tests);
         for (test, call) in all.filter(|(t, _)| t.file == check::ENTRY && tests.include(&t.name)) {
