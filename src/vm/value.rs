@@ -16,7 +16,7 @@ use crate::zone;
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt::Write;
 use std::hash::{Hash, Hasher};
 use std::mem::take;
@@ -55,6 +55,8 @@ pub enum Value {
     Arr(Shared<Vec<Value>>),
     Tuple(Shared<Vec<Value>>),
     Map(Shared<OrdMap>),
+    /// The items of a `ds.Queue`, whose field has the type `arr`. Programs only see the `Queue` around it.
+    Queue(Shared<VecDeque<Value>>),
     Struct(u32, Shared<Vec<Value>>),
     Enum(u32, u16, Option<Shared<Vec<Value>>>),
     Seq(Shared<Seq>),
@@ -528,7 +530,7 @@ impl Value {
             Value::Secret(_) => Head::Secret,
             Value::Regex(_) => Head::Regex,
             Value::Path(_) => Head::Path,
-            Value::Arr(_) => Head::Arr,
+            Value::Arr(_) | Value::Queue(_) => Head::Arr,
             Value::Map(_) => Head::Map,
             Value::Struct(id, _) | Value::Enum(id, ..) => Head::Adt(*id),
             Value::Seq(_) => Head::Adt(SEQ),
@@ -592,14 +594,14 @@ impl Value {
         if deep::stop() {
             return;
         }
-        let list = |items: &[Value], out: &mut String| {
-            for (i, v) in items.iter().enumerate() {
+        fn list<'v>(items: impl IntoIterator<Item = &'v Value>, prog: &Program, out: &mut String) {
+            for (i, v) in items.into_iter().enumerate() {
                 if i > 0 {
                     out.push_str(", ");
                 }
                 v.show(prog, false, out);
             }
-        };
+        }
         match self {
             Value::Unit | Value::Missing => out.push_str("nothing"),
             Value::Bool(b) => write!(out, "{b}").unwrap(),
@@ -621,12 +623,17 @@ impl Value {
             Value::Path(p) => out.push_str(p),
             Value::Arr(items) => {
                 out.push('[');
-                list(items, out);
+                list(items.iter(), prog, out);
+                out.push(']');
+            }
+            Value::Queue(items) => {
+                out.push('[');
+                list(items.iter(), prog, out);
                 out.push(']');
             }
             Value::Tuple(parts) => {
                 out.push('(');
-                list(parts, out);
+                list(parts.iter(), prog, out);
                 out.push(')');
             }
             Value::Map(m) if m.len() == 0 => out.push_str("[:]"),
@@ -669,6 +676,15 @@ impl Value {
                     }
                     // Nobody but the interpreter can look into it.
                     (_, [Value::Session(_)]) => return write!(out, "{}(..)", info.name).unwrap(),
+                    (Look::Set | Look::Queue, [items]) => {
+                        write!(out, "{}[", info.name).unwrap();
+                        match items {
+                            Value::Map(m) => list(m.iter().map(|(k, _)| k), prog, out),
+                            Value::Queue(q) => list(q.iter(), prog, out),
+                            _ => unreachable!("these hold nothing else"),
+                        }
+                        return out.push(']');
+                    }
                     (Look::TimeZone, [text]) => return out.push_str(text.text().unwrap_or("")),
                     _ => {}
                 }
@@ -733,7 +749,7 @@ impl Value {
                     let names = &adt.fields[*variant as usize].names;
                     out.push('(');
                     if names.is_empty() {
-                        list(p, out);
+                        list(p.iter(), prog, out);
                     }
                     for (i, (name, v)) in names.iter().zip(p.iter()).enumerate() {
                         write!(out, "{}{name}: ", if i > 0 { ", " } else { "" }).unwrap();
@@ -880,6 +896,12 @@ impl Value {
                     return a.len() == b.len()
                         && (a.iter()).all(|(k, v)| b.get(k).is_some_and(|other| v.equals(other, how)));
                 }
+                (Value::Queue(a), Value::Queue(b)) => {
+                    if E::SHARED && Rc::ptr_eq(a, b) {
+                        return true;
+                    }
+                    return a.len() == b.len() && a.iter().zip(b.iter()).all(|(a, b)| a.same_item(b, how));
+                }
                 (Value::Arr(a), Value::Arr(b)) | (Value::Tuple(a), Value::Tuple(b)) => (a, b),
                 (Value::Struct(id, _) | Value::Enum(id, ..), _) if let Some(same) = how.own(*id, this, other) => {
                     return same;
@@ -943,6 +965,10 @@ impl Hash for Value {
                     i.hash(h);
                     let Some(v) = v else { return };
                     v
+                }
+                Value::Queue(q) => {
+                    h.write_usize(q.len());
+                    return q.iter().for_each(|v| v.hash(h));
                 }
                 Value::F64(_)
                 | Value::Secret(_)

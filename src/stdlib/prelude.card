@@ -2434,6 +2434,10 @@ extend<T> arr<T> {
   // Sorts the items by the key of each at the same position in `$keys`, for `sort_by!`.
   native fn __sort_by_keys!<K: Ord>(&@self, $keys: arr<K>)
 
+  // For the module `ds`, only for what `__queue_from` gives.
+  native fn __push_first!(&@self, $item: T)
+  native fn __pop_first!(&@self): option<T>
+
   // For the module `rand`. The first and the last use the state of a generator, and `__shuffle_by!` gives
   // the new one.
   native fn __pick!<N>(&@self, $range: range<N>): N

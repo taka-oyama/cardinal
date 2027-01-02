@@ -96,6 +96,10 @@ pub enum Look {
     Http,
     /// As its fields, but without what is secret in an `http.Client` or `http.Cookie`.
     Hiding,
+    /// As a list with its name in front. The one field is a `map` whose keys are the items.
+    Set,
+    /// The same, but the field holds a `Value::Queue`.
+    Queue,
 }
 
 pub struct AdtInfo {
@@ -641,6 +645,12 @@ pub enum Builtin {
     Pop,
     Insert,
     RemoveAt,
+    // queues
+    /// What holds the items of a `ds.Queue`, from an arr.
+    QueueFrom,
+    QueueToArr,
+    PushFirst,
+    PopFirst,
     Sort,
     Reverse,
     // map

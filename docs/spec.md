@@ -521,6 +521,8 @@ print(@ages.get("cy"))      //> none
 
 Reading a missing key with `[..]` stops the program, also in `@m["x"] += 1`. Changing a value keeps the place of its key. A key that is removed and added again goes to the end.
 
+For keys without values, the module [`ds`](#ds) has a `Set`.
+
 ### Tuples
 
 `(1, "a")` has the type `(int, str)`. Its parts are `$t.0`, `$t.1` and so on. A tuple has at least two parts: `(1)` is just `1`, and `(1,)` is an error. Tuples have no methods and cannot implement traits.
@@ -1035,7 +1037,7 @@ An argument is named after its parameter, without the `$` or `@`. Any parameter 
 
 - Arguments without a name come first, in the order of the parameters. Those with a name follow in any order.
 - Arguments are worked out in the order in which they are written, and then the defaults in the order of the parameters.
-- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`env`, `fs`, `hash`, `math`, `os`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and of `dur`, `instant`, `regex`, `once`, `lazy` and `Json.Value`. So do variants whose [fields have names](#fields-with-names), and [`join`](#arrt). `print` and `eprint` have only the name `newline` for their second one, and [`pad_start` and `pad_end`](#str-1) only `fill`. Other built-in functions and functions in a variable have none.
+- Functions and methods that the program declares have names for their arguments, and so do those of the standard modules (`ds`, `env`, `fs`, `hash`, `math`, `os`, `proc`, `rand`, [`time`](#time) and [`http`](#http)) and of `dur`, `instant`, `regex`, `once`, `lazy` and `Json.Value`. So do variants whose [fields have names](#fields-with-names), and [`join`](#arrt). `print` and `eprint` have only the name `newline` for their second one, and [`pad_start` and `pad_end`](#str-1) only `fill`. Other built-in functions and functions in a variable have none.
 
 A function in a variable takes all its arguments, as its type does not tell the defaults. The parameters of a closure cannot have defaults.
 
@@ -2098,7 +2100,7 @@ print($xs[2...4])    //! the slice 2...4 is out of range for length 4
 
 A position without an item stops the program, as with a single index. An empty range gives an empty `arr`.
 
-The slice is an `arr` of its own. So changing it leaves the first one as it is, and `@xs[0...1] = ..` is an error. A [`bin`](#bin) has slices too, which are `bin`s. A `str` has no index, and so no slices like this. Its method `slice($start, $end)` counts the `char`s from the start.
+The slice is an `arr` of its own. So changing it leaves the first one as it is, and `@xs[0...1] = ..` is an error. A [`bin`](#bin) has slices too, which are `bin`s, and so has a [`Queue`](#queuet), which are `arr`s. A `str` has no index, and so no slices like this. Its method `slice($start, $end)` counts the `char`s from the start.
 
 ## 15. Tasks
 
@@ -2377,7 +2379,7 @@ A file in one of these places without that `mod` line is left out. A file withou
 | `use shop.cart.Cart` | The name `Cart` |
 | `use shop.cart.{Cart, RATE as TAX}` | Several, one under another name |
 
-The modules [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc), [`os`](#os), [`fs`](#fs), [`math`](#math), [`rand`](#rand) and [`hash`](#hash) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
+The modules [`ds`](#ds), [`time`](#time), [`http`](#http), [`env`](#env), [`proc`](#proc), [`os`](#os), [`fs`](#fs), [`math`](#math), [`rand`](#rand) and [`hash`](#hash) come with the interpreter. They need a `use` like any other. If the program has a module of the same name itself, `use` means that one.
 
 There is no `use shop.*`. A path can only go through a module that the file has a `use` for. Files of one module see each other's names without a `use`. Modules can use each other in circles.
 
@@ -2495,7 +2497,7 @@ fn main() {
 | `secret` | Read from a string, but written as `"***"`, see [`secret`](#secret) |
 | `none`, `nothing` | `null` |
 | `some(x)` | `x` |
-| `arr`, tuples | An array |
+| `arr`, tuples, [`Set`, `Queue`](#ds) | An array |
 | `map`, structs | An object |
 | Variant without values | `"open"` |
 | Variant with one value | `{"sent": "Oslo"}` |
@@ -3956,6 +3958,113 @@ $api := Client.new(timeout: 5s).with_env_proxy()
 | `NO_PROXY` | Servers to reach without a proxy, separated by commas: `example.com`, which includes `api.example.com`, `10.0.0.1`, `10.0.0.0/8`, or `*` for all |
 
 The names can also be in lowercase, which goes first. Where none is set, the client stays as it was. An address that is not one of a proxy for HTTP stops the program. `HTTP_PROXY` in capitals is left out if `REQUEST_METHOD` is set too, since a web server that starts a program for each request lets clients choose its value.
+
+### `ds`
+
+This module comes with the interpreter and has data structures beside `arr` and `map`. They are values like all others, so an assignment makes a copy. They need a `use`:
+
+```
+use ds.{Queue, Set}
+
+fn main() {
+  @seen: Set<str> = Set.new()
+  for $name in ["bo", "ana", "bo"] {
+    if @seen.add!($name) { print($"new: {$name}") }
+  }
+  //> new: bo
+  //> new: ana
+
+  @jobs := Queue.from(["wash", "dry"])
+  @jobs.push!("fold")
+  print(@jobs.pop_first!())   //> some("wash")
+  print(@jobs)                //> Queue["dry", "fold"]
+}
+```
+
+#### `Set<T>`
+
+Each item only once, in the order in which the items were added. An item can be whatever can be the [key of a `map`](#equality-order-and-keys).
+
+| Function | |
+| --- | --- |
+| `Set.new(): Set<T>` | An empty one |
+| `Set.from($items: Iter<T>): Set<T>` | The items of anything that a `for` can go through. Of equal ones, only the first stays |
+
+| Method | |
+| --- | --- |
+| `len()`, `empty?()` | |
+| `contains?($item)` | Takes the same time however many items there are |
+| `add!($item): bool` | Adds it at the end and gives `true`, or gives `false` if it is already there |
+| `remove!($item): bool` | Whether it was there |
+| `clear!()` | |
+| `union($other)` | The items of this set, then those that only `$other` has |
+| `intersect($other)` | The items that are in both, in the order of this set |
+| `minus($other)` | The items that are not in `$other`, in the order of this set |
+| `subset?($other)` | Whether `$other` has all items of this set |
+| `to_arr(): arr<T>` | |
+| All methods of [`Iter`](#iter) | |
+
+An item that is already there keeps its place. One that is removed and added again goes to the end, as with a `map`. For `==`, the order does not matter:
+
+```
+use ds.Set
+
+fn main() {
+  $a := Set.from([3, 1, 2])
+  $b := Set.from([4, 2, 3])
+  print($a.union($b))                       //> Set[3, 1, 2, 4]
+  print($a.intersect($b))                   //> Set[3, 2]
+  print($a.minus($b))                       //> Set[1]
+  print($a == Set.from([1, 2, 3]))          //> true
+
+  @set := $a
+  @set.remove!(3)
+  @set.add!(3)
+  print(@set)                               //> Set[1, 2, 3]
+  print(@set.filter(|$n| $n > 1))           //> [2, 3]
+}
+```
+
+A `Set` cannot be a key of a `map` or an item of another `Set`.
+
+#### `Queue<T>`
+
+Items in a row, which is fast at both ends. Taking out the first item of an `arr` with `remove!(0)` has to move all others.
+
+| Function | |
+| --- | --- |
+| `Queue.new(): Queue<T>` | An empty one |
+| `Queue.from($items: Iter<T>): Queue<T>` | The items of anything that a `for` can go through |
+
+| Method | |
+| --- | --- |
+| `len()`, `empty?()` | |
+| `push!($item)` | Adds it at the end, as on an `arr` |
+| `pop_first!(): option<T>` | Takes out the first item, which has waited longest if all came with `push!` |
+| `push_first!($item)` | Adds it at the start, so that it is the next one |
+| `pop!(): option<T>` | Takes out the last item, as on an `arr` |
+| `clear!()` | |
+| `to_arr(): arr<T>` | |
+| All methods of [`Iter`](#iter) | |
+
+`$queue[0]` is the first item. As with an `arr`, an index that is not there stops the program, `@queue[0] = ..` changes an item, and a range gives a [slice](#slices), which is an `arr`:
+
+```
+use ds.Queue
+
+fn main() {
+  @line := Queue.from(1...4)
+  @line.push_first!(0)
+  @line[1] = 10
+  print(@line)          //> Queue[0, 10, 2, 3, 4]
+  print(@line[1...2])   //> [10, 2]
+  print(@line[9])       //! index 9 is out of range for length 5
+}
+```
+
+Two queues are equal if they have equal items in the same order. A `Queue` can be a key if its items can.
+
+In [JSON](#19-json), a `Set` and a `Queue` are arrays. When a `Set` is read, repeated items are merged.
 
 ### `env`
 

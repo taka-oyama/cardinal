@@ -423,7 +423,7 @@ impl Checker<'_> {
             Need::Bound(b) => {
                 let name = match b {
                     EQUAL => "be compared with `==`",
-                    Bound::Hash => "be a map key",
+                    Bound::Hash => "be a map key or in a `Set`",
                     Bound::Text => "stand in an address or a form",
                     Bound::Bytes => "be sent as it is",
                     Bound::Body => "be sent as a body",

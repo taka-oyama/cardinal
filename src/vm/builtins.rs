@@ -391,12 +391,16 @@ pub fn items(v: &Value) -> &[Value] {
 fn seq_len(v: &Value) -> usize {
     match v {
         Value::Bin(b) => b.len(),
+        Value::Queue(q) => q.len(),
         v => items(v).len(),
     }
 }
 
-/// Some of the items of an arr or bytes of a bin.
+/// Some of the items of an arr or a queue, as an arr, or bytes of a bin.
 fn part(v: &Value, places: Range<usize>) -> Value {
+    if let Value::Queue(q) = v {
+        return Value::arr(q.range(places).cloned().collect());
+    }
     if places == (0..seq_len(v)) {
         return v.clone();
     }
@@ -413,6 +417,7 @@ pub fn size(what: Size, v: &Value) -> Value {
         (_, Value::Arr(a)) => a.len(),
         (_, Value::Bin(b)) => b.len(),
         (_, Value::Map(m)) => m.len(),
+        (_, Value::Queue(q)) => q.len(),
         (Size::Len, Value::Secret(s)) => {
             if s.is_ascii() {
                 s.len()
@@ -1088,6 +1093,8 @@ impl Vm<'_> {
             (Parse(to), [s]) => parse(text(s), &self.prog.pool[to as usize]),
 
             (ArrGet, [Value::Arr(a), i]) => option(index(i, a.len(), span).ok().map(|i| a[i].clone())),
+            (QueueFrom, [v]) => Value::Queue(share(items(v).iter().cloned().collect())),
+            (QueueToArr, [v]) => part(v, 0..seq_len(v)),
             (ArrContains(_), [Value::Arr(a), v]) => Value::Bool(a.contains(v)),
             (ArrSlice, [v, a, b]) => {
                 let (a, b) = range(a, b, seq_len(v), span)?;
@@ -1405,7 +1412,18 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
                 _ => unreachable!("checked: {b:?} belongs to map"),
             }
         }
-        _ => unreachable!("checked: only arr and map have such methods"),
+        Value::Queue(q) => {
+            let q = &mut **Rc::make_mut(q);
+            match b {
+                Push => q.push_back(take(&mut args[0])),
+                PushFirst => q.push_front(take(&mut args[0])),
+                Pop => return Ok(option(q.pop_back())),
+                PopFirst => return Ok(option(q.pop_front())),
+                Clear => q.clear(),
+                _ => unreachable!("checked: `ds.card` uses no others"),
+            }
+        }
+        _ => unreachable!("checked: only arr, map and queues have such methods"),
     }
     Ok(Value::Unit)
 }

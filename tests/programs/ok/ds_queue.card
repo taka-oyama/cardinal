@@ -1,0 +1,86 @@
+// `Queue` of the module `ds`, which is fast at both ends.
+use ds.{Queue, Set}
+
+struct Job impl Codec { name: str, tries: int }
+struct Worker { jobs: Queue<Job> }
+
+fn bump!(&@n: int) { @n += 100 }
+
+fn main() {
+  @jobs: Queue<str> = Queue.new()
+  print((@jobs.pop!(), @jobs.pop_first!(), @jobs.first(), @jobs.empty?())) //> (none, none, none, true)
+  @jobs.push!("a")
+  @jobs.push!("b")
+  @jobs.push_first!("c")
+  print((@jobs, @jobs.len()))                      //> (Queue["c", "a", "b"], 3)
+  print((@jobs.pop_first!(), @jobs.pop!(), @jobs)) //> (some("c"), some("b"), Queue["a"])
+  @jobs.clear!()
+  print(@jobs) //> Queue[]
+
+  // The index counts from the first, also after the start has moved.
+  @q := Queue.from(1...6)
+  for _ in 0..<4 { @q.push!(@q.pop_first!().unwrap()) }
+  print(@q)                                             //> Queue[5, 6, 1, 2, 3, 4]
+  print((@q[0], @q[5], @q[1..<3], @q[4...], @q[0...5])) //> (5, 4, [6, 1], [3, 4], [5, 6, 1, 2, 3, 4])
+  @q[0] = 50
+  @q[1] += 1
+  bump!(&@q[2])
+  print(@q) //> Queue[50, 7, 101, 2, 3, 4]
+
+  @w := Worker { jobs: Queue.from([Job { name: "x", tries: 0 }]) }
+  $before := @w
+  @w.jobs[0].tries += 1
+  @w.jobs.push!(Job { name: "y", tries: 5 })
+  print((@w.jobs[0].tries, @w.jobs[1].name, $before.jobs[0].tries, $before.jobs.len())) //> (1, "y", 0, 1)
+  @nested := [Queue.from([[1, 2]])]
+  @nested[0][0][1] = 9
+  print(@nested) //> [Queue[[1, 9]]]
+
+  // Equal by their items, wherever those are in memory. NaN equals nothing.
+  @x := Queue.from([0, 1, 2])
+  @x.pop_first!()
+  @x.push!(3)
+  print((@x == Queue.from([1, 2, 3]), @x == Queue.from([3, 2, 1]), @x == Queue.from([1, 2]))) //> (true, false, false)
+  $nan := Queue.from([0.0 / 0.0])
+  $same := $nan
+  print($nan == $same) //> false
+
+  // So it can be a key and an item of a `Set`.
+  @places: map<Queue<int>, str> = [:]
+  @places[@x] = "here"
+  print((@places[Queue.from([1, 2, 3])], Set.from([@x, Queue.from([1, 2, 3])]).len())) //> ("here", 1)
+
+  for $n in @x { print($n) }
+  //> 1
+  //> 2
+  //> 3
+  print((@x.map(|$n| $n * 2), @x.filter(|$n| $n > 1), @x.fold(0, |$a, $b| $a + $b), @x.find(|$n| $n > 1), @x.count()))
+  //> ([2, 4, 6], [2, 3], 6, some(2), 3)
+  print((@x.to_arr(), @x.to_seq().skip(1).first(), @x.any?(|$n| $n == 3))) //> ([1, 2, 3], some(2), true)
+
+  // It can grow while a loop goes through what it held before.
+  for $n in @x { @x.push!($n * 10) }
+  print(@x) //> Queue[1, 2, 3, 10, 20, 30]
+
+  print(Json.encode(Queue.from([Job { name: "a", tries: 1 }]))) //> [{"name":"a","tries":1}]
+  print(Json.decode<Queue<Job>>(`[{"name": "b", "tries": 2}]`)) //> ok(Queue[Job { name: "b", tries: 2 }])
+
+  // What both ends do, beside an `arr` that does the same.
+  @queue: Queue<int> = Queue.new()
+  @list: arr<int> = []
+  for $i in 0..<2000 {
+    match $i * 7919 % 7 {
+      0 | 1 | 2 => { @queue.push!($i); @list.push!($i) }
+      3 | 4 => { @queue.push_first!($i); @list.insert!(0, $i) }
+      5 => assert(@queue.pop!() == @list.pop!())
+      _ => {
+        $first := @list.first()
+        if $first.some?() { @list.remove!(0) }
+        assert(@queue.pop_first!() == $first)
+      }
+    }
+    assert(@queue.len() == @list.len())
+  }
+  assert(@queue.to_arr() == @list)
+  assert(@list.len() > 100)
+}

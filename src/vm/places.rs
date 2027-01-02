@@ -135,11 +135,15 @@ impl<'m> Vm<'m> {
                             let i = index(i, a.len(), *span)?;
                             &mut unique(a)[i]
                         }
+                        Value::Queue(q) => {
+                            let i = index(i, q.len(), *span)?;
+                            &mut Rc::make_mut(q)[i]
+                        }
                         Value::Map(m) => match Rc::make_mut(m).get_mut(i) {
                             Some(v) => v,
                             None => return no_key(prog, i, *span),
                         },
-                        _ => unreachable!("checked: only arr and map are indexed"),
+                        _ => unreachable!("checked: only arr, map and queues are indexed"),
                     }
                 }
                 _ => unreachable!("checked: the step fits the value"),
@@ -159,7 +163,11 @@ impl<'m> Vm<'m> {
                     let i = index(&k, a.len(), *span)?;
                     unique(a)[i] = v;
                 }
-                _ => unreachable!("checked: only arr and map are indexed"),
+                Value::Queue(q) => {
+                    let i = index(&k, q.len(), *span)?;
+                    Rc::make_mut(q)[i] = v;
+                }
+                _ => unreachable!("checked: only arr, map and queues are indexed"),
             }
         } else {
             *self.place(base, path)? = v;
@@ -340,7 +348,8 @@ pub(super) fn item<'v>(prog: &Program, v: &'v Value, i: &Value, span: Span) -> R
             Some(v) => Ok(v),
             None => no_key(prog, k, span),
         },
-        _ => unreachable!("checked: only arr and map are indexed"),
+        (Value::Queue(q), i) => Ok(&q[index(i, q.len(), span)?]),
+        _ => unreachable!("checked: only arr, map and queues are indexed"),
     }
 }
 

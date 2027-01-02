@@ -121,7 +121,8 @@ impl Vm<'_> {
                     _ => unreachable!("one of the two"),
                 }
             }
-            Value::Regex(_)
+            Value::Queue(_)
+            | Value::Regex(_)
             | Value::Seq(_)
             | Value::Fn(_)
             | Value::Task(_)

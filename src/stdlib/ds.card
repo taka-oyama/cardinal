@@ -1,0 +1,213 @@
+/// Data structures beside `arr` and `map`: a `Set`, which holds each item only once, and a `Queue`, which is fast at
+/// both ends. Both are values, so an assignment makes a copy.
+mod ds
+
+// What they give has the type `arr`, so that the checker knows what a `Queue` can do from its items. But it is a
+// `Value::Queue`, which has only the methods that are used here.
+native fn __queue_from<T>($items: arr<T>): arr<T>
+native fn __queue_to_arr<T>($items: arr<T>): arr<T>
+
+/// Each item only once, in the order in which they were added. An item can be whatever can be the key of a `map`.
+/// Two sets are equal if they have the same items, in any order.
+///
+/// ds.Set.from([3, 1, 3])                       //> Set[3, 1]
+/// ds.Set.from([3, 1]) == ds.Set.from([1, 3])   //> true
+/// ds.Set.from([3, 1]).map(|$n| $n * 10)        //> [30, 10]
+pub struct Set<T: Hash> impl Iter<T> {
+  items: map<T, nothing>
+
+  /// An empty one.
+  pub fn new(): self { self { items: [:] } }
+
+  /// The items of anything that a `for` can go through. Of equal ones, only the first stays.
+  ///
+  /// ds.Set.from(["b", "a", "b"])   //> Set["b", "a"]
+  pub fn from($items: Iter<T>): self {
+    @set: self = self.new()
+    for $item in $items { @set.items[$item] = nothing }
+    @set
+  }
+
+  /// The number of items.
+  ///
+  /// ds.Set.from(["a", "a"]).len()   //> 1
+  pub fn len($self): int { $self.items.len() }
+
+  /// Whether there are no items.
+  ///
+  /// ds.Set.from(["a"]).empty?()   //> false
+  pub fn empty?($self): bool { $self.items.empty?() }
+
+  /// Whether this item is there. That is fast, however many there are.
+  ///
+  /// ds.Set.from(["a", "b"]).contains?("b")   //> true
+  pub fn contains?($self, $item: T): bool { $self.items.contains_key?($item) }
+
+  /// Adds an item at the end, and gives `true`. If it is already there, it keeps its place, and this gives `false`.
+  ///
+  /// @set := ds.Set.from(["a", "b"])
+  /// @set.add!("c")   //> true
+  /// @set.add!("a")   //> false
+  /// @set             //> Set["a", "b", "c"]
+  pub fn add!(&@self, $item: T): bool {
+    $before := @self.items.len()
+    @self.items[$item] = nothing
+    @self.items.len() > $before
+  }
+
+  /// Takes out an item, and tells whether it was there. The others keep their order.
+  ///
+  /// @set := ds.Set.from(["a", "b", "c"])
+  /// @set.remove!("a")   //> true
+  /// @set.remove!("x")   //> false
+  /// @set                //> Set["b", "c"]
+  pub fn remove!(&@self, $item: T): bool { @self.items.remove!($item).some?() }
+
+  /// Removes all items.
+  ///
+  /// @set := ds.Set.from(["a"])
+  /// @set.clear!()
+  /// @set   //> Set[]
+  pub fn clear!(&@self) { @self.items.clear!() }
+
+  /// The items of both: first those of this set, then the others that only `$other` has.
+  ///
+  /// ds.Set.from([3, 1]).union(ds.Set.from([2, 1]))   //> Set[3, 1, 2]
+  pub fn union($self, $other: self): self {
+    @all := $self
+    for ($item, _) in $other.items { @all.items[$item] = nothing }
+    @all
+  }
+
+  /// The items that are in both, in the order of this set.
+  ///
+  /// ds.Set.from([3, 1, 2]).intersect(ds.Set.from([2, 3]))   //> Set[3, 2]
+  pub fn intersect($self, $other: self): self {
+    @both: self = self.new()
+    for ($item, _) in $self.items {
+      if $other.items.contains_key?($item) { @both.items[$item] = nothing }
+    }
+    @both
+  }
+
+  /// The items that are not in `$other`, in the order of this set.
+  ///
+  /// ds.Set.from([3, 1, 2]).minus(ds.Set.from([1]))   //> Set[3, 2]
+  pub fn minus($self, $other: self): self {
+    @rest: self = self.new()
+    for ($item, _) in $self.items {
+      if not $other.items.contains_key?($item) { @rest.items[$item] = nothing }
+    }
+    @rest
+  }
+
+  /// Whether `$other` has all items of this set.
+  ///
+  /// ds.Set.from([1, 2]).subset?(ds.Set.from([2, 3, 1]))   //> true
+  pub fn subset?($self, $other: self): bool {
+    if $self.len() > $other.len() { return false }
+    for ($item, _) in $self.items {
+      if not $other.items.contains_key?($item) { return false }
+    }
+    true
+  }
+
+  /// The items as a list, in their order.
+  ///
+  /// ds.Set.from([3, 1, 3]).to_arr().sort()   //> [1, 3]
+  pub fn to_arr($self): arr<T> { $self.items.keys() }
+
+  pub fn to_seq($self): seq<T> { $self.items.keys().to_seq() }
+  pub over fn count($self): int { $self.len() }
+  pub over fn first($self): option<T> {
+    for ($item, _) in $self.items { return some($item) }
+    none
+  }
+}
+
+// In JSON, both are a list.
+extend<T: Hash + Codec> Set<T> impl Codec<arr<T>> {
+  /// The items as a list, in the order in which they were added.
+  pub fn encode($self): arr<T> { $self.to_arr() }
+  /// The set of such a list. Of equal items, only the first stays.
+  pub fn decode($items: arr<T>): result<self, str> { ok(self.from($items)) }
+}
+
+/// Items in a row, which can be added and taken out quickly at both ends. At the start of an `arr`, that would move
+/// all others. `$queue[0]` is the first item, and `$queue[0..<2]` an `arr` of the first two.
+///
+/// @jobs := ds.Queue.from(["a", "b"])
+/// @jobs.push!("c")
+/// @jobs.pop_first!()   //> some("a")
+/// @jobs                //> Queue["b", "c"]
+/// @jobs[0]             //> b
+pub struct Queue<T> impl Iter<T> {
+  // A `Value::Queue`, see above. The checker lets an index of a `Queue` look in here.
+  items: arr<T>
+
+  /// An empty one.
+  pub fn new(): self { self { items: __queue_from([]) } }
+
+  /// The items of anything that a `for` can go through.
+  ///
+  /// ds.Queue.from(1...3)   //> Queue[1, 2, 3]
+  pub fn from($items: Iter<T>): self { self { items: __queue_from($items.to_seq().to_arr()) } }
+
+  /// The number of items.
+  ///
+  /// ds.Queue.from(["a", "b"]).len()   //> 2
+  pub fn len($self): int { $self.items.len() }
+
+  /// Whether there are no items.
+  ///
+  /// ds.Queue.from(["a"]).empty?()   //> false
+  pub fn empty?($self): bool { $self.items.empty?() }
+
+  /// Adds an item at the end.
+  ///
+  /// @queue := ds.Queue.from([1, 2])
+  /// @queue.push!(3)
+  /// @queue   //> Queue[1, 2, 3]
+  pub fn push!(&@self, $item: T) { @self.items.push!($item) }
+
+  /// Adds an item at the start, so that it is the next for `pop_first!`.
+  ///
+  /// @queue := ds.Queue.from([1, 2])
+  /// @queue.push_first!(0)
+  /// @queue   //> Queue[0, 1, 2]
+  pub fn push_first!(&@self, $item: T) { @self.items.__push_first!($item) }
+
+  /// Takes out the last item, or gives `none` if there is none. For the one that has waited longest, use `pop_first!`.
+  ///
+  /// @queue := ds.Queue.from([1, 2])
+  /// @queue.pop!()   //> some(2)
+  pub fn pop!(&@self): option<T> { @self.items.pop!() }
+
+  /// Takes out the first item, or gives `none` if there is none.
+  ///
+  /// @queue := ds.Queue.from([1, 2])
+  /// @queue.pop_first!()   //> some(1)
+  pub fn pop_first!(&@self): option<T> { @self.items.__pop_first!() }
+
+  /// Removes all items.
+  ///
+  /// @queue := ds.Queue.from([1, 2])
+  /// @queue.clear!()
+  /// @queue   //> Queue[]
+  pub fn clear!(&@self) { @self.items.clear!() }
+
+  /// The items as an `arr`, the first one first.
+  ///
+  /// ds.Queue.from([3, 1, 2]).to_arr().sort()   //> [1, 2, 3]
+  pub fn to_arr($self): arr<T> { __queue_to_arr($self.items) }
+
+  pub fn to_seq($self): seq<T> { $self.items.to_seq() }
+  pub over fn count($self): int { $self.len() }
+}
+
+extend<T: Codec> Queue<T> impl Codec<arr<T>> {
+  /// The items as a list, in their order.
+  pub fn encode($self): arr<T> { $self.to_arr() }
+  /// The queue of such a list.
+  pub fn decode($items: arr<T>): result<self, str> { ok(self.from($items)) }
+}

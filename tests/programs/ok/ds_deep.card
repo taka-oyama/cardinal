@@ -1,0 +1,16 @@
+// A very deep value made of queues is freed without running out of stack.
+use ds.Queue
+
+struct Node { next: Queue<Node> }
+
+fn main() {
+  @node := Node { next: Queue.new() }
+  for _ in 0..<1_000_000 {
+    @around := Node { next: Queue.new() }
+    @around.next.push!(@node)
+    @node = @around
+  }
+  print(@node.next.len())   //> 1
+  @node = Node { next: Queue.new() }
+  print(@node)              //> Node { next: Queue[] }
+}

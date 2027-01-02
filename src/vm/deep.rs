@@ -11,6 +11,7 @@
 use crate::value::Value;
 use crate::vm::STACK_SIZE;
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::ops::{Deref, DerefMut};
 
@@ -88,6 +89,12 @@ pub trait Holds {
 }
 
 impl Holds for Vec<Value> {
+    fn empty(&mut self, out: &mut Vec<Value>) {
+        out.extend(self.drain(..).filter(|v| !v.is_plain()));
+    }
+}
+
+impl Holds for VecDeque<Value> {
     fn empty(&mut self, out: &mut Vec<Value>) {
         out.extend(self.drain(..).filter(|v| !v.is_plain()));
     }

@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The modules that come with the interpreter, written in Cardinal.
-const BUILT_IN: [(&str, &str); 9] = [
+const BUILT_IN: [(&str, &str); 10] = [
+    ("ds", include_str!("../stdlib/ds.card")),
     ("env", include_str!("../stdlib/env.card")),
     ("fs", include_str!("../stdlib/fs.card")),
     ("hash", include_str!("../stdlib/hash.card")),

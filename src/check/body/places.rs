@@ -268,10 +268,27 @@ impl<'a> Checker<'a> {
         false
     }
 
+    /// The field that an index of a `ds.Queue` looks into, with its type.
+    fn indexed_field(&self, t: &Ty) -> Option<(u32, Ty)> {
+        match self.shallow(t) {
+            Ty::Adt(id, args) if self.adts[id as usize].look == ir::Look::Queue => {
+                Some((0, Ty::Arr(args[0].clone().into())))
+            }
+            _ => None,
+        }
+    }
+
     /// What is at an index of `o`, which stands at `at`. All of it stands at `span`.
     pub(super) fn index_in(&mut self, o: Operand, i: &'a Expr, at: Span, span: Span) -> R<Operand> {
         let mut p = match o {
-            Operand::Place(p) => p,
+            Operand::Place(mut p) => {
+                if let Some((field, t)) = self.indexed_field(&p.ty) {
+                    p.ir.steps.push(ir::Step::Field(field));
+                    p.path.push(Some(field));
+                    p.ty = t;
+                }
+                p
+            }
             Operand::Value(v, t, constant) => {
                 let (v, t) = self.index_of(v, t, i, at, span)?;
                 return Ok(Operand::Value(v, t, constant));
@@ -532,6 +549,10 @@ impl<'a> Checker<'a> {
 
     /// `v[i]` for a value of type `ty`, which stands at `at`.
     pub(super) fn index_of(&mut self, v: E, ty: Ty, i: &'a Expr, at: Span, span: Span) -> R<(E, Ty)> {
+        let (v, ty) = match self.indexed_field(&ty) {
+            Some((field, t)) => (E::Field(Box::new(v), field), t),
+            None => (v, ty),
+        };
         Ok(match self.index(&ty, i, at)? {
             (i, Some(item)) => (E::Index(Box::new(v), Box::new(i), span), item),
             (i, None) => (self.slice(v, i, span), ty),

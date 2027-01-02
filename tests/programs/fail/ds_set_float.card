@@ -1,0 +1,5 @@
+use ds.Set
+
+fn main() {
+  $s := Set.from([1.5]) //! `float` cannot be a map key or in a `Set`
+}

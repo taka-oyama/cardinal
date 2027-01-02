@@ -1071,7 +1071,11 @@ impl<'m> Vm<'m> {
                             unsafe { put(&mut unique(a)[i], v) }
                         }
                         (Value::Map(m), k) => insert(m, k.clone(), v, span!())?,
-                        _ => unreachable!("checked: only arr and map are indexed"),
+                        (Value::Queue(q), i) => {
+                            let i = index(i, q.len(), span!())?;
+                            Rc::make_mut(q)[i] = v;
+                        }
+                        _ => unreachable!("checked: only arr, map and queues are indexed"),
                     }
                 }
                 Op::Set { path, val } => {
@@ -1499,6 +1503,7 @@ impl<'m> Vm<'m> {
                             }
                             (copy(v), i + 1)
                         }),
+                        Value::Queue(q) => q.get(i).map(|v| (copy(v), i + 1)),
                         s @ (Value::Short(_) | Value::Str(_)) => {
                             let bytes = builtins::text(s).as_bytes();
                             if i < bytes.len() {

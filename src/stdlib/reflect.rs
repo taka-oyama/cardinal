@@ -53,7 +53,7 @@ fn plain_name(v: &Value) -> &'static str {
         Value::Secret(_) => "secret",
         Value::Regex(_) => "regex",
         Value::Path(_) => "path",
-        Value::Arr(_) => "arr",
+        Value::Arr(_) | Value::Queue(_) => "arr",
         Value::Map(_) => "map",
         Value::Tuple(_) => "tuple",
         Value::Fn(_) => "fn",
