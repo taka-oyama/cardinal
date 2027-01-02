@@ -1430,7 +1430,11 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
                     let [item, key] = args else {
                         unreachable!("the item comes with its key");
                     };
-                    heap::push(all, [take(key), Value::Int(*added), take(item)], *highest_first);
+                    let key = match take(key) {
+                        Value::Missing => None,
+                        key => Some(key),
+                    };
+                    heap::push(all, take(item), key, *added, *highest_first);
                     *added += 1;
                 }
                 HeapPop => return Ok(option(heap::pop(all, *highest_first))),

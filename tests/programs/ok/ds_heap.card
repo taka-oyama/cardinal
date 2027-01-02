@@ -76,6 +76,28 @@ fn main() {
   @tasks.push!(Task { job: Job { name: "z", level: 1 }, by: "a" })
   print(@tasks.map(|$t| $t.job.name)) //> ["z", "y", "x"]
 
+  // An empty `arr` has no `order` to ask for, whichever comes first.
+  $of := |$level: int| Job { name: "", level: $level }
+  for $lists in [[[], [$of(2)], [], [$of(1), $of(3)], [$of(1)]], [[$of(2)], [], [$of(1)], [], [$of(1), $of(3)]]] {
+    $lists_heap: Heap<arr<Job>> = Heap.from($lists)
+    print(($lists_heap.first().unwrap().len(), $lists_heap.len()))
+    print((drain($lists_heap).map(|$l| $l.map(|$j| $j.level)), drain(Heap.from($lists, highest_first: true)).len()))
+  }
+  //> (0, 5)
+  //> ([[], [], [1], [1, 3], [2]], 5)
+  //> (0, 5)
+  //> ([[], [], [1], [1, 3], [2]], 5)
+
+  // Equal whole numbers in the same order as decimal ones, in both directions.
+  $numbers := (0..<2000).map(|$i| $i * 7919 % 97).to_arr()
+  for $highest in [false, true] {
+    $sorted := $numbers.sort_by(|$n| if $highest { -$n } else { $n })
+    assert(drain(Heap.from($numbers, highest_first: $highest)) == $sorted)
+    assert(Heap.from($numbers, highest_first: $highest).to_arr() == $sorted)
+    $decimals := Heap.from($numbers.map(|$n| $n as float), highest_first: $highest)
+    assert(drain($decimals).map(|$n| $n as int) == $sorted)
+  }
+
   // Inside other values. An assignment copies.
   @plan := Plan { jobs: Heap.new(), done: [] }
   @plan.jobs.push!(Job { name: "b", level: 2 })
