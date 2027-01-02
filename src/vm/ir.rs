@@ -100,6 +100,8 @@ pub enum Look {
     Set,
     /// The same, but the field holds a `Value::Queue`.
     Queue,
+    /// The same, but the fields are those of `ds.Heap`.
+    Heap,
 }
 
 pub struct AdtInfo {
@@ -651,6 +653,13 @@ pub enum Builtin {
     QueueToArr,
     PushFirst,
     PopFirst,
+    // heaps
+    HeapNew,
+    HeapLen,
+    HeapFirst,
+    HeapToArr,
+    HeapPush,
+    HeapPop,
     Sort,
     Reverse,
     // map

@@ -4,6 +4,7 @@ use crate::ast::BinOp;
 use crate::bytecode::Size;
 use crate::deep::{self, share};
 use crate::digest;
+use crate::heap;
 use crate::http;
 use crate::ir::{Builtin, CharKind, Program};
 use crate::json;
@@ -1094,6 +1095,12 @@ impl Vm<'_> {
 
             (ArrGet, [Value::Arr(a), i]) => option(index(i, a.len(), span).ok().map(|i| a[i].clone())),
             (QueueFrom, [v]) => Value::Queue(share(items(v).iter().cloned().collect())),
+            (HeapNew, []) => Value::arr(vec![]),
+            (HeapLen, [v]) => Value::Int(heap::len(items(v)) as i64),
+            (HeapFirst, [v]) => option(heap::first(items(v)).cloned()),
+            (HeapToArr, [v, Value::Bool(highest_first)]) => {
+                Value::arr(heap::sorted(items(v), *highest_first).into_iter().cloned().collect())
+            }
             (QueueToArr, [v]) => part(v, 0..seq_len(v)),
             (ArrContains(_), [Value::Arr(a), v]) => Value::Bool(a.contains(v)),
             (ArrSlice, [v, a, b]) => {
@@ -1410,6 +1417,24 @@ pub fn change(prog: &Program, b: Builtin, recv: &mut Value, args: &mut [Value], 
                 }
                 Clear => *m = OrdMap::default(),
                 _ => unreachable!("checked: {b:?} belongs to map"),
+            }
+        }
+        // A `ds.Heap`.
+        Value::Struct(_, heap) => {
+            let [Value::Arr(all), Value::Int(added), Value::Bool(highest_first)] = &mut Rc::make_mut(heap)[..] else {
+                unreachable!("these are its fields");
+            };
+            let all = &mut **Rc::make_mut(all);
+            match b {
+                HeapPush => {
+                    let [item, key] = args else {
+                        unreachable!("the item comes with its key");
+                    };
+                    heap::push(all, [take(key), Value::Int(*added), take(item)], *highest_first);
+                    *added += 1;
+                }
+                HeapPop => return Ok(option(heap::pop(all, *highest_first))),
+                _ => unreachable!("checked: {b:?} belongs to `ds.Heap`"),
             }
         }
         Value::Queue(q) => {

@@ -10,7 +10,7 @@ fn main() {
     @around.next.push!(@node)
     @node = @around
   }
-  print(@node.next.len())   //> 1
+  print(@node.next.len()) //> 1
   @node = Node { next: Queue.new() }
-  print(@node)              //> Node { next: Queue[] }
+  print(@node) //> Node { next: Queue[] }
 }

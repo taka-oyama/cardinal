@@ -95,6 +95,16 @@ impl<'m> Vm<'m> {
         vs.iter().map(|v| self.key(v, span)).collect()
     }
 
+    /// What an item that goes into a `ds.Heap` is ordered by, or `Missing` if that is the item itself.
+    #[inline(never)]
+    pub(super) fn heap_key(&mut self, at: usize, span: Span) -> R<Value> {
+        if !self.stack[at].has_own_order() {
+            return Ok(Value::Missing);
+        }
+        let item = self.stack[at].clone();
+        self.key(&item, span)
+    }
+
     /// Whether two registers are equal, where that takes `equal`. This uses up temporaries.
     #[inline(never)]
     pub(super) fn same_at(&mut self, base: usize, code: &Code, regs: [Reg; 2], span: Span) -> R<bool> {

@@ -14,6 +14,8 @@ use crate::ir::{Builtin as B, CharKind, Expr as E, FileOp};
 /// Which code runs for each of them, sorted by name. It is `None` where the checker looks at a call by
 /// itself, as the signature cannot say all: the code in an `assert`, or the type that `Json.decode` needs.
 const PARTS: &[(&str, Option<B>)] = &[
+    ("Heap.pop!", Some(B::HeapPop)),
+    ("Heap.push!", Some(B::HeapPush)),
     ("Json.decode", None),
     ("Json.encode", None),
     ("Num.abs", Some(B::Abs)),
@@ -78,6 +80,10 @@ const PARTS: &[(&str, Option<B>)] = &[
     ("__fs_write_bin", Some(B::Files(FileOp::Write))),
     ("__group_by_id", Some(B::Account { group: true })),
     ("__group_by_name", Some(B::Account { group: true })),
+    ("__heap", Some(B::HeapNew)),
+    ("__heap_first", Some(B::HeapFirst)),
+    ("__heap_len", Some(B::HeapLen)),
+    ("__heap_to_arr", Some(B::HeapToArr)),
     ("__hmac_sha256", Some(B::HmacSha256)),
     ("__hostname", Some(B::Hostname)),
     ("__instant_from_nanos", Some(B::InstantFromNanos)),

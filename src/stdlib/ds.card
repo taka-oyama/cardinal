@@ -1,11 +1,18 @@
-/// Data structures beside `arr` and `map`: a `Set`, which holds each item only once, and a `Queue`, which is fast at
-/// both ends. Both are values, so an assignment makes a copy.
+/// Data structures beside `arr` and `map`: a `Set`, which holds each item only once, a `Queue`, which is fast at both
+/// ends, and a `Heap`, which gives the lowest item first. They are values, so an assignment makes a copy.
 mod ds
 
 // What they give has the type `arr`, so that the checker knows what a `Queue` can do from its items. But it is a
 // `Value::Queue`, which has only the methods that are used here.
 native fn __queue_from<T>($items: arr<T>): arr<T>
 native fn __queue_to_arr<T>($items: arr<T>): arr<T>
+
+// What the first gives is an `arr` with more than the items, see `heap.rs`. Its type is `seq`, as that has no `==` and
+// no JSON, so a `Heap` has none either.
+native fn __heap<T>(): seq<T>
+native fn __heap_len<T>($entries: seq<T>): int
+native fn __heap_first<T>($entries: seq<T>): option<T>
+native fn __heap_to_arr<T>($entries: seq<T>, $highest_first: bool): arr<T>
 
 /// Each item only once, in the order in which they were added. An item can be whatever can be the key of a `map`.
 /// Two sets are equal if they have the same items, in any order.
@@ -125,7 +132,7 @@ pub struct Set<T: Hash> impl Iter<T> {
   }
 }
 
-// In JSON, both are a list.
+// In JSON, a `Set` and a `Queue` are a list.
 extend<T: Hash + Codec> Set<T> impl Codec<arr<T>> {
   /// The items as a list, in the order in which they were added.
   pub fn encode($self): arr<T> { $self.to_arr() }
@@ -210,4 +217,73 @@ extend<T: Codec> Queue<T> impl Codec<arr<T>> {
   pub fn encode($self): arr<T> { $self.to_arr() }
   /// The queue of such a list.
   pub fn decode($items: arr<T>): result<self, str> { ok(self.from($items)) }
+}
+
+/// Gives the lowest item first, whatever order they were added in. Adding and taking out stay fast with millions of
+/// items. The order is that of `sort!`, and equal items come out in the order in which they were added.
+///
+/// @todo := ds.Heap.from([(5, "write docs"), (1, "fix crash")])
+/// @todo.push!((3, "answer mail"))
+/// @todo.pop!()   //> some((1, "fix crash"))
+/// @todo          //> Heap[(3, "answer mail"), (5, "write docs")]
+pub struct Heap<T: Ord> impl Iter<T> {
+  // The interpreter knows these three. `added` counts the items that were ever added, which decides between equal ones.
+  entries: seq<T>
+  added: int
+  highest_first: bool
+
+  /// An empty one. With `highest_first: true`, all its methods give the highest item first.
+  pub fn new($highest_first: bool = false): self {
+    self { entries: __heap(), added: 0, highest_first: $highest_first }
+  }
+
+  /// The items of anything that a `for` can go through.
+  ///
+  /// ds.Heap.from([2, 3, 1])                         //> Heap[1, 2, 3]
+  /// ds.Heap.from([2, 3, 1], highest_first: true)   //> Heap[3, 2, 1]
+  pub fn from($items: Iter<T>, $highest_first: bool = false): self {
+    @heap: self = self.new($highest_first)
+    for $item in $items { @heap.push!($item) }
+    @heap
+  }
+
+  /// The number of items.
+  ///
+  /// ds.Heap.from([2, 3]).len()   //> 2
+  pub fn len($self): int { __heap_len($self.entries) }
+
+  /// Whether there are no items.
+  ///
+  /// ds.Heap.from([2, 3]).empty?()   //> false
+  pub fn empty?($self): bool { $self.len() == 0 }
+
+  /// Adds an item.
+  ///
+  /// @heap := ds.Heap.from([2, 3])
+  /// @heap.push!(1)
+  /// @heap.first()   //> some(1)
+  pub native fn push!(&@self, $item: T)
+
+  /// Takes out the lowest item, or the highest if the heap has `highest_first`. It gives `none` if there is none.
+  ///
+  /// @heap := ds.Heap.from([2, 3, 1])
+  /// @heap.pop!()   //> some(1)
+  /// @heap.pop!()   //> some(2)
+  pub native fn pop!(&@self): option<T>
+
+  /// Removes all items.
+  ///
+  /// @heap := ds.Heap.from([2, 3])
+  /// @heap.clear!()
+  /// @heap   //> Heap[]
+  pub fn clear!(&@self) { @self.entries = __heap() }
+
+  /// The items as an `arr`, in the order in which `pop!` would give them.
+  ///
+  /// ds.Heap.from([2, 3, 1]).to_arr()   //> [1, 2, 3]
+  pub fn to_arr($self): arr<T> { __heap_to_arr($self.entries, $self.highest_first) }
+
+  pub fn to_seq($self): seq<T> { $self.to_arr().to_seq() }
+  pub over fn count($self): int { $self.len() }
+  pub over fn first($self): option<T> { __heap_first($self.entries) }
 }

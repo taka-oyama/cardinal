@@ -17,6 +17,7 @@ pub mod compile;
 pub mod deep;
 mod eq;
 pub mod hash;
+pub mod heap;
 pub mod inline;
 pub mod ir;
 mod places;
@@ -1329,9 +1330,13 @@ impl<'m> Vm<'m> {
                             continue;
                         }
                     }
-                    let count = c.count as usize;
+                    let mut count = c.count as usize;
                     let mut args = [const { Value::Unit }; 2];
-                    for (slot, arg) in (base + c.args as usize..).zip(&mut args[..count]) {
+                    if let Builtin::HeapPush = c.builtin {
+                        args[1] = self.heap_key(base + c.args as usize, span!())?;
+                        count = 2;
+                    }
+                    for (slot, arg) in (base + c.args as usize..).zip(&mut args[..c.count as usize]) {
                         *arg = take(&mut self.stack[slot]);
                     }
                     let prog = self.prog;

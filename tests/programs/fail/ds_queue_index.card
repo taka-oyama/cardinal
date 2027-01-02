@@ -3,6 +3,6 @@ use ds.Queue
 fn main() {
   @q := Queue.from(["a", "b"])
   @q.pop_first!()
-  print(@q[0])   //> b
-  @q[1] = "c"    //! index 1 is out of range for length 1
+  print(@q[0]) //> b
+  @q[1] = "c"  //! index 1 is out of range for length 1
 }

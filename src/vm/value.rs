@@ -6,6 +6,7 @@
 use crate::client::Session;
 use crate::deep::{self, Holds, Shared, share};
 use crate::hash::Keyed;
+use crate::heap;
 use crate::http;
 use crate::ir::{Look, Program};
 use crate::time;
@@ -683,6 +684,11 @@ impl Value {
                             Value::Queue(q) => list(q.iter(), prog, out),
                             _ => unreachable!("these hold nothing else"),
                         }
+                        return out.push(']');
+                    }
+                    (Look::Heap, [Value::Arr(entries), _, Value::Bool(highest_first)]) => {
+                        write!(out, "{}[", info.name).unwrap();
+                        list(heap::sorted(entries, *highest_first), prog, out);
                         return out.push(']');
                     }
                     (Look::TimeZone, [text]) => return out.push_str(text.text().unwrap_or("")),

@@ -670,6 +670,7 @@ impl<'a> Checker<'a> {
                             "Client" | "Cookie" if self.prefix() == "http." && self.in_built_in() => ir::Look::Hiding,
                             "Set" if self.prefix() == "ds." && self.in_built_in() => ir::Look::Set,
                             "Queue" if self.prefix() == "ds." && self.in_built_in() => ir::Look::Queue,
+                            "Heap" if self.prefix() == "ds." && self.in_built_in() => ir::Look::Heap,
                             _ => ir::Look::Fields,
                         },
                         shown,

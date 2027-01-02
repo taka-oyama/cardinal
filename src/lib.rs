@@ -12,7 +12,7 @@ pub(crate) use http::{cache, client, cookies, packed, server, uri};
 pub(crate) use stdlib::{
     accounts, bell, digest, files, glob, input, json, natural, path, rand, reflect, regex, signals, time, uuid, zone,
 };
-pub(crate) use vm::{builtins, bytecode, compile, deep, hash, inline, ir, scopes, types, value};
+pub(crate) use vm::{builtins, bytecode, compile, deep, hash, heap, inline, ir, scopes, types, value};
 
 use ast::Item;
 use load::Program;

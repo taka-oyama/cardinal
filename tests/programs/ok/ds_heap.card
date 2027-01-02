@@ -1,0 +1,115 @@
+// `Heap` of the module `ds`, which gives the lowest item first, and equal ones in the order they were added.
+use ds.{Heap, Queue}
+use rand
+
+struct Job impl Ord<int> {
+  name: str
+  level: int
+
+  pub fn order($self): int { $self.level }
+}
+
+// Its order is that of a tuple with another type that has an order.
+struct Task impl Ord<(Job, str)> {
+  job: Job
+  by: str
+
+  pub fn order($self): (Job, str) { ($self.job, $self.by) }
+}
+
+struct Plan { jobs: Heap<Job>, done: arr<str> }
+
+fn top($scores: Iter<int>, $n: int): arr<int> {
+  @top: Heap<int> = Heap.new()
+  for $score in $scores {
+    @top.push!($score)
+    if @top.len() > $n { @top.pop!() }
+  }
+  @top.to_arr()
+}
+
+fn drain<T: Ord>(@heap: Heap<T>): arr<T> {
+  @out: arr<T> = []
+  while @heap.pop!() is some($x) { @out.push!($x) }
+  @out
+}
+
+fn main() {
+  @todo: Heap<(int, str)> = Heap.new()
+  print((@todo.pop!(), @todo.first(), @todo.empty?(), @todo)) //> (none, none, true, Heap[])
+  @todo.push!((5, "write docs"))
+  @todo.push!((1, "fix crash"))
+  print((@todo.first(), @todo.len())) //> (some((1, "fix crash")), 2)
+  print((@todo.pop!(), @todo))        //> (some((1, "fix crash")), Heap[(5, "write docs")])
+  @todo.clear!()
+  print((@todo.len(), @todo.first())) //> (0, none)
+
+  print(drain(Heap.from([3, 1, 2])))                                                                        //> [1, 2, 3]
+  print(drain(Heap.from([3, 1, 2], highest_first: true)))                                                   //> [3, 2, 1]
+  print(Heap.from(["b", "ab", "a"]))                                                                        //> Heap["a", "ab", "b"]
+  print((Heap.from([i"2027-01-02 12:00Z", i"2027-01-01 12:00Z"]).first().unwrap() == i"2027-01-01 12:00Z")) //> true
+  print(Heap.from([[2], [1, 5], [1]]))                                                                      //> Heap[[1], [1, 5], [2]]
+  print(drain(Heap.from([2.5, 0.0 / 0.0, -1.0])))                                                           //> [-1.0, 2.5, NaN]
+  print(top((1..<1000).map(|$n| $n * 7919 % 1000), 4))                                                      //> [996, 997, 998, 999]
+
+  // Equal ones come in the order in which they were added, in both directions.
+  @jobs: Heap<Job> = Heap.new()
+  @back: Heap<Job> = Heap.new(highest_first: true)
+  for $i in 0..<300 {
+    $job := Job { name: $"{$i}", level: $i % 3 }
+    @jobs.push!($job)
+    @back.push!($job)
+  }
+  print(@jobs.take(3).map(|$j| $j.name)) //> ["0", "3", "6"]
+  print(@back.take(3).map(|$j| $j.name)) //> ["2", "5", "8"]
+  $by_level := @jobs.to_arr()
+  assert($by_level == (0..<3).to_seq().flat_map(|$l| (0..<100).map(|$i| Job { name: $"{$i * 3 + $l}", level: $l })).to_arr())
+  assert(drain(@jobs) == $by_level)
+  assert(drain(@back).map(|$j| $j.level) == (0..<300).map(|$i| 2 - $i / 100).to_arr())
+  @jobs.pop!()
+  @jobs.push!(Job { name: "late", level: 0 })
+  assert(@jobs.to_arr()[99].name == "late")
+
+  @tasks: Heap<Task> = Heap.new()
+  @tasks.push!(Task { job: Job { name: "x", level: 2 }, by: "a" })
+  @tasks.push!(Task { job: Job { name: "y", level: 1 }, by: "b" })
+  @tasks.push!(Task { job: Job { name: "z", level: 1 }, by: "a" })
+  print(@tasks.map(|$t| $t.job.name)) //> ["z", "y", "x"]
+
+  // Inside other values. An assignment copies.
+  @plan := Plan { jobs: Heap.new(), done: [] }
+  @plan.jobs.push!(Job { name: "b", level: 2 })
+  @plan.jobs.push!(Job { name: "a", level: 1 })
+  $before := @plan
+  if @plan.jobs.pop!() is some($job) { @plan.done.push!($job.name) }
+  print((@plan.done, @plan.jobs.len(), $before.jobs.len(), $before.jobs.first().unwrap().name)) //> (["a"], 1, 2, "a")
+
+  // Loops go in the same order, and leave it as it is.
+  $heap := Heap.from(Queue.from([3, 1, 2]))
+  for $n in $heap { print($n) }
+  //> 1
+  //> 2
+  //> 3
+  print(($heap.map(|$n| $n * 2), $heap.filter(|$n| $n > 1), $heap.skip(1), $heap.find(|$n| $n > 1), $heap.count()))
+  //> ([2, 4, 6], [2, 3], [2, 3], some(2), 3)
+  for ($i, $n) in $heap.enumerate() { if $i == 0 { print($n) } } //> 1
+
+  // Mixed pushes and pops, beside a list that is searched.
+  @rng := rand.Xoshiro.new(seed: 7)
+  @some: Heap<(int, int)> = Heap.new()
+  @list: arr<(int, int)> = []
+  for $i in 0..<3000 {
+    if @rng.pick!(0..<5) < 3 {
+      $item := (@rng.pick!(0..<50), $i)
+      @some.push!($item)
+      @list.push!($item)
+    } else {
+      @lowest := 0
+      for $at in 1..<@list.len().max(1) { if @list[$at] < @list[@lowest] { @lowest = $at } }
+      $want: option<(int, int)> = if @list.empty?() { none } else { some(@list.remove!(@lowest)) }
+      assert(@some.pop!() == $want)
+    }
+  }
+  assert(@some.len() == @list.len() and @list.len() > 300)
+  assert(drain(@some) == @list.sort())
+}

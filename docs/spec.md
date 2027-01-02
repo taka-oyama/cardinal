@@ -4064,6 +4064,62 @@ fn main() {
 
 Two queues are equal if they have equal items in the same order. A `Queue` can be a key if its items can.
 
+#### `Heap<T>`
+
+Gives the lowest item first, whatever order the items were added in, as for a scheduler or the next step of a search. `first` takes no time, and `push!` and `pop!` stay fast with millions of items.
+
+| Function | |
+| --- | --- |
+| `Heap.new($highest_first: bool = false): Heap<T>` | An empty one. With `highest_first: true`, the highest item comes first in all that follows |
+| `Heap.from($items: Iter<T>, $highest_first: bool = false): Heap<T>` | The items of anything that a `for` can go through |
+
+| Method | |
+| --- | --- |
+| `len()`, `empty?()` | |
+| `push!($item)` | |
+| `first(): option<T>` | The lowest item, which stays |
+| `pop!(): option<T>` | Takes out the lowest item |
+| `clear!()` | |
+| `to_arr(): arr<T>` | All items, sorted |
+| All methods of [`Iter`](#iter) | In the same order |
+
+The items need [an order](#equality-order-and-keys): numbers, text, `instant`s, tuples, or types with [`Ord`](#ord). It is that of `sort!`, so NaN counts as the highest number. Equal items come out in the order in which they were added, also with `highest_first`.
+
+```
+use ds.Heap
+
+struct Job impl Ord<int> {
+  name: str
+  level: int
+
+  pub fn order($self): int { $self.level }
+}
+
+fn main() {
+  @jobs: Heap<Job> = Heap.new()
+  @jobs.push!(Job { name: "write docs", level: 5 })
+  @jobs.push!(Job { name: "fix crash", level: 1 })
+  @jobs.push!(Job { name: "fix leak", level: 1 })
+  while @jobs.pop!() is some($job) { print($job.name) }
+  //> fix crash
+  //> fix leak
+  //> write docs
+
+  // The top 3, without sorting all.
+  @top: Heap<int> = Heap.new()
+  for $score in [40, 95, 10, 70, 88, 60] {
+    @top.push!($score)
+    if @top.len() > 3 { @top.pop!() }   // drops the lowest
+  }
+  print(@top)   //> Heap[70, 88, 95]
+}
+```
+
+- The `order` of an item is worked out once, when the item is added.
+- A loop, `to_arr` and `print` sort a copy first. So `while @heap.pop!() is some($x)` is better for a loop that may stop early.
+- An item that is inside cannot be changed. Push the changed one as well, and skip the old one when it comes out.
+- A `Heap` has no index, no `==` and no JSON. `to_arr()` gives a list that has them.
+
 In [JSON](#19-json), a `Set` and a `Queue` are arrays. When a `Set` is read, repeated items are merged.
 
 ### `env`
